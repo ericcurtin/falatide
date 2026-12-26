@@ -7,6 +7,7 @@ use crate::{
     book::Book,
     camera::Gaze,
     frame::{Asked, Came, Exercise, Give, Helped, OfTask, Running, Step, hop},
+    hands,
     person::Person,
     stage::{Here, Nipper, Rest, Sways},
     table::{self, Prop},
@@ -262,6 +263,6 @@ fn by_itself(
     }
     let n = if running.errs() { (right + 1) % options.len() } else { right };
     if let Some((thing, _, at)) = things.iter().find(|t| t.1.0 == n) {
-        commands.trigger(Touched { n, thing, at: at.translation() });
+        hands::take(&mut commands, &args, Touched { n, thing, at: at.translation() });
     }
 }

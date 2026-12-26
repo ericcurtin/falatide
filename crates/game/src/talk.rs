@@ -6,7 +6,9 @@ use crate::{
     args::Args,
     book::Book,
     camera::{Eye, Gaze, Shot, on_screen},
+    faults::Covers,
     frame::{Asked, Came, Exercise, Give, Helped, Only, Roles, Running, Scene},
+    hands::Press,
     insets::Insets,
     labels,
     manner::{Manner, gives, manner},
@@ -150,13 +152,56 @@ pub fn view(here: &Here, roles: Roles, shape: f32, near: f32) -> Shot {
     let wide = shape > 1.2;
     let (second, who) = roles.taker();
     let head = here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
-    // Two are seen side by side, and the one who speaks more of the two.
-    let aside = match roles.second {
-        Some(_) => 0.24 * (here.spot(second).translation.x - here.spot(!second).translation.x).signum(),
-        None => 0.0,
+    let apart = here.spot(second).translation.x - here.spot(!second).translation.x;
+    let shot = here.shot("talk")[usize::from(wide)];
+    if wide {
+        // Behind a counter there is less of them to see, so the eye comes nearer.
+        // There is room beside them as far as the next pillar, so they stand nearly in the middle.
+        let (deep, left) = if is_behind(here, second) { (3.3, -0.18) } else { (4.1, -0.36) };
+        let aside = if roles.second.is_some() { 0.12 * apart.signum() } else { 0.0 };
+        return shot.put(head, Vec2::new(left + aside, 0.40), deep * near, shape);
+    }
+    let shot = clear(here, second, who, shot);
+    if roles.second.is_none() {
+        return shot.put(head, Vec2::new(0.0, 0.43), 3.0 * near, shape);
+    }
+    // Two stand side by side, and both have their faces in the picture.
+    const DEEP: f32 = 3.95;
+    let half = shot.put(head, Vec2::ZERO, DEEP, shape).place(Vec2::X, DEEP, shape).distance(head).max(0.1);
+    shot.put(head, Vec2::new((apart / half / 2.0).clamp(-0.6, 0.6), 0.43), DEEP * near, shape)
+}
+
+/// Whether somebody stands at the other side of the table, as at a counter.
+fn is_behind(here: &Here, second: bool) -> bool {
+    let (table, feet) = (here.tray(), here.spot(second).translation);
+    !here.has_water() && table.z > feet.z + 0.3 && (table.x - feet.x).abs() < 0.75
+}
+
+/// Turns a view until no corner of the table stands between the eye and somebody beside it.
+fn clear(here: &Here, second: bool, who: Who, shot: Shot) -> Shot {
+    if here.has_water() || is_behind(here, second) {
+        return shot;
+    }
+    let feet = here.stand(second, who).translation;
+    let all: Vec<Vec3> = (0..8).map(|i| here.slot(i)).chain([here.tray()]).collect();
+    let low = all.iter().copied().fold(Vec3::MAX, Vec3::min) - Vec3::new(0.34, 0.0, 0.30);
+    let high = all.iter().copied().fold(Vec3::MIN, Vec3::max) + Vec3::new(0.34, 0.03, 0.34);
+    let hidden = |shot: Shot| {
+        let eye = shot.put(feet + Vec3::Y * tall(who), Vec2::new(0.0, 0.43), 3.0, 0.46).eye();
+        let side = shot.turn() * Vec3::X * 0.24;
+        let parts = [-1.0, 0.0, 1.0].into_iter().flat_map(|x| [0.35, 0.5].map(|y| (x, y)));
+        parts
+            .map(|(x, y)| feet + side * x + Vec3::Y * tall(who) * y)
+            .filter(|p| {
+                (0..60)
+                    .map(|i| p.lerp(eye, i as f32 / 60.0))
+                    .any(|q| q.y < high.y && q.x > low.x && q.x < high.x && q.z > low.z && q.z < high.z)
+            })
+            .count()
     };
-    let (spot, deep) = if wide { (Vec2::new(-0.34 + aside * 0.5, 0.40), 4.3) } else { (Vec2::new(aside, 0.43), 3.0) };
-    here.shot("talk")[usize::from(wide)].put(head, spot, deep * near, shape)
+    let turns = (0..=9).flat_map(|i| [i as f32 * 0.06, i as f32 * -0.06]);
+    let views = turns.map(|turn| Shot { yaw: shot.yaw + turn, ..shot });
+    views.min_by_key(|v| hidden(*v)).unwrap_or(shot)
 }
 
 fn asked(
@@ -252,7 +297,12 @@ fn beat(
             }
             (c.beat, c.t) = (Beat::Choose, 0.0);
             running.comes = 0.0;
-            offer(&mut commands, &fonts, &book, &running, &ask, c);
+            let (second, who) = running.roles.taker();
+            let shot = view(&here, running.roles, running.shape, 1.0);
+            let shoulder =
+                here.stand(second, who).translation + shot.turn() * Vec3::X * 0.50 + Vec3::Y * tall(who) * 0.7;
+            let beside = shot.sees(shoulder, running.shape).map_or(0.0, |s| (s.x + 1.0) / 2.0 * w.width() / ui.0);
+            offer(&mut commands, &fonts, &book, &running, &ask, c, beside);
         }
         Beat::Reply if is_over(c, &speech) => {
             c.beat = Beat::Rest;
@@ -350,7 +400,7 @@ pub fn speak(
     commands
         .spawn((
             Only(Scene::Round),
-            Spoken { second },
+            (Spoken { second }, Covers("bubble")),
             Moves::up(0.0),
             ui::unseen(),
             place,
@@ -427,7 +477,15 @@ pub fn speak(
 }
 
 /// What the player can say: bubbles on the player's side of the screen.
-fn offer(commands: &mut Commands, fonts: &Fonts, book: &Book, running: &Running, ask: &TalkAsk, chat: &Chat) {
+fn offer(
+    commands: &mut Commands,
+    fonts: &Fonts,
+    book: &Book,
+    running: &Running,
+    ask: &TalkAsk,
+    chat: &Chat,
+    beside: f32,
+) {
     let wide = running.shape > 1.2;
     let new = |i: usize| {
         let play = running.play.as_ref();
@@ -437,17 +495,18 @@ fn offer(commands: &mut Commands, fonts: &Fonts, book: &Book, running: &Running,
         width: percent(100),
         height: percent(100),
         flex_direction: FlexDirection::Column,
-        align_items: AlignItems::End,
+        align_items: if wide { AlignItems::Start } else { AlignItems::End },
         justify_content: JustifyContent::End,
         ..default()
     };
     let column = Node {
         flex_direction: FlexDirection::Column,
-        align_items: AlignItems::End,
+        align_items: if wide { AlignItems::Start } else { AlignItems::End },
         row_gap: px(11),
-        width: px(if wide { 430 } else { 352 }),
+        width: px(if wide { 400 } else { 352 }),
         margin: if wide {
-            UiRect::new(px(0), percent(6), px(0), percent(26))
+            // Beside the shoulder of the one who speaks.
+            UiRect::new(px(beside), px(0), px(0), percent(19))
         } else {
             UiRect::new(px(0), px(12), px(0), px(96))
         },
@@ -467,7 +526,7 @@ fn offer(commands: &mut Commands, fonts: &Fonts, book: &Book, running: &Running,
 
 fn one(p: &mut ChildSpawnerCommands, fonts: &Fonts, i: usize, text: &str, meaning: &str, new: bool) {
     p.spawn((
-        Offer(i),
+        (Offer(i), Covers("choice")),
         Tap::default(),
         Moves { from: Vec2::new(60.0, 10.0), ..Moves::up(0.05 + i as f32 * 0.11) },
         ui::unseen(),
@@ -767,14 +826,24 @@ fn towards(talk: &Talk, from: &str, to: &str) -> usize {
     (0..all.len()).min_by_key(|i| far(&all[*i].go)).unwrap_or(0)
 }
 
-fn by_itself(args: Res<Args>, chat: Res<Chat>, running: Res<Running>, mut commands: Commands) {
+fn by_itself(
+    args: Res<Args>,
+    chat: Res<Chat>,
+    running: Res<Running>,
+    offers: Query<(Entity, &Offer)>,
+    mut commands: Commands,
+) {
     if !args.auto || chat.beat != Beat::Choose || !running.is_open() || chat.t < 1.9 {
         return;
     }
     let (Some(ask), Some((_, talk))) = (step_of(&running), running.play.as_ref().and_then(part)) else { return };
     let ends: Vec<&str> = talk.steps.iter().filter(|s| s.ending.is_some()).map(|s| s.id.as_str()).collect();
     let end = ends[(args.end.unwrap_or(1).max(1) - 1) % ends.len()];
-    commands.trigger(Give(Answer::Choose(towards(talk, &ask.step.id, end))));
+    let n = towards(talk, &ask.step.id, end);
+    match offers.iter().find(|o| o.1.0 == n) {
+        Some((e, _)) if args.hands.is_some() => commands.trigger(Press::node(e)),
+        _ => commands.trigger(Give(Answer::Choose(n))),
+    }
 }
 
 #[cfg(test)]
@@ -808,7 +877,15 @@ mod tests {
                 let shot = view(&here, roles, shape, 1.0);
                 let head = shot.sees(at + Vec3::Y * tall(who), shape).unwrap();
                 let chin = shot.sees(at + Vec3::Y * (tall(who) - 0.45), shape).unwrap();
-                assert!(head.x.abs() < 0.5 && head.y < 0.45 && chin.y > -0.1, "{who:?} {shape}: {head} {chin}");
+                assert!(head.y < 0.45 && chin.y > -0.1, "{who:?} {shape}: {head} {chin}");
+                // Nobody in the picture is cut by its edge, hair and hat included.
+                for (second, who) in roles.all() {
+                    let middle = here.spot(second).translation + Vec3::Y * (tall(who) - 0.25);
+                    for side in [-0.27, 0.27] {
+                        let seen = shot.sees(middle + shot.turn() * Vec3::X * side, shape).unwrap();
+                        assert!(seen.x.abs() < 1.0, "{who:?} {shape}: {seen}");
+                    }
+                }
             }
         }
     }

@@ -6,6 +6,7 @@ use crate::{
     book::Book,
     camera::{Gaze, Shot},
     frame::{Asked, Came, Exercise, Give, Helped, OfTask, Running},
+    hands,
     person::{Person, tall},
     stage::Here,
     table::{Prop, four},
@@ -249,7 +250,7 @@ fn by_itself(
     let right = among.iter().position(|w| w.id == word.id).unwrap_or(0);
     let n = if running.errs() { (right + 1) % among.len() } else { right };
     if let Some((thing, _, at)) = things.iter().find(|t| t.1.0 == n) {
-        commands.trigger(Touched { n, thing, at: at.translation() });
+        hands::take(&mut commands, &args, Touched { n, thing, at: at.translation() });
     }
 }
 

@@ -22,6 +22,9 @@ Usage: falatide [options]
   --game NAME     Start with a round: catch, lookout, causeway, counter, odd, talk, echo, letter,
                   checkpoint, tide or exam.
   --unit uNN      Start with a round of this unit.
+  --clumsy        Make many mistakes when it plays by itself.
+  --hands HOW     Play by itself with real presses: touch, or mouse for a pointer moved from outside.
+  --leave N       Leave the first round after N seconds, and go on with another.
   --end N         Head for this ending of a talk, from 1, when it plays by itself.
   --stage N       Start with this stage of a unit, 1 to 8.
   --save DIR      Keep the progress in this folder, also when it plays by itself.
@@ -51,6 +54,9 @@ pub struct Args {
     pub end: Option<usize>,
     pub save: Option<String>,
     pub phone: bool,
+    pub clumsy: bool,
+    pub leave: Option<f32>,
+    pub hands: Option<String>,
     pub pace: bool,
     pub help: bool,
     pub version: bool,
@@ -108,6 +114,9 @@ impl Args {
                 "--place" => a.place = all.next(),
                 "--game" => a.game = all.next(),
                 "--unit" => a.unit = all.next(),
+                "--leave" => a.leave = all.next().and_then(|n| n.parse().ok()),
+                "--clumsy" => a.clumsy = true,
+                "--hands" => (a.hands, a.auto) = (all.next(), true),
                 "--end" => a.end = all.next().and_then(|n| n.parse().ok()),
                 "--stage" => a.stage = all.next().and_then(|n| n.parse().ok()),
                 "--save" => a.save = all.next(),

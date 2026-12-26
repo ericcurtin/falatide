@@ -7,6 +7,7 @@ use crate::{
     book::Book,
     camera::{Eye, Gaze, Shot, on_screen},
     frame::{Asked, Came, Exercise, Give, Helped, OfTask, Question, Running, Step},
+    hands::Press,
     insets::Insets,
     labels,
     paint::Colour,
@@ -316,10 +317,14 @@ fn taps(
 }
 
 /// Shows the game to somebody who only watches.
-fn by_itself(args: Res<Args>, game: Res<Running>, mut commands: Commands) {
+fn by_itself(args: Res<Args>, game: Res<Running>, bottles: Query<(&Bottle, &Transform)>, mut commands: Commands) {
     if args.auto && game.is_open() && game.t > if args.long { DRIFT - 1.7 } else { 1.1 } {
         let right = pick(game.question.as_ref()).map_or(0, |p| p.1);
-        commands.trigger(Give(Answer::Choose(if game.errs() && !args.long { (right + 1) % 4 } else { right })));
+        let n = if game.errs() && !args.long { (right + 1) % 4 } else { right };
+        match bottles.iter().find(|b| b.0.lane == n) {
+            Some((_, at)) if args.hands.is_some() => commands.trigger(Press::world(at.translation)),
+            _ => commands.trigger(Give(Answer::Choose(n))),
+        }
     }
 }
 

@@ -4,7 +4,7 @@
 
 use crate::{
     args::Args,
-    camera::{Eye, PHONE, Shot},
+    camera::{Eye, Gaze, PHONE, Shot},
     frame::Scene,
     paint::{self, Colour, Glass, Paint, Paints, Shade, Sky, Water},
     person::{Cast, Person, tall},
@@ -256,7 +256,10 @@ impl Here {
         if let (false, false, Some(who)) = (second, self.behind, self.alone) {
             let counter = self.tray();
             let ahead = counter.z > own.translation.z + 0.3 && (counter.x - own.translation.x).abs() < 0.6;
-            let least = if ahead { counter.y + 0.10 - tall(who) * 0.5 } else { f32::MIN };
+            // The top behind the one where the tray stands may be higher still.
+            let top = counter.y.max(self.slot(0).y);
+            let shown = if top > 0.9 { 0.58 } else { 0.5 };
+            let least = if ahead { top + 0.10 - tall(who) * (1.0 - shown) } else { f32::MIN };
             own.translation.y = own.translation.y.max(least);
         }
         own
@@ -692,9 +695,22 @@ fn dress(mut commands: Commands, paints: Option<Res<Paints>>, new: Query<Entity,
 }
 
 /// Things spring back into place once the colour has come far enough.
-fn grow(time: Res<Time>, colour: Res<Colour>, mut all: Query<(&mut Returns, &mut Transform, &mut Visibility, &Rest)>) {
+fn grow(
+    time: Res<Time>,
+    colour: Res<Colour>,
+    gaze: Res<Gaze>,
+    mut all: Query<(&mut Returns, &mut Transform, &mut Visibility, &Rest, &Name)>,
+) {
     let share = colour.share();
-    for (mut r, mut place, mut seen, rest) in &mut all {
+    let eye = gaze.now.eye();
+    for (mut r, mut place, mut seen, rest, name) in &mut all {
+        // Who looks down on a table from above has what hangs over the place before the eyes.
+        let hangs = name.starts_with("bunting") || name.starts_with("lanterns");
+        if hangs && r.grown > 0.0 {
+            let at = rest.0.translation;
+            let between = gaze.now.pitch > 0.5 && eye.y > at.y - 0.3 && eye.z > at.z && at.z > -2.5;
+            seen.set_if_neq(if between { Visibility::Hidden } else { Visibility::Inherited });
+        }
         let want = if share >= r.at { 1.0 } else { 0.0 };
         if r.grown == want && r.grown > 0.0 {
             continue;

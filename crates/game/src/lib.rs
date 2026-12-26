@@ -18,6 +18,7 @@ mod echo;
 mod faults;
 mod festival;
 mod frame;
+mod hands;
 mod insets;
 mod keyboard;
 mod labels;
@@ -183,6 +184,7 @@ pub fn run() -> AppExit {
             letter::LetterPlugin,
             echo::EchoPlugin,
             keyboard::KeyboardPlugin,
+            hands::HandsPlugin,
         ));
     passes::few(&mut app);
     // The processor sorts what to draw: there are so few things that the shaders for it cost more than they save.

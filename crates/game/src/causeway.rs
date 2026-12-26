@@ -9,11 +9,13 @@ use crate::{
     args::Args,
     book::Book,
     camera::{Eye, Gaze, Shot, on_screen},
-    frame::{Asked, Came, Exercise, Give, Helped, OfTask, Only, Running, Scene, Step, paper_button, tr},
+    faults::Covers,
+    frame::{Asked, Came, Exercise, Give, Helped, OfTask, Only, Running, Scene, Speak, Step, paper_button, tr},
+    hands::Press,
     insets::Insets,
     paint::{ALL, Colour},
     person::{Person, tall},
-    stage::{Here, Rest},
+    stage::{Bell, Here, Rest},
     table,
     things::{Flies, Toys},
     ui::{self, CORAL, Fonts, INK, PAPER, SEA, SUN, Tap, label},
@@ -54,6 +56,10 @@ struct Way {
     /// The piece that the keys are at.
     at: Option<usize>,
     wait: f32,
+    /// What to say was shown once more at the second try.
+    again: bool,
+    /// A stone was laid only to take it back, by who plays by itself.
+    tried: bool,
 }
 
 /// The view, once it is settled.
@@ -118,7 +124,13 @@ impl Plugin for CausewayPlugin {
     }
 }
 
-fn leave(mut way: ResMut<Way>, mut people: Query<&mut Person>, mut water: Query<(&Name, &Rest, &mut Transform)>) {
+fn leave(
+    mut way: ResMut<Way>,
+    mut people: Query<&mut Person>,
+    mut water: Query<(&Name, &Rest, &mut Transform)>,
+    mut bells: Query<&mut Visibility, With<Bell>>,
+) {
+    bells.iter_mut().for_each(|mut b| *b = Visibility::Inherited);
     *way = Way::default();
     people.iter_mut().for_each(|mut p| p.led = None);
     water.iter_mut().filter(|w| w.0.as_str() == "water").for_each(|mut w| *w.2 = w.1.0);
@@ -181,7 +193,8 @@ impl Room {
             here.slot(0).lerp(here.slot(3), 0.5) - Vec3::Z * 0.1
         };
         let top = shot.sees(at, shape).map_or(0.5, |s| (1.0 - s.y) / 2.0) * screen.y;
-        let bottom = screen.y - below - 128.0;
+        // Where the letters are smallest the last row may come close to the button.
+        let bottom = screen.y - below - if letters > 15.0 { 134.0 } else { 127.0 };
         let mut room = Room { screen, top, bottom, letters, wide: screen.x - 18.0, way: Vec2::ZERO };
         // The way lies between the post of the jetty and the boat, and the raft beside the boat. On a table
         // both have as much room.
@@ -258,10 +271,13 @@ fn asked(
     toys: Toys,
     mut gaze: ResMut<Gaze>,
     mut people: Query<&mut Person>,
+    mut bells: Query<&mut Visibility, With<Bell>>,
 ) {
     if on.0 != Exercise::Causeway {
         return;
     }
+    // The planks need its place.
+    bells.iter_mut().for_each(|mut b| *b = Visibility::Hidden);
     // Whoever came over the way before goes back, or they would stand on the next words.
     people.iter_mut().for_each(|mut p| p.led = None);
     gaze.want = if here.has_water() {
@@ -283,7 +299,7 @@ fn asked(
         commands
             .spawn((
                 OfTask,
-                Word(n),
+                (Word(n), Covers("word")),
                 Tap::default(),
                 UiTransform::default(),
                 Node {
@@ -313,7 +329,7 @@ fn asked(
     };
     commands.spawn((OfTask, Only(Scene::Round), ui::Free, place, Pickable::IGNORE)).with_children(|p| {
         p.spawn((
-            Cross,
+            (Cross, Covers("choice")),
             Tap::default(),
             UiTransform::from_scale(Vec2::ZERO),
             paper_button(SUN),
@@ -478,8 +494,13 @@ fn taps(
     let last = running.play.as_ref().and_then(|p| p.laid().last().copied());
     let by_key = by_key.or(keys.just_pressed(KeyCode::Backspace).then_some(last).flatten());
     let hit = pressed.iter().find(|p| p.1.hit).map(|p| p.0.0).or(by_key);
+    let read = running.question.as_ref().filter(|q| q.second_try).and_then(|q| q.read.clone());
     if let (Some(n), Some(play)) = (hit, running.play.as_mut()) {
         turn(play, &mut way, n, &mut effects);
+        // What was wrong has been read, and now the sentence is wanted again.
+        if let (Some(text), false) = (read, std::mem::replace(&mut way.again, true)) {
+            commands.trigger(Speak { text, ..default() });
+        }
     }
 }
 
@@ -710,7 +731,9 @@ fn walk(
         return;
     }
     let Some(mut who) = people.iter_mut().find(|p| p.second == second) else { return };
-    let top = |n: usize| stones.iter().find(|s| s.n == n).map(|s| s.to + Vec3::Y * TOP[0]);
+    // On the far edge of each, so that its word stays free.
+    let edge = |s: &Piece| Vec3::new(0.0, TOP[0], -0.30 * s.size.z * STONE.y);
+    let top = |n: usize| stones.iter().find(|s| s.n == n).map(|s| s.to + edge(s));
     let mut path = vec![here.stand(second, who.who).translation];
     path.extend(way.laid.iter().filter_map(|n| top(*n)));
     // Over to the player at the end.
@@ -799,6 +822,7 @@ fn by_itself(
     book: Res<Book>,
     mut way: ResMut<Way>,
     mut running: ResMut<Running>,
+    (keys, cross): (Query<(Entity, &Word)>, Query<Entity, With<Cross>>),
     mut commands: Commands,
     mut effects: MessageWriter<Effect>,
 ) {
@@ -816,9 +840,23 @@ fn by_itself(
     if errs && last > 0 {
         want.swap(last, last - 1);
     }
+    let at = running.at;
     let Some(play) = running.play.as_mut() else { return };
-    match want.get(play.laid().len()) {
-        Some(n) => turn(play, &mut way, *n, &mut effects),
+    let next = want.get(play.laid().len()).copied();
+    if args.hands.is_some() {
+        // A stone that does not belong comes back, and the first way begins with one.
+        let laid = play.laid();
+        let strange = (0..way.home.len()).find(|n| !want.contains(n)).filter(|_| at < 3 && !way.tried);
+        let wrong = laid.iter().zip(&want).find(|(a, b)| a != b).map(|p| *p.0);
+        way.tried |= strange.is_some() && laid.is_empty();
+        let next = strange.filter(|_| laid.is_empty()).or(wrong).or(next);
+        let word = next.and_then(|n| keys.iter().find(|w| w.1.0 == n)).map(|w| w.0);
+        way.wait = 0.9;
+        word.or_else(|| cross.iter().next()).into_iter().for_each(|e| commands.trigger(Press::node(e)));
+        return;
+    }
+    match next {
+        Some(n) => turn(play, &mut way, n, &mut effects),
         None => {
             way.wait = 1.0;
             commands.trigger(Give(Answer::Ready));

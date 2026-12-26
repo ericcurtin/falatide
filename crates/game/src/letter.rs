@@ -6,7 +6,9 @@ use crate::{
     args::Args,
     book::Book,
     camera::Gaze,
-    frame::{Asked, Came, Exercise, Give, Helped, OfTask, Running, Step, in_words, tr},
+    faults::Covers,
+    frame::{Asked, Came, Exercise, Give, Helped, OfTask, Running, Step, in_words, is_exam, tr},
+    hands::Press,
     insets::Insets,
     keyboard::{self, Board, Typed},
     person::{Mood, Person, tall},
@@ -38,6 +40,8 @@ struct Sheet {
     /// Popped already, and what is heard was said.
     open: bool,
     said: bool,
+    /// Who plays by itself has pressed a wrong key once.
+    slipped: bool,
     wait: f32,
 }
 
@@ -177,7 +181,7 @@ fn asked(
         .with_children(|p| {
             roll(p);
             p.spawn((
-                Unrolls(0.0),
+                (Unrolls(0.0), Covers("sheet")),
                 BackgroundColor(PAPER),
                 BoxShadow::new(Color::srgba(0.07, 0.09, 0.22, 0.26), px(0), px(6), px(-1), px(16)),
                 Node { max_height: px(0), margin: UiRect::horizontal(px(8)), overflow: Overflow::clip(), ..default() },
@@ -197,7 +201,7 @@ fn asked(
         });
     });
     if writes {
-        keyboard::spawn(&mut commands, &fonts, &book, !wide, under);
+        keyboard::spawn(&mut commands, &fonts, &book, !wide, !is_exam(&running), under);
     }
 }
 
@@ -548,6 +552,8 @@ fn ink(
     let (sure, rest) = sheet.text.split_at(end);
     for (part, mut text, mut colour) in &mut texts {
         let new = if *part == Ink::Sure { sure } else { rest };
+        // Without any letter the gap would not stand on the line of the words beside it.
+        let new = if *part == Ink::Rest && sheet.text.is_empty() { " " } else { new };
         if text.0 != new {
             text.0 = new.into();
         }
@@ -595,6 +601,8 @@ fn by_itself(
     book: Res<Book>,
     mut sheet: ResMut<Sheet>,
     running: Res<Running>,
+    choices: Query<(Entity, &Choice)>,
+    board: Query<(Entity, &Board)>,
     mut commands: Commands,
 ) {
     if !args.auto || !running.is_open() || running.t < 0.9 {
@@ -608,7 +616,10 @@ fn by_itself(
         Some(Task::Notice { right, options, .. }) => {
             if running.t > 2.2 {
                 let n = if running.errs() { (right + 1) % options.len() } else { *right };
-                commands.trigger(Give(Answer::Choose(n)));
+                match choices.iter().find(|c| c.1.0 == n) {
+                    Some((e, _)) if args.hands.is_some() => commands.trigger(Press::node(e)),
+                    _ => commands.trigger(Give(Answer::Choose(n))),
+                }
             }
             return;
         }
@@ -616,12 +627,24 @@ fn by_itself(
         Some(Task::Fill { answers, .. }) => answers[0].chars().collect(),
         _ => return,
     };
-    if running.errs() && want.len() > 3 {
+    // With real presses a slip is made and taken back, and a word is sent off with one letter too few.
+    let second = running.question.as_ref().is_some_and(|q| q.second_try);
+    let slips = args.hands.is_some() && !sheet.slipped && !second && sheet.text.chars().count() == 2;
+    if running.errs() && running.clumsy {
+        want = vec!['x', 'x'];
+    } else if (running.errs() || args.hands.is_some() && running.at == 5 && !second) && want.len() > 3 {
         // One letter too few.
         want.remove(want.len() - 2);
     }
-    let now: Vec<char> = sheet.text.chars().collect();
-    let key = if now == want {
+    // The keys on the screen have no capitals and no question marks, and nobody needs them.
+    let small = |c: char| c.to_lowercase().next().unwrap_or(c);
+    let fits = |c: &char| c.is_alphabetic() || matches!(c, ' ' | '-' | '\'');
+    let want: Vec<char> = want.into_iter().filter(fits).map(small).collect();
+    let now: Vec<char> = sheet.text.chars().map(small).collect();
+    let key = if slips {
+        sheet.slipped = true;
+        Board::Letter('x')
+    } else if now == want {
         Board::Ready
     } else if want.starts_with(&now) {
         Board::Letter(want[now.len()])
@@ -629,7 +652,29 @@ fn by_itself(
         Board::Back
     };
     sheet.wait = if key == Board::Ready { 0.8 } else { 0.13 };
-    commands.trigger(Typed(key));
+    if args.hands.is_none() {
+        commands.trigger(Typed(key));
+        return;
+    }
+    let find = |b: Board| board.iter().find(|k| *k.1 == b).map(|k| k.0);
+    // Letters with accents come from a long press where their letter is there.
+    let under = |c: char| ('a'..='z').find(|l| keyboard::forms(*l, book.to()).contains(&c));
+    let (e, form) = match key {
+        Board::Letter(c) => match under(c.to_ascii_lowercase()).and_then(|l| find(Board::Letter(l))) {
+            Some(e) => (Some(e), Some(c)),
+            None => (find(Board::Letter(c.to_ascii_lowercase())), None),
+        },
+        b => (find(b), None),
+    };
+    sheet.wait = if form.is_some() { 1.1 } else { 0.4 };
+    if e.is_none() {
+        // There are no letters on a wide screen, so whoever moves the pointer types them.
+        match key {
+            Board::Letter(c) => info!("hand: type {c}"),
+            _ => info!("hand: back space"),
+        }
+    }
+    e.into_iter().for_each(|e| commands.trigger(Press { form, ..Press::node(e) }));
 }
 
 #[cfg(test)]

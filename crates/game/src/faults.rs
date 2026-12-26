@@ -27,6 +27,10 @@ impl Plugin for FaultsPlugin {
     }
 }
 
+/// Something of the interface that covers what is behind it, by its kind.
+#[derive(Component)]
+pub struct Covers(pub &'static str);
+
 /// Something on the screen, and the thing it belongs to.
 #[derive(Clone, Debug)]
 struct Part {
@@ -41,7 +45,10 @@ fn clash(a: &str, b: &str) -> bool {
         (a, b),
         ("name", "name" | "face" | "bubble" | "buttons" | "thing")
             | ("thing", "face" | "bubble" | "buttons")
-            | ("bubble", "face" | "buttons")
+            | ("bubble", "face" | "buttons" | "sheet")
+            | ("choice", "choice" | "face" | "bubble" | "buttons" | "word")
+            | ("word", "word" | "face" | "bubble" | "buttons")
+            | ("sheet", "face" | "keys" | "buttons")
     )
 }
 
@@ -77,7 +84,9 @@ fn look(
     things: Query<(Entity, &Touchable, &GlobalTransform), (With<OfTask>, Without<Flies>)>,
     names: Query<(&Nametag, &ComputedNode, &UiTransform, &Visibility)>,
     bubbles: Query<(&UiTransform, &ComputedNode), With<Bubble>>,
+    more: Query<(Entity, &Covers, &ComputedNode, &UiGlobalTransform, &InheritedVisibility)>,
     mut seen: Local<(usize, usize, usize)>,
+    mut last: Local<Vec<String>>,
     mut bad: Local<usize>,
 ) {
     let settled = running.is_open() && running.t > 0.9 || running.step == Step::Told && running.t > 0.9;
@@ -113,6 +122,14 @@ fn look(
             add("bubble", None, Rect::from_corners(Vec2::new(x, y), Vec2::new(x, y) + size));
         }
     }
+    for (e, what, size, at, _) in more.iter().filter(|m| m.4.get()) {
+        let size = at.transform_vector2(size.size());
+        // What grows or goes is not there to be read.
+        if size.min_element() > 20.0 {
+            let unit = w.scale_factor() * ui.0;
+            add(what.0, Some(e), Rect::from_center_size(at.translation / unit, size / unit));
+        }
+    }
     add("buttons", None, labels::buttons(screen, insets.bottom / w.scale_factor() / ui.0));
     let found = faults(&all, screen);
     seen.0 += 1;
@@ -120,6 +137,10 @@ fn look(
     let key = running.at * 2 + usize::from(running.step == Step::Told) + 1;
     // The first picture of each task and of each outcome, and the first one with a fault.
     let news = !found.is_empty() && *bad != key;
+    if !found.is_empty() && *last != found {
+        info!("faults: {:?} {key} {found:?}", running.exercise);
+        last.clone_from(&found);
+    }
     if seen.2 != key || news {
         seen.2 = key;
         if news {

@@ -6,6 +6,7 @@ use crate::{
     book::Book,
     camera::Gaze,
     frame::{Asked, Came, Exercise, Give, OfTask, Running},
+    hands,
     person::Person,
     stage::{Bell, Here},
     table::{self, Prop, places},
@@ -321,7 +322,7 @@ fn by_itself(
     *wait = 0.55;
     let n = wanted(order, all, |k| play.tray().get(&k).copied().unwrap_or(0), running.errs());
     if let Some((thing, _, at)) = things.iter().find(|t| t.1.n == n) {
-        commands.trigger(Touched { n, thing, at: at.translation() });
+        hands::take(&mut commands, &args, Touched { n, thing, at: at.translation() });
     }
 }
 

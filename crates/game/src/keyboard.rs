@@ -4,6 +4,7 @@
 
 use crate::{
     book::Book,
+    faults::Covers,
     frame::{OfTask, paper_button, tr},
     ui::{Fonts, INK, PAPER, SEA, SUN, Tap, label},
 };
@@ -39,7 +40,7 @@ struct Keys;
 struct More;
 
 #[derive(Component)]
-struct Form(char);
+pub struct Form(pub char);
 
 /// The key under the finger, and for how long.
 #[derive(Resource, Default)]
@@ -82,7 +83,7 @@ fn accents(lang: Lang) -> &'static str {
 }
 
 /// The other forms of a letter in a language.
-fn forms(c: char, lang: Lang) -> Vec<char> {
+pub fn forms(c: char, lang: Lang) -> Vec<char> {
     let all = match c {
         'a' => "\u{e1}\u{e0}\u{e2}\u{e3}",
         'c' => "\u{e7}",
@@ -96,7 +97,7 @@ fn forms(c: char, lang: Lang) -> Vec<char> {
     all.chars().filter(|f| accents(lang).contains(*f)).collect()
 }
 
-pub fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, all: bool, under: f32) {
+pub fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, all: bool, help: bool, under: f32) {
     let place = Node {
         position_type: PositionType::Absolute,
         left: px(0),
@@ -133,8 +134,8 @@ pub fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, all: bool, und
             BorderColor::all(wood(1.25)),
             BoxShadow::new(Color::srgba(0.07, 0.09, 0.22, 0.35), px(0), px(-2), px(0), px(12)),
         );
-        p.spawn((wood, board, Pickable::IGNORE)).with_children(|p| {
-            if !all {
+        p.spawn((wood, board, Covers("keys"), Pickable::IGNORE)).with_children(|p| {
+            if !all && help {
                 key(p, fonts, Board::Help, 48.0, false);
             }
             let extra: Vec<char> = accents(lang).chars().filter(|c| !all || *c != '-').collect();
@@ -156,13 +157,16 @@ pub fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, all: bool, und
                 }
             }
             p.spawn((row(), Pickable::IGNORE)).with_children(|p| {
-                if all {
+                if all && help {
                     key(p, fonts, Board::Help, 48.0, false);
+                }
+                if all {
                     key(p, fonts, Board::Letter('-'), 36.0, false);
                     if lang == Lang::En {
                         key(p, fonts, Board::Letter('\''), 36.0, false);
                     }
-                    key(p, fonts, Board::Letter(' '), if lang == Lang::En { 108.0 } else { 149.0 }, false);
+                    let more = if help { 0.0 } else { 53.0 };
+                    key(p, fonts, Board::Letter(' '), more + if lang == Lang::En { 108.0 } else { 149.0 }, false);
                 }
                 word(p, fonts, tr(book, "check"));
             });

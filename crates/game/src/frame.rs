@@ -28,12 +28,12 @@ use crate::{
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
     Lang,
-    content::{Who, Word, a1, interface},
+    content::{Line, Who, Word, a1, blank, interface},
     path::{self, STAGES, stops},
     play::{Answer, Ask, Feel, Mark, Moment, Note, Outcome, Play, Slip},
     progress::{Journey, Save},
     rng::Rng,
-    round::{Cue, Maker, Meet, Round, Task},
+    round::{Cue, Maker, Meet, Round, Task, pieces},
 };
 use std::f32::consts::PI;
 
@@ -212,6 +212,8 @@ pub struct Running {
     pub clip: Option<String>,
     /// The scene has its own button for help, and says when it was pressed.
     pub own_help: bool,
+    /// Plays by itself, and badly.
+    pub clumsy: bool,
     /// The scene says what is asked, and shows what became of it.
     pub own_ask: bool,
     pub asks_help: bool,
@@ -241,6 +243,7 @@ impl Default for Running {
             last: None,
             clip: None,
             own_help: false,
+            clumsy: false,
             own_ask: false,
             asks_help: false,
             said: false,
@@ -284,8 +287,11 @@ impl Running {
         Some(if self.step == Step::Open { (1.0 - self.t / limit).clamp(0.0, 1.0) } else { 1.0 })
     }
 
-    /// A round that plays by itself makes one mistake, so that it is seen too.
+    /// A round that plays by itself makes one mistake, so that it is seen too. A clumsy one knows one thing in three.
     pub fn errs(&self) -> bool {
+        if self.clumsy {
+            return self.at % 3 != 1;
+        }
         self.at == 2 && self.question.as_ref().is_some_and(|q| !q.second_try)
     }
 
@@ -550,7 +556,7 @@ fn begin(
     let alone = Roles::talk(&play).filter(|_| play.round().tasks.is_empty()).map(|r| r.first);
     let life = if args.place.is_some() { running.life } else { life(book.save.journey(), to) };
     let last = Some(play.round().game);
-    *running = Running { play: Some(play), life, last, ..default() };
+    *running = Running { play: Some(play), life, last, clumsy: args.clumsy, ..default() };
     trip.go(&here, to, Scene::Round);
     trip.behind = running.play.as_ref().is_none_or(|p| p.round().game != path::Game::Talk);
     trip.alone = alone;
@@ -562,6 +568,11 @@ fn begin(
 
 /// The longest texts of the course on everything, to see whether they fit.
 fn longest(round: &mut Round, book: &Book) {
+    if let Some(tasks) = longest_lines(round.game, book) {
+        round.meet.clear();
+        round.tasks = tasks;
+        return;
+    }
     let order = round.tasks.iter().find_map(|t| if let Task::Serve { order, .. } = t { Some(*order) } else { None });
     let all = a1().units.iter().flat_map(|u| &u.orders);
     // Bottles have a round of their own. At a table everything comes.
@@ -604,6 +615,51 @@ fn longest(round: &mut Round, book: &Book) {
             round.tasks.push(Task::Serve { order, shelf });
         }
     }
+}
+
+/// The same for exercises with whole sentences. A talk stays as it is, for each has its own long lines.
+fn longest_lines(game: path::Game, book: &Book) -> Option<Vec<Task>> {
+    const FEW: usize = 6;
+    let (from, to) = (book.from(), book.to());
+    let count = |t: &str| std::cmp::Reverse(t.chars().count());
+    let mut lines: Vec<_> = a1().lines().collect();
+    lines.sort_by_key(|l| count(l.text().get(to)));
+    Some(match game {
+        path::Game::Talk => Vec::new(),
+        path::Game::Echo => lines.into_iter().take(FEW).map(|line| Task::Say { line }).collect(),
+        path::Game::Causeway => {
+            // Three that do not belong come with each, and all of them in another order.
+            let more: Vec<String> = pieces(lines[FEW].text().get(to));
+            let build = |line: &'static Line| {
+                let mut all = pieces(line.text().get(to));
+                all.extend(more.iter().filter(|p| !all.contains(p)).take(3).cloned().collect::<Vec<_>>());
+                let half = all.len() / 2;
+                all.rotate_left(half);
+                Task::Build { line, pieces: all }
+            };
+            lines.into_iter().take(FEW).map(build).collect()
+        }
+        path::Game::Letter => {
+            let mut notices: Vec<_> = a1().units.iter().flat_map(|u| &u.notices).collect();
+            notices.sort_by_key(|n| count(&format!("{}{}{}", n.text.get(to), n.ask.get(from), n.right.get(from))));
+            let read = notices.into_iter().take(FEW).enumerate().map(|(i, notice)| {
+                let mut options: Vec<_> = notice.wrong.iter().collect();
+                options.insert(i % 3, &notice.right);
+                Task::Notice { notice, options, right: i % 3 }
+            });
+            let mut words: Vec<_> = a1().words().filter(|w| w.text().get(to).chars().count() <= 24).collect();
+            words.sort_by_key(|w| count(w.text().get(to)));
+            let mut gaps: Vec<_> = a1().units.iter().flat_map(|u| &u.letter.lines).collect();
+            gaps.sort_by_key(|t| count(t.get(to)));
+            let fill = |text| {
+                let (before, answers, after) = blank(text, to)?;
+                Some(Task::Fill { text, before, answers, after })
+            };
+            let words = words.into_iter().take(FEW).map(|word| Task::Write { word });
+            read.chain(words).chain(gaps.into_iter().filter_map(fill).take(FEW)).collect()
+        }
+        _ => return None,
+    })
 }
 
 fn enter(
@@ -693,8 +749,9 @@ fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &
             Node {
                 margin: UiRect::bottom(px(12)),
                 padding: UiRect::axes(px(12), px(7)),
-                column_gap: px(6),
-                max_width: px(290),
+                // The exam has thirty of them.
+                column_gap: px(if count > 20 { 3.0 } else { 6.0 }),
+                max_width: px(if count > 20 { 330 } else { 290 }),
                 border_radius: BorderRadius::all(px(13)),
                 ..default()
             },
@@ -896,7 +953,7 @@ fn listen(
     }
 }
 
-fn is_exam(running: &Running) -> bool {
+pub fn is_exam(running: &Running) -> bool {
     running.play.as_ref().is_some_and(|p| p.round().game == path::Game::Exam)
 }
 
@@ -972,7 +1029,7 @@ fn run(
         }
         Step::Tip => {
             let yes = pressed.iter().any(|t| t.hit) || keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]);
-            if yes || args.auto && r.t > 3.5 {
+            if yes || args.auto && args.hands.is_none() && r.t > 3.5 {
                 let t = r.t;
                 on = r.play.as_mut().is_some_and(|p| p.next(t));
             }
@@ -1024,7 +1081,7 @@ fn run(
     }
     if r.step == Step::Tip
         && let Some(Moment::Meet(Meet::Tip(point))) = r.play.as_ref().map(Play::now)
-        && !tip(&mut commands, &fonts, &book, point)
+        && !tip(&mut commands, &fonts, &book, point, r.shape > 1.2)
     {
         // Not every point is explained to everybody.
         r.play.as_mut().map(|p| p.next(0.0));
@@ -1091,40 +1148,49 @@ fn said(task: &Task) -> Option<falatide_core::content::Text> {
 }
 
 /// A page about how the language works. False if there is none for this player.
-fn tip(commands: &mut Commands, fonts: &Fonts, book: &Book, point: &str) -> bool {
+fn tip(commands: &mut Commands, fonts: &Fonts, book: &Book, point: &str, wide: bool) -> bool {
     let Some(note) = a1().note(point, book.direction()) else { return false };
     let all = Node {
         width: percent(100),
         height: percent(100),
-        // Below the face of the one who tells it.
-        align_items: AlignItems::Center,
-        justify_content: JustifyContent::End,
+        // Below the face of the one who tells it, or beside it.
+        align_items: if wide { AlignItems::End } else { AlignItems::Center },
+        justify_content: if wide { JustifyContent::Center } else { JustifyContent::End },
         flex_direction: FlexDirection::Column,
         row_gap: px(14),
         ..default()
     };
+    let column = Node {
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        row_gap: px(14),
+        margin: UiRect::right(if wide { percent(5) } else { px(0) }),
+        ..default()
+    };
     commands.spawn((OfTask, Free, all, GlobalZIndex(4), Pickable::IGNORE)).with_children(|p| {
-        p.spawn((
-            Moves::up(0.2),
-            ui::unseen(),
-            paper(PAPER),
-            Node {
-                width: px(340),
-                flex_direction: FlexDirection::Column,
-                padding: UiRect::axes(px(26), px(22)),
-                row_gap: px(9),
-                border_radius: BorderRadius::all(px(28)),
-                ..default()
-            },
-        ))
-        .with_children(|p| {
-            p.spawn(label(tr(book, "tip"), &fonts.bold, 15.0, SEA));
-            p.spawn(label(note.title.clone(), &fonts.bold, 25.0, INK));
-            p.spawn(label(note.text.clone(), &fonts.text, 17.0, INK));
+        p.spawn((column, Pickable::IGNORE)).with_children(|p| {
+            p.spawn((
+                Moves::up(0.2),
+                ui::unseen(),
+                paper(PAPER),
+                Node {
+                    width: px(340),
+                    flex_direction: FlexDirection::Column,
+                    padding: UiRect::axes(px(26), px(22)),
+                    row_gap: px(9),
+                    border_radius: BorderRadius::all(px(28)),
+                    ..default()
+                },
+            ))
+            .with_children(|p| {
+                p.spawn(label(tr(book, "tip"), &fonts.bold, 15.0, SEA));
+                p.spawn(label(note.title.clone(), &fonts.bold, 25.0, INK));
+                p.spawn(label(note.text.clone(), &fonts.text, 17.0, INK));
+            });
+            big_button(p, fonts, tr(book, "go-on"), 0.9);
+            // Room for the dots.
+            p.spawn(Node { height: px(34), ..default() });
         });
-        big_button(p, fonts, tr(book, "go-on"), 0.9);
-        // Room for the dots.
-        p.spawn(Node { height: px(34), ..default() });
     });
     true
 }

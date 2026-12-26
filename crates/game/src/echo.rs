@@ -6,7 +6,9 @@ use crate::{
     args::Args,
     book::Book,
     camera::{Eye, Gaze, on_screen},
+    faults::Covers,
     frame::{Asked, Came, Exercise, Give, OfTask, Running, Step, paper_button, tr},
+    hands::Press,
     person::{Mood, Person},
     stage::Here,
     talk::{self, Spoken},
@@ -212,7 +214,7 @@ fn panel(p: &mut Commands, wide: bool, inside: impl FnOnce(&mut ChildSpawnerComm
         row_gap: px(12),
         // Under the horn, which is at the side on a wide screen.
         width: if wide { percent(58) } else { Val::Auto },
-        margin: UiRect::bottom(if wide { percent(24) } else { px(132) }),
+        margin: UiRect::bottom(if wide { percent(18) } else { px(132) }),
         ..default()
     };
     p.spawn((OfTask, Panel, Free, whole, GlobalZIndex(3), Pickable::IGNORE)).with_children(|p| {
@@ -229,7 +231,7 @@ fn button(
     wait: f32,
 ) {
     p.spawn((
-        what,
+        (what, Covers("choice")),
         Tap::default(),
         Moves::up(wait),
         ui::unseen(),
@@ -364,10 +366,26 @@ fn rings(
     }
 }
 
-fn by_itself(args: Res<Args>, echo: Res<Echo>, running: Res<Running>, mut commands: Commands) {
-    if args.auto && echo.beat == Beat::Judge && running.step == Step::Open && echo.t > 1.6 {
+fn by_itself(
+    args: Res<Args>,
+    echo: Res<Echo>,
+    running: Res<Running>,
+    ready: Query<Entity, With<Ready>>,
+    verdicts: Query<(Entity, &Verdict)>,
+    mut commands: Commands,
+) {
+    if !args.auto || echo.t < 1.6 {
+        return;
+    }
+    if echo.beat == Beat::You && args.hands.is_some() {
+        ready.iter().for_each(|e| commands.trigger(Press::node(e)));
+    }
+    if echo.beat == Beat::Judge && running.step == Step::Open {
         // Nobody sounds perfect every time.
         let said = if running.errs() { Said::Close } else { Said::Good };
-        commands.trigger(Give(Answer::Said(said)));
+        match verdicts.iter().find(|v| v.1.0 == said) {
+            Some((e, _)) if args.hands.is_some() => commands.trigger(Press::node(e)),
+            _ => commands.trigger(Give(Answer::Said(said))),
+        }
     }
 }
