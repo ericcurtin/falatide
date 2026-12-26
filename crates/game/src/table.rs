@@ -34,7 +34,7 @@ impl Plugin for TablePlugin {
 const UP: f32 = RAFT - 0.055;
 
 /// Lays the raft when an exercise first needs a table and there is none.
-/// It dives while bottles need the water.
+/// It dives while bottles or stones need the water.
 fn lay(
     mut commands: Commands,
     time: Res<Time>,
@@ -42,10 +42,13 @@ fn lay(
     here: Res<Here>,
     toys: Toys,
     mut there: Query<&mut Rest, With<Raft>>,
+    mut up: Local<bool>,
 ) {
     let needed = matches!(at.get(), Exercise::Take | Exercise::Counter | Exercise::Odd | Exercise::Lookout);
     for mut raft in &mut there {
-        let want = if *at.get() == Exercise::Catch { -0.6 } else { UP };
+        // Between tasks it stays where it is.
+        *up = needed || *up && *at.get() == Exercise::None;
+        let want = if *up { UP } else { -0.6 };
         let left = want - raft.0.translation.y;
         if left.abs() > 0.001 {
             raft.0.translation.y += left * (time.delta_secs() * 7.0).min(1.0);
