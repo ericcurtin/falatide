@@ -297,7 +297,7 @@
 "more.cancel" = { en = "Cancel", pt = "Cancelar", br = "Cancelar", es = "Cancelar" }
 "more.wait" = { en = "No connection. It goes on by itself.", pt = "Sem ligação. Continua sozinho.", br = "Sem conexão. Continua sozinho.", es = "Sin conexión. Sigue solo cuando vuelva." }
 "more.check" = { en = "Checking", pt = "A verificar", br = "Verificando", es = "Comprobando" }
-"more.done" = { en = "You have all the voices.", pt = "Já tens todas as vozes.", br = "Você já tem todas as vozes.", es = "Ya tienes todas las voces." }
+"more.done" = { en = "You have all the voices there are so far.", pt = "Já tens todas as vozes que há até agora.", br = "Você já tem todas as vozes que existem até agora.", es = "Ya tienes todas las voces que hay hasta ahora." }
 "more.network" = { en = "No connection. What has arrived is kept.", pt = "Sem ligação. O que já chegou fica guardado.", br = "Sem conexão. O que já chegou fica guardado.", es = "Sin conexión. Lo que ya ha llegado se guarda." }
 "more.gone" = { en = "The voices are not there any more. A newer version of the game may help.", pt = "As vozes já não estão lá. Uma versão mais recente do jogo pode ajudar.", br = "As vozes não estão mais lá. Uma versão mais nova do jogo pode ajudar.", es = "Las voces ya no están ahí. Una versión más reciente del juego puede ayudar." }
 "more.damaged" = { en = "The file arrived damaged and was deleted.", pt = "O ficheiro chegou danificado e foi apagado.", br = "O arquivo chegou danificado e foi apagado.", es = "El archivo ha llegado dañado y se ha borrado." }
