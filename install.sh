@@ -6,6 +6,7 @@
 #
 # Run it again to update. To remove the game, end the line with:  | sh -s -- --uninstall
 # FALATIDE_FROM can name another place with the packages and SHA256SUMS: an address or a folder.
+# FALATIDE_TO can name another folder than Applications on a Mac.
 
 # Everything is in functions, so a download that was cut off does nothing.
 set -eu
@@ -67,9 +68,11 @@ done_installing() {
 }
 
 mac_places() {
+  apps=${FALATIDE_TO:-}
+  [ -z "$apps" ] || return 0
   # An app that is there already stays where it is.
   for apps in /Applications "$HOME/Applications"; do
-    [ -d "$apps/Falatide.app" ] && return
+    [ ! -d "$apps/Falatide.app" ] || return 0
   done
   apps=/Applications
   [ -w "$apps" ] || apps=$HOME/Applications

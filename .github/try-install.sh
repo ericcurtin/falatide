@@ -12,7 +12,7 @@ unset XDG_DATA_HOME
 if [ "$(uname -s)" = Darwin ]; then
   package=falatide-macos.dmg
   saves="$HOME/Library/Application Support/Falatide"
-  game=/Applications/Falatide.app
+  game=${FALATIDE_TO:-/Applications}/Falatide.app
   program=$game/Contents/MacOS/falatide
 else
   package=falatide-linux-$(uname -m).AppImage
