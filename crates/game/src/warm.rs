@@ -269,7 +269,8 @@ fn lift(
         if !m.calm.after(time.delta_secs(), missing.is_none(), &shaders) {
             return;
         }
-        info!("the mist lifts after {:.1} s, and the last to come were {}", m.age, m.missing);
+        let all = shaders.now().0;
+        info!("the mist lifts after {:.1} s, {all} shaders, and the last to come were {}", m.age, m.missing);
         commands.insert_resource(Ready);
     }
     // Long pictures while it lifts must not make it jump.

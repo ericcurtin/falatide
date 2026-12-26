@@ -49,13 +49,14 @@ mod way;
 use bevy::{
     asset::io::AssetSourceId,
     ecs::schedule::{Schedules, SingleThreadedExecutor},
+    light::cluster::GlobalClusterSettings,
     pbr::PbrPlugin,
     prelude::*,
     render::{
         RenderApp, RenderPlugin, RenderStartup,
         batching::gpu_preprocessing::{GpuPreprocessingMode, GpuPreprocessingSupport},
         init_gpu_resource,
-        settings::{InstanceFlags, MemoryHints, RenderCreation, WgpuSettings},
+        settings::{InstanceFlags, MemoryHints, RenderCreation, WgpuLimits, WgpuSettings},
     },
     time::TimeUpdateStrategy,
     window::{MonitorSelection, WindowMode, WindowResolution},
@@ -100,6 +101,9 @@ pub fn run() -> AppExit {
         // Only DirectX needs this, and it costs a pass.
         card.instance_flags.remove(InstanceFlags::VALIDATION_INDIRECT_CALL);
     }
+    // The engine prepares about forty shaders for reflections, air and shade that this game never shows, and a slow
+    // computer needs ten seconds for them. Without such textures it leaves them out.
+    card.constrained_limits = Some(WgpuLimits { max_storage_textures_per_shader_stage: 0, ..WgpuLimits::unlimited() });
     if camera::PHONE {
         card.memory_hints = MemoryHints::Manual { suballocated_device_memory_block_size: 4 << 20..8 << 20 };
     }
@@ -135,7 +139,7 @@ pub fn run() -> AppExit {
             DefaultPlugins
                 .set(if camera::PHONE { threads::few() } else { TaskPoolPlugin::default() })
                 .set(WindowPlugin { primary_window: Some(window), ..default() })
-                .set(PbrPlugin { use_gpu_instance_buffer_builder: !camera::PHONE, ..default() })
+                .set(PbrPlugin { use_gpu_instance_buffer_builder: false, ..default() })
                 .set(RenderPlugin { render_creation: RenderCreation::Automatic(Box::new(card)), ..default() }),
         )
         .add_plugins((
@@ -179,17 +183,20 @@ pub fn run() -> AppExit {
             keyboard::KeyboardPlugin,
         ));
     passes::few(&mut app);
-    if camera::PHONE {
-        // The processor sorts what to draw. `PbrPlugin` was told above, the rest of the engine is here.
-        if let Some(render) = app.get_sub_app_mut(RenderApp) {
-            render.add_systems(
-                RenderStartup,
-                (|mut support: ResMut<GpuPreprocessingSupport>| {
-                    support.max_supported_mode = GpuPreprocessingMode::None
-                })
+    // The processor sorts what to draw: there are so few things that the shaders for it cost more than they save.
+    // `PbrPlugin` was told above, the rest of the engine is here.
+    if let Some(render) = app.get_sub_app_mut(RenderApp) {
+        render.add_systems(
+            RenderStartup,
+            (|mut support: ResMut<GpuPreprocessingSupport>| support.max_supported_mode = GpuPreprocessingMode::None)
                 .after(init_gpu_resource::<GpuPreprocessingSupport>),
-            );
-        }
+        );
+    }
+    // No lamp in the game is a light of the engine.
+    app.add_systems(PreStartup, |all: Option<ResMut<GlobalClusterSettings>>| {
+        all.into_iter().for_each(|mut s| s.gpu_clustering = None);
+    });
+    if camera::PHONE {
         // Most systems take less time than waking another thread for them.
         if let Some(mut all) = app.world_mut().get_resource_mut::<Schedules>() {
             all.iter_mut().for_each(|(_, s)| _ = s.set_executor(SingleThreadedExecutor::new()));
