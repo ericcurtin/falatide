@@ -197,7 +197,7 @@ pub fn package(emulator: bool) -> Result<PathBuf> {
         put(&name, &bytes, entry.compression())?;
     }
     put(&format!("lib/{abi}/libfalatide.so"), &load(&library)?, CompressionMethod::Deflated)?;
-    for file in assets::shipped()? {
+    for file in assets::light()? {
         let shrinks =
             [".glb", ".gltf", ".json", ".ron", ".toml", ".txt", ".ttf", ".otf"].iter().any(|e| file.ends_with(e));
         let how = if shrinks { CompressionMethod::Deflated } else { CompressionMethod::Stored };

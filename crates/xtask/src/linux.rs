@@ -32,7 +32,7 @@ pub fn package() -> Result<Vec<PathBuf>> {
 fn install(program: &Path, usr: &Path) -> Result {
     // The game looks for its assets beside the real place of the program.
     copy(program, &usr.join("lib/falatide/falatide"))?;
-    assets::copy(&usr.join("lib/falatide/assets"))?;
+    assets::copy(&assets::shipped()?, &usr.join("lib/falatide/assets"))?;
     crate::make_dir(&usr.join("bin"))?;
     symlink("../lib/falatide/falatide", usr.join("bin/falatide")).map_err(|e| format!("bin/falatide: {e}"))?;
     let desktop = format!(

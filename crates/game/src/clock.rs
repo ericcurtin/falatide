@@ -73,10 +73,12 @@ fn shots(
     args: Res<Args>,
     time: Res<Time<Real>>,
     mut done: Local<usize>,
+    open: Query<(), With<Screenshot>>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Some(at) = args.shots.get(*done) else {
-        if !args.shots.is_empty() && time.elapsed_secs() > args.shots[args.shots.len() - 1] + 1.5 {
+        // A slow computer needs a while for the last picture.
+        if !args.shots.is_empty() && open.is_empty() {
             exit.write(AppExit::Success);
         }
         return;

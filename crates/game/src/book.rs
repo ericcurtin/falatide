@@ -5,7 +5,7 @@ use crate::args::Args;
 use bevy::{prelude::*, tasks::IoTaskPool};
 use falatide_core::{
     Direction, Lang,
-    progress::{Now, Save},
+    progress::{Now, Save, Settings},
     store::Store,
 };
 use std::{
@@ -22,6 +22,14 @@ pub struct Book {
 pub fn now() -> Now {
     let local = chrono::Local::now();
     Now::at(local.timestamp(), i64::from(local.offset().local_minus_utc()))
+}
+
+/// Changes the language spoken. The one learned always differs from it.
+pub fn speaks(settings: &mut Settings, lang: Lang) {
+    settings.from = lang;
+    if settings.to == lang {
+        settings.to = if lang == Lang::En { Lang::Pt } else { Lang::En };
+    }
 }
 
 /// Where saves live.
@@ -54,8 +62,11 @@ impl Book {
         let kept = !(args.auto || args.film.is_some() || !args.shots.is_empty() || args.life.is_some());
         let store = if kept { Store::at(folder()) } else { Store::memory() };
         let mut save = store.load();
-        if let Some(d) = Direction::new(args.from.unwrap_or(save.settings.from), args.to.unwrap_or(save.settings.to)) {
-            (save.settings.from, save.settings.to) = (d.from(), d.to());
+        if let Some(from) = args.from {
+            speaks(&mut save.settings, from);
+        }
+        if let Some(d) = args.to.and_then(|to| Direction::new(save.settings.from, to)) {
+            save.settings.to = d.to();
         }
         Book { save, store: Arc::new(Mutex::new(store)) }
     }
@@ -87,5 +98,23 @@ impl Book {
                 }
             })
             .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_language_from_the_command_line_counts() {
+        let open = |from, to| {
+            let book = Book::open(&Args { auto: true, from, to, ..default() });
+            (book.from(), book.to())
+        };
+        assert_eq!(open(None, None), (Lang::En, Lang::Pt));
+        assert_eq!(open(Some(Lang::Pt), None), (Lang::Pt, Lang::En));
+        assert_eq!(open(Some(Lang::Pt), Some(Lang::Br)), (Lang::Pt, Lang::Br));
+        assert_eq!(open(Some(Lang::Es), None), (Lang::Es, Lang::Pt));
+        assert_eq!(open(None, Some(Lang::En)), (Lang::En, Lang::Pt));
     }
 }

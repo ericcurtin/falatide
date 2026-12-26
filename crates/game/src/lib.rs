@@ -4,6 +4,7 @@
 #![allow(clippy::too_many_arguments, clippy::type_complexity)]
 
 mod args;
+mod arrival;
 mod book;
 mod camera;
 mod catch;
@@ -40,7 +41,7 @@ pub fn on_android(android: bevy::android::android_activity::AndroidApp) {
 }
 
 /// `FALATIDE_ASSETS`, then `assets` beside the program or here, then the folder where the models are made.
-fn assets() -> String {
+pub fn assets() -> String {
     if cfg!(target_os = "android") {
         return "assets".into();
     }
@@ -106,6 +107,7 @@ pub fn run() -> AppExit {
             music::MusicPlugin,
             ui::UiPlugin,
             catch::CatchPlugin,
+            arrival::ArrivalPlugin,
             clock::ClockPlugin,
         ));
     passes::few(&mut app);

@@ -100,7 +100,7 @@ fn windows() -> Result<PathBuf> {
     let stage = dist().join("windows");
     fresh(&stage)?;
     copy(&program, &stage.join("Falatide.exe"))?;
-    assets::copy(&stage.join("assets"))?;
+    assets::copy(&assets::shipped()?, &stage.join("assets"))?;
     papers(&stage, "host")?;
     write(&stage.join("falatide.ico"), &images::ico())?;
     // Without this mark the installer tool reads the script in an old code page.
@@ -155,7 +155,7 @@ fn macos() -> Result<PathBuf> {
     let app = stage.join("Falatide.app");
     copy(&program, &app.join("Contents/MacOS/falatide"))?;
     write(&app.join("Contents/Resources/falatide.icns"), &images::icns())?;
-    assets::copy(&app.join("Contents/Resources/assets"))?;
+    assets::copy(&assets::shipped()?, &app.join("Contents/Resources/assets"))?;
     papers(&app.join("Contents/Resources"), triple)?;
     let info = plist(&format!(
         "<key>CFBundleIconFile</key><string>falatide</string>
@@ -189,7 +189,7 @@ fn ios(simulator: bool) -> Result<PathBuf> {
     // An ipa is a zip file whose app lies in a folder with this name.
     let app = stage.join(if simulator { "Falatide.app" } else { "Payload/Falatide.app" });
     copy(&program, &app.join("falatide"))?;
-    assets::copy(&app.join("assets"))?;
+    assets::copy(&assets::light()?, &app.join("assets"))?;
     papers(&app, triple)?;
     for (name, size) in [("Icon60@2x", 120), ("Icon60@3x", 180), ("Icon76@2x~ipad", 152), ("Icon83.5@2x~ipad", 167)] {
         write(&app.join(format!("{name}.png")), &images::png(size, Shape::Full))?;

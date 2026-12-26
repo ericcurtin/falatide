@@ -4,12 +4,13 @@
 
 use crate::{
     args::Args,
+    arrival::Asking,
     book::{Book, now},
     camera::{Eye, Gaze, Shot, on_screen},
     paint::{ALL, Colour, Paints},
     person::{Mood, PLACE, Person},
     stage::{Built, Kind, Models, spring, tree},
-    ui::{self, CORAL, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, font, label, paper, press},
+    ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, font, label, paper, press},
     voice::{self, Effect, Say},
 };
 use bevy::{gltf::Gltf, prelude::*, ui::UiScale, window::PrimaryWindow};
@@ -77,7 +78,7 @@ struct Tag(usize);
 
 /// Belongs to the open scene and goes with it.
 #[derive(Component)]
-struct Only(Scene);
+pub struct Only(pub Scene);
 
 #[derive(Component)]
 struct Bubble;
@@ -114,7 +115,6 @@ impl Plugin for CatchPlugin {
             .add_observer(took)
             .add_systems(Startup, begin)
             .add_systems(Update, start.run_if(resource_added::<Built>))
-            .add_systems(OnEnter(Scene::Arrival), arrival)
             .add_systems(OnEnter(Scene::Round), round)
             .add_systems(OnEnter(Scene::Festival), festival)
             .add_systems(
@@ -153,11 +153,11 @@ fn start(mut next: ResMut<NextState<Scene>>, mut colour: ResMut<Colour>, args: R
     next.set(Scene::Arrival);
 }
 
-fn tr(book: &Book, key: &str) -> &'static str {
+pub fn tr(book: &Book, key: &str) -> &'static str {
     interface(key, book.from()).unwrap_or_default()
 }
 
-fn big_button(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, wait: f32) {
+pub fn big_button(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, wait: f32) {
     p.spawn((
         GoOn,
         Tap::default(),
@@ -176,12 +176,12 @@ fn big_button(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, wait: f32
     .with_child(label(text, &fonts.bold, 22.0, INK));
 }
 
-fn paper_button(c: Color) -> impl Bundle {
+pub fn paper_button(c: Color) -> impl Bundle {
     (BackgroundColor(c), BoxShadow::new(Color::srgba(0.07, 0.09, 0.22, 0.30), px(0), px(6), px(-1), px(14)))
 }
 
 /// The whole screen, with its parts at the top and at the bottom.
-fn whole(align_items: AlignItems) -> Node {
+pub fn whole(align_items: AlignItems) -> Node {
     Node {
         width: percent(100),
         height: percent(100),
@@ -190,44 +190,6 @@ fn whole(align_items: AlignItems) -> Node {
         align_items,
         ..default()
     }
-}
-
-fn arrival(
-    mut commands: Commands,
-    fonts: Res<Fonts>,
-    book: Res<Book>,
-    mut gaze: ResMut<Gaze>,
-    mut people: Query<&mut Person>,
-) {
-    gaze.want = [
-        Shot::new(Vec3::new(0.0, 1.45, -0.6), 9.6, 0.05, 0.14),
-        Shot::new(Vec3::new(-0.9, 1.35, -0.6), 9.2, 0.10, 0.12),
-    ];
-    for mut p in &mut people {
-        p.act = Some("wave");
-        p.mood = Mood::Glad;
-    }
-    commands.spawn((Only(Scene::Arrival), Free, whole(AlignItems::Stretch), Pickable::IGNORE)).with_children(|p| {
-        // In the middle above the town, or beside it.
-        let title = Node { flex_direction: FlexDirection::Column, max_width: px(350), row_gap: px(6), ..default() };
-        let tall = Node {
-            align_items: AlignItems::Center,
-            align_self: AlignSelf::Center,
-            margin: UiRect::top(px(34)),
-            ..title.clone()
-        };
-        let wide = Node { align_items: AlignItems::Start, margin: UiRect::new(px(44), px(0), px(34), px(0)), ..title };
-        p.spawn((tall.clone(), Fits { tall, wide }, Pickable::IGNORE)).with_children(|p| {
-            p.spawn((Moves::up(0.3), ui::unseen(), label("Falatide", &fonts.bold, 58.0, INK)));
-            let text = tr(&book, "first.title");
-            p.spawn((Moves::up(0.7), ui::unseen(), label(text, &fonts.text, 19.0, INK)));
-        });
-        let tall = Node { margin: UiRect::bottom(px(30)), align_self: AlignSelf::Center, ..default() };
-        let wide =
-            Node { margin: UiRect::new(px(44), px(0), px(0), px(40)), align_self: AlignSelf::Start, ..default() };
-        p.spawn((tall.clone(), Fits { tall, wide }, Pickable::IGNORE))
-            .with_children(|p| big_button(p, &fonts, tr(&book, "first.go"), 1.1));
-    });
 }
 
 fn round(
@@ -845,6 +807,7 @@ fn back(
     now: Res<State<Scene>>,
     mut next: ResMut<NextState<Scene>>,
     mut book: ResMut<Book>,
+    mut asking: ResMut<Asking>,
     mut exit: MessageWriter<AppExit>,
 ) {
     if !(keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::BrowserBack)) {
@@ -857,6 +820,9 @@ fn back(
             next.set(Scene::Arrival);
         }
         Scene::Festival => next.set(Scene::Arrival),
+        // Out of a question first.
+        _ if *asking == Asking::Learns => *asking = Asking::Speaks,
+        _ if *asking == Asking::Speaks && book.save.started => *asking = Asking::Nothing,
         _ => _ = exit.write(AppExit::Success),
     }
 }

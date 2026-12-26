@@ -2,7 +2,7 @@
 //! Puts the models of a place into the world and gives them our own material.
 
 use crate::{
-    camera::Eye,
+    camera::{Eye, PHONE},
     paint::{self, Colour, Glass, Paint, Paints, Shade, Sky, Water},
 };
 use bevy::{
@@ -89,8 +89,17 @@ fn load(
     commands.insert_resource(Models {
         place: server.load("models/harbour.glb"),
         parts: server.load("models/harbour-parts.glb"),
-        person: server.load("models/lia.glb"),
+        person: server.load(model("lia")),
     });
+}
+
+/// The file of a person. Computers take the finer one when it is there.
+fn model(name: &str) -> String {
+    let fine = format!("models/{name}-fine.glb");
+    if !PHONE && std::path::Path::new(&crate::assets()).join(&fine).is_file() {
+        return fine;
+    }
+    format!("models/{name}.glb")
 }
 
 /// When a part comes back, and how it moves.
