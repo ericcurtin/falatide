@@ -7,9 +7,11 @@ mod course;
 #[cfg(test)]
 mod cut;
 pub mod fsrs;
+mod kept;
 pub mod lang;
 pub mod path;
 pub mod plan;
+pub mod play;
 pub mod progress;
 pub mod rng;
 pub mod round;

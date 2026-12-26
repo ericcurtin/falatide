@@ -50,6 +50,10 @@ impl Course {
         self.units.iter().find(|u| u.id == id)
     }
 
+    pub fn word(&self, id: &str) -> Option<&Word> {
+        self.words().find(|w| w.id == id)
+    }
+
     pub fn words(&self) -> impl Iterator<Item = &Word> {
         self.units.iter().flat_map(|u| &u.words)
     }
@@ -138,6 +142,36 @@ impl Course {
     }
 }
 
+impl Talk {
+    pub fn step(&self, id: &str) -> Option<&Step> {
+        self.steps.iter().find(|s| s.id == id)
+    }
+
+    /// The steps that can follow `id`, with itself.
+    fn from(&self, id: &str) -> Vec<&Step> {
+        let mut out: Vec<&Step> = self.step(id).into_iter().collect();
+        let mut at = 0;
+        while let Some(step) = out.get(at).copied() {
+            for next in step.choices.iter().filter_map(|c| self.step(&c.go)) {
+                if out.iter().all(|s| s.id != next.id) {
+                    out.push(next);
+                }
+            }
+            at += 1;
+        }
+        out
+    }
+
+    fn can_end(&self, id: &str) -> bool {
+        self.from(id).iter().any(|s| s.ending.is_some())
+    }
+
+    /// The endings that `id` can lead to.
+    pub fn endings(&self, id: &str) -> Vec<(&str, Ending)> {
+        self.from(id).into_iter().filter_map(|s| Some((s.id.as_str(), s.ending?))).collect()
+    }
+}
+
 /// A letter line as text before the blank, accepted answers, and text after it.
 pub fn blank(line: &Text, lang: Lang) -> Option<(String, Vec<String>, String)> {
     let raw = match lang {
@@ -192,6 +226,9 @@ fn check_talk(talk: &Talk, say: &mut dyn FnMut(String)) {
         if !reached.contains(step.id.as_str()) {
             say(format!("talk never reaches {}", step.id));
         }
+        if !talk.can_end(&step.id) {
+            say(format!("talk has no way out of {}", step.id));
+        }
         let fits = if step.ending.is_some() { step.choices.is_empty() } else { (2..=3).contains(&step.choices.len()) };
         if !fits {
             say(format!("talk step {} needs 2 or 3 choices, or an ending and none", step.id));
@@ -221,8 +258,13 @@ mod tests {
         unit.lines[1].es = "Hola!".into();
         unit.talk.steps[0].choices[0].go = "nowhere".into();
         unit.letter.lines[0].pt = "Olá, Lia!".into();
+        for choice in &mut course.units[1].talk.steps[1].choices {
+            choice.go = "b".into();
+        }
         let text = course.problems().join("\n");
-        for part in ["uses tea-cosy", "opening ¿ or ¡", "leads to nowhere", "needs one [blank] in pt"] {
+        for part in
+            ["uses tea-cosy", "opening ¿ or ¡", "leads to nowhere", "needs one [blank] in pt", "no way out of b"]
+        {
             assert!(text.contains(part), "{part} not in\n{text}");
         }
     }

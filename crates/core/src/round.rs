@@ -3,17 +3,22 @@
 
 use crate::{
     answer,
-    content::{blank, is_new, Course, Hint, Kind, Line, Notice, Order, Skill, Talk, Text, Word},
+    content::{a1, blank, is_new, Course, Hint, Kind, Line, Notice, Order, Skill, Talk, Text, Word},
     fsrs::Grade,
-    path::{Game, Stop},
+    kept::Kept,
+    path::{Game, Stop, CHECKPOINT},
     progress::{Journey, Now},
     rng::Rng,
     Direction, Lang,
 };
-use std::collections::BTreeSet;
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::OnceLock,
+};
 
 /// What the player is given.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Cue {
     /// A clip, by id. Its text appears after the answer, or at once without sound.
     Hear(String),
@@ -84,7 +89,9 @@ pub enum Meet {
     Tip(&'static str),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+/// Kept in a save by the ids of its parts.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(into = "Kept", try_from = "Kept")]
 pub struct Round {
     pub game: Game,
     /// The stop and stage it belongs to. Reviews and the exam have none.
@@ -115,6 +122,14 @@ impl Maker<'_> {
         self.direction.from()
     }
 
+    pub fn next(&mut self, next: Next) -> Round {
+        match next {
+            Next::Stage(at, stage) => self.stage(at, stage),
+            Next::HighTide => self.high_tide(),
+            Next::Exam => self.exam(),
+        }
+    }
+
     pub fn stage(&mut self, at: usize, stage: usize) -> Round {
         let stop = &self.stops[at];
         let game = stop.games()[stage];
@@ -124,7 +139,7 @@ impl Maker<'_> {
             meet.push(Meet::Word { word, line: self.example(stop, word) });
         }
         let points = stop.points();
-        if let Some(point) = points.get(stage) {
+        if let Some(point) = points.get(stage).filter(|_| stage < 4) {
             let mut tips = vec![*point];
             if stage == 3 {
                 tips.extend(&points[4..]);
@@ -299,7 +314,11 @@ impl Maker<'_> {
             let of = |inside: bool| -> Vec<&'static Word> {
                 pool.iter()
                     .copied()
-                    .filter(|w| w.group.is_some() && (w.group.as_deref() == Some(group)) == inside)
+                    .filter(|w| match w.group.as_deref() {
+                        Some(g) if inside => g == group,
+                        Some(g) => g != group && !are_kin(g, group),
+                        None => false,
+                    })
                     .collect()
             };
             let (mut same, other) = (of(true), of(false));
@@ -377,7 +396,8 @@ impl Maker<'_> {
         self.rng.shuffle(&mut lines);
         let mut tasks = Vec::new();
         for (i, line) in lines.into_iter().take(12).enumerate() {
-            tasks.push(if i % 3 == 2 { self.build(line) } else { Task::Say { line } });
+            let long = pieces(line.text().get(self.to())).len() >= 2;
+            tasks.push(if i % 3 == 2 && long { self.build(line) } else { Task::Say { line } });
         }
         tasks
     }
@@ -558,6 +578,68 @@ impl Maker<'_> {
     }
 }
 
+/// Groups that overlap: an apple is food too, so it is never the odd one among food.
+const KIN: [&[&str]; 21] = [
+    &["animal", "food"],
+    &["clothes", "face"],
+    &["door", "state"],
+    &["feel", "wish"],
+    &["media", "music", "party"],
+    &["media", "school-thing", "trip"],
+    &["size-heat", "weather", "illness"],
+    &["time", "number", "amount"],
+    &["food", "fruit", "drink", "meal", "dishes", "shopping", "packing", "amount"],
+    &["people", "person", "family", "job", "party", "all", "looks", "character"],
+    &["home", "room", "furniture", "dishes", "door", "building", "lamp-room"],
+    &[
+        "place",
+        "building",
+        "travel-place",
+        "workplace",
+        "shopping",
+        "shore",
+        "land",
+        "map",
+        "direction",
+        "trip",
+        "home",
+    ],
+    &["time", "part-of-day", "weekday", "month", "season", "how-often", "past", "morning-routine"],
+    &["number", "amount", "how-many", "money", "details", "all"],
+    &["papers", "form", "details", "writing", "school-thing", "post", "media", "talk", "talking", "language"],
+    &["looks", "character", "feeling", "state", "size-heat", "how", "colour", "face", "body", "illness"],
+    &["greeting", "polite", "wish", "talking", "contact", "party"],
+    &["free-time-verb", "activity", "sport", "music", "movement", "way", "morning-routine", "happen", "travel-place"],
+    &["talking", "writing", "contact", "mind", "feel", "paying", "activity", "happen", "shopping", "trip", "movement"],
+    &["weather", "sky", "land", "season", "shore", "animal", "lamp-room"],
+    &["country", "language", "place", "land", "map", "workplace"],
+];
+
+fn are_kin(a: &str, b: &str) -> bool {
+    KIN.iter().any(|kin| kin.contains(&a) && kin.contains(&b))
+}
+
+/// What to play now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Next {
+    /// The stop, by its place, and the stage.
+    Stage(usize, usize),
+    HighTide,
+    Exam,
+}
+
+/// Words that are due come first once they fill a round, but never twice in a row while there is
+/// something new: whoever forgets a lot still gets on. `last` is the game played before.
+pub fn what_next(stops: &[Stop], journey: &Journey, now: Now, last: Option<Game>) -> Next {
+    let at = stops.iter().position(|s| !s.is_passed(journey));
+    let tide = count_due(stops, journey, now) >= REVIEW && last != Some(Game::HighTide);
+    match at {
+        _ if tide => Next::HighTide,
+        Some(at) => Next::Stage(at, stops[at].next_stage(journey).unwrap_or(CHECKPOINT)),
+        None => Next::Exam,
+    }
+}
+
 /// Puts single words between the main tasks of a game, starting with a word, so that a round has
 /// one rhythm from start to end and words come up before the tasks that need them pile up.
 fn weave(words: Vec<Task>, main: Vec<Task>) -> Vec<Task> {
@@ -575,17 +657,28 @@ fn weave(words: Vec<Task>, main: Vec<Task>) -> Vec<Task> {
 
 /// Words due for review in a journey.
 pub fn count_due(stops: &[Stop], journey: &Journey, now: Now) -> usize {
-    let due = |w: &&&Word| journey.is_due(&w.id, now) || journey.is_due(&format!("{}!", w.id), now);
+    let due =
+        |w: &&&Word| journey.knows(&w.id) && (journey.is_due(&w.id, now) || journey.is_due(&format!("{}!", w.id), now));
     stops.iter().flat_map(|s| &s.words).filter(due).count()
 }
 
 /// Two words that share an accepted text in either language cannot stand side by side.
 fn clash(a: &Word, b: &Word, direction: Direction) -> bool {
     [direction.from(), direction.to()].into_iter().any(|lang| {
-        let (a, b) = (a.text(), b.text());
-        let of = |t: &Text| t.all(lang).map(|t| answer::words(t).join(" ")).collect::<BTreeSet<_>>();
-        !of(&a).is_disjoint(&of(&b))
+        let (a, b) = (spellings(a, lang), spellings(b, lang));
+        a.iter().any(|t| b.contains(t))
     })
+}
+
+/// The accepted texts of a word of the course without case and punctuation. Making a round compares
+/// thousands of them.
+fn spellings(word: &Word, lang: Lang) -> &'static [String] {
+    static ALL: OnceLock<HashMap<&str, [Vec<String>; Lang::ALL.len()]>> = OnceLock::new();
+    let all = ALL.get_or_init(|| {
+        let of = |w: &Word| Lang::ALL.map(|lang| w.text().all(lang).map(|t| answer::words(t).join(" ")).collect());
+        a1().words().map(|w| (w.id.as_str(), of(w))).collect()
+    });
+    all.get(word.id.as_str()).map_or(&[], |w| w[lang as usize].as_slice())
 }
 
 /// The movable pieces of a sentence: words without the punctuation around them. A capital that only
@@ -691,7 +784,7 @@ pub fn hint(task: &Task) -> Option<Hint> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{content::a1, path::stops, path::STAGES, progress::Tally};
+    use crate::{path::stops, path::STAGES, progress::Tally};
 
     fn now(day: i64) -> Now {
         Now { secs: day * 86_400 + 40_000, day }

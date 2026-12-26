@@ -3,18 +3,13 @@
 
 use falatide_core::{
     content::{a1, interface, spoken, Skill, Text},
-    fsrs::Grade,
-    path::{open_stops, stops, Game, CHECKPOINT, PASS, STAGES},
-    progress::{Now, Save, Tally},
+    path::{stops, CHECKPOINT},
+    progress::Now,
     rng::Rng,
-    round::{count_due, Maker, Round},
+    round::Maker,
     Direction, Lang,
 };
 use std::collections::{BTreeMap, BTreeSet};
-
-fn now(day: i64, secs: i64) -> Now {
-    Now { secs: day * 86_400 + 36_000 + secs, day }
-}
 
 #[test]
 fn the_course_is_complete() {
@@ -37,8 +32,14 @@ fn coverage() -> BTreeMap<&'static str, (Skill, Vec<&'static str>, Vec<&'static 
         a1().can_do.iter().map(|c| (c.id.as_str(), (c.skill, Vec::new(), Vec::new()))).collect();
     for (at, stop) in all.iter().enumerate() {
         let journey = Default::default();
-        let mut maker =
-            Maker { course: a1(), stops: &all, direction, journey: &journey, now: now(1, 0), rng: Rng::new(1) };
+        let mut maker = Maker {
+            course: a1(),
+            stops: &all,
+            direction,
+            journey: &journey,
+            now: Now { secs: 86_400, day: 1 },
+            rng: Rng::new(1),
+        };
         let test: Vec<Skill> = maker.stage(at, CHECKPOINT).tasks.iter().map(|t| t.skill()).collect();
         for id in &stop.units[0].can_do {
             let (skill, taught, tested) = out.get_mut(id.as_str()).expect("a known can-do");
@@ -173,79 +174,4 @@ fn what_is_happening_now_is_said_as_each_country_says_it() {
         }
     }
     none(found);
-}
-
-/// Plays rounds until the exam is passed: 88% right, two sittings a day.
-fn play_through(direction: Direction) -> (Save, i64) {
-    let all = stops(a1(), direction);
-    let mut save = Save::default();
-    (save.settings.from, save.settings.to) = (direction.from(), direction.to());
-    let mut dice = Rng::new(42);
-    for day in 0..400 {
-        for sitting in 0..8 {
-            let at = now(day, sitting * 1200);
-            let blank = Default::default();
-            let journey = save.journey().unwrap_or(&blank).clone();
-            let open = open_stops(&all, &journey) - 1;
-            let mut maker =
-                Maker { course: a1(), stops: &all, direction, journey: &journey, now: at, rng: Rng::new(dice.roll()) };
-            let done = all.iter().all(|s| s.is_passed(&journey));
-            let round: Round = if count_due(&all, &journey, at) >= 14 {
-                maker.high_tide()
-            } else if done {
-                maker.exam()
-            } else {
-                maker.stage(open, all[open].next_stage(&journey).unwrap_or(CHECKPOINT))
-            };
-            let mut tally = Tally { met: round.meet.len() as u32, ..Tally::default() };
-            for task in &round.tasks {
-                let right = dice.below(100) < 88;
-                for key in task.keys() {
-                    save.journey_mut().learn(&key, if right { Grade::Good } else { Grade::Again }, at);
-                }
-                *(if right { &mut tally.right } else { &mut tally.wrong }) += 1;
-            }
-            tally.combo = tally.right / 2;
-            tally.seconds =
-                7 * round.tasks.len() as u32 + 8 * round.meet.len() as u32 + if round.talk.is_some() { 90 } else { 0 };
-            let percent = (tally.right * 100 / (tally.right + tally.wrong).max(1)) as u8;
-            let passed = percent >= PASS;
-            let mut first = false;
-            if let Some((stop, stage)) = round.at {
-                if stage != CHECKPOINT || passed {
-                    first = save.journey_mut().finish(stop, stage);
-                    if stage == CHECKPOINT {
-                        save.journey_mut().passed.insert(stop.into(), percent);
-                    }
-                }
-            }
-            save.finish_round(&tally, first, at);
-            if round.game == Game::Exam && passed {
-                save.journey_mut().exam = Some(percent);
-                return (save, day + 1);
-            }
-        }
-    }
-    panic!("{} was not finished in 400 days", direction.key());
-}
-
-#[test]
-fn a_player_finishes_a1() {
-    let (save, days) = play_through(Direction::DEFAULT);
-    let journey = save.journey().unwrap();
-    assert_eq!(journey.words(), a1().words().count(), "every word was practised");
-    assert!(journey.stages.values().all(|bits| *bits == (1 << STAGES) - 1));
-    assert_eq!(save.streak.days as i64, days);
-    let hours = falatide_core::plan::hours_done(&save);
-    println!("finished in {days} days and {hours:.0} hours");
-    assert!((10.0..90.0).contains(&hours), "{hours} hours");
-}
-
-#[test]
-fn the_contrast_course_is_shorter_and_can_be_finished() {
-    let (save, days) = play_through(Direction::new(Lang::Br, Lang::Pt).unwrap());
-    let (_, full) = play_through(Direction::new(Lang::En, Lang::Br).unwrap());
-    let words = save.journey().unwrap().words();
-    println!("contrast: {words} words in {days} days, full course {full} days");
-    assert!(days < full && words < 400);
 }

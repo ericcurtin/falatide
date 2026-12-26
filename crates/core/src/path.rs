@@ -6,9 +6,10 @@ use crate::{
     progress::Journey,
     Direction,
 };
+use serde::{Deserialize, Serialize};
 
 /// What a stop on the way is played as.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Game {
     /// Catch the word you hear before the tide takes it.
     Catch,

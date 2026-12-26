@@ -1,0 +1,324 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Players who give real answers to real rounds, in every direction, until the exam is passed; and
+//! one who presses anything at all.
+
+use falatide_core::{
+    content::a1,
+    path::{stops, Game, Stop, PASS, STAGES},
+    plan::hours_done,
+    play::{endings, Answer, End, Mark, Moment, Note, Outcome, Play, Said},
+    progress::{Journey, Now, Points, Save},
+    rng::Rng,
+    round::{pieces, what_next, Maker, Round, Task},
+    Direction,
+};
+
+fn now(day: i64, secs: i64) -> Now {
+    Now { secs: day * 86_400 + 36_000 + secs, day }
+}
+
+fn save(direction: Direction) -> Save {
+    let mut save = Save::default();
+    (save.settings.from, save.settings.to) = (direction.from(), direction.to());
+    save
+}
+
+fn make(all: &[Stop], save: &Save, seed: u64, at: Now, run: impl FnOnce(&mut Maker) -> Round) -> Play {
+    let blank = Journey::default();
+    let direction = save.direction();
+    let journey = save.journey().unwrap_or(&blank);
+    let mut maker = Maker { course: a1(), stops: all, direction, journey, now: at, rng: Rng::new(seed) };
+    Play::new(run(&mut maker), direction, &save.settings)
+}
+
+fn plain(text: &str) -> String {
+    let base = |c| match c {
+        'á' | 'à' | 'â' | 'ã' => 'a',
+        'é' | 'ê' => 'e',
+        'í' => 'i',
+        'ó' | 'ô' | 'õ' => 'o',
+        'ú' | 'ü' => 'u',
+        'ç' => 'c',
+        'ñ' => 'n',
+        c => c,
+    };
+    text.to_lowercase().chars().map(base).collect()
+}
+
+struct Bot {
+    /// Right answers in percent.
+    skill: usize,
+    accents: bool,
+    dice: Rng,
+    /// Right answers that were refused because, without accents, they are another word.
+    refused: usize,
+}
+
+impl Bot {
+    fn new(skill: usize) -> Bot {
+        Bot { skill, accents: true, dice: Rng::new(42), refused: 0 }
+    }
+
+    fn other(&mut self, right: usize, count: usize) -> usize {
+        (right + 1 + self.dice.below(count - 1)) % count
+    }
+
+    /// One step of a round. False when nothing is left to do.
+    fn step(&mut self, play: &mut Play, save: &mut Save, at: Now) -> bool {
+        let good = self.dice.below(100) < self.skill;
+        let to = play.direction().to();
+        let task = match play.now() {
+            Moment::Done => return false,
+            Moment::Meet(_) => return play.next(7.0),
+            Moment::Talk(ask) if ask.choices.is_empty() => return play.next(5.0),
+            Moment::Talk(ask) => {
+                let count = ask.choices.len();
+                let journey = save.journey().cloned().unwrap_or_default();
+                let new = (0..count).find(|i| play.is_unseen(*i, &journey));
+                let choice = new.unwrap_or_else(|| self.dice.below(count));
+                return play.answer(save, Answer::Choose(choice), 12.0, at).is_some();
+            }
+            Moment::Task(ask) => ask.task.clone(),
+        };
+        let seconds = match &task {
+            Task::Pick { .. } | Task::Find { .. } | Task::Odd { .. } => 2.0 + self.dice.below(60) as f32 / 10.0,
+            Task::Write { .. } | Task::Fill { .. } | Task::Say { .. } => 10.0,
+            Task::Build { .. } | Task::Serve { .. } | Task::Notice { .. } => 20.0,
+        };
+        let mut typed = String::new();
+        let mut choose =
+            |right: usize, count: usize| Answer::Choose(if good { right } else { self.other(right, count) });
+        let answer = match &task {
+            Task::Pick { options, right, .. } | Task::Odd { options, right } => choose(*right, options.len()),
+            Task::Notice { options, right, .. } => choose(*right, options.len()),
+            Task::Find { word, among } => choose(among.iter().position(|w| w.id == word.id).unwrap(), among.len()),
+            Task::Build { line, pieces: all } => {
+                play.laid().to_vec().into_iter().for_each(|p| assert!(play.lift(p)));
+                for piece in pieces(line.text().get(to)) {
+                    let place = (0..all.len()).find(|i| all[*i] == piece && !play.laid().contains(i));
+                    assert!(play.lay(place.expect("the piece is there")));
+                }
+                if !good {
+                    // The pieces left over fit no accepted sentence.
+                    let last = *play.laid().last().unwrap();
+                    let left = (0..all.len()).find(|i| !play.laid().contains(i)).unwrap();
+                    assert!(play.lift(last) && play.lay(left));
+                }
+                Answer::Ready
+            }
+            Task::Serve { order, shelf } => {
+                for thing in play.tray().keys().copied().collect::<Vec<_>>() {
+                    while play.take(thing) {}
+                }
+                for item in &order.items {
+                    let thing = shelf.iter().position(|w| w.id == item.word).unwrap();
+                    (0..item.count).for_each(|_| assert!(play.put(thing)));
+                }
+                if !good {
+                    let thing = self.dice.below(shelf.len());
+                    assert!(play.put(thing));
+                }
+                Answer::Ready
+            }
+            Task::Write { .. } | Task::Fill { .. } => {
+                typed = match &task {
+                    Task::Write { word } => word.text().get(to).to_string(),
+                    Task::Fill { answers, .. } => answers[self.dice.below(answers.len())].clone(),
+                    _ => unreachable!(),
+                };
+                if !good {
+                    typed = "zzz".into();
+                } else if !self.accents {
+                    typed = plain(&typed);
+                }
+                Answer::Type(typed.clone())
+            }
+            Task::Say { .. } => Answer::Said(if good { Said::Good } else { Said::Close }),
+        };
+        let out = play.answer(save, answer, seconds, at).expect("an answer that fits");
+        let right = matches!(out.mark, Mark::Right | Mark::Noted);
+        if good && !right {
+            assert!(!self.accents && matches!(out.note, Some(Note::Another(_))), "{typed} {task:?} {out:?}");
+            self.refused += 1;
+        }
+        assert!(good || !right || matches!(task, Task::Say { .. }), "{task:?} {out:?}");
+        play.spend(3.0);
+        true
+    }
+
+    fn play(&mut self, mut play: Play, save: &mut Save, at: Now) -> (Play, End) {
+        while self.step(&mut play, save, at) {}
+        let end = play.finish(save, at).expect("everything is done");
+        (play, end)
+    }
+}
+
+struct Finished {
+    save: Save,
+    days: i64,
+    exams: u32,
+    failed: u32,
+    refused: usize,
+}
+
+/// Plays until the exam is passed, eight rounds a day.
+fn play_through(direction: Direction, mut bot: Bot) -> Finished {
+    let all = stops(a1(), direction);
+    let mut save = save(direction);
+    let (mut exams, mut failed, mut last) = (0, 0, None);
+    for day in 0..500 {
+        for sitting in 0..8 {
+            let at = now(day, sitting * 1200);
+            let next = what_next(&all, save.journey().unwrap_or(&Journey::default()), at, last);
+            let play = make(&all, &save, bot.dice.roll(), at, |maker| maker.next(next));
+            last = Some(play.round().game);
+            let (play, end) = bot.play(play, &mut save, at);
+            failed += u32::from(play.round().game == Game::Checkpoint && !end.passed);
+            exams += u32::from(play.round().game == Game::Exam);
+            if end.exam.is_some() && end.passed {
+                return Finished { save, days: day + 1, exams, failed, refused: bot.refused };
+            }
+        }
+    }
+    panic!("{} was not finished in 500 days", direction.key());
+}
+
+/// What everybody who finishes has done, whatever the way.
+fn check(direction: Direction, end: &Finished, name: &str) {
+    let key = direction.key();
+    let journey = end.save.journey().unwrap();
+    let hours = hours_done(&end.save);
+    println!(
+        "{key} {name}: {} days, {hours:.0} hours, {} words, {} tests failed, exam {}% at try {}, {} refused",
+        end.days,
+        journey.words(),
+        end.failed,
+        journey.exam.unwrap(),
+        end.exams,
+        end.refused
+    );
+    for stop in stops(a1(), direction) {
+        assert!(stop.words.iter().all(|w| journey.knows(&w.id)), "{key} {}: a word was never practised", stop.id);
+        assert_eq!(journey.stages[stop.id], (1 << STAGES) - 1, "{key} {}", stop.id);
+        assert!(journey.passed[stop.id] >= PASS, "{key} {}", stop.id);
+        let practised = |p: &&str| journey.knows(&format!("#{p}"));
+        assert!(direction.is_contrast() || stop.points().iter().all(practised), "{key} {}", stop.id);
+        assert!(stop.units.iter().any(|u| endings(&u.id, &u.talk, journey).iter().any(|e| e.2)), "{key} {}", stop.id);
+    }
+    assert!(journey.exam.unwrap() >= PASS);
+    assert_eq!(end.save.streak.days as i64, end.days);
+    let (hours_ok, days_ok) = if direction.is_contrast() { (2.0..20.0, 5..30) } else { (12.0..90.0, 30..120) };
+    assert!(hours_ok.contains(&hours) && days_ok.contains(&end.days), "{key} {name}: {hours} hours, {} days", end.days);
+}
+
+#[test]
+fn a_good_player_finishes_a1_in_every_direction() {
+    let days = |contrast| -> Vec<i64> {
+        std::thread::scope(|scope| {
+            let runs: Vec<_> = Direction::all()
+                .filter(|d| d.is_contrast() == contrast)
+                .map(|d| scope.spawn(move || (d, play_through(d, Bot::new(88)))))
+                .collect();
+            let ends = runs.into_iter().map(|r| r.join().unwrap());
+            ends.map(|(d, end)| (check(d, &end, "good"), end.days).1).collect()
+        })
+    };
+    let (full, contrast) = (days(false), days(true));
+    assert_eq!((full.len(), contrast.len()), (10, 2));
+    assert!(contrast.iter().max() < full.iter().min(), "the contrast course is shorter");
+}
+
+#[test]
+fn a_weak_player_finishes_a1_too() {
+    let end = play_through(Direction::DEFAULT, Bot::new(70));
+    check(Direction::DEFAULT, &end, "weak");
+}
+
+#[test]
+fn a_player_without_accents_finishes_a1() {
+    let end = play_through(Direction::DEFAULT, Bot { accents: false, ..Bot::new(88) });
+    check(Direction::DEFAULT, &end, "without accents");
+    let typed: u32 = end.save.days.values().map(|d| d.typed).sum();
+    assert!(end.refused * 50 < typed as usize, "{} of {typed} refused", end.refused);
+}
+
+/// Presses anything: answers of every kind, fitting or not, with the game sent away now and then.
+fn press_anything(play: Play, save: &mut Save, dice: &mut Rng, at: Now) {
+    let mut play = play;
+    let tasks = play.round().tasks.len();
+    let (mut points, mut answers, mut presses) = (0, 0, 0);
+    while play.now() != Moment::Done {
+        presses += 1;
+        assert!(presses < 60_000, "a round without an end: {:?}", play.now());
+        let near = |dice: &mut Rng| dice.below(9);
+        let out: Option<Outcome> = match dice.below(16) {
+            0..=2 => play.answer(save, Answer::Choose(near(dice)), dice.below(30) as f32, at),
+            3 => play.answer(save, Answer::Ready, -1.0, at),
+            4 => {
+                let unit = dice.pick(&a1().units).unwrap();
+                let typed = ["", " ", "¿?", "🦀", "o", "a\u{301}"].map(String::from).into_iter();
+                let words = unit.words.iter().take(9).map(|w| w.text().get(save.settings.to).to_string());
+                let typed: Vec<String> = typed.chain(words).collect();
+                play.answer(save, Answer::Type(dice.pick(&typed).unwrap().clone()), f32::NAN, at)
+            }
+            5 => {
+                let said = [Said::Good, Said::Close, Said::Skipped][dice.below(3)];
+                play.answer(save, Answer::Said(said), 4.0, at)
+            }
+            6 => play.answer(save, Answer::TimeOut, f32::INFINITY, at),
+            7..=9 => (play.lay(near(dice)), None).1,
+            10 => (play.lift(near(dice)), None).1,
+            11 | 12 => (play.put(near(dice)), None).1,
+            13 => (play.take(near(dice)), None).1,
+            14 => (play.next(2.0), None).1,
+            _ if dice.below(4) == 0 => (play.help(), None).1,
+            _ => {
+                if dice.below(8) == 0 {
+                    let text = serde_json::to_string(&play).unwrap();
+                    let back: Play = serde_json::from_str(&text).unwrap();
+                    assert_eq!(back, play);
+                    play = back;
+                }
+                None
+            }
+        };
+        if let Some(out) = out {
+            answers += 1;
+            points += out.points;
+            assert_eq!(out.answer.is_none(), out.mark == Mark::Near);
+            assert!(out.answer.is_none_or(|a| !a.text.is_empty() && !a.meaning.is_empty()));
+            assert!(out.mark != Mark::Near || out.learned.is_empty());
+        }
+    }
+    let talk = play.round().talk.map_or(0, |(_, t)| t.steps.len());
+    assert!(answers <= 4 * tasks + talk, "{answers} answers to {tasks} tasks");
+    assert_eq!(play.results().len(), tasks);
+    let end = play.finish(save, at).unwrap();
+    let sum = Points::of(&end.tally, false);
+    assert_eq!(points, sum.right, "the points add up");
+    assert!(end.percent.is_none_or(|p| p <= 100) && play.finish(save, at).is_none(), "booked once");
+}
+
+#[test]
+fn anything_may_be_pressed_at_any_time() {
+    let run = |direction: Direction| {
+        let all = stops(a1(), direction);
+        let mut save = save(direction);
+        let mut dice = Rng::new(9);
+        for (i, at) in (0..all.len()).enumerate() {
+            for stage in 0..STAGES {
+                save.settings.calm = dice.below(3) == 0;
+                let play = make(&all, &save, dice.roll(), now(i as i64, 0), |m| m.stage(at, stage));
+                press_anything(play, &mut save, &mut dice, now(i as i64, stage as i64 * 900));
+            }
+        }
+        for seed in 0..4 {
+            let at = now(60 + seed, 0);
+            for round in [|m: &mut Maker| m.high_tide(), |m: &mut Maker| m.exam(), |m: &mut Maker| m.adrift()] {
+                let play = make(&all, &save, seed as u64, at, round);
+                press_anything(play, &mut save, &mut dice, at);
+            }
+        }
+    };
+    std::thread::scope(|scope| Direction::all().for_each(|d| _ = scope.spawn(move || run(d))));
+}

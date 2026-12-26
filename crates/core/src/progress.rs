@@ -3,6 +3,7 @@
 
 use crate::{
     fsrs::{Grade, Memory},
+    play::Play,
     rng::Rng,
     Direction, Lang,
 };
@@ -95,7 +96,7 @@ pub struct Journey {
     pub passed: BTreeMap<String, u8>,
     /// Endings seen, as `unit-step`.
     pub endings: BTreeSet<String>,
-    /// Best mock exam result in percent.
+    /// Best result in percent of a passed mock exam.
     pub exam: Option<u8>,
 }
 
@@ -293,9 +294,12 @@ pub fn quests(day: i64) -> [Quest; 3] {
 pub const QUEST_XP: u32 = 40;
 
 /// How a round went, as counted by the game.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Tally {
     pub right: u32,
+    /// Right with help, at the second try or when it came back.
+    pub half: u32,
     pub wrong: u32,
     pub combo: u32,
     pub heard: u32,
@@ -304,6 +308,9 @@ pub struct Tally {
     pub reviewed: u32,
     pub seconds: u32,
 }
+
+pub const RIGHT: u32 = 10;
+pub const HALF: u32 = 5;
 
 /// Points for a round, part by part, as shown to the player.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -315,13 +322,13 @@ pub struct Points {
 }
 
 impl Points {
-    /// 10 for a right answer, 2 for each step of the best combo, 20 for a round without a mistake
-    /// and 30 for finishing a new stage.
+    /// 10 for a right answer, 5 for one with help or at a second try, 2 for each step of the best
+    /// combo, 20 for a round without either help or a mistake and 30 for finishing a new stage.
     pub fn of(tally: &Tally, first: bool) -> Points {
         Points {
-            right: tally.right * 10,
+            right: tally.right * RIGHT + tally.half * HALF,
             combo: tally.combo * 2,
-            clean: if tally.wrong == 0 && tally.right >= 5 { 20 } else { 0 },
+            clean: if tally.wrong + tally.half == 0 && tally.right >= 5 { 20 } else { 0 },
             first: if first { 30 } else { 0 },
         }
     }
@@ -355,6 +362,15 @@ pub struct Save {
     pub streak: Streak,
     pub days: BTreeMap<i64, Day>,
     pub records: BTreeMap<Record, u32>,
+    /// A round that was left open when the game was sent away.
+    #[serde(deserialize_with = "whole_or_none")]
+    pub round: Option<Play>,
+}
+
+/// A round that no longer fits the course is dropped, and the rest of the save is kept.
+fn whole_or_none<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Play>, D::Error> {
+    let value = serde_json::Value::deserialize(from)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
 /// Levels start at 100, 300, 600, 1000 XP and so on.
@@ -377,7 +393,11 @@ impl Save {
     }
 
     pub fn journey_mut(&mut self) -> &mut Journey {
-        self.journeys.entry(self.direction().key()).or_default()
+        self.journey_of(self.direction())
+    }
+
+    pub fn journey_of(&mut self, direction: Direction) -> &mut Journey {
+        self.journeys.entry(direction.key()).or_default()
     }
 
     pub fn today(&self, now: Now) -> Day {
@@ -409,7 +429,7 @@ impl Save {
         let was = (day.xp, day.right);
         day.seconds += tally.seconds;
         day.rounds += 1;
-        day.right += tally.right;
+        day.right += tally.right + tally.half;
         day.heard += tally.heard;
         day.typed += tally.typed;
         day.met += tally.met;
@@ -467,6 +487,7 @@ pub fn sample(direction: Direction, stops: &[crate::path::Stop], count: usize, n
             met: 14,
             reviewed: 10,
             seconds: 900 + n * 61 % 400,
+            ..Tally::default()
         };
         save.finish_round(&tally, true, at);
     }
@@ -548,6 +569,8 @@ mod tests {
         let mut save = Save::default();
         let clean = Tally { right: 10, combo: 10, ..Tally::default() };
         assert_eq!(Points::of(&clean, true).total(), 100 + 20 + 20 + 30);
+        let half = Tally { right: 9, half: 1, combo: 9, ..Tally::default() };
+        assert_eq!(Points::of(&half, false).total(), 90 + 5 + 18);
         let mut paid = 0;
         for _ in 0..8 {
             paid += save.finish_round(&clean, false, day(3)).quests.len();

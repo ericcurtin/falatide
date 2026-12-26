@@ -1,0 +1,450 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The rules of each exercise, as `docs/rules.md` tells them.
+
+use falatide_core::{
+    content::{a1, interface, Line, Skill, Word},
+    fsrs::Grade,
+    path::{stops, Game, CHECKPOINT, PASS, STAGES},
+    play::{endings, Answer, End, Mark, Moment, Note, Outcome, Play, Said, Slip},
+    progress::{Journey, Now, Save},
+    rng::Rng,
+    round::{what_next, Cue, Maker, Meet, Next, Round, Task},
+    Direction, Lang,
+};
+
+const NOW: Now = Now { secs: 1_000_000, day: 11 };
+
+fn word(id: &str) -> &'static Word {
+    a1().word(id).unwrap()
+}
+
+fn line(id: &str) -> &'static Line {
+    a1().lines().find(|l| l.id == id).unwrap()
+}
+
+fn hear(id: &str) -> Task {
+    let options = [id, "goodbye", "please", "sea"].map(word).to_vec();
+    Task::Pick { word: word(id), cue: Cue::Hear(id.into()), options, right: 0, target: false }
+}
+
+fn read(id: &str) -> Task {
+    let options = ["goodbye", id, "please", "sea"].map(word).to_vec();
+    Task::Pick { word: word(id), cue: Cue::Read(id.into()), options, right: 1, target: true }
+}
+
+fn build(id: &str, pieces: &str) -> Task {
+    Task::Build { line: line(id), pieces: pieces.split(' ').map(String::from).collect() }
+}
+
+struct Table {
+    play: Play,
+    save: Save,
+}
+
+impl Table {
+    fn new(game: Game, tasks: Vec<Task>) -> Table {
+        let round = Round { game, at: None, meet: vec![], tasks, talk: None };
+        let save = Save::default();
+        Table { play: Play::new(round, Direction::DEFAULT, &save.settings), save }
+    }
+
+    fn give(&mut self, answer: Answer) -> Outcome {
+        self.after(5.0, answer)
+    }
+
+    fn after(&mut self, seconds: f32, answer: Answer) -> Outcome {
+        self.play.answer(&mut self.save, answer, seconds, NOW).expect("an answer that fits")
+    }
+
+    fn lay(&mut self, places: &[usize]) -> Outcome {
+        places.iter().for_each(|p| assert!(self.play.lay(*p)));
+        self.give(Answer::Ready)
+    }
+
+    fn write(&mut self, text: &str) -> Outcome {
+        self.give(Answer::Type(text.into()))
+    }
+
+    fn seconds(&self) -> Option<u32> {
+        let Moment::Task(ask) = self.play.now() else { panic!("no task") };
+        ask.seconds
+    }
+
+    fn seen(&self, key: &str) -> u32 {
+        self.save.journey().and_then(|j| j.cards.get(key)).map_or(0, |c| c.seen)
+    }
+
+    fn finish(mut self) -> (Save, End) {
+        let end = self.play.finish(&mut self.save, NOW).expect("everything is done");
+        (self.save, end)
+    }
+}
+
+fn learned(out: &Outcome) -> Vec<(&str, Grade)> {
+    out.learned.iter().map(|(k, g)| (k.as_str(), *g)).collect()
+}
+
+fn text(out: &Outcome) -> &str {
+    &out.answer.as_ref().unwrap().text
+}
+
+#[test]
+fn a_sentence_names_the_first_wrong_piece_and_keeps_the_right_start() {
+    let sentence = || build("u01-l15", "meu barco é praia o");
+    let mut t = Table::new(Game::Causeway, vec![sentence(), hear("sea")]);
+    let out = t.lay(&[2, 4, 1, 0]);
+    assert_eq!((out.mark, out.points, out.answer), (Mark::Near, 0, None));
+    assert_eq!(out.note, Some(Note::Piece { place: 2, piece: "barco".into() }));
+    assert_eq!(t.play.laid(), [2, 4]);
+    let out = t.lay(&[0, 1]);
+    assert_eq!((out.mark, out.points, text(&out)), (Mark::Right, 5, "É o meu barco."));
+    assert_eq!(learned(&out)[0], ("to-be!", Grade::Hard));
+    assert!(!out.back);
+
+    let mut t = Table::new(Game::Causeway, vec![sentence()]);
+    assert_eq!(t.lay(&[2, 4]).note, Some(Note::Short));
+    let out = t.lay(&[3]);
+    assert_eq!((out.mark, out.back), (Mark::Wrong, true));
+    assert!(out.learned.iter().all(|l| l.1 == Grade::Again));
+    // It comes back once. Right then, it counts half and the cards stay as they were.
+    let out = t.lay(&[2, 4, 0, 1]);
+    assert_eq!((out.mark, out.points, out.learned.len()), (Mark::Right, 5, 0));
+    let (_, end) = t.finish();
+    assert_eq!((end.tally.half, end.tally.wrong, end.missed.contains(&"boat".into())), (1, 1, true));
+}
+
+#[test]
+fn every_accepted_order_counts_and_stays_as_it_was_laid() {
+    let mut t = Table::new(Game::Causeway, vec![build("u01-l03", "Marta me meu chamo o é nome")]);
+    let out = t.lay(&[3, 1, 0]);
+    assert_eq!(out.mark, Mark::Near, "the hyphen is part of the word: {out:?}");
+    let mut t = Table::new(Game::Causeway, vec![build("u01-l03", "Marta chamo-me meu o é nome")]);
+    let out = t.lay(&[1, 0]);
+    let shown = out.answer.clone().unwrap();
+    assert_eq!((out.mark, shown.text.as_str()), (Mark::Right, "Chamo-me Marta."));
+    assert_eq!(shown.voice.as_deref(), Some("O meu nome é Marta."));
+}
+
+#[test]
+fn the_counter_tells_apart_what_is_wrong() {
+    let order = a1().units[4].orders.iter().find(|o| o.id == "u05-o3").unwrap();
+    let shelf = ["egg", "salad", "beer", "lemon"].map(word).to_vec();
+    let mut t = Table::new(Game::Counter, vec![Task::Serve { order, shelf }]);
+    for thing in [0, 1, 2] {
+        assert!(t.play.put(thing));
+    }
+    assert!(!t.play.put(4) && !t.play.take(3));
+    let out = t.give(Answer::Ready);
+    let id = String::from;
+    let slips = vec![
+        Slip::Wrong { word: id("beer") },
+        Slip::Number { word: id("egg"), want: 2, got: 1 },
+        Slip::Missing { word: id("lemon"), want: 1 },
+    ];
+    assert_eq!((out.mark, out.note), (Mark::Near, Some(Note::Tray(slips))));
+    assert_eq!(out.say.as_deref(), Some("u05-o3"), "the customer repeats the order");
+    // The tray stays, so only what was wrong is put right.
+    assert!(t.play.take(2) && t.play.put(0) && t.play.put(3));
+    let out = t.give(Answer::Ready);
+    assert_eq!((out.mark, out.points), (Mark::Right, 5));
+    assert_eq!(learned(&out), [("salad", Grade::Good), ("egg", Grade::Hard), ("lemon", Grade::Hard)]);
+}
+
+#[test]
+fn what_was_typed_stays_when_it_is_right() {
+    let task = |id| Task::Write { word: word(id) };
+    let tasks = ["thank-you", "bread", "country", "boat", "boat"].map(task).to_vec();
+    let mut t = Table::new(Game::Letter, tasks);
+    let out = t.write("obrigada");
+    assert_eq!((out.mark, text(&out), out.points), (Mark::Right, "obrigada", 10));
+    assert_eq!(out.answer.unwrap().voice.as_deref(), Some("obrigado"));
+    let out = t.write("PAO");
+    assert_eq!((out.mark, text(&out), out.points), (Mark::Noted, "o pão", 10));
+    assert_eq!((out.note.clone(), learned(&out)), (Some(Note::Spelling), vec![("bread!", Grade::Hard)]));
+    // Without its accent this is another word of the course.
+    let out = t.write("pais");
+    assert_eq!((out.mark, out.note), (Mark::Wrong, Some(Note::Another("parents".into()))));
+    let out = t.write("o barko");
+    assert_eq!((out.mark, out.note), (Mark::Near, Some(Note::Start("o bar".into()))));
+    let out = t.write("o barco");
+    assert_eq!((out.mark, out.points), (Mark::Right, 5));
+    let out = t.write("o mar");
+    assert_eq!((out.mark, out.note, out.back), (Mark::Wrong, Some(Note::Another("sea".into())), true));
+}
+
+#[test]
+fn a_gap_shows_the_line_as_the_player_filled_it() {
+    let direction = Direction::DEFAULT;
+    let mut save = Save::default();
+    save.journey_mut().learn("thank-you", Grade::Good, NOW);
+    let all = stops(a1(), direction);
+    let blank = Journey::default();
+    let mut maker = Maker { course: a1(), stops: &all, direction, journey: &blank, now: NOW, rng: Rng::new(1) };
+    let fill = maker.stage(0, 6).tasks.into_iter().filter(|t| matches!(t, Task::Fill { .. })).nth(1).unwrap();
+    let mut t = Table { save, ..Table::new(Game::Letter, vec![fill]) };
+    let Moment::Task(ask) = t.play.now() else { panic!() };
+    assert_eq!((ask.read.as_deref(), ask.seconds), (Some("I'm fine, thank you."), None));
+    let out = t.write("Obrigada!");
+    assert_eq!(text(&out), "Estou bem, obrigada.");
+    assert_eq!(learned(&out), [("thank-you!", Grade::Good)]);
+}
+
+#[test]
+fn the_odd_one_is_explained() {
+    for direction in Direction::all() {
+        let all = stops(a1(), direction);
+        for (at, seed) in (0..all.len()).flat_map(|at| [(at, 1), (at, 2)]) {
+            for stage in (0..4).filter(|s| all[at].games()[*s] == Game::Odd) {
+                let blank = Journey::default();
+                let rng = Rng::new(seed);
+                let mut maker = Maker { course: a1(), stops: &all, direction, journey: &blank, now: NOW, rng };
+                for task in maker.stage(at, stage).tasks {
+                    let Task::Odd { right, .. } = &task else { continue };
+                    let right = *right;
+                    let mut t = Table::new(Game::Odd, vec![task]);
+                    let out = t.give(Answer::Choose((right + 1) % 4));
+                    let Some(Note::Group(group)) = out.note else { panic!("{out:?}") };
+                    for lang in Lang::ALL {
+                        assert!(interface(&format!("group.{group}"), lang).is_some(), "{group} has no name");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn every_ending_of_every_talk_can_be_seen() {
+    for unit in &a1().units {
+        let mut save = Save::default();
+        let count = endings(&unit.id, &unit.talk, &Journey::default()).len();
+        for times in 1..=count {
+            let round = Round {
+                game: Game::Talk,
+                at: Some((&unit.id, 4)),
+                meet: vec![],
+                tasks: vec![],
+                talk: Some((&unit.id, &unit.talk)),
+            };
+            let mut play = Play::new(round, Direction::DEFAULT, &save.settings);
+            let mut ended = None;
+            while let Moment::Talk(ask) = play.now() {
+                if ask.choices.is_empty() {
+                    assert!(play.finish(&mut save, NOW).is_none(), "the ending is read first");
+                    assert!(play.next(3.0));
+                    continue;
+                }
+                let journey = save.journey().cloned().unwrap_or_default();
+                let new = (0..ask.choices.len()).find(|i| play.is_unseen(*i, &journey)).expect("one leads on");
+                let out = play.answer(&mut save, Answer::Choose(new), 5.0, NOW).unwrap();
+                assert!(ended.is_none() && out.mark == Mark::Right && out.say.is_some());
+                ended = out.ending;
+            }
+            assert!(ended.is_some() && play.finish(&mut save, NOW).is_some());
+            let seen = endings(&unit.id, &unit.talk, save.journey().unwrap());
+            assert_eq!(seen.iter().filter(|e| e.2).count(), times, "{}", unit.id);
+        }
+        assert!(save.journey().unwrap().finished(&unit.id, 4));
+    }
+}
+
+#[test]
+fn time_limits_stop_for_those_who_want_calm_or_are_away() {
+    let mut t = Table::new(Game::Catch, vec![hear("hello"), hear("crab"), hear("boat"), read("shell")]);
+    let fast = t.seconds().unwrap();
+    t.play.slow = true;
+    assert!(t.seconds().unwrap() > fast);
+    t.play.calm = true;
+    assert_eq!(t.seconds(), None);
+    assert!(t.play.answer(&mut t.save, Answer::TimeOut, 99.0, NOW).is_none(), "no time to run out");
+    (t.play.calm, t.play.slow) = (false, false);
+    assert!(t.after(fast as f32 - 0.5, Answer::Choose(0)).just_in_time);
+    assert!(t.give(Answer::TimeOut).back && t.give(Answer::TimeOut).back);
+    assert_eq!(t.seconds(), None, "nobody is there");
+    t.give(Answer::Choose(1));
+    assert!(t.seconds().is_some());
+
+    // What is laid when the time runs out still counts.
+    let mut t = Table::new(Game::Causeway, vec![build("u01-l15", "é o meu barco sim")]);
+    (0..4).for_each(|p| assert!(t.play.lay(p)));
+    let out = t.give(Answer::TimeOut);
+    assert_eq!((out.mark, out.just_in_time, out.points), (Mark::Right, true, 10));
+}
+
+#[test]
+fn a_round_moves_a_card_up_only_once() {
+    let mut t = Table::new(Game::Catch, vec![hear("hello"), hear("hello"), hear("hello"), read("hello")]);
+    assert_eq!(learned(&t.give(Answer::Choose(0))), [("hello", Grade::Good)]);
+    assert!(t.give(Answer::Choose(0)).learned.is_empty());
+    assert_eq!(learned(&t.give(Answer::Choose(2))), [("hello", Grade::Again)]);
+    // Producing a word is a card of its own.
+    assert_eq!(learned(&t.give(Answer::Choose(1))), [("hello!", Grade::Good)]);
+    assert!(t.give(Answer::Choose(3)).learned.is_empty(), "the missed one came back, turned");
+    assert_eq!((t.seen("hello"), t.seen("hello!")), (2, 1));
+
+    let mut t = Table::new(Game::Catch, vec![hear("crab"), hear("sea")]);
+    for _ in 0..3 {
+        t.save.journey_mut().learn("crab", Grade::Good, NOW);
+    }
+    assert_eq!(learned(&t.after(1.0, Answer::Choose(0))), [("crab", Grade::Easy)]);
+    assert!(matches!(t.play.help(), Some(Note::Not(n)) if n != 0));
+    let out = t.give(Answer::Choose(0));
+    assert_eq!((out.points, out.combo, learned(&out)), (5, 1, vec![("sea", Grade::Hard)]));
+}
+
+#[test]
+fn speaking_is_judged_by_the_player_and_costs_nothing() {
+    let say = || Task::Say { line: line("u01-l15") };
+    let mut t = Table::new(Game::Checkpoint, vec![say(), say(), say(), hear("sea")]);
+    assert_eq!(t.give(Answer::Said(Said::Good)).points, t.give(Answer::Said(Said::Close)).points);
+    let out = t.give(Answer::Said(Said::Skipped));
+    assert_eq!((out.mark, out.points, out.combo, out.back), (Mark::Skipped, 0, 2, false));
+    t.give(Answer::Choose(0));
+    assert_eq!(t.finish().1.percent, Some(100));
+}
+
+/// The test of the first place, answered right except for the tasks `miss` picks.
+fn test_of(at: usize, exam: bool, miss: impl Fn(usize, &Task) -> bool) -> (Save, End) {
+    let mut save = Save::default();
+    let direction = Direction::DEFAULT;
+    let all = stops(a1(), direction);
+    let blank = Journey::default();
+    let mut maker = Maker { course: a1(), stops: &all, direction, journey: &blank, now: NOW, rng: Rng::new(3) };
+    let round = if exam { maker.exam() } else { maker.stage(at, CHECKPOINT) };
+    let mut play = Play::new(round, direction, &save.settings);
+    for i in 0.. {
+        let task = match play.now() {
+            Moment::Task(ask) => ask.task.clone(),
+            Moment::Done => break,
+            other => panic!("nothing new in a test: {other:?}"),
+        };
+        let answer = match &task {
+            Task::Pick { right, .. } => Answer::Choose(*right),
+            Task::Notice { right, .. } => Answer::Choose(*right),
+            Task::Build { line, pieces } => {
+                for piece in falatide_core::round::pieces(line.text().get(Lang::Pt)) {
+                    let free = (0..pieces.len()).find(|p| pieces[*p] == piece && !play.laid().contains(p));
+                    play.lay(free.unwrap());
+                }
+                Answer::Ready
+            }
+            Task::Write { word } => Answer::Type(word.text().get(Lang::Pt).into()),
+            Task::Fill { answers, .. } => Answer::Type(answers[0].clone()),
+            Task::Say { .. } => Answer::Said(Said::Good),
+            other => panic!("{other:?}"),
+        };
+        let answer = match answer {
+            Answer::Choose(right) if miss(i, &task) => Answer::Choose((right + 1) % 3),
+            Answer::Type(_) if miss(i, &task) => Answer::Type("xyz".into()),
+            Answer::Ready if miss(i, &task) => {
+                play.lift(play.laid()[0]);
+                Answer::Ready
+            }
+            right => right,
+        };
+        let out = play.answer(&mut save, answer, 5.0, NOW).unwrap();
+        assert!(!out.back, "a test asks once");
+        if exam {
+            assert!(out.mark != Mark::Near && play.help().is_none());
+        } else if out.mark == Mark::Near {
+            play.answer(&mut save, Answer::Ready, 5.0, NOW).unwrap();
+        }
+    }
+    let end = play.finish(&mut save, NOW).unwrap();
+    (save, end)
+}
+
+#[test]
+fn who_knows_a_place_may_go_straight_to_its_test() {
+    let first = &stops(a1(), Direction::DEFAULT)[0];
+    assert!(first.is_open(&Journey::default(), CHECKPOINT));
+    let (save, end) = test_of(0, false, |i, _| i == 0);
+    let journey = save.journey().unwrap();
+    assert!(end.passed && end.percent.unwrap() >= PASS && journey.passed.contains_key(first.id));
+    // Every word gets a card, so that it is asked for later. The missed one is still new.
+    let unknown: Vec<_> = first.words.iter().filter(|w| !journey.knows(&w.id)).map(|w| w.id.clone()).collect();
+    assert_eq!((unknown.len(), &unknown), (1, &end.missed));
+    assert_eq!(what_next(&stops(a1(), Direction::DEFAULT), journey, NOW, None), Next::Stage(1, 0));
+
+    let (save, end) = test_of(0, false, |i, t| i < 12 && !matches!(t, Task::Say { .. }));
+    let journey = save.journey().unwrap();
+    assert!(!end.passed && journey.passed.is_empty() && journey.stages.is_empty() && !end.missed.is_empty());
+    assert!(end.missed.iter().all(|id| !journey.knows(id)), "words never taught are still taught");
+}
+
+#[test]
+fn the_exam_needs_every_skill() {
+    let (save, end) = test_of(0, true, |_, _| false);
+    let exam = end.exam.unwrap();
+    assert_eq!((exam.percent, exam.weakest, exam.repeat.len(), end.passed), (100, None, 0, true));
+    assert_eq!((exam.skills.len(), save.journey().unwrap().exam), (5, Some(100)));
+
+    // Two thirds of the writing are wrong: 83% in all, and still not enough.
+    let (save, end) = test_of(0, true, |i, t| t.skill() == Skill::Writing && i % 3 != 0);
+    let exam = end.exam.unwrap();
+    assert!(exam.percent >= PASS && !end.passed, "{exam:?}");
+    assert_eq!((exam.weakest, save.journey().unwrap().exam), (Some(Skill::Writing), None));
+    assert!((1..=3).contains(&exam.repeat.len()));
+
+    let (_, end) = test_of(0, true, |i, _| i % 3 == 0);
+    assert!(!end.passed && end.percent.unwrap() < PASS);
+}
+
+#[test]
+fn new_things_come_right_before_they_are_needed() {
+    let direction = Direction::DEFAULT;
+    let all = stops(a1(), direction);
+    let blank = Journey::default();
+    for stage in 0..STAGES {
+        let mut maker = Maker { course: a1(), stops: &all, direction, journey: &blank, now: NOW, rng: Rng::new(5) };
+        let round = maker.stage(3, stage);
+        let (count, tasks) = (round.meet.len(), round.tasks.len());
+        let mut save = Save::default();
+        let mut play = Play::new(round, direction, &save.settings);
+        let (mut met, mut last) = (Vec::new(), None);
+        assert_eq!(play.progress(), (0, tasks));
+        while let Moment::Meet(_) | Moment::Task(_) = play.now() {
+            match play.now() {
+                Moment::Meet(meet) => {
+                    last = if let Meet::Word { word, .. } = meet { Some(word.id.clone()) } else { None };
+                    met.extend(last.clone());
+                    play.next(1.0);
+                }
+                Moment::Task(ask) => {
+                    let keys = ask.task.keys();
+                    if let Some(id) = last.take() {
+                        assert!(keys.iter().any(|k| k.trim_end_matches('!') == id), "{id} before {keys:?}");
+                    }
+                    play.calm = false;
+                    let wrong =
+                        [Answer::TimeOut, Answer::Type("xyz".into()), Answer::Said(Said::Good), Answer::Choose(0)];
+                    assert!(
+                        wrong.into_iter().any(|a| play.answer(&mut save, a, 1.0, NOW).is_some()) || {
+                            play.answer(&mut save, Answer::Ready, 1.0, NOW).is_some()
+                        }
+                    );
+                }
+                _ => unreachable!(),
+            }
+        }
+        assert!(met.len() <= count);
+    }
+}
+
+#[test]
+fn an_open_round_is_kept_and_a_broken_one_costs_only_itself() {
+    let mut t = Table::new(Game::Causeway, vec![build("u01-l15", "é o meu barco sim"), hear("sea")]);
+    assert!(t.play.lay(0) && t.play.lay(1));
+    t.save.xp = 77;
+    t.save.round = Some(t.play.clone());
+    let text = serde_json::to_string(&t.save).unwrap();
+    let back: Save = serde_json::from_str(&text).unwrap();
+    assert_eq!(back, t.save);
+    assert_eq!(back.round.unwrap().laid(), [0, 1]);
+    for (from, to) in [("u01-l15", "u99-l15"), ("\"game\":\"Causeway\"", "\"game\":7"), ("\"right\":0", "\"right\":9")]
+    {
+        assert!(text.contains(from), "{from}");
+        let back: Save = serde_json::from_str(&text.replace(from, to)).unwrap();
+        assert_eq!((back.round, back.xp), (None, 77));
+    }
+}
