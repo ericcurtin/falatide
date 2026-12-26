@@ -7,7 +7,7 @@ use crate::{
     icon::Shape,
     images,
     package::{self, ID},
-    run, write, Result,
+    run, small, write, Result,
 };
 use std::{
     env,
@@ -218,11 +218,13 @@ pub fn package(emulator: bool) -> Result<PathBuf> {
         put(&name, &bytes, entry.compression())?;
     }
     put(&format!("lib/{abi}/libfalatide.so"), &load(&library)?, CompressionMethod::Deflated)?;
-    for file in assets::light()? {
-        let shrinks =
-            [".glb", ".gltf", ".json", ".ron", ".toml", ".txt", ".ttf", ".otf"].iter().any(|e| file.ends_with(e));
+    let (small, names) = small::assets()?;
+    for file in names {
+        let shrinks = [".glb", ".astc", ".gltf", ".json", ".ron", ".toml", ".txt", ".ttf", ".otf"]
+            .iter()
+            .any(|e| file.ends_with(e));
         let how = if shrinks { CompressionMethod::Deflated } else { CompressionMethod::Stored };
-        put(&format!("assets/{file}"), &load(&assets::folder().join(&file))?, how)?;
+        put(&format!("assets/{file}"), &load(&small.join(&file))?, how)?;
     }
     let papers = work.join("papers");
     package::papers(&papers, triple)?;

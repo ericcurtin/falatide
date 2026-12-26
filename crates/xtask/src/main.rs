@@ -11,6 +11,7 @@ mod licences;
 #[cfg(target_os = "linux")]
 mod linux;
 mod package;
+mod small;
 mod voice;
 
 use std::{

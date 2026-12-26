@@ -3,7 +3,7 @@
 //! signing account.
 
 use crate::{
-    android, assets, copy, dist, fresh, icon::Shape, images, licences, output, root, target_dir, write, Result,
+    android, assets, copy, dist, fresh, icon::Shape, images, licences, output, root, small, target_dir, write, Result,
 };
 use serde_json::Value;
 use std::{
@@ -211,7 +211,8 @@ fn ios(simulator: bool) -> Result<PathBuf> {
     // An ipa is a zip file whose app lies in a folder with this name.
     let app = stage.join(if simulator { "Falatide.app" } else { "Payload/Falatide.app" });
     copy(&program, &app.join("falatide"))?;
-    assets::copy(&assets::light()?, &app.join("assets"))?;
+    let (small, names) = small::assets()?;
+    names.iter().try_for_each(|f| copy(&small.join(f), &app.join("assets").join(f)))?;
     papers(&app, triple)?;
     for (name, size) in [("Icon60@2x", 120), ("Icon60@3x", 180), ("Icon76@2x~ipad", 152), ("Icon83.5@2x~ipad", 167)] {
         write(&app.join(format!("{name}.png")), &images::png(size, Shape::Full))?;

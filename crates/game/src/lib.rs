@@ -25,6 +25,7 @@ mod odd;
 mod paint;
 mod passes;
 mod person;
+mod small;
 mod stage;
 mod table;
 mod take;
@@ -37,7 +38,7 @@ mod warm;
 mod way;
 
 use bevy::{
-    asset::AssetPlugin,
+    asset::io::AssetSourceId,
     ecs::schedule::{Schedules, SingleThreadedExecutor},
     pbr::PbrPlugin,
     prelude::*,
@@ -111,6 +112,7 @@ pub fn run() -> AppExit {
     };
     let film = args.film.is_some();
     let mut app = App::new();
+    app.register_asset_source(AssetSourceId::Default, small::source(assets()));
     if film || args.long {
         // Time goes by pictures, however long they take. The check of the labels needs few of them.
         let step = if film { 1.0 / 30.0 } else { 1.0 / 6.0 };
@@ -122,7 +124,6 @@ pub fn run() -> AppExit {
         .insert_resource(ClearColor(Color::srgb(0.70, 0.71, 0.72)))
         .add_plugins(
             DefaultPlugins
-                .set(AssetPlugin { file_path: assets(), ..default() })
                 .set(if camera::PHONE { threads::few() } else { TaskPoolPlugin::default() })
                 .set(WindowPlugin { primary_window: Some(window), ..default() })
                 .set(PbrPlugin { use_gpu_instance_buffer_builder: !camera::PHONE, ..default() })
@@ -132,6 +133,7 @@ pub fn run() -> AppExit {
             insets::InsetsPlugin,
             camera::CameraPlugin,
             paint::PaintPlugin,
+            small::SmallPlugin,
             stage::StagePlugin,
             person::PersonPlugin,
             voice::VoicePlugin,

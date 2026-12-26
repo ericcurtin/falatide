@@ -29,7 +29,10 @@ bevy = { version = "0.20.1", default-features = false, features = [
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 falatide-core.workspace = true
 falatide-fetch.workspace = true
+falatide-press.workspace = true
 serde_json.workspace = true
+# For the few graphics cards of phones that cannot read the light maps themselves.
+texture2ddecoder = "0.1.2"
 
 [build-dependencies]
 toml.workspace = true

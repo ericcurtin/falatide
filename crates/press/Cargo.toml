@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "falatide-press"
+description = "Makes the models of Falatide small for phones, and whole again when they are loaded"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+# Only the packaging makes files small, so the game is spared the parser.
+press = ["dep:serde_json"]
+
+[dependencies]
+serde_json = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json.workspace = true

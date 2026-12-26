@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The materials of the world, and the colour that comes back to it.
 
+use crate::small;
 use bevy::{
     asset::{RenderAssetUsages, embedded_asset},
     image::ImageLoaderSettings,
@@ -234,7 +235,12 @@ fn light_map(server: &AssetServer, place: &str, name: &str) -> Option<Handle<Ima
         s.is_srgb = false;
         s.asset_usage = RenderAssetUsages::RENDER_WORLD;
     };
-    Some(server.load_builder().with_settings(raw).load(format!("models/{place}-{name}.png")))
+    let path = format!("models/{place}-{name}");
+    Some(if small::maps() {
+        server.load(path + ".astc")
+    } else {
+        server.load_builder().with_settings(raw).load(path + ".png")
+    })
 }
 
 /// Gives the scenery the baked light of another place, and lets go of the one before.

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/fetch", "crates/game", "crates/xtask"]
+members = ["crates/core", "crates/fetch", "crates/game", "crates/press", "crates/xtask"]
 default-members = ["crates/game"]
 
 [workspace.package]
@@ -15,6 +15,7 @@ repository = "https://github.com/ericcurtin/falatide"
 [workspace.dependencies]
 falatide-core = { path = "crates/core" }
 falatide-fetch = { path = "crates/fetch" }
+falatide-press = { path = "crates/press" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1"

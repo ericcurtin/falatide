@@ -162,11 +162,6 @@ pub fn shipped() -> Result<Vec<String>> {
     files(&folder())
 }
 
-/// What a phone gets: all but the finer models for computers.
-pub fn light() -> Result<Vec<String>> {
-    Ok(shipped()?.into_iter().filter(|f| !f.ends_with("-fine.glb")).collect())
-}
-
 /// Copies assets into a package.
 pub fn copy(files: &[String], to: &Path) -> Result {
     files.iter().try_for_each(|f| crate::copy(&folder().join(f), &to.join(f)))
