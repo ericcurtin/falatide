@@ -31,7 +31,7 @@ words = [
   { id = "forbidden", kind = "adjective", group = "door", en = "forbidden|prohibited|not allowed", pt = "proibido|proibida", br = "proibido|proibida", es = "prohibido|prohibida" },
   { id = "entrance", kind = "noun", group = "door", en = "entrance|way in", pt = "a entrada", br = "a entrada", es = "la entrada" },
   { id = "exit", kind = "noun", group = "door", en = "exit|way out", pt = "a saída", br = "a saída", es = "la salida" },
-  { id = "toilet", kind = "noun", group = "door", drawn = true, en = "toilet|toilets|restroom|loo", pt = "os lavabos|o lavabo|a casa de banho|o WC|os sanitários|a sanita|a retrete", br = "o toalete|o banheiro|o sanitário|os sanitários|o vaso sanitário|a privada", es = "los servicios|los aseos|el servicio|el aseo|el baño|el lavabo|el váter" },
+  { id = "toilet", kind = "noun", group = "door", drawn = true, en = "toilet|toilets|restroom|loo", pt = "os lavabos|o lavabo|a casa de banho|o WC|os sanitários|a sanita|a retrete", br = "os banheiros|o banheiro|o toalete|os toaletes|o sanitário|os sanitários|o vaso sanitário|a privada", es = "los servicios|los aseos|el servicio|el aseo|el baño|el lavabo|el váter" },
   { id = "sign", kind = "noun", group = "door", drawn = true, en = "sign|notice", pt = "a placa|o letreiro|o sinal|o aviso", br = "a placa|o letreiro|o aviso|o cartaz", es = "el cartel|el letrero|la señal" },
   { id = "to-smoke", kind = "verb", en = "to smoke", pt = "fumar", br = "fumar", es = "fumar" },
   { id = "push", kind = "phrase", group = "door", en = "push", pt = "empurre|empurrar|empurra", br = "empurre|empurrar|empurra", es = "empujar|empuje|empuja" },

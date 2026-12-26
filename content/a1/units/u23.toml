@@ -18,7 +18,7 @@ words = [
   { id = "light", kind = "noun", group = "lamp-room", drawn = true, en = "light", pt = "a luz", br = "a luz", es = "la luz" },
   { id = "lighthouse", kind = "noun", group = "lamp-room", drawn = true, en = "lighthouse", pt = "o farol", br = "o farol", es = "el faro" },
   { id = "dark", kind = "adjective", group = "feeling", en = "dark", pt = "escuro|escura", br = "escuro|escura", es = "oscuro|oscura" },
-  { id = "to-break", kind = "verb", group = "happen", en = "to break", pt = "partir|quebrar", br = "quebrar|partir", es = "romper|romperse" },
+  { id = "to-break", kind = "verb", group = "happen", en = "to break", pt = "partir|quebrar", br = "quebrar", es = "romper|romperse" },
   { id = "to-lose", kind = "verb", group = "happen", en = "to lose", pt = "perder", br = "perder", es = "perder" },
   { id = "to-put", kind = "verb", group = "happen", en = "to put", pt = "pôr|colocar|meter", br = "colocar|pôr|botar", es = "poner|colocar|meter" },
   { id = "to-stop", kind = "verb", group = "happen", en = "to stop", pt = "parar", br = "parar", es = "parar|pararse" },

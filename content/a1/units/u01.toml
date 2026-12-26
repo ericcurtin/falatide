@@ -96,7 +96,7 @@ steps = [
 [letter]
 title = { en = "A note in the sand", pt = "Um recado na areia", br = "Um recado na areia", es = "Una nota en la arena" }
 lines = [
-  { en = "[Hello|Hi], Lia!", pt = "[Olá], Lia!", br = "[Oi], Lia!", es = "¡[Hola], Lia!" },
+  { en = "[Hello|Hi], Lia!", pt = "[Olá], Lia!", br = "[Oi|Olá], Lia!", es = "¡[Hola], Lia!" },
   { en = "I'm fine, [thank you].", pt = "Estou bem, [obrigado|obrigada].", br = "Estou bem, [obrigado|obrigada].", es = "Estoy bien, [gracias]." },
   { en = "It is my [boat].", pt = "É o meu [barco].", br = "É o meu [barco].", es = "Es mi [barco]." },
   { en = "[See you later]!", pt = "[Até logo]!", br = "[Até logo|Até mais]!", es = "¡[Hasta luego]!" },
