@@ -16,13 +16,13 @@ pub fn a1() -> &'static Course {
     })
 }
 
-/// A text of the interface. An unknown key shows itself, and a test finds it.
-pub fn interface(key: &str, lang: Lang) -> &str {
+/// A text of the interface, or none if the key is unknown.
+pub fn interface(key: &str, lang: Lang) -> Option<&'static str> {
     static TEXTS: OnceLock<Interface> = OnceLock::new();
     let texts = TEXTS.get_or_init(|| {
         postcard::from_bytes(include_bytes!(concat!(env!("OUT_DIR"), "/interface.bin"))).expect("packed by the build")
     });
-    texts.text.get(key).map_or(key, |t| t.get(lang))
+    texts.text.get(key).map(|t| t.get(lang))
 }
 
 /// Whether an entry is new to the player. Between the two kinds of Portuguese only what differs is.
