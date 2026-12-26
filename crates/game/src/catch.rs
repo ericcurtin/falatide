@@ -10,6 +10,7 @@ use crate::{
     download,
     insets::Insets,
     labels,
+    leave::leave,
     paint::{ALL, Colour, Paints},
     person::{Mood, PLACE, Person},
     stage::{Built, Kind, Models, spring, tree},
@@ -1005,7 +1006,7 @@ fn back(
         _ if matches!(*asking, Asking::Settings | Asking::Plan) => *asking = Asking::Nothing,
         _ if *asking == Asking::Learns => *asking = Asking::Speaks,
         _ if *asking == Asking::Speaks && book.save.started => *asking = Asking::Nothing,
-        _ => _ = exit.write(AppExit::Success),
+        _ => leave(&mut exit),
     }
 }
 

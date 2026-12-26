@@ -12,6 +12,7 @@ mod clock;
 mod download;
 mod insets;
 mod labels;
+mod leave;
 mod music;
 mod paint;
 mod passes;
@@ -39,8 +40,11 @@ use bevy::{
 /// Android starts here, see `main.rs`.
 #[cfg(target_os = "android")]
 pub fn on_android(android: bevy::android::android_activity::AndroidApp) {
-    let _ = bevy::android::ANDROID_APP.set(android);
-    run();
+    if bevy::android::ANDROID_APP.set(android).is_ok() {
+        leave::android::end_with_screen();
+        run();
+    }
+    leave::android::end();
 }
 
 /// `FALATIDE_ASSETS`, then `assets` beside the program or here, then the folder where the models are made.
