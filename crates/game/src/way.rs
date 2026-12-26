@@ -63,7 +63,8 @@ fn is_made(game: Game) -> bool {
         Game::Lookout => E::Lookout.is_made(),
         Game::Odd => E::Odd.is_made(),
         Game::Counter => E::Counter.is_made(),
-        Game::Checkpoint | Game::Exam => [E::Causeway, E::Talk, E::Echo, E::Letter].into_iter().all(E::is_made),
+        // Both can be played, but nobody has seen them failed yet, nor with real presses.
+        Game::Checkpoint | Game::Exam => false,
         _ => true,
     }
 }
