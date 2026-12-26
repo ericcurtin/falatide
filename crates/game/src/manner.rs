@@ -67,9 +67,12 @@ pub fn manner(step: &Step, opens: bool, given: bool) -> Manner {
             return say("give", Mood::Glad);
         }
         Some(Ending::Great) => return say("laugh", Mood::Glad),
-        Some(Ending::Odd) if first == "no" || begins(first, &["then it isn't", "small", "sometimes"]) => {
+        Some(Ending::Odd)
+            if first == "no" || begins(first, &["then it isn't", "small", "sometimes", "without sugar"]) =>
+        {
             return say("shake-head", Mood::Wow);
         }
+        Some(Ending::Odd) if has(&whole, &["sorry"]) => return say("sorry", Mood::Wow),
         Some(Ending::Odd) if has(&whole, &["i don't know"]) => return say("think", Mood::Wow),
         Some(Ending::Odd) => return say("laugh", Mood::Wow),
         Some(Ending::Fine) if bye => return say("wave", Mood::Glad),

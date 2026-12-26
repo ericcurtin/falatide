@@ -112,7 +112,7 @@ steps = [
     { go = "g", en = "Two tickets, please! I'm going with the crab.", pt = "Dois bilhetes, por favor! Vou com o caranguejo.", br = "Duas passagens, por favor! Eu vou com o caranguejo.", es = "¡Dos billetes, por favor! Voy con el cangrejo." },
     { go = "i", en = "My suitcase! Stop!", pt = "A minha mala! Para!", br = "A minha mala! Pare!", es = "¡Mi maleta! ¡Para!" },
   ] },
-  { id = "i", who = "nuno", en = "Sorry, the crab is fast and my bus is slow. But your ticket is good tomorrow too.", pt = "Desculpa, o caranguejo é rápido e o meu autocarro é lento. Mas o teu bilhete também dá para amanhã.", br = "Desculpa, o caranguejo é rápido e o meu ônibus é lento. Mas a sua passagem também vale para amanhã.", es = "Lo siento, el cangrejo es rápido y mi autobús es lento. Pero tu billete también vale para mañana.", ending = "fine" },
+  { id = "i", who = "nuno", en = "Sorry, the crab is fast and my bus is slow. But your ticket is good tomorrow too.", pt = "Desculpa, o caranguejo é rápido e o meu autocarro é lento. Mas o teu bilhete também dá para amanhã.", br = "Desculpa, o caranguejo é rápido e o meu ônibus é lento. Mas a sua passagem também vale para amanhã.", es = "Lo siento, el cangrejo es rápido y mi autobús es lento. Pero tu billete también vale para mañana.", ending = "odd" },
 ]
 
 [letter]

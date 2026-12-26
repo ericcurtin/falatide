@@ -109,7 +109,7 @@ steps = [
   ] },
   { id = "f", who = "rosa", en = "Shy? I like shy people. This cake is for him!", pt = "Tímido? Gosto de pessoas tímidas. Este bolo é para ele!", br = "Tímido? Gosto de gente tímida. Este bolo é para ele!", es = "¿Tímido? Me gustan las personas tímidas. ¡Este pastel es para él!", ending = "odd" },
   { id = "g", who = "rosa", en = "That crab is very clever! Thank you. And you are cleverer than the lamp!", pt = "Aquele caranguejo é muito esperto! Obrigada. E tu és mais inteligente do que o candeeiro!", br = "Aquele caranguejo é muito esperto! Obrigada. E você é mais inteligente do que o abajur!", es = "¡Ese cangrejo es muy listo! Gracias. ¡Y tú eres más inteligente que la lámpara!", ending = "great" },
-  { id = "h", who = "rosa", en = "Thank you, you're very kind. Oh! Now you are three lamps.", pt = "Obrigada, és muito amável. Oh! Agora és três candeeiros.", br = "Obrigada, você é muito gentil. Ih! Agora você é três abajures.", es = "Gracias, eres muy amable. ¡Uy! Ahora eres tres lámparas.", ending = "fine" },
+  { id = "h", who = "rosa", en = "Thank you, you're very kind. Oh! Now you are three lamps.", pt = "Obrigada, és muito amável. Oh! Agora és três candeeiros.", br = "Obrigada, você é muito gentil. Ih! Agora você é três abajures.", es = "Gracias, eres muy amable. ¡Uy! Ahora eres tres lámparas.", ending = "odd" },
 ]
 
 [letter]

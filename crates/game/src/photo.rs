@@ -50,8 +50,6 @@ struct Peeps {
     t: f32,
 }
 
-/// The paper around the picture and its window, in units of the interface, on an upright and on a wide screen.
-const WINDOW: [Vec2; 2] = [Vec2::new(322.0, 330.0), Vec2::new(520.0, 380.0)];
 const EDGE: f32 = 12.0;
 /// From the free top of the screen to the paper.
 const TOP: [f32; 2] = [62.0, 50.0];
@@ -70,10 +68,21 @@ impl Plugin for PhotoPlugin {
     }
 }
 
+/// The window in the paper, in units of the interface: as high as line, endings and button leave room for.
+fn opening(screen: Vec2, top: f32) -> Vec2 {
+    let wide = screen.x > screen.y * 1.2;
+    let rest = screen.y - top - TOP[usize::from(wide)] - 2.0 * EDGE;
+    if wide {
+        Vec2::new(520.0, (rest - 270.0).clamp(280.0, 420.0))
+    } else {
+        Vec2::new(322.0, (rest - 292.0).clamp(280.0, 520.0))
+    }
+}
+
 /// The window of the picture on the screen, from -1 to 1.
 fn window(screen: Vec2, top: f32) -> Rect {
     let wide = usize::from(screen.x > screen.y * 1.2);
-    let size = WINDOW[wide];
+    let size = opening(screen, top);
     let from = Vec2::new((screen.x - size.x) / 2.0, top + TOP[wide] + EDGE);
     let at = |p: Vec2| Vec2::new(p.x / screen.x * 2.0 - 1.0, 1.0 - p.y / screen.y * 2.0);
     Rect::from_corners(at(from), at(from + size))
@@ -242,7 +251,7 @@ fn paper(
     let Some(play) = &running.play else { return };
     let (Moment::Talk(ask), Some((unit, talk))) = (play.now(), play.round().talk) else { return };
     let wide = usize::from(screen.x > screen.y * 1.2);
-    let size = WINDOW[wide];
+    let size = opening(screen, top);
     let text = ask.step.text();
     let line = text.get(book.to());
     let (key, colour, ink) = match ending {

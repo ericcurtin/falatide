@@ -9,12 +9,17 @@ use crate::{
     paint::{ALL, Colour, Paints},
     person::{Mood, Person},
     stage::Here,
-    ui::{self, Fonts, Free, INK, Moves, PAPER, QUIET, RUST, SEA, label, paper},
+    ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, RUST, SEA, label, paper},
     voice::Effect,
     warm::Paper,
 };
 use bevy::prelude::*;
-use falatide_core::{content::a1, play::End, progress::Record, rng::Rng};
+use falatide_core::{
+    content::a1,
+    play::{End, Exam, HOPELESS},
+    progress::Record,
+    rng::Rng,
+};
 
 #[derive(Component)]
 struct Confetti {
@@ -109,13 +114,20 @@ fn festival(
                     a1().units.iter().rev().find(|u| u.words.iter().any(|w| met.iter().any(|m| m.id == w.id)))
                 });
                 let unit = unit.unwrap_or(&a1().units[0]);
-                p.spawn(label(unit.title.get(book.from()), &fonts.bold, 25.0, INK));
-                let text = if met.is_empty() {
+                let exam = end.as_ref().and_then(|e| e.exam.as_ref());
+                let title = if exam.is_some() { tr(&book, "game.exam") } else { unit.title.get(book.from()) };
+                p.spawn(label(title, &fonts.bold, 25.0, INK));
+                // The town only gets something back for what was passed.
+                let text = if exam.is_some() || end.as_ref().is_some_and(|e| !e.passed) {
+                    String::new()
+                } else if met.is_empty() {
                     unit.story.get(book.from()).to_string()
                 } else {
                     met.iter().map(|w| w.text().get(book.to()).to_string()).collect::<Vec<_>>().join("  \u{b7}  ")
                 };
-                p.spawn((label(text, &fonts.text, 17.0, QUIET), TextLayout::justify(Justify::Center)));
+                if !text.is_empty() {
+                    p.spawn((label(text, &fonts.text, 17.0, QUIET), TextLayout::justify(Justify::Center)));
+                }
                 if let Some(end) = &end {
                     let score = match end.percent {
                         Some(n) => format!("{n} %"),
@@ -125,6 +137,7 @@ fn festival(
                     if end.percent.is_some() || !firsts.is_empty() {
                         p.spawn(label(score, &fonts.bold, 34.0, if end.passed { SEA } else { RUST }));
                     }
+                    exam.into_iter().for_each(|e| skills(p, &fonts, &book, e));
                     if let Some(text) = result(&book, end) {
                         p.spawn((label(text, &fonts.text, 17.0, INK), TextLayout::justify(Justify::Center)));
                     }
@@ -136,6 +149,43 @@ fn festival(
                 big_button(p, &fonts, tr(&book, "go-on"), 1.7);
             });
         });
+}
+
+/// A bar for each skill of the exam, with its percent. What was skipped has none.
+fn skills(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, exam: &Exam) {
+    const LONG: f32 = 118.0;
+    // As high as its rows, whatever the card thinks of the words before it knows their width.
+    let high = exam.skills.len() as f32 * 23.0;
+    let column = Node { flex_direction: FlexDirection::Column, height: px(high), flex_shrink: 0.0, ..default() };
+    p.spawn((column, Pickable::IGNORE)).with_children(|p| {
+        for (skill, percent) in &exam.skills {
+            let row = Node { height: px(23), column_gap: px(10), align_items: AlignItems::Center, ..default() };
+            p.spawn((row, Pickable::IGNORE)).with_children(|p| {
+                let name = tr(book, &format!("skill.{skill:?}").to_lowercase());
+                p.spawn((Node { width: px(128), ..default() }, Pickable::IGNORE)).with_child(label(
+                    name,
+                    &fonts.bold,
+                    15.0,
+                    INK,
+                ));
+                let bar = |wide: f32| Node {
+                    width: px(wide),
+                    height: px(12),
+                    border_radius: BorderRadius::all(px(6)),
+                    ..default()
+                };
+                let share = f32::from(percent.unwrap_or(0)) / 100.0;
+                let colour = if percent.is_some_and(|n| n < HOPELESS) { CORAL } else { SEA };
+                p.spawn((BackgroundColor(QUIET.with_alpha(0.18)), bar(LONG), Pickable::IGNORE)).with_child((
+                    BackgroundColor(if share > 0.0 { colour } else { Color::NONE }),
+                    bar((LONG * share).max(12.0)),
+                    Pickable::IGNORE,
+                ));
+                let text = percent.map_or("\u{b7}".into(), |n| format!("{n} %"));
+                p.spawn((label(text, &fonts.bold, 15.0, INK), TextLayout::no_wrap()));
+            });
+        }
+    });
 }
 
 /// What a test or the exam came to, in words.
