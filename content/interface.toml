@@ -115,6 +115,30 @@
 "stage.locked" = { en = "Locked", pt = "Fechada", br = "Fechada", es = "Cerrada" }
 "lost" = { en = "Things Nipper took", pt = "O que a Pinça levou", br = "O que a Pinça levou", es = "Lo que se llevó Pinza" }
 "lost.text" = { en = "Pass a harbour test and Nipper gives one back.", pt = "Passa numa prova do porto e a Pinça devolve uma.", br = "Passe em uma prova do porto e a Pinça devolve uma.", es = "Supera una prueba del puerto y Pinza devuelve una." }
+"lost.u01" = { en = "One flip-flop", pt = "Um só chinelo de praia", br = "Um pé de chinelo só", es = "Una sola chancla" }
+"lost.u02" = { en = "One oar", pt = "Um só remo", br = "Um remo só", es = "Un solo remo" }
+"lost.u03" = { en = "The boathouse doorknob", pt = "A maçaneta da casa dos barcos", br = "A maçaneta da casa de barcos", es = "El pomo de la caseta de barcos" }
+"lost.u04" = { en = "Bruno's chewed pencil", pt = "O lápis roído do Bruno", br = "O lápis mordido do Bruno", es = "El lápis mordido de Bruno" }
+"lost.u05" = { en = "The little parasol from an ice cream", pt = "O chapelinho de papel de um gelado", br = "O guarda-chuvinha de um sorvete", es = "La sombrillita de un helado" }
+"lost.u06" = { en = "A coin with a bite in it", pt = "Uma moeda com uma dentada", br = "Uma moeda com uma mordida", es = "Una moneda con un mordisco" }
+"lost.u07" = { en = "The half-kilo weight", pt = "O peso de meio quilo", br = "O peso de meio quilo", es = "La pesa de medio kilo" }
+"lost.u08" = { en = "The other sock", pt = "A outra meia", br = "O outro pé da meia", es = "El otro calcetín" }
+"lost.u09" = { en = "The weathercock", pt = "O galo do cata-vento", br = "O galo do cata-vento", es = "El gallo de la veleta" }
+"lost.u10" = { en = "A framed photo of Nipper", pt = "Uma fotografia da Pinça emoldurada", br = "Um porta-retrato da Pinça", es = "Una foto enmarcada de Pinza" }
+"lost.u11" = { en = "The bath plug", pt = "A tampa da banheira", br = "A tampa da banheira", es = "El tapón de la bañera" }
+"lost.u12" = { en = "A false moustache", pt = "Um bigode postiço", br = "Um bigode postiço", es = "Un bigote postizo" }
+"lost.u13" = { en = "The minute hand of the station clock", pt = "O ponteiro dos minutos do relógio da estação", br = "O ponteiro dos minutos do relógio da estação", es = "El minutero del reloj de la estación" }
+"lost.u14" = { en = "The steering wheel of the bus", pt = "O volante do autocarro", br = "O volante do ônibus", es = "El volante del autobús" }
+"lost.u15" = { en = "The rubber duck from the fountain", pt = "O pato de borracha da fonte", br = "O patinho de borracha da fonte", es = "El patito de goma de la fuente" }
+"lost.u16" = { en = "Somebody's toothbrush", pt = "A escova de dentes de alguém", br = "A escova de dentes de alguém", es = "El cepillo de dientes de alguien" }
+"lost.u17" = { en = "What is left of the teacher's apple", pt = "O que resta da maçã da professora", br = "O que sobrou da maçã da professora", es = "Lo que queda de la manzana de la profesora" }
+"lost.u18" = { en = "The band's triangle", pt = "Os ferrinhos da banda", br = "O triângulo da banda", es = "El triángulo de la banda" }
+"lost.u19" = { en = "A set of false teeth", pt = "Uma dentadura postiça", br = "Uma dentadura", es = "Una dentadura postiza" }
+"lost.u20" = { en = "The rubber stamp for \"maybe\"", pt = "O carimbo que diz «talvez»", br = "O carimbo que diz \"talvez\"", es = "El sello que dice «quizás»" }
+"lost.u21" = { en = "The end of the sticky tape", pt = "A ponta da fita-cola", br = "A ponta da fita adesiva", es = "La punta de la cinta adhesiva" }
+"lost.u22" = { en = "A sheep's bell", pt = "O chocalho de uma ovelha", br = "O sininho de uma ovelha", es = "El cencerro de una oveja" }
+"lost.u23" = { en = "Marta's nightcap", pt = "O barrete de dormir da Marta", br = "A touca de dormir da Marta", es = "El gorro de dormir de Marta" }
+"lost.u24" = { en = "The mayor's bow tie", pt = "O laço do presidente da câmara", br = "A gravata-borboleta do prefeito", es = "La pajarita del alcalde" }
 "endings" = { en = "How the chats ended", pt = "Como acabaram as conversas", br = "Como as conversas terminaram", es = "Cómo acabaron las charlas" }
 "ending.great" = { en = "A lovely ending", pt = "Um belo final", br = "Um belo final", es = "Un final precioso" }
 "ending.fine" = { en = "That went fine", pt = "Correu bem", br = "Correu bem", es = "Ha ido bien" }
