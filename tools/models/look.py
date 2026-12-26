@@ -42,14 +42,22 @@ def bake_light(place, static, out, size, samples, spots, sea=True, fill=()):
     ob = kit.to_blender(static, mats, static.light_uv)
     sea = sea_plane() if sea else sea_plane(kit.mix(kit.SAND, kit.STONES, 0.6))
     kit.wire(mats, "hollow")
-    hollow = kit.bake(ob, image, 4, "EMIT")[..., :1]
+    hollow = kit.fill_gaps(kit.bake(ob, image, 4, "EMIT"))[..., :1]
     kit.wire(mats, "paint")
+    normal = kit.fill_gaps(kit.bake(ob, image, 4, "NORMAL"))
+    # The sun alone has hardly any grain, but sharp edges. All other light is soft, so it can be smoothed.
+    sun = kit.daylight(sky=False)
+    sharp = kit.bake(ob, image, max(48, samples), bounced=False)
+    bpy.data.objects.remove(sun)
     sun = kit.daylight()
     panels = [panel(*f) for f in fill]
     light = kit.bake(ob, image, samples)
     print("light: mean of the lit texels", light[light[..., 3] > 0.5][:, :3].mean(0), "highest", np.percentile(light[..., :3], 99.5))
-    light[..., :3] *= hollow
-    kit.save_light(f"{out}/{place}-light.png", kit.calm(light))
+    sharp[..., :3] = kit.calm(sharp, 1)
+    light[..., :3] -= sharp[..., :3]
+    light[..., :3] = (kit.smooth_light(light, normal, static.rects, 7) + sharp[..., :3]) * hollow
+    light[..., 3] *= light[..., :3].max(-1) > 1e-3
+    kit.save_light(f"{out}/{place}-light.png", kit.fill_gaps(light))
     # The same place by its lamps alone.
     for o in [sun] + panels:
         bpy.data.objects.remove(o)
@@ -62,12 +70,20 @@ def bake_light(place, static, out, size, samples, spots, sea=True, fill=()):
         lamp.location = p
         bpy.context.collection.objects.link(lamp)
         lamps.append(lamp)
-    small = kit.picture("lamps", size // 2)
-    light = kit.bake(ob, small, samples)
-    light[..., :3] *= hollow[::2, ::2]
-    kit.save_light(f"{out}/{place}-lamps.png", kit.calm(light, 3))
+    # Baked at full size and then halved, so that narrow charts are not lost.
+    light = kit.bake(ob, image, max(8, samples // 2))
+    light[..., :3] = kit.smooth_light(light, normal, static.rects, 7) * hollow
+    kit.save_light(f"{out}/{place}-lamps.png", kit.fill_gaps(halve(light)))
     for o in lamps + [ob, sea]:
         bpy.data.objects.remove(o)
+
+
+def halve(light):
+    """Half the size; each point is the mean of those of the four that belong to a chart and are not hidden."""
+    a = ((light[..., 3] > 0.5) & (light[..., :3].max(-1) > 1e-4)).astype("f4")
+    four = lambda x: x[::2, ::2] + x[1::2, ::2] + x[::2, 1::2] + x[1::2, 1::2]
+    whole = four(a)
+    return np.concatenate([four(light[..., :3] * a[..., None]) / np.maximum(whole, 1)[..., None], (whole > 0)[..., None].astype("f4")], -1)
 
 
 def panel(middle, target, width, light):
@@ -147,6 +163,14 @@ def shader(name, light=None, grey=False, evening=None, rim=False, layer="Paint")
         lit = op("MULTIPLY", lit, (0.16, 0.19, 0.34))
         if light:
             lit = op("ADD", lit, baked(evening))
+        else:
+            # Things that move are lit by the lamps from everywhere, as in the game.
+            turned = add("ShaderNodeSeparateXYZ")
+            link(space.outputs["Normal"], turned.inputs[0])
+            k = op("MULTIPLY", op("ADD", op("MULTIPLY", turned.outputs[1], -0.3, False), 0.62, False), ao, False)
+            warm = op("SCALE", (1.0, 0.66, 0.36))
+            link(k, warm.node.inputs["Scale"])
+            lit = op("ADD", lit, warm)
         glow = add("ShaderNodeAttribute")
         glow.attribute_name = "glow"
         g = op("SCALE", (1.5, 0.95, 0.42))

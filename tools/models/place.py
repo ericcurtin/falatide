@@ -2,8 +2,8 @@
 """Runs the making of a place: what stands still, what moves, where people and things go, light, files and previews.
 
 A script of a place gives a Place to run(). Options as in harbour.py; people=NAME,NAME puts finished people on
-spot-a and spot-b of the previews, things=yes puts blocks on the slots and finds. light=quick bakes nothing and
-shows everything as if it stood in the open, which is enough to judge shapes.
+spot-a and spot-b of the previews, things=yes puts blocks on the slots and finds, things=FILE:ID,ID things from
+FILE.glb. light=quick bakes nothing and shows everything as if it stood in the open, which is enough to judge shapes.
 """
 import math
 import os
@@ -50,11 +50,11 @@ def eyes(place):
     return out
 
 
-def slots(x, y, z, apart=0.42, turn=0.0):
+def slots(x, y, z, apart=0.42, turn=0.0, deep=0.42):
     """Two rows of four on a level surface, 1 to 4 in the row further back. (x, y) is their middle."""
     out = {}
     for i in range(8):
-        out[f"slot-{i + 1}"] = Spot((x + (i % 4 - 1.5) * apart, y + (0.5 if i < 4 else -0.5) * apart * 0.9, z), turn)
+        out[f"slot-{i + 1}"] = Spot((x + (i % 4 - 1.5) * apart, y + (0.5 if i < 4 else -0.5) * deep, z), turn)
     return out
 
 
@@ -89,6 +89,7 @@ def run(place):
     for name, pair in place.shots.items():
         for end, ((x, y, z), away, yaw, pitch) in zip(("", "-wide"), pair):
             parts.append((f"shot-{name}{end}", Spot((x, -z, y), away=away, yaw=yaw, pitch=pitch), None))
+    watch(place, [static] + [m for _, m, _ in parts if isinstance(m, Mesh)])
     lost = set(place.habits) - {p[0] for p in parts}
     if lost:
         raise RuntimeError(f"places/{place.name}.toml names parts that are not there: {lost}")
@@ -109,11 +110,50 @@ def run(place):
     os._exit(0)
 
 
+def watch(place, solid):
+    """Tells of things to find that shot-wide does not show whole, with a grown person on spot-a, or that stand too close together."""
+    g = Geo("somebody", 1)
+    with g.at(*place.spots["spot-a"].pivot):
+        g.lathe([(0.26, 0), (0.26, 1.5)], kit.SEA, n=10)
+    solid = solid + [Mesh(g, hand=0, rays=0)]
+    trees = [kit.BVHTree.FromPolygons([tuple(p) for p in m.v], [tuple(f) for f in m.faces]) for m in solid]
+    for broad, (w, h, wide) in enumerate((TALL, WIDE)):
+        pick = place.shots["wide"][broad]
+        (x, y, z), *_ = pick
+        at, target = np.array(eye(pick)), np.array((x, -z, y))
+        ahead = (target - at) / np.linalg.norm(target - at)
+        right = np.cross(ahead, (0, 0, 1))
+        right /= np.linalg.norm(right)
+        up, k = np.cross(right, ahead), h / 2 / math.tan(math.radians(wide / 2))
+        seen = {}
+        for name, spot in place.spots.items():
+            if not name.startswith("find"):
+                continue
+            size, free = spot.extras.get("size", 0.34), 0
+            points = [spot.pivot + right * a * size + np.array((0, 0, b * size)) for a in (-0.35, 0, 0.35) for b in (0.12, 0.5, 0.85)]
+            for p in points:
+                way = kit.Vector(at - p)
+                free += all(t.ray_cast(kit.Vector(p) + way.normalized() * 0.03, way.normalized(), way.length)[0] is None for t in trees)
+            d = points[4] - at
+            sx, sy = w / 2 + d @ right / (d @ ahead) * k, h / 2 - d @ up / (d @ ahead) * k
+            seen[name] = (sx, sy)
+            if free < 8 or not 0.05 * w < sx < 0.95 * w:
+                print(f"  {name} on a {'wide' if broad else 'tall'} screen: {free} of 9 points free, at {sx / w:.2f} {sy / h:.2f}")
+        for a, p in seen.items():
+            for b, q in seen.items():
+                if a < b and math.dist(p, q) < (62 if broad else 70):
+                    print(f"  {a} and {b} are close together on a {'wide' if broad else 'tall'} screen")
+
+
 def show(place, static, parts, out, view, args):
     """view: wide, talk or table, with -wide after it for a wide screen and grey-, evening- or film- before it."""
     kind, _, name = view.partition("-") if view.split("-")[0] in ("grey", "evening", "film") else ("", "", view)
     shot, broad = (name[:-5], 1) if name.endswith("-wide") else (name, 0)
     turn = 0.0
+    if shot == "near":
+        # near=x,y,z,away,yaw,pitch with Z up and angles in degrees, for a look at details.
+        x, y, z, away, a, p = map(float, args["near"].split(","))
+        place.shots = {**place.shots, "near": [((x, z, -y), away, math.radians(a), math.radians(p))] * 2}
     if shot in ("left", "right"):
         shot, turn = "wide", -0.34 if shot == "left" else 0.34
     for o in list(bpy.data.objects):
@@ -140,8 +180,10 @@ def show(place, static, parts, out, view, args):
         colour = look.shader("moving", None, False, evening) if grey else paint
         if args.get("things") == "yes":
             blocks(place, colour, shot)
+        elif "things" in args:
+            things(place, colour, args["things"], out)
         for who, spot in zip(args.get("people", ",".join(place.people)).split(","), ("spot-a", "spot-b")):
-            if who and spot in place.spots and shot != "table":
+            if who and spot in place.spots:
                 person(who, place.spots[spot], out, evening)
         if place.sheet:
             kit.to_blender(place.sheet, [look.water_shader(evening)])
@@ -169,6 +211,31 @@ def blocks(place, paint, shot):
                 g.box(-0.13, 0.13, -0.1, 0.1, 0, 0.24, colors[i % 8], r=0.03)
     if g.v:
         kit.to_blender(Mesh(g, hand=0, rays=0), [paint])
+
+
+def things(place, paint, wanted, out):
+    """Real things, one after another on the slots, the tray and the finds."""
+    file, _, names = wanted.partition(":")
+    path = next(p for d in (out, "generated/models", "/w/art-places-scratch/people") for p in [f"{d}/{file}.glb"] if os.path.exists(p))
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=os.path.abspath(path))
+    new = {o.name.split(".")[0]: o for o in bpy.data.objects if o not in before and o.type == "MESH"}
+    names = [n for n in names.split(",") if n in new] or sorted(new)
+    spots = [s for n, s in place.spots.items() if n.startswith(("slot", "find"))]
+    paint = paint.copy()
+    for node in paint.node_tree.nodes:
+        if node.type == "VERTEX_COLOR":
+            node.layer_name = next(iter(new.values())).data.color_attributes[0].name
+    for i, spot in enumerate(spots):
+        o = new[names[i % len(names)]]
+        c = bpy.data.objects.new(f"put-{i}", o.data)
+        c.data.materials.clear()
+        c.data.materials.append(paint)
+        c.location, c.rotation_mode, c.rotation_euler = [float(a) for a in spot.pivot], "XYZ", (0, 0, spot.turn)
+        bpy.context.collection.objects.link(c)
+    for o in set(bpy.data.objects) - before:
+        if not o.name.startswith("put-"):
+            bpy.data.objects.remove(o)
 
 
 def person(who, spot, out, evening):

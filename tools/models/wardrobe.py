@@ -336,6 +336,28 @@ def moustache(clay, look, col, half=15.0, wide=0.012, droop=3.0, up=6.2, curl=0.
         clay.grid(q, paint(c, q, 63 + s), 'head', CLAY, {m: shape({**REST, **p}) for m, p in MOUTHS.items()})
 
 
+def laughter(clay, look, folds=1.0):
+    """The lines that much laughing leaves: at the corners of the eyes, and from the nose round the mouth."""
+    clay.part, clay.space = 'lines', me().skullward
+    tone = np.clip(mix(look['skin'], look['blush'], 0.45) * 0.62, 0, 1)
+    yaw, pitch = me().eye
+    wide = np.array([0.0006, 0.0024, 0.0026, 0.0006])
+    for s in (1, -1):
+        for up, far in ((3.6, 6.0), (0.2, 6.6), (-3.2, 5.6)):
+            t = np.linspace(0, 1, 4)
+            d = aim(s * (yaw + me().eye_size[0] + 2.2 + far * t), pitch - 0.8 + up * (0.55 + 0.75 * t) + 1.2 * np.sin(math.pi * t))
+            clay.grid(sweep(on_head(d, 0.0008), wide, wide * 0.7, d, 4), tone, 'head')
+
+        def fold(p):
+            k = np.linspace(0, 1, 5)
+            a = s * (9.0 + 9.5 * k ** 0.8 + 5 * (p['w'] - 1))
+            b = 9.0 - 9.5 * k ** 1.7 + 0.25 * p['smile'] - 0.2 * p['jaw']
+            d = near((0, me().mouth), a, b)
+            w = np.array([0.0006, 0.0024, 0.0030, 0.0024, 0.0006]) * folds
+            return sweep(on_head(d, 0.0008 + cheeks(d, p)), w, w * 0.7, d, 4)
+        clay.grid(fold(REST), tone, 'head', CLAY, {m: fold({**REST, **k}) for m, k in MOUTHS.items()})
+
+
 def goggles(clay, center, half, high, col, glass=('#5FBFC4', '#D9F4F0'), lift=0.05, n=9):
     """Two round glasses on a hat."""
     clay.part, clay.space = 'hat', me().skullward
@@ -369,6 +391,39 @@ def lantern(clay):
     p = top + np.stack([np.zeros(5), np.sin(a) * 0.052, np.cos(a) * 0.030], -1)
     h = sweep(p, np.full(5, 0.0036), np.full(5, 0.0036), [1, 0, 0], 3)
     clay.grid(h, rgb('#C9C3D3'), 'prop', METAL)
+
+
+def satchel(clay):
+    """A school bag of leather, held by its handle."""
+    clay.part, clay.space = 'prop', me().carried
+    n = pick(10, 14)
+    t = np.arange(n) / n * 2 * math.pi + math.pi / n
+    tan, dark, sun = rgb('#B5713C'), rgb('#7C4524'), rgb('#FFC247')
+    k = (np.abs(np.cos(t)) ** 5 + np.abs(np.sin(t)) ** 5) ** (-1 / 5)
+    top = GRIP + np.array([0.006, -0.036, 0])
+    rows = [(0.0, 0.0, 0.0, dark), (0.0, 0.017, 0.060, dark), (-0.006, 0.0215, 0.066, dark), (-0.048, 0.0235, 0.067, dark), (-0.048, 0.0205, 0.064, tan), (-0.090, 0.0215, 0.064, tan), (-0.099, 0.0165, 0.058, tan), (-0.099, 0.0, 0.0, tan)]
+    q = np.array([top + np.stack([np.cos(t) * k * x, np.full(n, y), np.sin(t) * k * z], -1) for y, x, z, _ in rows])
+    clay.grid(q, paint(np.array([np.tile(c, (n, 1)) for *_, c in rows]), q, 112), 'prop')
+    for z in (-0.034, 0.034):
+        strap = np.array([top + np.array([[0.0245, y, z - 0.007], [0.0265, y, z - 0.004], [0.0265, y, z + 0.004], [0.0245, y, z + 0.007]]) for y in (-0.030, -0.070)])
+        clay.grid(strap, tan * 1.15, 'prop', round_u=False, facing=(1, 0, 0))
+        clay.grid(ball(top + np.array([0.0265, -0.056, z]), (0.005, 0.0085, 0.0085), 6, 4), sun, 'prop', METAL)
+    a = np.linspace(0, math.pi, 5)
+    p = top + np.stack([np.zeros(5), np.sin(a) * 0.036, np.cos(a) * 0.026], -1)
+    clay.grid(sweep(p, np.full(5, 0.0055), np.full(5, 0.0045), [1, 0, 0], pick(4, 5)), dark, 'prop')
+
+
+def score(clay):
+    """Sheets of music, rolled up and tied."""
+    clay.part, clay.space = 'prop', me().carried
+    n = pick(8, 12)
+    t = np.arange(n) / n * 2 * math.pi
+    paper, coral = rgb('#FFF4DC'), rgb('#FF6B4A')
+    rows = [(0.090, 0.004, paper * 0.55), (0.096, 0.014, paper), (0.094, 0.0165, paper), (0.012, 0.0165, paper), (0.012, 0.0190, coral), (-0.004, 0.0190, coral), (-0.004, 0.0165, paper), (-0.094, 0.0165, paper), (-0.096, 0.014, paper), (-0.090, 0.004, paper * 0.55)]
+    way = unit(np.array([0.05, -0.35, 1.0]))
+    f = frame(way, [0, 1, 0])
+    q = np.array([GRIP + way * z + np.outer(np.cos(t) * r, f[:, 0]) + np.outer(np.sin(t) * r, f[:, 1]) for z, r, _ in rows])
+    clay.grid(q, paint(np.array([np.tile(c, (n, 1)) for *_, c in rows]), q, 113), 'prop')
 
 
 def fish(clay):

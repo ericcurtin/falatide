@@ -17,7 +17,7 @@ import kit  # noqa: E402
 from kit import BLUE, CHALK, CORAL, DEEP, GLASS, GLAZE, LEAF, METAL, NAVY, PLUM, SAND, SEA, SUNNY, TERRA, TIMBER, WOOD, Geo, Mesh, Spot, lin, mix  # noqa: E402
 from place import Place, run, slots  # noqa: E402
 from stalls import *  # noqa: E402,F403
-from town import IRON, PANE, ROPE, STONE, chimney, crate, barrel, door, eaves_house, flowers, gable_house, pot, smooth, wall_tiles, window  # noqa: E402
+from town import IRON, PANE, ROPE, STONE, STONE_DARK, chimney, crate, barrel, door, eaves_house, flowers, gable_house, pot, smooth, wall_tiles, window  # noqa: E402
 
 ZONES = ["paving", "quay", "table", "flowers", "greens", "fish", "shop", "houses", "hill"]
 # The water comes in at the right in front of the fish quay.
@@ -46,8 +46,8 @@ def paving(g):
     waves(g, SIDE - 0.3, 1.9, FRONT + 0.35, STEPS_AT, FLOOR, start=-6.6)
     g.dense = 1.0
     cobble = mix("#C9B8A6", CHALK, 0.12)
-    for x0, x1, y0, y1, n, m in ((-16, -2.6, -6.6, STEPS_AT, 8, 8), (1.9, EAST - 0.3, FRONT + 0.35, STEPS_AT, 3, 4)):
-        g.grid(lambda u, v: (x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, FLOOR), n, m, cobble, relief="cobble")
+    for x0, x1, y0, y1, n, m in ((-16, -2.52, -6.6, STEPS_AT, 8, 8), (1.84, EAST - 0.3, FRONT + 0.35, STEPS_AT, 3, 4)):
+        g.grid(lambda u, v: (x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, FLOOR - 0.012), n, m, cobble, relief="cobble")
     steps(g, -4.6, 4.2, STEPS_AT, FLOOR, TERRACE, 3, 0.32)
     g.grid(lambda u, v: (-4.6 + 9.0 * u, STEPS_AT + 0.95 + 2.6 * v, TERRACE), 6, 3, cobble, relief="cobble")
     g.box(-4.75, -4.45, STEPS_AT - 0.1, STEPS_AT + 1.2, FLOOR - 0.1, TERRACE + 0.3, STONE, r=0.05, skip="-z", relief="rock")
@@ -72,6 +72,7 @@ def quay(g):
     for i, (x, y, a, b) in enumerate(((4.55, 4.75, 0.55, 0.75), (5.2, 5.0, 0.6, 0.6), (5.95, 5.3, 0.6, 0.45), (4.75, 4.2, 0.4, 0.35))):
         with g.at(x, y, -0.05):
             g.blob((a, a * 0.8, b), g.tint("#B9A691", 0.06), rings=5, n=10, rough=0.35, seed=i + 2, flat=-0.2, relief="rock")
+    g.box(SIDE - 0.05, SIDE + 0.12, FRONT, FRONT + 0.2, 0.0, 0.37, STONE_DARK, r=0.03, skip="-z+y", relief="rock")
     g.box(SIDE, EAST, FRONT + 0.012, FRONT + 0.3, -0.5, 0.04, wet, r=0.02, skip="-z+y", relief="rock")
     for x, y, n in ((2.42, FRONT + 0.25, 16), (3.75, FRONT + 0.28, 12)):
         with g.at(x, y, FLOOR):
@@ -190,7 +191,7 @@ def shop(g):
     with g.at(x, y, TERRACE):
         wall = mix("#EFA58E", CORAL, 0.2)
         gable_house(g, 2.9, 2.1, 2.95, 1.2, wall, CHALK, cols=6)
-        wall_tiles(g, -1.42, 1.42, 0.06, 0.62, gaps=((0.45, 1.25, 2),))
+        wall_tiles(g, -1.42, 1.42, 0.06, 0.62, gaps=((-1.24, 0.24, 2), (0.45, 1.25, 2)))
         door(g, 0.85, 0.64, 1.55, SEA)
         bay(g, -0.5)
         for wx in (-0.75, 0.0, 0.75):
@@ -226,8 +227,8 @@ def bay(g, x):
     with g.at(x, 0, 0):
         g.box(-w / 2 - 0.05, w / 2 + 0.05, -deep - 0.05, 0, z0 - 0.12, z0, CHALK, r=0.03, skip="+y")
         g.box(-w / 2, w / 2, -deep, 0, z0 - 0.42, z0 - 0.1, mix(SEA, DEEP, 0.3), r=0.02, skip="+y", kind=WOOD, relief="woodx")
-        inside = mix("#F2C9A8", CHALK, 0.35)
-        g.add([(-w / 2, -0.015, z0), (w / 2, -0.015, z0), (w / 2, -0.015, z1), (-w / 2, -0.015, z1)], [[0, 1, 2, 3]], inside, glow=0.5, face=(0, -1, 0), relief="plaster")
+        inside = mix("#F7DDBE", CHALK, 0.45)
+        g.add([(-w / 2, -0.015, z0), (w / 2, -0.015, z0), (w / 2, -0.015, z1), (-w / 2, -0.015, z1)], [[0, 1, 2, 3]], inside, glow=0.22, face=(0, -1, 0), relief="plaster")
         g.box(-w / 2, w / 2, -deep, -0.01, z0 - 0.02, z0 + 0.03, mix(TIMBER, SAND, 0.3), r=0.01, skip="+y-z", kind=WOOD, relief="woodx")
         for s in (-1, 1):
             g.box(s * w / 2 - 0.035, s * w / 2 + 0.035, -deep, -deep + 0.07, z0, z1, CHALK, r=0.015, skip="-z+z", kind=WOOD)
@@ -243,7 +244,8 @@ def bay(g, x):
             cut(g, [(a * 0.95, b * 0.95) for a, b in SHIRT], CHALK, -0.06, 0.05, r=0.03)
             for k in range(3):
                 g.box(-0.1, 0.1, -0.068, -0.05, 0.05 - 0.09 * k, 0.09 - 0.09 * k, SEA, r=0.008, skip="+y")
-        for hx, hz, c, band in ((0.45, 0.05, SUNNY, CORAL), (0.1, 0.68, PLUM, SUNNY)):
+        g.tube([(0.1, -0.12, z0 + 0.5), (0.1, -0.12, z0 + 0.6), (0.1, -0.2, z0 + 0.7)], 0.012, TIMBER, n=5, kind=WOOD)
+        for hx, hz, c, band in ((0.1, 0.68, PLUM, SUNNY),):
             with g.at(hx, -0.2, z0 + hz):
                 g.lathe([(0.12, 0), (0.135, 0.01), (0.125, 0.022), (0.08, 0.026), (0.075, 0.09), (0.05, 0.11), (0, 0.112)], c, n=14, caps=False)
                 g.lathe([(0.082, 0.024), (0.08, 0.05)], band, n=14, caps=False)
@@ -304,10 +306,10 @@ def hill(g):
             door(g, 0, 0.42, 0.85, BLUE, glass=False)
         with g.at(0.0, -0.78, 1.15, rx=-0.07):
             window(g, 0, 0, 0.2, 0.26, bars=False)
-    for px, py, tall, kind in ((-0.6, 11.5, 1.9, "pine"), (-3.4, 11.2, 2.2, "pine"), (4.0, 11.6, 1.5, "cypress"), (0.0, 9.6, 1.5, "cypress"), (-6.6, 10.5, 2.0, "pine"), (0.4, 9.9, 1.7, "cypress")):
+    for px, py, tall, kind in ((-0.6, 11.5, 1.9, "pine"), (-3.4, 11.2, 2.2, "pine"), (4.0, 11.6, 1.5, "cypress"), (0.0, 9.6, 1.5, "cypress"), (-6.6, 10.5, 2.0, "pine"), (0.4, 9.9, 1.7, "cypress"), (-8.6, 7.6, 2.0, "pine"), (-7.2, 6.2, 1.8, "cypress")):
         z = ground(px, py)
         pine(g, px, py, z, tall, g.rng.uniform(-0.12, 0.12)) if kind == "pine" else cypress(g, px, py, z, tall)
-    for px, py, s in ((1.6, 8.0, 0.4), (2.4, 8.6, 0.45), (0.7, 11.0, 0.35), (2.9, 10.6, 0.4), (-0.5, 8.4, 0.4), (-3.2, 9.6, 0.45), (5.0, 7.0, 0.5), (-6.0, 7.6, 0.5)):
+    for px, py, s in ((1.6, 8.0, 0.4), (2.4, 8.6, 0.45), (0.7, 11.0, 0.35), (2.9, 10.6, 0.4), (-0.5, 8.4, 0.4), (-3.2, 9.6, 0.45), (5.0, 7.0, 0.5), (-6.0, 7.6, 0.5), (-7.4, 3.9, 0.45), (-8.2, 5.2, 0.6), (-9.6, 4.4, 0.5)):
         shrub(g, px, py, ground(px, py), s, rings=4, n=8)
 
 
@@ -319,7 +321,7 @@ def stories(g):
         g.tube([(0, 0, -0.3), (0, 0, -0.42), (0.04, 0, -0.46), (0.075, 0, -0.42)], 0.014, NAVY, n=6)
     puddle = [(0.86 + 0.2 * math.cos(t) * (1 + 0.2 * math.sin(3 * t)), 1.18 + 0.11 * math.sin(t) * (1 + 0.2 * math.cos(2 * t)), FLOOR + 0.006) for t in np.linspace(0, 2 * math.pi, 15)[:-1]]
     g.add(puddle + [(0.86, 1.18, FLOOR + 0.009)], [[i, (i + 1) % 14, 14] for i in range(14)], mix("#8FB9C9", BLUE, 0.15), kind=GLASS, relief="smooth", face=(0, 0, 1))
-    cat(g, 1.36, 1.74, FLOOR + 1.78, 1.25, 1.05)
+    cat(g, 1.34, 1.7, FLOOR + 1.77, 0.75, 1.1, "#4A4560")
     # Sardines on a small grill, for wide screens, and fish drying on a frame.
     with g.at(3.05, -0.02, FLOOR):
         for t in (0.6, 2.7, 4.8):
@@ -423,7 +425,7 @@ def props(g):
     barrel(g, 3.35, 0.35, FLOOR, 1.2)
     barrel(g, 3.8, 0.9, FLOOR, 1.1, mix(TIMBER, SEA, 0.45))
     g.zone = 3
-    pot(g, -1.35, STEPS_AT + 0.75, TERRACE - 0.19, 1.3, "round", BLUE)
+    pot(g, -1.35, STEPS_AT + 0.82, TERRACE, 1.3, "round", BLUE)
     pot(g, 1.72, STEPS_AT + 1.2, TERRACE, 1.3, "flowers")
     pot(g, -1.62, STEPS_AT + 1.55, TERRACE, 1.2, "agave")
     crate(g, -1.72, -0.35, FLOOR, 0.35, 1.2, fill=(SUNNY, "#F6A13C"))
@@ -433,14 +435,14 @@ def props(g):
 
 def parts():
     out = [("boat", hp.boat((3.0, -2.35, 0.03), 0.95, 0.85, (CHALK, SUNNY, BLUE, BLUE, BLUE, NAVY)), None)]
-    for i, (x, y, z, near) in enumerate(((-1.08, 2.45, FLOOR, True), (3.0, 1.55, FLOOR, False), (1.95, STEPS_AT + 1.05, TERRACE, False))):
+    for i, (x, y, z, near) in enumerate(((-1.08, 2.45, FLOOR, True), (3.0, 1.55, FLOOR, False), (-2.3, -1.3, FLOOR, False), (1.95, STEPS_AT + 1.05, TERRACE, False))):
         out.append((f"lamp-{i + 1}", hp.lamp_post(i, x, y, z, near), None))
     fishy = [(-0.24, 0.0), (-0.12, 0.1), (0.04, 0.115), (0.14, 0.04), (0.24, 0.11), (0.24, -0.11), (0.14, -0.04), (0.04, -0.115), (-0.12, -0.1)]
     coat = [(a * 1.0, b) for a, b in SHIRT]
     out.append(("sign-1", board_sign("sign-1", SHOP[0] + 1.32, SHOP[1] - 0.05, TERRACE + 2.0, coat, CORAL, 1, 61), None))
-    out.append(("sign-2", board_sign("sign-2", 1.55, 1.75, FLOOR + 1.95, fishy, SEA, 1, 62), None))
+    out.append(("sign-2", board_sign("sign-2", 1.98, 1.78, FLOOR + 1.8, fishy, SEA, 1, 62), None))
     out.append(("sign-3", board_sign("sign-3", -2.75 + 1.0, 5.7, TERRACE + 1.85, oval(0.2, 0.2, 18), BLUE, 1, 63), None))
-    out.append(("bunting", hp.bunting((-1.08, 2.45, FLOOR + 2.34), (3.0, 1.55, FLOOR + 2.34), 14, 0.16), None))
+    out.append(("bunting", hp.bunting((SHOP[0] + 1.5, SHOP[1] - 0.1, TERRACE + 2.75), (3.0, 1.55, FLOOR + 2.34), 13, 0.3), None))
     out.append(("bunting-2", hp.bunting((-2.6, 5.5, TERRACE + 2.5), (1.95, STEPS_AT + 1.05, TERRACE + 1.86), 13, 0.4, "bunting-2"), None))
     out.append(("sun", sun_plate(), None))
     out.append(("mill", sails(), None))
@@ -527,11 +529,16 @@ T = FLOOR + 0.725
 SPOTS = {
     "spot-a": Spot((0.5, -0.35, FLOOR), 0.35), "spot-b": Spot((1.32, 0.05, FLOOR), 0.1),
     **slots(TABLE[0], TABLE[1] + 0.21, T), "tray": Spot((TABLE[0], TABLE[1] - 0.45, T)),
-    "find-1": Spot((-1.1, -2.75, FLOOR), size=0.34), "find-2": Spot((-1.72, -0.35, FLOOR + 0.42), 0.3, size=0.34),
-    "find-3": Spot((1.95, -0.02, FLOOR + 0.32), 0.1, size=0.34), "find-4": Spot((-0.55, 1.6, FLOOR), size=0.38),
-    "find-5": Spot((0.55, 2.7, FLOOR), size=0.42), "find-6": Spot((-0.75, STEPS_AT + 0.2, FLOOR + 0.187), size=0.42),
-    "find-7": Spot((1.3, STEPS_AT + 0.5, FLOOR + 0.373), size=0.44), "find-8": Spot((0.3, STEPS_AT + 1.4, TERRACE), size=0.46),
-    "find-9": Spot((SHOP[0], SHOP[1] - 0.18, TERRACE + 1.9), size=0.4), "find-10": Spot((-1.85, 4.95, TERRACE), size=0.48),
+    "find-1": Spot((-1.1, -2.75, FLOOR), size=0.34),
+    "find-2": Spot((-1.72, -0.35, FLOOR + 0.42), size=0.34),
+    "find-3": Spot((1.95, -0.02, FLOOR + 0.32), size=0.34),
+    "find-4": Spot((0.3, -2.7, FLOOR), size=0.34),
+    "find-5": Spot((0.92, -0.95, FLOOR + 0.035), size=0.34),
+    "find-6": Spot((-0.45, 1.98, FLOOR), size=0.43),
+    "find-7": Spot((-0.62, STEPS_AT + 0.16, FLOOR + 0.187), size=0.48),
+    "find-8": Spot((-0.25, 4.62, TERRACE + 0.01), size=0.52),
+    "find-9": Spot((0.15, 5.37, TERRACE + 1.9), size=0.4),
+    "find-10": Spot((0.1, 5.32, TERRACE + 0.55), size=0.36),
 }
 SHOTS = {
     "wide": (shot((0.0, 0.8, 2.35), 11.6, 0, 9), shot((0.3, 0.8, 1.95), 10.6, 2, 8)),
@@ -541,12 +548,12 @@ SHOTS = {
 
 
 def lamps():
-    out = [((-1.08, 2.45, FLOOR + 2.08), 1.0), ((3.0, 1.55, FLOOR + 2.08), 1.0), ((1.95, STEPS_AT + 1.05, TERRACE + 2.08), 1.0)]
-    out += [((-0.35, 5.2, TERRACE + 1.5), 0.45), ((1.0, 5.2, TERRACE + 1.4), 0.25), ((-2.75, 5.3, TERRACE + 1.4), 0.4), ((3.2, 5.6, TERRACE + 1.4), 0.4), ((0.15, 5.2, TERRACE + 3.4), 0.3)]
+    out = [((-1.08, 2.45, FLOOR + 2.08), 1.0), ((3.0, 1.55, FLOOR + 2.08), 1.0), ((-2.3, -1.3, FLOOR + 2.08), 1.1), ((1.95, STEPS_AT + 1.05, TERRACE + 2.08), 1.0)]
+    out += [((-0.35, 4.85, TERRACE + 1.45), 0.3), ((1.0, 5.2, TERRACE + 1.4), 0.25), ((-2.75, 5.3, TERRACE + 1.4), 0.4), ((3.2, 5.6, TERRACE + 1.4), 0.4), ((0.15, 5.2, TERRACE + 3.4), 0.3)]
     return out
 
 
 if __name__ == "__main__":
     run(Place("market", ZONES, [paving, quay, front_table, flower_stall, green_stall, fish_quay, shop, houses, bread_stall, hill, across, stories, props], parts, SPOTS, SHOTS, lamps(),
               people=("teo", "rosa"), water=water,
-              fill=(((-0.35, 3.6, 2.9), (-0.35, 5.5, 2.1), 1.2, 0.5),)))
+              fill=(((-0.35, 4.3, 2.5), (-0.35, 5.6, 2.05), 1.0, 2.2),)))

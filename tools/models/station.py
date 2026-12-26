@@ -23,7 +23,7 @@ ZONES = ["paving", "quay", "table", "kiosk", "fountain", "station", "houses", "h
 FRONT, EAST = -2.2, 5.2
 TABLE = (-0.5, -0.75)
 KIOSK = (-2.05, 1.25)
-FOUNTAIN = (0.35, 2.75)
+FOUNTAIN = (-0.12, 2.75)
 HALL = (0.0, 6.6)
 BUS = (2.3, -3.45, 0.02)
 
@@ -49,10 +49,10 @@ def paving(g):
         for r in (rings[k], rings[k + 1]):
             v += [(x0 + r * math.cos(2 * math.pi * i / n), y0 + r * math.sin(2 * math.pi * i / n), FLOOR + 0.004) for i in range(n)]
         f = [[i, (i + 1) % n, n + (i + 1) % n, n + i] for i in range(n)]
-        g.add(v, f, (BLACK_STONE, WHITE_STONE)[k % 2 == 0], relief="mosaic", axis=(0, 0, 1), face=(0, 0, 1))
-    g.grid(lambda u, v: (-3.2 + 6.8 * u, 0.9 + 5.9 * v, FLOOR), 8, 7, WHITE_STONE, relief="mosaic")
-    for x0, x1, m in ((-11, -3.2, 5), (3.6, 11, 5)):
-        g.grid(lambda u, v: (x0 + (x1 - x0) * u, FRONT + 0.35 + (9 - FRONT) * v, FLOOR), m, 7, cobble, relief="cobble")
+        g.add(v, f, (BLACK_STONE, WHITE_STONE)[k % 2 == 0], relief="setts", axis=(0, 0, 1), face=(0, 0, 1))
+    g.grid(lambda u, v: (-3.2 + 6.8 * u, 0.86 + 5.94 * v, FLOOR - 0.008), 8, 7, WHITE_STONE, relief="setts")
+    for x0, x1, m in ((-11, -3.12, 5), (3.52, 11, 5)):
+        g.grid(lambda u, v: (x0 + (x1 - x0) * u, FRONT + 0.35 + (9 - FRONT) * v, FLOOR - 0.012), m, 7, cobble, relief="cobble")
 
 
 def quay(g):
@@ -61,6 +61,8 @@ def quay(g):
     mortar = lin("#7F736A")
     g.add([(-8, FRONT + 0.1, -0.1), (8, FRONT + 0.1, -0.1), (8, FRONT + 0.1, FLOOR - 0.03), (-8, FRONT + 0.1, FLOOR - 0.03)], [[0, 1, 2, 3]], mortar, face=(0, -1, 0))
     g.add([(-8, FRONT, FLOOR - 0.03), (8, FRONT, FLOOR - 0.03), (8, FRONT + 0.4, FLOOR - 0.03), (-8, FRONT + 0.4, FLOOR - 0.03)], [[0, 1, 2, 3]], mortar, face=(0, 0, 1))
+    # A strip below the edges of the capstones and the paving. It is finely divided to follow the uneven ground.
+    g.grid(lambda u, v: (-8 + 16 * u, FRONT + 0.18 + 0.4 * v, FLOOR - 0.014), 54, 2, mortar, face=(0, 0, 1))
     g.box(-8, 8, FRONT + 0.012, FRONT + 0.3, -0.5, 0.04, mix(STONE_DARK, DEEP, 0.35), r=0.02, skip="-z+y", relief="rock")
     for x, n in ((-1.75, 14), (3.5, 12), (-5.0, 10)):
         with g.at(x, FRONT + 0.25, FLOOR):
@@ -102,6 +104,11 @@ def front_table(g):
         for i in range(n):
             a = -0.88 + 1.76 * i / n
             g.box(a + 0.006, a + 1.76 / n - 0.006, -0.66, -0.62, 0.1, 0.62, g.tint(green, 0.05), r=0.012, skip="+y-z", kind=WOOD, relief="woodz")
+        for s in (-1, 1):
+            for i in range(4):
+                b = -0.6 + 0.3 * i
+                X = sorted((s * 0.87, s * 0.83))
+                g.box(*X, b + 0.006, b + 0.294, 0.1, 0.62, g.tint(green, 0.05), r=0.012, skip="-z" + ("-x" if s > 0 else "+x"), kind=WOOD, relief="woodz")
         for i in range(3):
             with g.at(-0.58 + 0.58 * i, -0.665, 0.36):
                 cut(g, oval(0.17, 0.12, 16), mix(green, CHALK, 0.25), -0.015, 0.0, r=0.01, kind=WOOD)
@@ -121,7 +128,7 @@ def kiosk(g):
             with g.at(rz=t + math.pi / 2):
                 half = r * math.tan(math.pi / n)
                 deep = -r * math.cos(math.pi / n) * 1.08
-                g.box(-half, half, deep, deep + 0.06, 0.08, 0.95, g.tint(green, 0.04), r=0.015, skip="+y-z", kind=WOOD, relief="woodz")
+                g.box(-half, half, deep, deep + 0.06, 0.0, 0.95, g.tint(green, 0.04), r=0.015, skip="+y-z", kind=WOOD, relief="woodz")
                 g.box(-half * 0.7, half * 0.7, deep - 0.015, deep + 0.02, 0.2, 0.82, g.tint(pale, 0.04), r=0.012, skip="+y", kind=WOOD, relief="woodz")
                 g.box(-half * 1.12, half * 1.12, deep - 0.12, deep + 0.05, 0.95, 1.0, mix(TIMBER, SAND, 0.3), r=0.015, skip="", kind=WOOD, relief="woodx")
                 front = math.cos(t + math.pi / 2 + 0.25 - 0.3) > 0.55
@@ -130,7 +137,17 @@ def kiosk(g):
                 g.box(-half, half, deep, deep + 0.06, 1.72, 1.92, g.tint(green, 0.04), r=0.015, skip="+y", kind=WOOD, relief="woodx")
                 g.tube([(-half, deep + 0.03, 0.98), (-half, deep + 0.03, 1.75)], 0.03, green, n=6, caps=False, kind=WOOD)
         # Inside: a back with bottles and papers.
-        g.lathe([(0.45, 0.9), (0.45, 1.75)], mix(SUNNY, CHALK, 0.35), n=10, caps=False, glow=0.6)
+        g.lathe([(0.24, 0.9), (0.24, 1.75)], mix(SUNNY, CHALK, 0.35), n=10, caps=False, glow=0.5)
+        for z in (1.0, 1.36):
+            g.lathe([(0.2, z - 0.02), (0.44, z - 0.02), (0.45, z), (0.2, z + 0.005)], mix(TIMBER, SAND, 0.3), n=14, caps=False, kind=WOOD)
+            for i in range(9):
+                t = math.pi * (0.98 + 1.0 * i / 8) - 0.1
+                c = (CORAL, SUNNY, SEA, CHALK, PLUM, BLUE, LEAF)[(i * 3 + int(z * 9)) % 7]
+                with g.at(0.37 * math.cos(t), 0.37 * math.sin(t), z, rz=t + math.pi / 2):
+                    if i % 3 == 2:
+                        g.box(-0.05, 0.05, -0.012, 0.03, 0.0, 0.2, g.tint(c, 0.05), r=0.008, skip="-z")
+                    else:
+                        g.lathe([(0.045, 0), (0.048, 0.1), (0.04, 0.13), (0.018, 0.16), (0.02, 0.22), (0, 0.225)] if i % 3 else [(0.055, 0), (0.06, 0.09), (0.05, 0.12), (0.054, 0.15), (0, 0.16)], g.tint(c, 0.05), n=8, caps=False, kind=GLAZE)
         g.lathe([(0.98, 1.9), (1.0, 1.95), (0.86, 2.06), (0.66, 2.16), (0.44, 2.34), (0.3, 2.5), (0.2, 2.56), (0.22, 2.62), (0.1, 2.72), (0.03, 2.86), (0, 2.98)], CORAL, n=16, caps=False, kind=GLAZE)
         g.lathe([(0.64, 1.88), (0.98, 1.9)], mix(CORAL, NAVY, 0.3), n=16, caps=False)
         for i in range(16):
@@ -275,13 +292,31 @@ def waiting(g):
     with g.at(1.12, 4.9, FLOOR + 0.6):
         g.lathe([(0.13, 0), (0.145, 0.01), (0.13, 0.022), (0.085, 0.026), (0.08, 0.1), (0.05, 0.12), (0, 0.122)], SUNNY, n=14, caps=False)
         g.lathe([(0.087, 0.024), (0.085, 0.052)], NAVY, n=14, caps=False)
-    for x, y, z, turn, peck in ((-0.35, 0.55, FLOOR, 0.9, True), (0.05, 0.3, FLOOR, -0.7, False), (-0.7, 0.75, FLOOR, 2.3, True), (1.32, 2.5, FLOOR + 0.45, 1.2, False),
+    for x, y, z, turn, peck in ((-0.35, 0.55, FLOOR, 0.9, True), (0.05, 0.3, FLOOR, -0.7, False), (-0.7, 0.75, FLOOR, 2.3, True), (FOUNTAIN[0] + 0.62, FOUNTAIN[1] - 0.62, FLOOR + 0.45, 0.9, False),
                                 (-0.42, 6.55, FLOOR + 4.06, 0.5, False), (1.75, 6.4, FLOOR + 2.55, -0.4, False), (-1.55, 3.9, FLOOR, 1.7, True)):
         pigeon(g, x, y, z, turn, 0.95, peck)
     bench(g, -3.55, 0.6, FLOOR, 0.35, SEA)
     suitcase(g, -3.1, 0.75, FLOOR, 0.36, 0.2, 0.3, PLUM, 0.5)
     bicycle(g, 3.45, 1.55, FLOOR, 0.12, CORAL)
     bench(g, 4.6, 0.3, FLOOR, -0.35, CORAL)
+    # Coffee under a sunshade, and a pillar for letters.
+    for x, y, c in ((-4.75, -0.75, (SUNNY, CHALK)), (-6.3, 0.4, (CORAL, CHALK))):
+        parasol(g, x, y, FLOOR, 0.85, c, pole=1.75, belly=0.42)
+        with g.at(x, y, FLOOR):
+            g.lathe([(0.24, 0), (0.22, 0.04), (0.04, 0.08), (0.035, 0.6), (0.36, 0.64), (0.38, 0.665), (0.36, 0.68), (0, 0.68)], CHALK, n=18, caps=False, kind=METAL)
+            for k in (-0.12, 0.14):
+                with g.at(k, -0.12, 0.68):
+                    g.lathe([(0.055, 0), (0.06, 0.008), (0.028, 0.01), (0.042, 0.05), (0.036, 0.05), (0, 0.04)], (BLUE, CORAL)[k > 0], n=10, caps=False, kind=GLAZE)
+            for s, turn in ((-1, -1.5), (1, 1.5)):
+                with g.at(s * 0.62, 0.02, 0, rz=turn):
+                    g.lathe([(0.17, 0.4), (0.18, 0.42), (0.17, 0.44), (0, 0.445)], SEA, n=12, caps=False, kind=WOOD)
+                    for t in (0.8, 2.3, 3.9, 5.5):
+                        g.tube([(0.17 * math.cos(t), 0.17 * math.sin(t), 0), (0.13 * math.cos(t), 0.13 * math.sin(t), 0.41)], 0.014, IRON, n=5, caps=False, kind=METAL)
+                    g.tube([(0.16 * math.cos(t), 0.16 * math.sin(t), 0.42 + 0.36 * math.sin(t)) for t in np.linspace(0, math.pi, 8)], 0.014, IRON, n=5, caps=False, kind=METAL)
+    with g.at(4.0, -1.0, FLOOR):
+        g.lathe([(0.25, 0), (0.24, 0.1), (0.2, 0.12), (0.2, 0.95), (0.25, 0.98), (0.25, 1.04), (0.17, 1.12), (0, 1.17)], [NAVY, NAVY] + [CORAL] * 5, n=20, caps=False, kind=GLAZE)
+        g.box(-0.1, 0.1, -0.215, -0.17, 0.78, 0.82, NAVY, r=0.01, skip="+y")
+        g.box(-0.11, 0.11, -0.21, -0.17, 0.42, 0.66, CHALK, r=0.012, skip="+y")
     # The newspapers and postcards of the kiosk.
     with g.at(-1.25, 0.75, FLOOR, rz=0.35):
         g.tube([(0, 0, 0), (0, 0, 1.2)], 0.018, IRON, n=6, kind=METAL)
@@ -338,6 +373,10 @@ def hill(g):
     for x, y in ((-2.35, 5.35), (2.35, 5.35), (-3.3, 2.6), (2.75, 2.2)):
         orange_tree(g, x, y)
     pot(g, 1.95, 0.9, FLOOR, 1.4, "flowers", BLUE)
+    for i in range(16):
+        x = -9.4 + 1.25 * i
+        if abs(x) > 2.7:
+            shrub(g, x, 8.55 + 0.1 * math.sin(i), FLOOR, 0.48, mix(LEAF, DEEP, 0.18), rings=4, n=8)
     for x, y, s in ((-5.9, 4.0, 0.4), (4.7, 9.0, 0.4), (-8.5, 5.6, 0.5), (6.4, 4.4, 0.4)):
         shrub(g, x, y, ground(x, y), s, rings=4, n=8)
 
@@ -383,7 +422,10 @@ def bus():
             # The body.
             g.block(-W, W, -L, L, 0.46, 1.02, gold, r=0.16, div=(2, 5, 2), skip="-z+z", kind=GLAZE)
             g.block(-W, W, -L, L, 0.98, 1.68, cream, r=0.2, div=(2, 5, 2), skip="-z", kind=GLAZE)
-            g.block(-W - 0.02, W + 0.02, -L - 0.02, L + 0.02, 0.97, 1.045, CORAL, r=0.03, kind=GLAZE)
+            bend, belt = 0.17, []
+            for cx, cy, a in ((W - bend, L - bend, 0), (-W + bend, L - bend, 1), (-W + bend, -L + bend, 2), (W - bend, -L + bend, 3)):
+                belt += [(cx + (bend + 0.005) * math.cos(t), cy + (bend + 0.005) * math.sin(t), 1.0) for t in (np.linspace(0, 1, 5) + a) * math.pi / 2]
+            g.tube(belt, 0.042, CORAL, n=6, closed=True, kind=GLAZE)
             for s in (-1, 1):
                 g.block(*sorted((s * 0.02, s * 0.45)), -L - 0.03, -L + 0.06, 1.1, 1.46, pane, r=0.025, skip="+y", kind=GLASS, glow=0.9, relief="smooth")
                 with g.at(s * 0.4, -L - 0.0, 0.76, rx=math.pi / 2):
@@ -402,7 +444,7 @@ def bus():
                     with g.at(s * (W + 0.06), yy, 0.72, ry=s * math.pi / 2):
                         for q in range(8):
                             t0, t1 = 2 * math.pi * q / 8, 2 * math.pi * (q + 1) / 8
-                            g.tube([(0.2 * math.cos(t), 0.2 * math.sin(t), 0.02) for t in np.linspace(t0, t1, 4)], 0.06, CORAL if q % 2 else CHALK, n=7, caps=False, kind=GLAZE)
+                            g.tube([(0.2 * math.cos(t), 0.2 * math.sin(t), 0.02) for t in np.linspace(t0 - 0.05, t1 + 0.05, 4)], 0.06, CORAL if q % 2 else CHALK, n=7, caps=False, kind=GLAZE)
             # Radiator like a smile, a board without words.
             g.tube([(0.24 * math.sin(a), -L - 0.02, 0.72 - 0.1 * math.cos(a)) for a in np.linspace(-1.3, 1.3, 9)], 0.022, NAVY, n=6, kind=GLAZE)
             g.box(-0.36, 0.36, -L + 0.0, -L + 0.12, 1.58, 1.76, NAVY, r=0.03, kind=GLAZE)
@@ -454,7 +496,7 @@ def parts():
     out = [("bus", bus(), None), ("arrows", arrows(), None), ("spray", spray(), None)]
     for i, (x, y, near) in enumerate(((-2.05, -1.2, True), (2.5, 0.5, True), (-2.6, 4.4, False), (2.6, 4.4, False))):
         out.append((f"lamp-{i + 1}", hp.lamp_post(i, x, y, FLOOR, near), None))
-    out.append(("bunting", hp.bunting((-2.05, -1.2, FLOOR + 2.3), (2.5, 0.5, FLOOR + 2.3), 15, 0.16), None))
+    out.append(("bunting", hp.bunting((-2.05, -1.2, FLOOR + 2.3), (2.5, 0.5, FLOOR + 2.24), 15, 0.2), None))
     out.append(("bunting-2", hp.bunting((-2.6, 4.4, FLOOR + 1.86), (2.6, 4.4, FLOOR + 1.86), 17, 0.42, "bunting-2"), None))
     out += hp.gull("gull-1", (-1.1, 5.2, 5.6), 0.8) + hp.gull("gull-2", (1.3, 6.9, 5.5), -0.7)
     g = Geo("bell", 53)
@@ -479,10 +521,16 @@ T = FLOOR + 0.725
 SPOTS = {
     "spot-a": Spot((0.62, -0.75, FLOOR), 0.3), "spot-b": Spot((1.4, -0.35, FLOOR), 0.1),
     **slots(TABLE[0], TABLE[1] + 0.21, T), "tray": Spot((TABLE[0], TABLE[1] - 0.45, T)),
-    "find-1": Spot((-1.45, -1.75, FLOOR), size=0.34), "find-2": Spot((0.55, -1.6, FLOOR), size=0.34), "find-3": Spot((1.45, 0.75, FLOOR), size=0.36),
-    "find-4": Spot((-0.45, 1.05, FLOOR), size=0.38), "find-5": Spot((-1.78, 0.42, FLOOR + 1.0), 0.25, size=0.34), "find-6": Spot((1.75, 2.4, FLOOR), size=0.42),
-    "find-7": Spot((-1.35, 3.6, FLOOR), size=0.44), "find-8": Spot((-0.95, 5.95, FLOOR + 0.06), size=0.5), "find-9": Spot((1.0, 5.95, FLOOR + 0.06), size=0.5),
-    "find-10": Spot((0.35, 1.93, FLOOR + 0.45), size=0.36),
+    "find-1": Spot((-1.0, -2.08, FLOOR + 0.04), size=0.34),
+    "find-2": Spot((-0.1, -2.0, FLOOR + 0.04), size=0.34),
+    "find-3": Spot((0.92, -1.38, FLOOR), size=0.34),
+    "find-4": Spot((-1.96, -0.4, FLOOR), size=0.35),
+    "find-5": Spot((-1.78, 0.42, FLOOR + 1.0), size=0.34),
+    "find-6": Spot((1.75, 2.4, FLOOR), size=0.42),
+    "find-7": Spot((FOUNTAIN[0] - 0.4, FOUNTAIN[1] - 0.21 - 0.6, FLOOR + 0.45), size=0.38),
+    "find-8": Spot((-1.96, 6.18, FLOOR + 2.085), size=0.56),
+    "find-9": Spot((0.0, 6.18, FLOOR + 2.085), size=0.56),
+    "find-10": Spot((2.0, 6.18, FLOOR + 2.085), size=0.56),
 }
 SHOTS = {
     "wide": (shot((0.0, 0.3, 2.2), 11.8, 0, 9), shot((0.3, 0.3, 1.95), 10.8, 2, 8)),

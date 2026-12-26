@@ -274,9 +274,9 @@ def think(a):
 def listen(a):
     """Leans over and holds a hand behind the ear."""
     def script(t):
-        v = alive(a.stand(), t, 3, 0.4)
-        on, late = keys(hold(3, 0.5, 0.5), t), keys(hold(3, 0.65, 0.42), t - 0.07)
-        nod = keys([(0, 0), (1.3, 0), (1.5, 1), (1.75, 0), (1.95, 0.7), (2.2, 0), (3, 0)], t)
+        v = alive(a.stand(), t, 2.6, 0.4)
+        on, late = keys(hold(2.6, 0.5, 0.5), t), keys(hold(2.6, 0.65, 0.42), t - 0.07)
+        nod = keys([(0, 0), (1.15, 0), (1.35, 1), (1.58, 0), (1.76, 0.7), (1.98, 0), (2.6, 0)], t)
         lead_hand(v, '_r', on, (-0.262, 0.822, 0.030), (-0.34, 0.60, 0.13), (0.10, 1, -0.02), (0.55, 0, 0.9), (-1, -0.5, -0.1))
         v['near_r'] = float(np.clip(on, 0, 1))
         v['shrug_r'] += 13 * on
@@ -285,10 +285,10 @@ def listen(a):
         v['spine'] = v['spine'] + np.array([4, 5, 4]) * on
         v['chest'] = v['chest'] + np.array([3, 6, 3]) * on
         v['neck'] = v['neck'] + np.array([2, 5, 0]) * late
-        v['head'] = v['head'] + np.array([1 + 4 * nod, 12, -5]) * late
+        v['head'] = v['head'] + np.array([1 + 4 * nod, 9, -11]) * late
         v['hand_l'] = v['hand_l'] + np.array([0.022, 0.016, -0.02]) * late
         return v
-    return a.film(3, script, False)
+    return a.film(2.6, script, False)
 
 
 def give(a):
@@ -340,7 +340,7 @@ def point(a, s):
     across = s > 0 and a.prop
 
     def script(t):
-        v = alive(a.stand(), t, 3, 0.3)
+        v = alive(a.stand(), t, 2.6, 0.3)
         q = '_r' if across or s < 0 else '_l'
         on, late = keys(hold(2.6, 0.48, 0.55, 0.10), t), keys(hold(2.6, 0.62, 0.45, 0.04), t - 0.05)
         jab = keys([(0, 0), (1.05, 0), (1.18, -1), (1.34, 0.6), (1.5, 0), (2.6, 0)], t)
@@ -360,6 +360,113 @@ def point(a, s):
         v['head'] = v['head'] + np.array([-2, 20 * s, 2 * s]) * look - np.array([0, 8 * s, 0]) * (late - look) + np.array([5, 0, 0]) * abs(jab)
         return v
     return a.film(2.6, script, False)
+
+
+def take(a):
+    """Reaches out, takes a thing, draws it to the chest and looks at it with a nod of thanks. The hand is out at 0.75."""
+    def script(t):
+        v = alive(a.stand(), t, 2.4, 0.3)
+        k = lambda table, late=0.0: keys([(0, 0), *table, (2.4, 0)], t - late)
+        on = k([(0.12, -0.05), (0.62, 1.05), (0.80, 1), (1.85, 1), (2.32, 0)])
+        near_ = k([(0.80, 0), (1.18, 1.05), (1.35, 1), (1.85, 0.9), (2.25, 0)])
+        lead_hand(v, '_r', on, mix(np.array([-0.060, 0.618, 0.236]), np.array([-0.058, 0.585, 0.150]), near_), (-0.20, 0.50, 0.14), (0.16, 0.12, 1),
+                  mix(np.array([0.10, 1, -0.05]), np.array([0.45, 1, -0.30]), near_), (-0.8, -1, -0.2))
+        out = k([(0.66, 1), (0.85, 1), (1.25, -0.15), (1.5, 0)], 0.03)
+        thanks = k([(1.20, 0), (1.42, 1), (1.66, 0)])
+        v['hips'] = v['hips'] + np.array([6, 4, 0]) * out
+        v['lift'] = v['lift'] + np.array([-0.008, -0.004, 0.014]) * out
+        v['spine'] = v['spine'] + np.array([6, 6, 0]) * out
+        v['chest'] = v['chest'] + np.array([5, 7, 1]) * out
+        v['shrug_r'] += 5 * out + 3 * near_
+        v['neck'] = v['neck'] + np.array([-3 * out + 5 * near_ + 4 * thanks, -5 * out, 0])
+        v['head'] = v['head'] + np.array([-5 * out + 7 * near_ + 9 * thanks, -6 * out - 7 * near_, 5 * near_])
+        v['hand_l'] = v['hand_l'] + np.array([0.012, 0.012, -0.03]) * out
+        return v
+    return a.film(2.4, script, False)
+
+
+def laugh(a):
+    """The head goes back, a hand to the belly, and everything shakes, less and less."""
+    def script(t):
+        v = alive(a.stand(), t, 2.4, 0.3)
+        k = lambda table, late=0.0: keys([(0, 0), *table, (2.4, 0)], t - late)
+        on = k([(0.12, -0.12), (0.42, 1.08), (0.60, 1), (1.75, 1), (2.30, 0)])
+        back = k([(0.14, -0.5), (0.42, 1), (0.95, 0.9), (1.25, -0.55), (1.60, -0.35), (1.95, 0.25), (2.3, 0)], 0.03)
+        much = k([(0.34, 0), (0.46, 1), (1.15, 0.95), (1.70, 0.5), (2.05, 0)])
+        beat = math.sin(2 * math.pi * 4.6 * (t - 0.36)) * much
+        late = math.sin(2 * math.pi * 4.6 * (t - 0.41)) * much
+        lead_hand(v, '_r', on, (-0.050, 0.500 + 0.006 * late, 0.158), (-0.235, 0.48, 0.16), (1, 0.05, 0.10), (0.10, 0.05, -1), (-1, -0.45, 0.1))
+        v['shrug_l'] += 7 * on + 5 * beat
+        v['shrug_r'] += 7 * on + 5 * beat
+        v['lift'] = v['lift'] + np.array([0, -0.006 * on + 0.005 * beat, -0.008 * back])
+        v['hips'] = v['hips'] + np.array([-2 * back, 0, 0])
+        v['spine'] = v['spine'] + np.array([-4.5 * back - 1.5 * beat, 0, 2 * on])
+        v['chest'] = v['chest'] + np.array([-4.5 * back - 2.2 * beat, 0, 2 * on])
+        v['neck'] = v['neck'] + np.array([-3 * back + 1.5 * late, 0, 3 * on])
+        v['head'] = v['head'] + np.array([-6 * back + 3.5 * late, 4 * on, 7 * on])
+        v['hand_l'] = v['hand_l'] + np.array([0.020 * on, 0.014 * on + 0.006 * late, 0.016 * on])
+        return v
+    return a.film(2.4, script, False)
+
+
+def sorry(a):
+    """A hand on the heart, a small bow with the head aside, then a look up from below."""
+    def script(t):
+        v = alive(a.stand(), t, 2.4, 0.3)
+        k = lambda table, late=0.0: keys([(0, 0), *table, (2.4, 0)], t - late)
+        on = k([(0.12, -0.05), (0.52, 1.04), (0.72, 1), (1.80, 1), (2.30, 0)])
+        bow = k([(0.14, -0.08), (0.72, 1), (1.20, 1), (1.60, 0.45), (1.85, 0.45), (2.3, 0)], 0.03)
+        up = k([(1.15, 0), (1.55, 1), (1.85, 1), (2.25, 0)], 0.03)
+        lead_hand(v, '_r', on, (0.012, 0.622, 0.142), (-0.21, 0.52, 0.18), (1, 0.42, 0.05), (0.12, -0.10, -1), (-1, -0.7, 0.0))
+        v['shrug_l'] += 8 * on
+        v['shrug_r'] += 8 * on
+        v['hips'] = v['hips'] + np.array([5, 0, 0]) * bow
+        v['lift'] = v['lift'] + np.array([0, -0.006, -0.006]) * bow
+        v['spine'] = v['spine'] + np.array([7, 0, 0]) * bow
+        v['chest'] = v['chest'] + np.array([5, 0, -1]) * bow
+        v['neck'] = v['neck'] + np.array([8 * bow - 7 * up, 0, -3 * on])
+        v['head'] = v['head'] + np.array([13 * bow - 12 * up, -3 * on, -11 * on])
+        v['hand_l'] = v['hand_l'] + np.array([-0.010, 0.004, 0.022]) * bow
+        return v
+    return a.film(2.4, script, False)
+
+
+def nod(a):
+    """Yes: once with all the head, once more lightly."""
+    def script(t):
+        v = alive(a.stand(), t, 1.3, 0.2)
+        k = lambda table, late=0.0: keys([(0, 0), *table, (1.3, 0)], t - late)
+        down = k([(0.13, -0.40), (0.34, 1), (0.56, -0.22), (0.78, 0.66), (1.00, -0.06), (1.18, 0)])
+        late = k([(0.17, -0.35), (0.40, 1), (0.63, -0.1), (0.85, 0.6), (1.10, 0)])
+        v['spine'] = v['spine'] + np.array([2.0, 0, 0]) * late
+        v['chest'] = v['chest'] + np.array([3.5, 0, 0]) * late
+        v['lift'] = v['lift'] + np.array([0, -0.003, 0]) * late
+        v['neck'] = v['neck'] + np.array([8, 0, 0]) * down
+        v['head'] = v['head'] + np.array([17, 0, 0]) * down
+        for q in ('hand_l', 'hand_r'):
+            v[q] = v[q] + np.array([0, -0.003, 0.004]) * late
+        return v
+    return a.film(1.3, script, False)
+
+
+def shake_head(a):
+    """No: the head goes left, right and left again, and the shoulders answer a little."""
+    def script(t):
+        v = alive(a.stand(), t, 1.5, 0.2)
+        k = lambda table, late=0.0: keys([(0, 0), *table, (1.5, 0)], t - late)
+        turned = k([(0.24, 1), (0.54, -1), (0.84, 0.80), (1.10, -0.32), (1.32, 0)])
+        late = k([(0.30, 1), (0.60, -1), (0.90, 0.80), (1.16, -0.3), (1.38, 0)])
+        on = k([(0.25, 1), (1.05, 1), (1.40, 0)])
+        v['chest'] = v['chest'] + np.array([-1 * on, -3.5 * late, 0])
+        v['spine'] = v['spine'] + np.array([-1 * on, -1.5 * late, 0])
+        v['neck'] = v['neck'] + np.array([2 * on, 9 * turned, 0])
+        v['head'] = v['head'] + np.array([3 * on, 21 * turned, -2.5 * late])
+        v['shrug_l'] += 3 * on
+        v['shrug_r'] += 3 * on
+        for q, s in (('hand_l', 1), ('hand_r', -1)):
+            v[q] = v[q] + np.array([0.008 * s * on, 0.006 * on, 0.004 * s * late])
+        return v
+    return a.film(1.5, script, False)
 
 
 STEP, PACE = 28 / FPS, 0.42
@@ -412,7 +519,8 @@ def walk(a):
 
 
 CLIPS = {'idle': idle, 'talk': talk, 'wave': wave, 'cheer': cheer, 'think': think, 'sad': sad, 'listen': listen, 'give': give,
-         'point-left': lambda a: point(a, 1), 'point-right': lambda a: point(a, -1), 'walk': walk}
+         'point-left': lambda a: point(a, 1), 'point-right': lambda a: point(a, -1), 'walk': walk,
+         'take': take, 'laugh': laugh, 'sorry': sorry, 'nod': nod, 'shake-head': shake_head}
 
 
 def clips(a):

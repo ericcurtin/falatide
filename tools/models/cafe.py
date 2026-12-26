@@ -14,10 +14,10 @@ from town import *  # noqa: E402,F403
 
 ZONES = ["street", "room", "counter", "goods", "house", "terrace", "sides"]
 WALL, WOODWORK, INSIDE = mix("#F6D48A", SUNNY, 0.12), mix(SEA, DEEP, 0.15), mix("#FBE9C8", CHALK, 0.2)
-HALF, FRONT, BACK, ROOF, FLOOR2 = 2.3, 0.5, 3.15, 2.75, 3.62
+HALF, FRONT, BACK, ROOF, FLOOR2 = 2.3, 0.5, 3.2, 3.02, 3.84
 TOP, LEDGE, STEP = 0.94, 0.76, 0.26
 # The counter: front of the low shelf, front and back of the high part, middle of the slots.
-BAR, HIGH, BEHIND, MID, ROW = 0.72, 1.2, 2.04, 0.2, 1.62
+BAR, HIGH, BEHIND, MID, ROW = 0.7, 1.18, 2.08, 0.2, 1.64
 
 
 def street(g):
@@ -32,12 +32,18 @@ def street(g):
         n = len(xs)
         g.add(v, [[j, j + 1, n + j + 1, n + j] for j in range(n - 1)], dark if i % 2 else pale, relief="mosaic", axis=(0, 0, 1))
     cobble = mix("#C9B8A6", CHALK, 0.12)
-    g.dense = 0.7
+    g.dense = 0.42
     g.grid(lambda u, v: (-14 + 28 * u, -9 + 4.72 * v + 0.13 * math.sin((-14 + 28 * u) * 2.1) * v, -0.006), 40, 3, cobble, relief="cobble", axis=(0, 0, 1))
+    g.dense = 0.3
     for s in (-1, 1):
         g.grid(lambda u, v: (s * (4.4 + 9.6 * u), -4.3 + 18 * v, -0.004), 5, 9, cobble, relief="cobble", face=(0, 0, 1), axis=(0, 0, 1))
     g.grid(lambda u, v: (-4.4 + 8.8 * u, 0.4 + 13 * v, -0.01), 4, 4, cobble, relief="cobble", axis=(0, 0, 1))
     g.dense = 1.0
+    # The tram passes in front of the house.
+    for y in (-4.72, -5.34):
+        g.tube([(x, y, 0.004) for x in np.linspace(-9, 9, 25)], 0.026, lin("#8A8794"), n=6, kind=METAL, relief="smooth")
+        for e in (-0.075, 0.075):
+            g.tube([(x, y + e, -0.006) for x in np.linspace(-9, 9, 25)], 0.03, g.tint(STONE, 0.03), n=5)
 
 
 def room(g):
@@ -51,7 +57,9 @@ def room(g):
             c = g.tint(mix(CHALK, SAND, 0.25) if (i + j) % 2 else mix(TERRA, CORAL, 0.2), 0.04)
             g.add([(x, y, 0.1), (x + w, y, 0.1), (x + w, y + d, 0.1), (x, y + d, 0.1)], [[0, 1, 2, 3]], c, kind=GLAZE, relief="smooth")
     g.box(-HALF - 0.12, HALF + 0.12, FRONT - 0.2, FRONT + 0.02, -0.05, 0.105, STONE, r=0.03, skip="-z", relief="rock")
+    g.dense = 0.15
     g.grid(lambda u, v: (-HALF + 2 * HALF * u, FRONT + (BACK - FRONT) * v, 0.075), 6, 5, STONE_DARK, axis=(0, 0, 1))
+    g.dense = 1.0
     # Back wall with a tall niche in the middle, side walls, ceiling.
     g.block(-HALF, HALF, BACK, BACK + 0.2, 0, ROOF + 0.05, INSIDE, r=0.03, div=(8, 1, 5), skip="-z+z+y", relief="plaster")
     for s in (-1, 1):
@@ -63,9 +71,9 @@ def room(g):
         wall_tiles(g, -HALF + 0.02, HALF - 0.02, 0.1, 0.86, size=0.19)
         with g.at(MID, 0, 0.9):
             g.ring(0.92, 1.42, 0.09, 0.07, CHALK, top=0.44)
-            arch(g, 0.92, 1.42, 0.44, -0.012, mix("#FFF3D9", CHALK, 0.4))
+            arch(g, 0.92, 1.42, 0.44, -0.032, mix("#FFF3D9", CHALK, 0.4))
         # Above the niche, in a gold frame: the spoon that Bruno bent.
-        with g.at(MID, 0, 2.42):
+        with g.at(MID, 0, 2.5):
             g.ring(0.42, 0.17, 0.04, 0.05, SUNNY, kind=METAL)
             r.disc(g, 0, 0.085, 0.001, -0.01, NAVY, n=3)
             g.add([(-0.21, -0.01, 0), (0.21, -0.01, 0), (0.21, -0.01, 0.17), (-0.21, -0.01, 0.17)], [[0, 1, 2, 3]], mix(PLUM, NAVY, 0.3), axis=(0, 1, 0.001))
@@ -73,9 +81,9 @@ def room(g):
             with g.at(0.115, -0.03, 0.07, ry=0.7):
                 g.blob((0.045, 0.012, 0.028), r.STEEL, rings=5, n=9, rough=0, kind=METAL)
     # Door frame to the kitchen on the right, with a curtain of ribbons.
-    with g.at(HALF - 0.02, 2.62, 0.1, rz=math.pi / 2):
-        g.ring(0.62, 1.7, 0.07, 0.04, WOODWORK, kind=WOOD, relief="woodz")
-        g.add([(-0.31, -0.006, 0), (0.31, -0.006, 0), (0.31, -0.006, 1.7), (-0.31, -0.006, 1.7)], [[0, 1, 2, 3]], mix(NAVY, PLUM, 0.3), axis=(0, 1, 0.001))
+    with g.at(HALF - 0.02, 2.62, 0.1, rz=-math.pi / 2):
+        g.ring(0.62, 1.7, 0.07, 0.06, WOODWORK, kind=WOOD, relief="woodz")
+        g.add([(-0.31, -0.03, 0), (0.31, -0.03, 0), (0.31, -0.03, 1.7), (-0.31, -0.03, 1.7)], [[0, 1, 2, 3]], mix("#8A5A3B", SUNNY, 0.25), glow=0.5, axis=(0, 1, 0.001))
 
 
 def arch(g, w, h, top, y, color, **kw):
@@ -186,17 +194,17 @@ def goods(g):
     # Shelves on both sides of the niche.
     with g.at(0, BACK, 0):
         for s, x0, x1 in ((-1, -HALF + 0.08, MID - 0.66), (1, MID + 0.66, HALF - 0.08)):
-            for z in (1.24, 1.68, 2.12):
+            for z in (1.24, 1.7, 2.16):
                 r.shelf(g, x0, x1, z, 0.23, r.PALEWOOD)
             row = lambda z, things, y=-0.12: [place_at(g, x0 + (x1 - x0) * (i + 0.5) / len(things), y, z, t) for i, t in enumerate(things)]
             if s < 0:
                 row(1.24, ["cup", "cup", "cup", "pot", "cup", "cup"])
-                row(1.68, ["jar", "jar2", "jar", "jar3", "", "jar2"])
-                row(2.12, ["bottle", "bottle2", "", "bottle3", "bottle", "bottle2"])
+                row(1.7, ["jar", "jar2", "jar", "jar3", "", "jar2"])
+                row(2.16, ["bottle", "bottle2", "", "bottle3", "bottle", "bottle2"])
             else:
                 row(1.24, ["glass", "glass", "glass", "", "pot", "glass"][:5])
-                row(1.68, ["loaf", "", "jar3", "jar"])
-                row(2.12, ["bottle3", "bottle", "bottle2", ""])
+                row(1.7, ["loaf", "", "jar3", "jar"])
+                row(2.16, ["bottle3", "bottle", "bottle2", ""])
         # A ham, garlic and onions hang from the beam.
     for x, y, kind in ((-1.98, 1.6, "ham"), (-1.68, 1.9, "garlic"), (2.02, 1.7, "ham")):
         with g.at(x, y, ROOF):
@@ -244,7 +252,7 @@ def house(g):
     """The floor above, with a balcony, and the roof."""
     g.zone = 4
     with g.at(0, FRONT, FLOOR2):
-        eaves_house(g, 2 * HALF + 0.3, BACK - FRONT + 0.2, 1.32, 0.95, WALL, CHALK, cols=17, rows=6)
+        eaves_house(g, 2 * HALF + 0.3, BACK - FRONT + 0.2, 1.24, 0.92, WALL, CHALK, cols=17, rows=6)
         for x in (-1.5, 1.5):
             window(g, x, 0.3, 0.46, 0.66, shut=WOODWORK, box=TERRA)
         with g.at(0, 0, -0.1):
@@ -257,10 +265,10 @@ def house(g):
             g.tube([(x, y, 0.4) for x, y in line], 0.018, IRON, n=6, kind=METAL)
             for x in np.linspace(-0.71, 0.71, 12):
                 g.tube([(x, -0.46, -0.02), (x, -0.475 - 0.03, 0.14), (x, -0.46, 0.4)], 0.009, IRON, n=4, caps=False, kind=METAL)
-        chimney(g, 1.55, 1.5, 2.15)
+        chimney(g, 1.55, 1.5, 2.05)
     # The beam over the opening.
     g.block(-HALF - 0.2, HALF + 0.2, FRONT - 0.07, FRONT + 0.14, ROOF - 0.08, ROOF + 0.12, CHALK, r=0.04, div=(4, 1, 1))
-    g.block(-HALF - 0.14, HALF + 0.14, FRONT + 0.01, BACK + 0.2, ROOF + 0.06, FLOOR2 - 0.5, WALL, r=0.05, div=(5, 2, 1), skip="-z+z", relief="plaster")
+    g.block(-HALF - 0.14, HALF + 0.14, FRONT + 0.01, BACK + 0.2, ROOF + 0.06, FLOOR2 - 0.45, WALL, r=0.05, div=(5, 2, 1), skip="-z+z", relief="plaster")
     for s in (-1, 1):
         x = s * (HALF + 0.08)
         g.block(x - 0.15, x + 0.15, FRONT - 0.08, FRONT + 0.16, 0, ROOF - 0.06, WOODWORK, r=0.035, div=(1, 1, 4), skip="-z+z", kind=WOOD, relief="woodz")
@@ -270,12 +278,19 @@ def house(g):
 
 def terrace(g):
     g.zone = 5
-    for x, y, turns in ((-1.32, -1.5, (2.5, -2.2)), (1.62, -2.35, (-2.4,))):
+    for x, y, turns in ((-1.38, -1.5, (3.0, -1.9)), (1.62, -2.35, (-2.4,))):
         with g.at(x, y, 0):
             r.round_table(g, 0.46, 0.72, mix(CHALK, SAND, 0.15))
             for t in turns:
                 with g.at(0.72 * math.sin(t), -0.72 * math.cos(t), 0, rz=t + math.pi):
                     r.chair(g, CORAL if x < 0 else SEA)
+    # Close to the viewer, at the edges of the picture: a chair with a cushion, a crate of oranges, a big pot.
+    with g.at(-1.12, -3.2, 0, rz=math.pi - 0.45, s=1.05):
+        r.chair(g, SUNNY)
+        g.block(-0.17, 0.17, -0.19, 0.15, 0.49, 0.59, CORAL, r=0.05, div=(2, 2, 1), skip="-z")
+    with g.at(1.62, -3.42, 0):
+        crate(g, 0, 0, 0, 0.22, 1.55, fill=(SUNNY, "#FF9A3D", "#F6A13C"))
+    pot(g, 2.3, -3.1, 0, 1.9, "agave")
     # The foot of the parasol, plants and a barrel.
     with g.at(-2.02, -1.75, 0):
         g.lathe([(0.24, 0), (0.24, 0.05), (0.08, 0.09), (0.045, 0.14)], STONE, n=16, caps=False, relief="rock")
@@ -283,6 +298,12 @@ def terrace(g):
     pot(g, -2.18, 0.12, 0, 1.7, "round", BLUE)
     barrel(g, 2.62, -0.35, 0, 1.35)
     pot(g, 2.62, -0.35, 0.565, 1.0, "flowers")
+    # Somebody has just left: a cup, and the paper with its pages still white.
+    with g.at(-1.62, -1.35, 0.72, rz=0.6):
+        r.cup(g, 0.055, CHALK, inside="#5B3B2A", n=14)
+    with g.at(-1.2, -1.72, 0.72, rz=0.35):
+        g.box(-0.13, 0.13, -0.09, 0.09, 0, 0.016, mix(CHALK, SAND, 0.2), r=0.006, skip="-z")
+        g.box(-0.125, 0.125, -0.085, 0.09, 0.016, 0.026, CHALK, r=0.005, skip="-z")
     with g.at(1.72, -2.3, 0.72):
         g.lathe([(0.03, 0), (0.05, 0.05), (0.03, 0.12), (0.035, 0.14)], SEA, n=12, caps=False, kind=GLAZE)
         flowers(g, -0.05, 0.05, 0, 0.13, 0.12)
@@ -304,7 +325,7 @@ def sides(g):
         g.tube([(x, y, 0), (x + 0.1, y, h * 0.5), (x, y, h * 0.8)], [0.14, 0.11, 0.08], r.DARKWOOD, n=7, kind=WOOD)
         for dx, dz, k in ((0, 0, 1), (-0.6, -0.4, 0.7), (0.6, -0.35, 0.75)):
             with g.at(x + dx, y, h + dz):
-                g.blob((0.85 * k, 0.7 * k, 0.62 * k), g.tint(mix(LEAF, DEEP, 0.25), 0.07), rings=5, n=10, rough=0.2, seed=g.rng.randrange(99), relief="leaf")
+                g.blob((0.85 * k, 0.7 * k, 0.62 * k), g.tint(mix(LEAF, DEEP, 0.25), 0.07), rings=7, n=13, rough=0.2, seed=g.rng.randrange(99), relief="leaf")
     g.dense = 1.0
 
 
@@ -358,7 +379,7 @@ def parasol():
 def big_cup():
     """The sign of the house: a cup as large as a barrel on the ridge."""
     g = Geo("sign-cup", 25)
-    x, y, z = -0.75, FRONT + 1.4, FLOOR2 + 2.2
+    x, y, z = -0.75, FRONT + 1.45, FLOOR2 + 2.08
     with g.at(x, y, z, rz=-0.25):
         g.lathe([(0.3, 0), (0.62, 0.06), (0.64, 0.09), (0.6, 0.1), (0.25, 0.07)], CHALK, n=26, caps=False, kind=GLAZE)
         body = mix(CORAL, CHALK, 0.06)
@@ -394,11 +415,11 @@ def lights():
     g = Geo("lamp-string", 45)
     pts = []
     for s in (-1, 1):
-        p, q = np.array([s * 2.42, FRONT - 0.1, 3.05]), np.array([s * 2.75, -2.75, 2.75])
+        p, q = np.array([s * 2.42, FRONT - 0.1, 3.3]), np.array([s * 3.25, -2.5, 2.75])
         line = [p + (q - p) * t - np.array([0, 0, 0.42 * 4 * t * (1 - t)]) for t in np.linspace(0, 1, 11)]
         g.tube([tuple(p) for p in line], 0.007, IRON, n=4, caps=False)
         pts += line
-        g.tube([(s * 2.75, -2.75, 0), (s * 2.75, -2.75, 2.8)], 0.03, r.PALEWOOD, n=8, kind=WOOD, relief="woodz")
+        g.tube([(s * 3.25, -2.5, 0), (s * 3.25, -2.5, 2.8)], 0.03, r.PALEWOOD, n=8, kind=WOOD, relief="woodz")
     for i, p in enumerate(pts):
         if i % 2 == 1:
             with g.at(p[0], p[1], p[2] - 0.07):
@@ -427,19 +448,10 @@ def steam(name, x, y, z, k):
     return Mesh(g, hand=0, pivot=(x, y, z), rays=0)
 
 
-def bell():
-    g = Geo("bell", 48)
-    x, y, z = 0.98, 0.95, LEDGE
-    with g.at(x, y, z):
-        g.lathe([(0.075, 0), (0.078, 0.015), (0.06, 0.022)], r.DARKWOOD, n=16, caps=False, kind=WOOD)
-        g.lathe([(0.066, 0.026), (0.062, 0.05), (0.04, 0.075), (0.012, 0.084), (0.012, 0.098), (0.018, 0.104), (0, 0.112)], SUNNY, n=18, caps=False, kind=METAL)
-    return Mesh(g, hand=0, pivot=(x, y, z), rays=12)
-
-
 def ribbons():
     g = Geo("curtain", 49)
     x, y, z = HALF - 0.06, 2.62, 1.78
-    with g.at(x, y, z, rz=math.pi / 2):
+    with g.at(x, y, z, rz=-math.pi / 2):
         for i in range(9):
             a = -0.29 + 0.065 * i
             c = (CORAL, SUNNY, SEA, CHALK)[i % 4]
@@ -449,27 +461,27 @@ def ribbons():
 
 
 def parts():
-    out = [awning(), parasol(), big_cup(), board(), pendant(1, -1.45, 1.1), pendant(2, 1.78, 1.1), lights(), laundry(), bell(), ribbons(),
-           steam("smoke-cup", -0.75, FRONT + 1.4, FLOOR2 + 2.95, 1.0), steam("smoke-machine", -1.36, ROW, TOP + 0.9, 0.45)]
+    out = [awning(), parasol(), big_cup(), board(), pendant(1, -1.45, 1.1), pendant(2, 1.78, 1.1), lights(), laundry(), r.bell(0.86, 0.95, LEDGE), ribbons(),
+           steam("smoke-cup", -0.75, FRONT + 1.45, FLOOR2 + 2.83, 1.0), steam("smoke-machine", -1.36, ROW, TOP + 0.9, 0.45)]
     return [(m.name, m, None) for m in out]
 
 
 SPOTS = {
-    "spot-a": Spot((MID - 0.02, 2.46, 0.1 + STEP), 0.0),
-    "spot-b": Spot((-0.78, 0.12, 0.0), 0.42),
+    "spot-a": Spot((MID - 0.02, 2.48, 0.1 + STEP), 0.0),
+    "spot-b": Spot((-0.46, 2.66, 0.1 + STEP), 0.12),
     **slots(MID, ROW, TOP),
     "tray": Spot((MID, 0.96, LEDGE)),
-    "find-1": Spot((-1.32, -1.5, 0.72)), "find-2": Spot((1.5, -2.42, 0.72)), "find-3": Spot((-1.42, 0.12, 0.655)), "find-4": Spot((1.72, 0.12, 0.655)),
-    "find-5": Spot((0.62, -0.35, 0.0)), "find-6": Spot((-0.5, -1.0, 0.0)), "find-7": Spot((0.3, 0.12, FLOOR2 - 0.11)), "find-8": Spot((1.05, 3.0, 1.24)),
-    "find-9": Spot((-0.72, 3.0, 1.68)), "find-10": Spot((2.0, -0.85, 0.0)),
+    "find-1": Spot((-1.38, -1.46, 0.72)), "find-2": Spot((1.5, -2.42, 0.72)), "find-3": Spot((-1.42, 0.12, 0.655)), "find-4": Spot((1.72, 0.12, 0.655)),
+    "find-5": Spot((0.62, -0.35, 0.0)), "find-6": Spot((-0.5, -1.0, 0.0)), "find-7": Spot((0.3, 0.12, FLOOR2 - 0.11)), "find-8": Spot((1.05, 3.06, 1.24)),
+    "find-9": Spot((-0.72, 3.06, 1.7)), "find-10": Spot((2.0, -0.85, 0.0)),
 }
 SHOTS = {
-    "wide": (((0.0, 2.12, -1.0), 11.6, 0.05, 0.12), ((0.0, 2.1, -1.0), 11.6, 0.05, 0.11)),
+    "wide": (((0.0, 2.5, -1.0), 10.7, 0.05, 0.12), ((0.0, 2.2, -1.0), 11.6, 0.05, 0.11)),
     "talk": (((0.1, 0.92, -1.9), 3.7, 0.0, 0.10), ((0.55, 1.3, -1.9), 4.4, 0.05, 0.10)),
-    "table": (((0.2, 0.9, -1.4), 4.75, 0.0, 0.5), ((0.2, 1.0, -1.45), 4.4, 0.0, 0.45)),
+    "table": (((0.2, 0.88, -1.35), 4.7, 0.0, 0.42), ((0.2, 1.05, -1.45), 4.3, 0.0, 0.4)),
 }
-FILL = [((0.2, -0.6, 2.35), (0.2, 3.0, 1.2), 2.6, 1.9), ((-1.1, 1.75, 2.7), (-1.1, 1.8, 0.0), 2.0, 1.6), ((1.1, 1.75, 2.7), (1.1, 1.8, 0.0), 2.0, 1.6)]
-LAMPS = [((-1.45, 1.1, 2.08), 0.55), ((1.78, 1.1, 2.08), 0.55), ((0.2, 2.4, 2.5), 0.35), ((-2.4, -1.4, 2.4), 0.4), ((2.4, -1.4, 2.4), 0.4),
+FILL = [((0.2, -0.6, 2.35), (0.2, 3.0, 1.2), 2.6, 1.9), ((-1.1, 1.75, 2.97), (-1.1, 1.8, 0.0), 2.0, 1.8), ((1.1, 1.75, 2.97), (1.1, 1.8, 0.0), 2.0, 1.8)]
+LAMPS = [((-1.45, 1.1, 2.33), 0.6), ((1.78, 1.1, 2.33), 0.6), ((0.2, 2.3, 2.75), 0.5), ((-2.4, -1.4, 2.4), 0.4), ((2.4, -1.4, 2.4), 0.4),
          ((-1.5, 0.2, 4.0), 0.2), ((1.5, 0.2, 4.0), 0.2), ((-4.0, 1.1, 1.3), 0.25), ((4.8, 0.6, 1.3), 0.25)]
 
 if __name__ == "__main__":

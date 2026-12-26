@@ -24,7 +24,7 @@ def square(g):
     """Pale stones with a star of the winds in dark and blue ones."""
     g.zone = 0
     pale, dark = mix(CHALK, "#E4D9C8", 0.5), mix("#7E7A86", NAVY, 0.2)
-    cx, cy, R = 0.0, -2.35, 1.5
+    cx, cy, R = 0.0, -2.2, 1.5
     n = 32
     ring = lambda q, k: (cx + q * math.cos(2 * math.pi * k / n), cy + q * math.sin(2 * math.pi * k / n), 0.0)
     flat = dict(relief="mosaic", axis=(0, 0, 1), face=(0, 0, 1))
@@ -50,9 +50,9 @@ def square(g):
     g.add([ring(R, k) for k in range(n)] + box, [[k, (k + 1) % n, n + (k + 1) % n, n + k] for k in range(n)], pale, **flat)
     for x0, x1, y0, y1, nx, ny in ((-1.75, 1.75, -0.6, FRONT, 7, 2), (-1.75, 1.75, -5.2, -4.1, 7, 2), (-5, -1.75, -5.2, FRONT, 5, 9), (1.75, 5, -5.2, FRONT, 5, 9)):
         g.grid(lambda u, v: (x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, 0.0), nx, ny, pale, **flat)
-    g.dense = 0.6
+    g.dense = 0.3
     cobble = mix("#C9B8A6", CHALK, 0.12)
-    for x0, x1, y0, y1, nx, ny in ((-14, -5, -9, 12, 5, 9), (5, 14, -9, 12, 5, 9), (-5, 5, -9, -5.2, 6, 2)):
+    for x0, x1, y0, y1, nx, ny in ((-14, -5, -9, 12, 5, 9), (5, 14, -9, 12, 5, 9), (-5, 5, -9, -5.2, 6, 2), (-5, -3.2, FRONT, 12, 2, 6), (3.2, 5, FRONT, 12, 2, 6)):
         g.grid(lambda u, v: (x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, 0.0), nx, ny, cobble, relief="cobble", axis=(0, 0, 1))
     g.dense = 1.0
     # Lines of dark stones that lead to the door.
@@ -327,7 +327,7 @@ def green(g):
                     t, u = -0.3 - i * 0.52, -0.55 + (i * 0.37) % 1.2
                     with g.at(0.52 * math.cos(t) * math.cos(u), 0.52 * math.sin(t) * math.cos(u), 0.5 * math.sin(u)):
                         g.blob(0.062, "#FF9A3D", rings=6, n=9, rough=0)
-    with g.at(-2.55, -2.3, 0, rz=0.35):
+    with g.at(-2.35, -1.75, 0, rz=0.5):
         for x in (-0.5, 0.5):
             g.tube([(x, -0.17, 0), (x, -0.15, 0.4), (x, 0.17, 0.42), (x, 0.24, 0.82)], 0.026, IRON, n=7, kind=METAL)
             g.tube([(x, 0.17, 0.42), (x, 0.21, 0)], 0.026, IRON, n=7, kind=METAL)
@@ -336,9 +336,43 @@ def green(g):
         for i in range(2):
             with g.at(0, 0.215 + 0.035 * i, 0.6 + 0.14 * i, rx=-0.17):
                 g.box(-0.68, 0.68, -0.015, 0.015, -0.05, 0.05, g.tint(mix(TIMBER, SAND, 0.2), 0.05), r=0.012, kind=WOOD, relief="woodx")
+    # Close to the viewer: the postman's bicycle, and a pot of flowers.
+    with g.at(1.5, -3.72, 0, rz=-0.5, rx=0.06):
+        bicycle(g)
+    with g.at(-1.62, -3.98, 0):
+        pot(g, 0, 0, 0, 1.9, "flowers", BLUE)
     for x, y, t in ((0.85, -1.15, 0.5), (1.25, -1.35, 2.2), (-1.35, -3.1, -0.8)):
         with g.at(x, y, 0, rz=t):
             pigeon(g)
+
+
+def bicycle(g):
+    """The postman's, leaning on its stand. The front is to -X."""
+    c = CORAL
+    for x in (-0.46, 0.46):
+        with g.at(x, 0, 0.33):
+            g.tube([(0.3 * math.cos(t), 0, 0.3 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 27)[:-1]], 0.024, NAVY, n=7, closed=True)
+            for k in range(5):
+                t = k * math.pi / 5
+                g.tube([(0.29 * math.cos(t), 0, 0.29 * math.sin(t)), (-0.29 * math.cos(t), 0, -0.29 * math.sin(t))], 0.005, r.STEEL, n=3, caps=False, kind=METAL)
+            with g.at(0, 0, 0):
+                g.blob(0.035, r.STEEL, rings=4, n=8, rough=0, kind=METAL)
+    low, seat, head = (0.05, 0, 0.3), (0.2, 0, 0.82), (-0.33, 0, 0.8)
+    for a, b in ((low, seat), (low, head), (seat, head), (low, (0.46, 0, 0.33)), ((0.17, 0, 0.72), (0.46, 0, 0.33)), (head, (-0.46, 0, 0.33))):
+        g.tube([a, b], 0.02, c, n=8, kind=GLAZE)
+    g.tube([seat, (0.22, 0, 0.9)], 0.014, r.STEEL, n=6, kind=METAL)
+    with g.at(0.24, 0, 0.93):
+        g.blob((0.14, 0.075, 0.035), r.DARKWOOD, rings=6, n=11, rough=0)
+    g.tube([head, (-0.32, 0, 0.95)], 0.016, r.STEEL, n=6, kind=METAL)
+    g.tube([(-0.2, -0.24, 0.97), (-0.31, -0.13, 0.99), (-0.33, 0, 0.96), (-0.31, 0.13, 0.99), (-0.2, 0.24, 0.97)], 0.014, r.STEEL, n=6, kind=METAL)
+    with g.at(-0.52, 0, 0.72):
+        r.basket(g, 0.17, 0.2)
+        for k, (x, t) in enumerate(((-0.05, 0.1), (0.03, -0.15), (0.08, 0.2))):
+            with g.at(x, 0, 0.08, ry=t):
+                g.box(-0.006, 0.006, -0.11, 0.11, 0, 0.22, (CHALK, mix(SEA, CHALK, 0.4), mix(CORAL, CHALK, 0.4))[k], r=0.003)
+    with g.at(0.05, 0, 0.3):
+        g.tube([(-0.09, -0.05, -0.08), (0.0, -0.02, 0.0), (0.09, 0.05, 0.08)], 0.012, NAVY, n=5)
+    g.tube([(0.42, -0.02, 0.3), (0.36, -0.16, 0.02)], 0.012, NAVY, n=5)
 
 
 def pigeon(g):
@@ -370,7 +404,7 @@ def sides(g):
         g.tube([(x, y, 0), (x + 0.1, y, h * 0.5), (x, y, h * 0.8)], [0.14, 0.11, 0.08], r.DARKWOOD, n=7, kind=WOOD)
         for dx, dz, k in ((0, 0, 1), (-0.6, -0.4, 0.7), (0.6, -0.35, 0.75)):
             with g.at(x + dx, y, h + dz):
-                g.blob((0.85 * k, 0.7 * k, 0.62 * k), g.tint(mix(LEAF, DEEP, 0.25), 0.07), rings=5, n=10, rough=0.2, seed=g.rng.randrange(99), relief="leaf")
+                g.blob((0.85 * k, 0.7 * k, 0.62 * k), g.tint(mix(LEAF, DEEP, 0.25), 0.07), rings=7, n=13, rough=0.2, seed=g.rng.randrange(99), relief="leaf")
     g.dense = 1.0
 
 
@@ -474,15 +508,6 @@ def lantern(name, x):
     return Mesh(g, pivot=(x, y + 0.2, z + 0.2), rays=12)
 
 
-def bell():
-    g = Geo("bell", 67)
-    x, y, z = 0.62, 0.72, LEDGE
-    with g.at(x, y, z):
-        g.lathe([(0.075, 0), (0.078, 0.015), (0.06, 0.022)], r.DARKWOOD, n=16, caps=False, kind=WOOD)
-        g.lathe([(0.066, 0.026), (0.062, 0.05), (0.04, 0.075), (0.012, 0.084), (0.012, 0.098), (0.018, 0.104), (0, 0.112)], SUNNY, n=18, caps=False, kind=METAL)
-    return Mesh(g, hand=0, pivot=(x, y, z), rays=12)
-
-
 def bunting():
     g = Geo("bunting", 68)
     a, b = np.array([-3.12, FRONT - 0.5, UP - 0.08]), np.array([3.12, FRONT - 0.5, UP - 0.08])
@@ -502,21 +527,21 @@ def bunting():
 
 def parts():
     out = [hanging_sign("sign-clinic", BAYS[0][0], SEA, cross), hanging_sign("sign-post", BAYS[2][0], CORAL, envelope), board(), flag(), tower_bell(), parcel(),
-           pendant("lamp-clinic", BAYS[0][0], 1.6, SEA), pendant("lamp-office", 0.0, 2.2, SUNNY, 0.3), pendant("lamp-post", BAYS[2][0], 1.6, CORAL), lantern("lamp-left", -1.12), lantern("lamp-right", 1.12), bell(), bunting()]
+           pendant("lamp-clinic", BAYS[0][0], 1.6, SEA), pendant("lamp-office", 0.0, 2.2, SUNNY, 0.3), pendant("lamp-post", BAYS[2][0], 1.6, CORAL), lantern("lamp-left", -1.12), lantern("lamp-right", 1.12), r.bell(0.62, 0.72, LEDGE), bunting()]
     return [(m.name, m, None) for m in out]
 
 
 SPOTS = {
-    "spot-a": Spot((0.0, ROW + 0.72, FLOOR), 0.0), "spot-b": Spot((-0.74, -0.02, FLOOR), 0.5),
+    "spot-a": Spot((0.0, ROW + 0.72, FLOOR), 0.0), "spot-b": Spot((-0.62, ROW + 0.82, FLOOR), 0.12),
     **slots(0.0, ROW, TOP), "tray": Spot((0.0, 0.76, LEDGE)),
     "find-1": Spot((-2.0, 2.1, FLOOR + 0.64)), "find-2": Spot((-1.75, 2.88, FLOOR + 1.35)), "find-3": Spot((-2.25, 1.0, FLOOR)), "find-4": Spot((1.62, 1.9, FLOOR + 0.6)),
     "find-5": Spot((2.14, 1.2, FLOOR)), "find-6": Spot((0.45, -0.95, 0.0)), "find-7": Spot((-0.55, -1.7, 0.0)), "find-8": Spot((0.5, 0.0, UP + 0.08)),
     "find-9": Spot((1.55, -0.85, 0.0)), "find-10": Spot((-1.75, -1.0, 0.0)),
 }
 SHOTS = {
-    "wide": (((0.0, 2.3, -0.7), 12.8, 0.04, 0.10), ((0.0, 2.35, -0.7), 11.6, 0.04, 0.10)),
+    "wide": (((0.0, 3.0, -0.7), 11.7, 0.04, 0.10), ((0.0, 2.75, -0.7), 12.4, 0.04, 0.10)),
     "talk": (((0.04, 1.08, -1.6), 3.8, 0.0, 0.10), ((0.5, 1.45, -1.6), 4.4, 0.05, 0.10)),
-    "table": (((0.0, 1.05, -1.2), 4.75, 0.0, 0.56), ((0.0, 1.15, -1.25), 4.4, 0.0, 0.5)),
+    "table": (((0.0, 1.02, -1.15), 4.7, 0.0, 0.42), ((0.0, 1.2, -1.25), 4.3, 0.0, 0.4)),
 }
 LAMPS = [((BAYS[0][0], 1.6, CEIL - 0.6), 0.45), ((0.0, 2.2, CEIL - 0.48), 0.45), ((BAYS[2][0], 1.6, CEIL - 0.6), 0.45), ((-1.12, FRONT - 0.5, FLOOR + 1.9), 0.4), ((1.12, FRONT - 0.5, FLOOR + 1.9), 0.4),
          ((-2.35, 0.0, UP + 0.75), 0.15), ((2.35, 0.0, UP + 0.75), 0.15), ((0.0, 0.0, UP + 0.8), 0.2), ((-5.2, 1.2, 1.3), 0.25), ((5.3, 1.0, 1.3), 0.25)]

@@ -25,7 +25,7 @@ def cut(g, outline, color, y0=-0.02, y1=0.0, r=0.01, back=False, **kw):
     out = np.stack([d[:, 1], -d[:, 0]], 1) / np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]
     rings = [(y0, p - out * r), (y0 + r * 0.7, p), (y1, p)] + ([(y1, p - out * r)] if back else [])
     v = [(x, y, z) for y, ring in rings for x, z in ring]
-    f = [[k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i] for k in range(2) for i in range(n)]
+    f = [[k * n + i, (k + 1) * n + i, (k + 1) * n + (i + 1) % n, k * n + (i + 1) % n] for k in range(len(rings) - 1) for i in range(n)]
     fan = tessellate_polygon([[Vector((x, z, 0)) for x, z in p]])
 
     def turned(t, up):
@@ -123,7 +123,7 @@ def waves(g, x0, x1, y0, y1, z, pitch=0.62, swing=0.17, step=0.22, period=1.9, c
             v += [(x, y, height(x, y)) for x, y in zip(xs, ys)]
         m = len(xs)
         f = [[i, i + 1, m + i + 1, m + i] for i in range(m - 1) if lines[1][i] - lines[0][i] > 1e-6 or lines[1][i + 1] - lines[0][i + 1] > 1e-6]
-        g.add(v, f, g.tint(colors[j % 2], 0.02), relief="mosaic", axis=(0, 0, 1), face=(0, 0, 1))
+        g.add(v, f, g.tint(colors[j % 2], 0.02), relief="setts", axis=(0, 0, 1), face=(0, 0, 1))
 
 
 def lozenges(g, x0, x1, y0, y1, z, size=0.62, colors=(WHITE_STONE, BLACK_STONE)):
@@ -135,12 +135,12 @@ def lozenges(g, x0, x1, y0, y1, z, size=0.62, colors=(WHITE_STONE, BLACK_STONE))
         for j in range(m):
             x, y = x0 + a * i, y0 + b * j
             ring = [(x + a * k, y), (x + a * (1 - k), y), (x + a, y + b * k), (x + a, y + b * (1 - k)), (x + a * (1 - k), y + b), (x + a * k, y + b), (x, y + b * (1 - k)), (x, y + b * k)]
-            g.add([(p, q, z) for p, q in ring], [[0, 1, 2, 7], [7, 2, 3, 6], [6, 3, 4, 5]], g.tint(colors[0], 0.03), relief="mosaic", axis=(0, 0, 1), face=(0, 0, 1))
+            g.add([(p, q, z) for p, q in ring], [[0, 1, 2, 7], [7, 2, 3, 6], [6, 3, 4, 5]], g.tint(colors[0], 0.03), relief="setts", axis=(0, 0, 1), face=(0, 0, 1))
     for i in range(n + 1):
         for j in range(m + 1):
             x, y = x0 + a * i, y0 + b * j
             c = [(max(x0, min(x1, x + a * k * p)), max(y0, min(y1, y + b * k * q)), z) for p, q in ((-1, 0), (0, -1), (1, 0), (0, 1))]
-            g.add(c, [[0, 1, 2, 3]], g.tint(colors[1], 0.05), relief="mosaic", axis=(0, 0, 1), face=(0, 0, 1))
+            g.add(c, [[0, 1, 2, 3]], g.tint(colors[1], 0.05), relief="setts", axis=(0, 0, 1), face=(0, 0, 1))
 
 
 def steps(g, x0, x1, y, z0, z1, many, deep=0.3, color=None):
@@ -180,7 +180,9 @@ def fish(g, x, y, z, long=0.26, turn=0.0, color="#8FA9BE", lie=True):
         cut(g, [(0.36 * L, 0.02 * L), (0.56 * L, 0.14 * L), (0.5 * L, 0), (0.56 * L, -0.14 * L), (0.36 * L, -0.02 * L)], mix(color, NAVY, 0.25), -0.006, 0.006, r=0.004, back=True, kind=GLAZE)
         for s in (-1, 1):
             with g.at(-0.36 * L, s * 0.045 * L, 0.025 * L):
-                g.blob(0.018 * L * 1.6, NAVY, rings=2, n=6, rough=0, kind=GLAZE)
+                g.blob((0.04 * L, 0.02 * L, 0.04 * L), CHALK, rings=3, n=8, rough=0, kind=GLAZE)
+                with g.at(-0.004 * L, s * 0.013 * L, 0):
+                    g.blob((0.022 * L, 0.012 * L, 0.022 * L), NAVY, rings=3, n=7, rough=0, kind=GLAZE)
 
 
 def shrub(g, x, y, z, s=0.3, color=None, rings=5, n=10):

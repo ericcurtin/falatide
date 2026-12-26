@@ -595,6 +595,23 @@ def keys(table, t, length=None):
 
 # File --------------------------------------------------------------------------------------------------
 
+def fewest(data, slack):
+    """The pictures to keep so that straight lines between them stay within slack of all the others."""
+    data = np.asarray(data, float)
+    keep, todo = {0, len(data) - 1}, [(0, len(data) - 1)]
+    while todo:
+        a, b = todo.pop()
+        if b - a < 2:
+            continue
+        t = (np.arange(a + 1, b) - a)[:, None] / (b - a)
+        off = np.linalg.norm(data[a + 1:b] - (data[a] * (1 - t) + data[b] * t), axis=1)
+        k = int(off.argmax())
+        if off[k] > slack:
+            keep.add(a + 1 + k)
+            todo += [(a, a + 1 + k), (a + 1 + k, b)]
+    return tuple(sorted(keep))
+
+
 def write_glb(path, name, mesh, rig, clips, fps=30):
     """`clips`: name to a list of (pose, lift) for each picture."""
     blob, views, access = bytearray(), [], []
@@ -644,19 +661,23 @@ def write_glb(path, name, mesh, rig, clips, fps=30):
     nodes.append(dict(name=name, mesh=0, skin=0))
     out = []
     for clip, frames in clips.items():
-        time = put(f32(np.arange(len(frames)) / fps), 'SCALAR', None, True)
+        times = {}
         channels, samplers = [], []
 
-        def track(node, what, data, kind):
-            samplers.append(dict(input=time, output=put(f32(data), kind), interpolation='LINEAR'))
+        def track(node, what, data, kind, slack):
+            """Only the pictures between which a straight line would be wrong."""
+            keep = fewest(data, slack)
+            if keep not in times:
+                times[keep] = put(f32(np.array(keep) / fps), 'SCALAR', None, True)
+            samplers.append(dict(input=times[keep], output=put(f32(data[list(keep)]), kind), interpolation='LINEAR'))
             channels.append(dict(sampler=len(samplers) - 1, target=dict(node=node, path=what)))
         for i, bone in enumerate(rig.names):
             q = np.array([p.get(bone, [0, 0, 0, 1.0]) for p, _ in frames])
             for k in range(1, len(q)):
                 if np.dot(q[k], q[k - 1]) < 0:
                     q[k] = -q[k]
-            track(i, 'rotation', unit(q), 'VEC4')
-        track(0, 'translation', np.array([rig.rest[0] + np.asarray(l, float) for _, l in frames]), 'VEC3')
+            track(i, 'rotation', unit(q), 'VEC4', 0.0006)
+        track(0, 'translation', np.array([rig.rest[0] + np.asarray(l, float) for _, l in frames]), 'VEC3', 0.00015)
         out.append(dict(name=clip, channels=channels, samplers=samplers))
     doc = dict(
         asset=dict(version='2.0', generator='Falatide models'), scene=0,

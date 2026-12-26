@@ -727,7 +727,7 @@ def arm(clay, look, s, hand):
     clay.smooth, clay.off = pick(1, 2), 0.0025
 
 
-def legs(clay, look):
+def legs(clay, look, bare=True):
     clay.part = 'legs'
     for s, side in ((1, '.L'), (-1, '.R')):
         m = np.array([s, 1, 1.0])
@@ -753,7 +753,8 @@ def legs(clay, look):
         low, end = ramp(-y, -0.235, -0.182), ramp(-y, -0.075, -0.045)
         knee = np.exp(-((y - 0.206) / 0.018) ** 2) * (np.sin(t8) > 0.2)
         clay.grid(q, paint(mix(look['skin'], look['blush'], 0.45 * knee), q, 84 + s), {'upperleg' + side: 1 - low, 'lowerleg' + side: low * (1 - end), 'foot' + side: low * end})
-        foot(clay, look, m, side)
+        if bare:
+            foot(clay, look, m, side)
 
 
 def foot(clay, look, m, side):

@@ -43,17 +43,18 @@ def street(g):
     lozenges(g, -3.1, 3.1, -6.8, 0.9, FLOOR)
     g.dense = 1.0
     # A game of hops in chalk, for children with time before the bell.
-    chalk_ = mix("#F6A9A0", CHALK, 0.45)
-    with g.at(1.22, -3.35, FLOOR + 0.006, rz=-0.2):
+    chalk_ = lin("#F08C86")
+    with g.at(1.2, -3.5, FLOOR + 0.008, rz=-0.15):
         for i, (x, y) in enumerate(((0, 0), (0, 1), (-0.5, 2), (0.5, 2), (0, 3), (-0.5, 4), (0.5, 4))):
-            q = 0.34
-            for a, b, c, d in ((-0.5, 0.5, -0.5, -0.45), (-0.5, 0.5, 0.45, 0.5), (-0.5, -0.45, -0.45, 0.45), (0.45, 0.5, -0.45, 0.45)):
-                g.add([((x + e) * q, (y + f) * q, 0) for e, f in ((a, c), (b, c), (b, d), (a, d))], [[0, 1, 2, 3]], (chalk_, mix(SUNNY, CHALK, 0.4), mix(SEA, CHALK, 0.5))[i % 3], face=(0, 0, 1))
+            q = 0.37
+            for a, b, c, d in ((-0.48, 0.48, -0.48, -0.37), (-0.48, 0.48, 0.37, 0.48), (-0.48, -0.37, -0.37, 0.37), (0.37, 0.48, -0.37, 0.37)):
+                g.add([((x + e) * q, (y + f) * q, 0) for e, f in ((a, c), (b, c), (b, d), (a, d))], [[0, 1, 2, 3]], (chalk_, lin("#F2B234"), mix(SEA, CHALK, 0.12))[i % 3], face=(0, 0, 1))
         with g.at(0.03, 0.36, 0.012):
             g.blob((0.05, 0.04, 0.02), "#8A7D74", rings=3, n=7, rough=0.2)
     for x0, x1, m in ((-16, -3.0, 7), (3.0, 16, 7)):
-        g.grid(lambda u, v: (x0 + (x1 - x0) * u, -6.8 + 7.7 * v, FLOOR), m, 6, cobble, relief="cobble")
-    g.grid(lambda u, v: (-16 + 32 * u, 0.9 + 1.1 * v, FLOOR), 14, 1, cobble, relief="cobble")
+        g.grid(lambda u, v: (x0 + (x1 - x0) * u, -6.8 + 7.7 * v, FLOOR - 0.012), m, 6, cobble, relief="cobble")
+    for x0, x1, y1, m in ((-16, -2.6, 1.14, 6), (-2.6, 2.4, 2.0, 3), (2.4, 16, 1.14, 6)):
+        g.grid(lambda u, v: (x0 + (x1 - x0) * u, 0.86 + (y1 - 0.86) * v, FLOOR - 0.006), m, 1, cobble, relief="cobble")
     n = 10
     steps(g, 0.95, 2.35, UP0, FLOOR, TOP, n, (UP1 - UP0) / n)
     for i in range(n):
@@ -61,7 +62,7 @@ def street(g):
         y = UP0 + (UP1 - UP0) * i / n
         z = FLOOR + (TOP - FLOOR) * (i + 1) / n
         g.box(0.8, 0.96, y, y + 0.48, z - 0.4, z + 0.12, g.tint(CHALK, 0.03), r=0.03, skip="-z+y", relief="plaster")
-    g.grid(lambda u, v: (-0.9 + 5.3 * u, UP1 + 3.9 * v, TOP + 0.005), 6, 5, WHITE_STONE, relief="mosaic")
+    g.grid(lambda u, v: (-0.9 + 5.3 * u, UP1 + 3.9 * v, TOP + 0.005), 6, 5, WHITE_STONE, relief="setts")
 
 
 def front_table(g):
@@ -143,7 +144,7 @@ def classroom(g):
     frame = mix(TIMBER, SAND, 0.25)
     g.dense = 1.4
     with g.at(mid, Y1 - 0.02, INSIDE + 0.78):
-        g.box(-0.95, 0.95, -0.03, 0.0, 0.0, 1.05, mix("#24524A", DEEP, 0.3), r=0.01, skip="+y", relief="plaster")
+        g.box(-0.95, 0.95, -0.03, 0.0, 0.0, 1.05, mix("#357364", DEEP, 0.2), r=0.01, skip="+y", relief="plaster")
         for a, b, c, d in ((-1.0, 1.0, 1.02, 1.1), (-1.0, 1.0, -0.05, 0.03), (-1.0, -0.92, 0, 1.05), (0.92, 1.0, 0, 1.05)):
             g.box(a, b, -0.06, 0.0, c, d, frame, r=0.018, skip="+y", kind=WOOD, relief="woodx")
         g.box(-0.95, 0.95, -0.16, -0.02, -0.075, -0.04, frame, r=0.012, kind=WOOD, relief="woodx")
@@ -199,7 +200,13 @@ def classroom(g):
         z = INSIDE + HIGH - 0.22 - 0.05 * (i % 2)
         g.tube([(x, Y0 + 0.4, INSIDE + HIGH), (x, Y0 + 0.4, z)], 0.004, ROPE, n=3, caps=False)
         with g.at(x, Y0 + 0.4, z, rz=0.4 - 0.2 * i):
-            g.add([(-0.11, 0, 0.02), (0, -0.03, 0), (0.12, 0, 0.05), (0, 0.03, 0), (-0.02, -0.1, 0.09), (-0.02, 0.1, 0.09)], [[0, 1, 3], [1, 2, 3], [0, 3, 1], [1, 3, 2], [0, 1, 4], [0, 4, 1], [0, 3, 5], [0, 5, 3]], g.tint((CORAL, SUNNY, SEA, CHALK, BLUE)[i], 0.03))
+            c = g.tint((CORAL, SUNNY, SEA, CHALK, BLUE)[i], 0.03)
+            p = np.array([(-0.11, 0, 0.02), (0, -0.03, 0), (0.12, 0, 0.05), (0, 0.03, 0), (-0.02, -0.12, 0.1), (-0.02, 0.12, 0.1)])
+            for f in ([0, 1, 3], [1, 2, 3], [0, 1, 4], [0, 3, 5]):
+                n = np.cross(p[f[1]] - p[f[0]], p[f[2]] - p[f[0]])
+                n *= 0.003 / np.linalg.norm(n)
+                for s in (-1, 1):
+                    g.add(p[f] * 1.25 + n * s, [[0, 1, 2]], c, face=tuple(n * s))
 
 
 def right_side(g):
@@ -227,7 +234,7 @@ def right_side(g):
         window(g, 0, 1.5, 0.4, 0.5, shut=CORAL)
         door(g, -0.42, 0.52, 1.3, SEA, glass=False)
     for x, y, z in ((2.55, 1.5, FLOOR), (2.62, 3.9, None)):
-        pot(g, x, y, ground(x, y) if z is None else z, 1.35, "flowers" if z else "round", TERRA if z else BLUE)
+        pot(g, x, y, ground(x, y) - 0.04 if z is None else z, 1.35, "flowers" if z else "round", TERRA if z else BLUE)
 
 
 def morning(g):
@@ -346,7 +353,10 @@ def hill(g):
     g.dense = 0.6
     paint = lambda x, y, z: mix(dune, grass, smooth(-0.4, 0.5, kit.noise([(x, y, 3)], 0.5, 2)[0] + 0.4))
     xs = [-20, -15, -11, -8.5, -6.5, -5, -3.8, -2.7]
-    for a, b in ((xs, [1.95, 2.6, 3.4, 4.2, 5, 6, 7, 8]), ([2.35, 3.2, 4.2, 5.4, 7, 9, 12, 16, 20], [1.95, 2.6, 3.4, 4.2, 5, 6, 7, 8]), ([-2.7, -1.6, -0.5, 0.8], [4.35, 5, 6, 7, 8]),
+    # Under the edge of the steps, so that no light comes through.
+    side = np.array([1.5, 1.95, 2.6, 3.4, 4.2, 5, 6, 7, 8])
+    g.grid(lambda u, v: (2.1 + 0.27 * u, v, ground(2.35, v) - 0.3 * (1 - u)), 1, side, paint, relief="sand")
+    for a, b in ((xs, [1.1, 1.5, 1.95, 2.6, 3.4, 4.2, 5, 6, 7, 8]), ([2.35, 3.2, 4.2, 5.4, 7, 9, 12, 16, 20], [1.1, 1.5, 1.95, 2.6, 3.4, 4.2, 5, 6, 7, 8]), ([-2.7, -1.6, -0.5, 0.8], [4.35, 5, 6, 7, 8]),
                  (xs + [-1.6, -0.5, 0.8, 2, 3.2, 4.4, 5.6, 7, 9, 12, 16, 20], [8, 9, 10, 11, 12, 13.5, 16, 19, 22])):
         g.grid(lambda u, v: (u, v, ground(u, v)), np.array(a, float), np.array(b, float), paint, relief="sand")
     g.dense = 1.0
@@ -416,9 +426,8 @@ def parts():
     out = [("chalk", chalk(), None), ("drum", drum(), None), ("bell", bell(), None)]
     for i, (x, y, z, near) in enumerate(LAMPS):
         out.append((f"lamp-{i + 1}", hp.lamp_post(i, x, y, z, near), None))
-    out.append(("bunting", hp.bunting((-2.2, 0.3, FLOOR + 2.34), (2.25, 0.75, FLOOR + 2.34), 15, 0.12), None))
-    out.append(("bunting-2", hp.bunting((0.55, 7.2, TOP + 1.86), (3.05, 7.3, TOP + 1.86), 9, 0.25, "bunting-2"), None))
-    out.append(("laundry", hp.laundry((0.92, 3.2, 3.55), (2.95, 4.4, 3.75)), None))
+    out.append(("bunting", hp.bunting((0.55, 7.2, TOP + 1.86), (3.05, 7.3, TOP + 1.86), 9, 0.25), None))
+    out.append(("laundry", hp.laundry((0.9, 2.2, 3.02), (2.85, 3.0, 3.1)), None))
     book = [(-0.22, 0.13), (-0.04, 0.1), (0.0, 0.12), (0.04, 0.1), (0.22, 0.13), (0.22, -0.13), (0.04, -0.16), (0.0, -0.14), (-0.04, -0.16), (-0.22, -0.13)]
     out.append(("sign-1", board_sign("sign-1", X1 + 0.18, Y0 + 0.02, FLOOR + 2.0, book, CORAL, 1, 61), None))
     out.append(("sign-2", board_sign("sign-2", 2.55, 1.85, FLOOR + 2.05, oval(0.21, 0.15, 20), SEA, -1, 62), None))
@@ -431,10 +440,16 @@ T = FLOOR + 0.725
 SPOTS = {
     "spot-a": Spot((0.72, -0.95, FLOOR), 0.3), "spot-b": Spot((1.5, -0.5, FLOOR), 0.1),
     **slots(TABLE[0], TABLE[1] + 0.21, T), "tray": Spot((TABLE[0], TABLE[1] - 0.45, T)),
-    "find-1": Spot((-1.45, -2.6, FLOOR), size=0.34), "find-2": Spot((1.35, -2.1, FLOOR), size=0.34), "find-3": Spot((-1.67, Y0 + 0.75, INSIDE + 0.485), size=0.34),
-    "find-4": Spot((-0.23, Y0 + 0.75, INSIDE + 0.485), size=0.34), "find-5": Spot((-0.95, Y0 + 0.2, INSIDE), size=0.36), "find-6": Spot((-2.28, Y1 - 0.2, INSIDE + 0.62), size=0.36),
-    "find-7": Spot((1.3, UP0 + 0.7, FLOOR + 0.37), size=0.4), "find-8": Spot((2.0, UP0 + 2.1, FLOOR + 0.925), size=0.42), "find-9": Spot((1.45, UP1 + 0.3, TOP), size=0.5),
-    "find-10": Spot((1.05, 0.6, FLOOR), size=0.36),
+    "find-1": Spot((-1.12, -3.2, FLOOR), size=0.34),
+    "find-2": Spot((1.3, -2.3, FLOOR), size=0.34),
+    "find-3": Spot((0.2, -2.78, FLOOR), size=0.34),
+    "find-4": Spot((-1.84, -1.1, FLOOR), size=0.34),
+    "find-5": Spot((1.28, -0.96, FLOOR), size=0.34),
+    "find-6": Spot((-0.04, 2.26, INSIDE + 0.487), size=0.44),
+    "find-7": Spot((-1.48, 3.1, INSIDE + 0.487), size=0.47),
+    "find-8": Spot((-2.28, Y1 - 0.2, INSIDE + 0.62), size=0.36),
+    "find-9": Spot((1.35, 3.94, FLOOR + 0.925), size=0.5),
+    "find-10": Spot((1.28, 8.14, TOP + 0.55), size=0.56),
 }
 SHOTS = {
     "wide": (shot((0.0, 0.3, 2.45), 11.8, 0, 8.5), shot((0.3, 0.3, 2.15), 11.0, 2, 8)),
@@ -452,4 +467,4 @@ def lamps():
 
 if __name__ == "__main__":
     run(Place("school", ZONES, [street, front_table, school, classroom, right_side, morning, left_side, bandstand, hill], parts, SPOTS, SHOTS, lamps(),
-              people=("lia", "marta"), fill=(((-0.95, -1.5, 4.6), (-0.95, 4.2, 1.6), 3.0, 0.5),)))
+              people=("lia", "marta"), fill=(((-0.95, 1.9, 2.85), (-0.95, 3.7, 1.3), 2.2, 0.95),)))

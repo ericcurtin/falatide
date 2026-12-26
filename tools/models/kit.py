@@ -17,7 +17,7 @@ from mathutils.bvhtree import BVHTree
 
 CLAY, WOOD, GLAZE, GLASS, METAL = 0.0, 0.25, 0.5, 0.75, 1.0
 # Relief that only the light map knows, by name.
-RELIEF = ["clay", "plaster", "woodx", "woody", "woodz", "cobble", "leaf", "sand", "rock", "smooth", "mosaic"]
+RELIEF = ["clay", "plaster", "woodx", "woody", "woodz", "cobble", "leaf", "sand", "rock", "smooth", "mosaic", "setts"]
 
 SUN_DIR = Vector((-0.55, -0.56, 0.62)).normalized()
 SUN = (1.0, 0.90, 0.74)
@@ -290,22 +290,34 @@ class Geo:
                 merged.append((a, b, c))
         with self.welded():
             for a, b, c in merged:
-                v, uv, f = [], [], []
-                for i in range(a, b + 1):
-                    r, z = profile[i]
-                    for t in around:
-                        v.append((r * math.cos(t), r * math.sin(t), z))
-                        uv.append((t * wide, length[i]))
-                m = n + 1
-                for i in range(b - a):
-                    for j in range(n):
-                        q = [i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j]
-                        if profile[a + i][0] < 1e-6:
-                            q = [q[0], q[2], q[3]]
-                        elif profile[a + i + 1][0] < 1e-6:
-                            q = q[:3]
-                        f.append(q)
-                self.add(v, f, c, uv=uv, **kw)
+                # Flat steps are laid out as they lie; unrolled, a disc would fall into thin points.
+                flat = lambda i: math.copysign(1, profile[i + 1][0] - profile[i][0]) * (abs(profile[i + 1][1] - profile[i][1]) < 0.5 * abs(profile[i + 1][0] - profile[i][0]))
+                runs = [[a, a + 1]]
+                for i in range(a + 1, b):
+                    if flat(i) == flat(i - 1):
+                        runs[-1][1] = i + 1
+                    else:
+                        runs.append([i, i + 1])
+                for a, b in runs:
+                    v, uv, f = [], [], []
+                    for i in range(a, b + 1):
+                        q, z = profile[i]
+                        for t in around:
+                            v.append((q * math.cos(t), q * math.sin(t), z))
+                            uv.append((t * wide, length[i]))
+                    m = n + 1
+                    for i in range(b - a):
+                        for j in range(n):
+                            q = [i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j]
+                            if profile[a + i][0] < 1e-6:
+                                q = [q[0], q[2], q[3]]
+                            elif profile[a + i + 1][0] < 1e-6:
+                                q = q[:3]
+                            f.append(q)
+                    if flat(a):
+                        self.add(v, f, c, axis=(0, 0, 1), **kw)
+                    else:
+                        self.add(v, f, c, uv=uv, **kw)
         if caps:
             for i, up in ((0, False), (rings - 1, True)):
                 r, z = profile[i]
@@ -399,17 +411,20 @@ class Geo:
             arch = [(a * math.cos(s), h - top + (top + grow) * math.sin(s)) for s in np.linspace(0, math.pi, 9)]
             return [(-a, 0), (a, 0)] + arch
         layers = [(t, 0), (t, -depth + r), (t - r, -depth), (r, -depth), (0, -depth + r), (0, 0)]
-        v, f = [], []
-        for grow, y in layers:
-            v += [(x, y, z) for x, z in loop(grow)]
-        m = len(v) // len(layers)
-        for i in range(len(layers) - 1):
-            for j in range(m):
-                if top is not None and j == 0:
-                    continue
-                a, b = i * m + j, i * m + (j + 1) % m
-                f.append([a, b, b + m, a + m])
-        self.add(v, f, color, axis=(0, 1, 0.0001), **kw)
+        # The reveal inside gets charts of its own, for seen from the front it has no width. On thin mouldings that does not matter.
+        with self.welded():
+            for part in (layers[:4], layers[3:]) if depth > 0.03 else (layers,):
+                v, f = [], []
+                for grow, y in part:
+                    v += [(x, y, z) for x, z in loop(grow)]
+                m = len(v) // len(part)
+                for i in range(len(part) - 1):
+                    for j in range(m):
+                        if top is not None and j == 0:
+                            continue
+                        a, b = i * m + j, i * m + (j + 1) % m
+                        f.append([a, b, b + m, a + m])
+                self.add(v, f, color, axis=None if depth > 0.03 else (0, 1, 0.0001), **kw)
 
     def tiles(self, origin, along, up, cols, rows, colors, arch=0.045, lap=0.035, **kw):
         """Clay roof tiles over the slope spanned by along and up from origin, with a lip on every row."""
@@ -586,7 +601,7 @@ def seen_from(mesh, eyes):
     mesh.seen = seen
 
 
-def pack(mesh, size=2048, gap=3, eye=(0, -9, 2.6)):
+def pack(mesh, size=2048, gap=4, eye=(0, -9, 2.6)):
     """Lays the charts of a mesh out in the light map: finer where the camera is near, coarse where it never looks."""
     g = mesh.geo
     charts = {}
@@ -643,6 +658,7 @@ def pack(mesh, size=2048, gap=3, eye=(0, -9, 2.6)):
         lo, hi = (mid, hi) if place(mid) else (lo, mid)
     where = place(lo)
     out = np.full((len(mesh.loop), 2), -1.0)
+    mesh.rects = [(x, y, *(math.ceil(q) + 1 + gap for q in (t[3] * t[4] * lo)[::-1 if turn else 1])) for t, (x, y, turn) in zip(todo, where)]
     for t, (x, y, turn) in zip(todo, where):
         for i in t[1]:
             q = (g.uv[i] - t[2]) * t[4] * lo
@@ -720,6 +736,14 @@ def relief_material(name, picture=None):
         link(voronoi(9.5), ramp.inputs[0])
         hollow = ramp.outputs[0]
         normal = bump(hollow, 0.012, bump(noise_tex(18), 0.004))
+    elif name == "setts":
+        # Small stones as broad as a hand, for patterns in the paving.
+        ramp = add("ShaderNodeMapRange")
+        ramp.interpolation_type = "SMOOTHSTEP"
+        ramp.inputs[1].default_value, ramp.inputs[2].default_value = 0.0, 0.2
+        link(voronoi(13.5), ramp.inputs[0])
+        hollow = ramp.outputs[0]
+        normal = bump(hollow, 0.012, bump(noise_tex(18), 0.005))
     elif name == "leaf":
         ball = voronoi(9, "SMOOTH_F1")
         inv = add("ShaderNodeMath")
@@ -895,7 +919,7 @@ def cycles(samples):
     return s
 
 
-def daylight(on=True):
+def daylight(on=True, sky=True):
     """The one sun of the game and its sky."""
     s = bpy.context.scene
     world = s.world or bpy.data.worlds.new("sky")
@@ -903,7 +927,7 @@ def daylight(on=True):
     world.use_nodes = True
     bg = world.node_tree.nodes["Background"]
     bg.inputs[0].default_value = (*SKY, 1)
-    bg.inputs[1].default_value = SKY_LIGHT if on else 0
+    bg.inputs[1].default_value = SKY_LIGHT if on and sky else 0
     if on:
         lamp = bpy.data.lights.new("sun", "SUN")
         lamp.energy, lamp.color, lamp.angle = SUN_LIGHT * math.pi, SUN, math.radians(5)
@@ -919,14 +943,16 @@ def picture(name, size):
     return im
 
 
-def bake(ob, image, samples, kind="DIFFUSE"):
+def bake(ob, image, samples, kind="DIFFUSE", bounced=True):
+    """bounced: with the light that comes from other surfaces."""
     s = cycles(samples)
     for m in ob.data.materials:
         node = next(n for n in m.node_tree.nodes if n.type == "TEX_IMAGE")
         node.image = image
         m.node_tree.nodes.active = node
     b = s.render.bake
-    b.use_pass_direct, b.use_pass_indirect, b.use_pass_color = True, True, False
+    b.use_pass_direct, b.use_pass_indirect, b.use_pass_color = True, bounced, False
+    b.normal_space = "OBJECT"
     b.margin = 0
     b.use_clear = True
     bpy.ops.object.select_all(action="DESELECT")
@@ -939,6 +965,37 @@ def bake(ob, image, samples, kind="DIFFUSE"):
     if not a.any():
         raise RuntimeError(f"the baked picture {image.name} is empty")
     return a.reshape(n, n, 4)
+
+
+def smooth_light(light, normal, rects, radius):
+    """Soft light without grain: in each chart it is fitted, window by window, to where a point lies and how it is turned.
+    What the relief does to the light stays, because the turning comes from a picture without grain. rects: (x, y, w, h)."""
+    from scipy.ndimage import uniform_filter
+    out = light[..., :3].copy()
+    size = 2 * radius + 1
+    for x, y, w, h in rects:
+        cut = np.s_[y:y + h, x:x + w]
+        # What lies inside another thing is black and must not darken its neighbours.
+        m = ((light[cut][..., 3] > 0.5) & (light[cut][..., :3].max(-1) > 1e-3)).astype("f4")
+        if m.sum() < 4:
+            continue
+        mean = lambda a: uniform_filter(a * m, size, mode="constant")
+        here = np.maximum(mean(np.ones_like(m)), 1e-6)
+        n = normal[cut][..., :3] * 2 - 1
+        n = n - (n * m[..., None]).sum((0, 1)) / m.sum()
+        v, u = np.mgrid[:m.shape[0], :m.shape[1]].astype("f4") / radius
+        f = [np.ones_like(m), n[..., 0], n[..., 1], n[..., 2], u - u.mean(), v - v.mean()]
+        k = len(f)
+        a = np.empty((*m.shape, k, k))
+        for i in range(k):
+            for j in range(i, k):
+                a[..., i, j] = a[..., j, i] = mean(f[i] * f[j]) / here
+        b = np.stack([np.stack([mean(f[i] * light[cut][..., c]) / here for c in range(3)], -1) for i in range(k)], -2)
+        a[..., range(k), range(k)] += [1e-6, 4e-4, 4e-4, 4e-4, 4e-3, 4e-3]
+        fit = np.linalg.solve(a, b)
+        soft = sum(f[i][..., None] * np.stack([mean(fit[..., i, c]) / here for c in range(3)], -1) for i in range(k))
+        out[cut] = np.where(m[..., None] > 0, soft, out[cut])
+    return np.maximum(out, 0)
 
 
 def calm(light, times=2):
@@ -956,6 +1013,12 @@ def calm(light, times=2):
                 total += q * w[..., None]
                 weight = weight + w
         c = np.where(a[..., None], total / np.maximum(weight, 1e-6)[..., None], c)
+    return fill_gaps(np.concatenate([c, light[..., 3:]], -1))
+
+
+def fill_gaps(light):
+    """Carries the light at the rim of each chart a few points further, so that no dark seam shows."""
+    c, a = light[..., :3].copy(), light[..., 3] > 0.5
     for _ in range(8):
         total, weight = np.zeros_like(c), np.zeros(a.shape, "f4")
         for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)):

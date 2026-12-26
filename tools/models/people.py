@@ -25,7 +25,8 @@ MORPHS = ['blink', 'smile', 'mouth-a', 'mouth-o', 'mouth-e', 'mouth-m', 'brows-u
 
 # People ------------------------------------------------------------------------------------------------
 
-def lia():
+def lia(school=False):
+    """Eleven, two bunches and a diving mask. At school: dungarees, a yellow hair band and a satchel."""
     skin = rgb('#C98A62')
     look = dict(
         skin=skin, blush=rgb('#E2795C'), lip=rgb('#CB7459'), line=rgb('#6E2F2A'), iris=(rgb('#8A4E24'), rgb('#3E1E10')),
@@ -38,12 +39,32 @@ def lia():
     head(clay, look)
     features(clay, look)
     bunches(clay, look)
-    diving_mask(clay)
+    if school:
+        clay.part, clay.space = 'mask', person.skullward
+        e = np.radians(np.linspace(14, 166, 11))
+        d = unit(np.stack([np.cos(e), np.sin(e), 0.30 + 0 * e], -1))
+        band = sweep(on_head(d, 0.030 - 0.013 * np.sin(e) ** 6), np.full(11, 0.0130), np.full(11, 0.0085), d, 4, math.pi / 4)
+        clay.grid(band, paint(rgb('#FFC247'), band, 104), 'head')
+    else:
+        diving_mask(clay)
     shirt(clay, look)
+    if school:
+        blue = look['shorts'] * 1.12
+        patch(clay, BODY, [58, 58, 50, 42, 38], [-58, -58, -50, -42, -38], [0.396, 0.450, 0.480, 0.530, 0.602], blue, out=0.017, cols=6)
+        patch(clay, BODY, 302, 58, [0.392, 0.462], blue, out=0.015, cols=8)
+        patch(clay, BODY, 20, -20, [0.505, 0.560], look['hem'], out=0.024, cols=4)
+        for s in (1, -1):
+            tube_on(clay, [(s * 0.050, 0.590, 0.098), (s * 0.060, 0.650, 0.078), (s * 0.056, 0.690, 0.022), (s * 0.040, 0.670, -0.056), (s * 0.026, 0.590, -0.096), (s * 0.020, 0.470, -0.118)], 0.0125, 0.0045, blue,
+                    lambda q: q - np.array([0, 0.60, 0]), torso_weight, 4, 7)
+            button(clay, BODY, s * 29, 0.588, 0.0100, rgb('#FFC247'), out=0.024)
     arm(clay, look, 1, 'grip')
     arm(clay, look, -1, 'open')
-    legs(clay, look)
-    bucket(clay)
+    legs(clay, look, bare=not school)
+    if school:
+        shoes(clay, rgb('#FF6B4A'), look['shirt'], cap=look['shirt'], fat=0.98)
+        satchel(clay)
+    else:
+        bucket(clay)
     root = on_head(aim(106, 15), 0.022)
     return clay, person, [root, root * np.array([-1, 1, 1])]
 
@@ -75,8 +96,8 @@ def bruno():
     skin = rgb('#A96A44')
     look = dict(skin=skin, blush=rgb('#C4583F'), lip=rgb('#A3533F'), line=rgb('#4A1D1A'), iris=(rgb('#74441F'), rgb('#2E180C')),
                 lash=rgb('#1E1312'), brow=rgb('#2B1D1B'), hair=rgb('#4A322B'))
-    p = Person(heel=0.058, smile=5.4, skew=0.3, sides=24, head=np.array([0, 1.330, 0.012]), scale=1.10, upper=0.188, lower=0.172, arm=1.48, hand=1.55, foot=1.42, toes=0.104,
-               skull=(0.234, 0.218, 0.210), square=2.4, cheek=0.055, chin=0.02, eye=(20.5, 2.5), eye_size=(9.6, 10.8), lid=0.88,
+    p = Person(heel=0.058, smile=6.8, skew=0.3, sides=24, head=np.array([0, 1.330, 0.012]), scale=1.10, upper=0.188, lower=0.172, arm=1.48, hand=1.55, foot=1.42, toes=0.104,
+               skull=(0.234, 0.218, 0.210), square=2.4, cheek=0.055, chin=0.02, eye=(20.5, 2.5), eye_size=(9.6, 10.8), lid=0.95,
                nose=(0.030, 0.0245, 0.0270), nose_at=-9.5, brow=1.55, lashes=False, freckles=False, ear=1.05, carries=False)
     p.body(0.470, 0.985, [1.55, 1.50, 1.60, 1.78, 1.72, 1.55, 1.25, 1.10], [1.40, 1.45, 1.75, 2.10, 1.75, 1.45, 1.20, 1.10])
     p.stand = dict(hips=(2, 0, -1), spine=(-7, 0, 1), chest=(4, 0, 0), neck=(2, 0, 0), head=(-1, 0, -3), lift=(-0.006, -0.008, 0.006),
@@ -100,7 +121,7 @@ def bruno():
     trousers(clay, rgb('#4A5578'), rgb('#3E4868'), end=0.050, wide=1.08, top=0.37)
     shoes(clay, rgb('#6B3F2A'), rgb('#2E1C16'), fat=1.02)
     beard(clay, look, look['hair'], long=0.052)
-    moustache(clay, look, look['hair'] * 1.45, half=15.5, wide=0.0145, droop=2.0, up=6.0)
+    moustache(clay, look, look['hair'] * 1.45, half=15.5, wide=0.0145, droop=1.0, up=6.2, curl=1.5)
     shell(clay, tilt_line(44, -28), [(0.0, 0.002), (0.0, 0.020), (0.12, 0.030), (0.5, 0.036), (1.0, 0.036)], look['hair'] * 0.86, n=pick(12, 14), name='hair', ao=0.8)
     curls(clay, look, [(0, 48, 1.0), (23, 46, 1.05), (-23, 45, 1.0), (46, 39, 1.05), (-46, 40, 1.05), (66, 27, 1.0), (-66, 27, 1.0), (82, 11, 0.85), (-82, 11, 0.85),
                        (12, 71, 1.35), (-52, 66, 1.35), (76, 60, 1.35), (100, 30, 1.25), (-106, 34, 1.3), (118, -2, 1.15), (-124, 2, 1.2),
@@ -116,22 +137,25 @@ def bruno():
     return clay, p, tails()
 
 
-def rosa():
-    """Seventy-eight, a scooter helmet, goggles, no intention of slowing down."""
+def rosa(home=False):
+    """Seventy-eight, a scooter helmet, goggles, no intention of slowing down. At home: white curls, a cardigan over her dress."""
     skin = rgb('#DDA582')
     look = dict(skin=skin, blush=rgb('#EE8A78'), lip=rgb('#D9606A'), line=rgb('#7A2E34'), iris=(rgb('#3F8DB8'), rgb('#173A5C')),
                 lash=rgb('#4A3A44'), brow=rgb('#D8D2DE'), hair=rgb('#E9E4EC'))
     p = Person(heel=0.058, smile=6.1, skew=1.0, sides=23, head=np.array([0, 1.055, 0.020]), scale=1.0, upper=0.146, lower=0.134, arm=1.22, hand=1.16, foot=1.12, toes=0.100,
-               skull=(0.222, 0.208, 0.204), square=2.2, cheek=0.075, chin=0.045, eye=(21.0, 1.0), eye_size=(10.2, 11.2), lid=0.88,
+               skull=(0.222, 0.208, 0.204), square=2.2, cheek=0.075, chin=0.045, eye=(21.0, 1.0), eye_size=(10.2, 11.2), lid=0.93,
                nose=(0.0215, 0.0190, 0.0215), nose_at=-10, brow=1.15, lashes=True, freckles=False, ear=1.0, carries=False)
     p.body(0.375, 0.760, [1.30, 1.30, 1.38, 1.45, 1.38, 1.28, 1.15, 1.05], [1.30, 1.30, 1.40, 1.55, 1.40, 1.25, 1.15, 1.05])
     p.stand = dict(hips=(6, 0, 0), spine=(5, 0, 0), chest=(-6, 0, 0), neck=(-2, 0, 0), head=(-5, 0, 3), lift=(0.0, -0.006, -0.004),
                    foot_l=(0.058, 0.052, 0.006), foot_r=(-0.058, 0.052, -0.004), toe_l=(0, 20, 0), toe_r=(0, -20, 0),
                    **on_hip(p, 1, 0.196, 0.565, 0.050), **on_hip(p, -1, 0.196, 0.565, 0.050))
     clay = begin(p, look)
+    laughter(clay, look)
     clay.coarse += ('clothes', 'hat')
     plum, sun = rgb('#7A3E6E'), rgb('#FFC247')
     coat = skirt(0.165, 0.150, 0.132)
+    if home:
+        return rosa_home(clay, look, p, coat, plum, sun)
     garment(clay, coat, [(0.165, 0.200, plum * 1.25, 0), (0.200, 0.655, plum, pick(3, 4))], 14, collar=(plum * 1.15, 0.030))
     patch(clay, coat, 5, -5, [0.200, 0.30, 0.42, 0.52, 0.64], plum * 1.22, out=0.004, cols=3, hem=0.165)
     patch(clay, coat, 180, -180, [0.440, 0.468], rgb('#4E2648'), out=0.006, cols=9, hem=0.165)
@@ -171,19 +195,33 @@ def rosa():
     return clay, p, tails()
 
 
-def marta():
-    """The lighthouse keeper: tall, a yellow oilskin, hair tied up in a hurry, a lantern in her hand."""
-    skin = rgb('#D0936C')
-    look = dict(skin=skin, blush=rgb('#E27E62'), lip=rgb('#C96A58'), line=rgb('#6A2A28'), iris=(rgb('#3F8F6E'), rgb('#143D2E')),
-                lash=rgb('#2B1A18'), brow=rgb('#4A302A'), hair=rgb('#7A4A34'))
-    p = Person(heel=0.058, smile=5.1, skew=0.5, sides=30, head=np.array([0, 1.365, 0.006]), scale=1.03, upper=0.196, lower=0.182, arm=1.28, hand=1.36, foot=1.36, toes=0.102,
-               skull=(0.212, 0.226, 0.206), square=2.2, cheek=0.040, jaw=0.075, chin=0.050, eye=(21.0, 1.5), eye_size=(10.4, 11.6), lid=0.90,
-               nose=(0.0185, 0.0190, 0.0235), nose_at=-10.5, brow=1.10, lashes=True, freckles=True, ear=0.95, carries=True)
-    p.body(0.600, 1.060, [1.35, 1.30, 1.30, 1.28, 1.30, 1.32, 1.12, 1.02], [1.35, 1.30, 1.30, 1.30, 1.30, 1.28, 1.12, 1.02])
-    p.stand = dict(hips=(1, -6, 4), spine=(-3, 3, -5), chest=(1, 3, -2), neck=(1, 0, 2), head=(-1, 2, 4), lift=(0.018, -0.008, 0.0),
-                   foot_l=(0.058, 0.052, -0.010), foot_r=(-0.078, 0.052, 0.024), toe_l=(0, 12, 0), toe_r=(0, -20, 0),
-                   hand_l=(0.196, 0.440, 0.050), hand_r=(-0.178, 0.430, 0.030))
-    clay = begin(p, look)
+def rosa_home(clay, look, p, coat, plum, sun):
+    sea, chalk = rgb('#2FA39B'), rgb('#FBF1DC')
+    garment(clay, coat, [(0.165, 0.200, chalk, 0), (0.200, 0.655, sea, pick(3, 4))], 14, collar=(chalk, 0.026))
+    for y in (0.600, 0.545, 0.490):
+        button(clay, coat, 0, y, 0.0085, chalk, hem=0.165)
+    # The cardigan is open in front.
+    ys = [0.330, 0.352, 0.44, 0.53, 0.60, 0.660]
+    for s in (1, -1):
+        edge = s * np.array([31, 31, 28, 26, 26, 34])
+        patch(clay, coat, *((181, edge) if s > 0 else (edge, -181)), ys, plum * 1.08, out=0.010, cols=pick(6, 8), hem=0.165, lined=True)
+        patch(clay, coat, *((edge + 9, edge) if s > 0 else (edge, edge - 9)), ys, plum * 1.45, out=0.015, cols=3, hem=0.165)
+        patch(clay, coat, s * 72, s * 44, [0.385, 0.440], plum * 1.45, out=0.015, cols=3, hem=0.165)
+        sleeve(clay, s, plum * 1.08, plum * 1.45, end=0.92, r=0.0400)
+        arm(clay, look, s, 'open')
+    t = np.linspace(-math.pi, math.pi, 11)
+    beads = np.stack([np.sin(t) * 0.060, 0.668 - 0.030 * np.cos(t), -0.002 + np.cos(t) * 0.078], -1)
+    tube_on(clay, beads, 0.0075, 0.0075, sun, lambda q: q * np.array([1, 0, 1]), {'chest': 0.8, 'neck': 0.2}, 4, 14, kind=GLAZE)
+    trousers(clay, rgb('#C98A7A'), rgb('#C98A7A'), end=0.050, wide=0.80, top=0.23, tuck=True)
+    shoes(clay, rgb('#FF6B4A'), chalk, cap=rgb('#FF8E70'), fat=1.04)
+    shell(clay, tilt_line(45, -30), [(0.0, 0.002), (0.0, 0.018), (0.12, 0.028), (0.5, 0.036), (1.0, 0.040)], look['hair'] * 0.90, n=pick(12, 14), name='hair', ao=0.85)
+    curls(clay, look, [(0, 52, 1.05), (24, 49, 1.05), (-22, 48, 1.10), (46, 40, 1.05), (-46, 41, 1.05), (66, 27, 1.0), (-66, 27, 1.0), (84, 9, 0.95), (-84, 9, 0.95),
+                       (14, 72, 1.35), (-48, 66, 1.35), (72, 60, 1.35), (102, 28, 1.30), (-106, 32, 1.35), (116, -4, 1.20), (-120, -2, 1.25),
+                       (142, 44, 1.60), (-146, 38, 1.60), (180, 62, 1.60), (180, 26, 1.65), (146, 8, 1.50), (-150, 4, 1.50), (180, -10, 1.55), (158, -30, 1.25), (-158, -30, 1.25), (128, -26, 1.15), (-132, -26, 1.15)], 0.054, n=6)
+    return clay, p, tails()
+
+
+def oilskin(clay, look, p):
     sun, dark = rgb('#FFC247'), rgb('#DE9A2C')
     coat = skirt(0.195, 0.146, 0.124)
     garment(clay, coat, [(0.195, 0.640, sun, pick(4, 5)), (0.640, 0.690, sun, 1)], 14, collar=None, seed=51)
@@ -203,6 +241,42 @@ def marta():
     clay.grid(hood, paint(sun * 0.97, hood, 66), 'chest')
     trousers(clay, rgb('#35446F'), rgb('#35446F'), end=0.110, wide=0.92, top=0.23, tuck=True)
     shoes(clay, rgb('#24385F'), rgb('#141C38'), high=0.085, trim=rgb('#FF6B4A'), fat=1.02)
+
+
+def jumper(clay, look):
+    blue, cream, coral = rgb('#2F5FA8'), rgb('#F6ECD8'), rgb('#FF6B4A')
+    loose = BODY.copy()
+    loose[:, 1:3] *= np.array([1.10, 1.09, 1.08, 1.05, 1.03, 1.02, 1.0, 1.0, 1.0])[:, None]
+    garment(clay, loose, [(0.338, 0.372, blue * 0.85, 0), (0.372, 0.470, blue, 2), (0.470, 0.496, cream, 0), (0.496, 0.512, blue, 0), (0.512, 0.556, coral, 0), (0.556, 0.572, blue, 0), (0.572, 0.598, cream, 0), (0.598, 0.660, blue, 1), (0.660, 0.690, blue, 0)],
+            15, collar=None, seed=56, folds=1.2)
+    for s in (1, -1):
+        sleeve(clay, s, blue, blue * 0.85, end=0.97, r=0.0425, bump=1.3)
+        arm(clay, look, s, 'grip' if s > 0 else 'open')
+    t = np.linspace(-math.pi, math.pi, 11)
+    for y, r, wide, c in ((0.686, 0.058, 0.021, blue * 0.92), (0.708, 0.053, 0.018, blue)):
+        ring = np.stack([np.sin(t) * r, np.full(11, y), -0.004 + np.cos(t) * r * 0.94], -1)
+        tube_on(clay, ring, wide, 0.015, c, lambda q: q * np.array([1, 0, 1]), {'chest': 0.7, 'neck': 0.3}, 5, 12)
+    trousers(clay, rgb('#8A6A54'), rgb('#A98669'), end=0.052, wide=0.94, top=0.37)
+    shoes(clay, rgb('#FFC247'), cream, cap=cream, fat=1.0)
+
+
+def marta(home=False):
+    """The lighthouse keeper: tall, a yellow oilskin, hair tied up in a hurry, a lantern in her hand. At home: a thick striped jumper."""
+    skin = rgb('#D0936C')
+    look = dict(skin=skin, blush=rgb('#E27E62'), lip=rgb('#C96A58'), line=rgb('#6A2A28'), iris=(rgb('#3F8F6E'), rgb('#143D2E')),
+                lash=rgb('#2B1A18'), brow=rgb('#4A302A'), hair=rgb('#7A4A34'))
+    p = Person(heel=0.058, smile=5.1, skew=0.5, sides=30, head=np.array([0, 1.365, 0.006]), scale=1.03, upper=0.196, lower=0.182, arm=1.28, hand=1.36, foot=1.36, toes=0.102,
+               skull=(0.212, 0.226, 0.206), square=2.2, cheek=0.040, jaw=0.075, chin=0.050, eye=(21.0, 1.5), eye_size=(10.4, 11.6), lid=0.90,
+               nose=(0.0185, 0.0190, 0.0235), nose_at=-10.5, brow=1.10, lashes=True, freckles=True, ear=0.95, carries=True)
+    p.body(0.600, 1.060, [1.35, 1.30, 1.30, 1.28, 1.30, 1.32, 1.12, 1.02], [1.35, 1.30, 1.30, 1.30, 1.30, 1.28, 1.12, 1.02])
+    p.stand = dict(hips=(1, -6, 4), spine=(-3, 3, -5), chest=(1, 3, -2), neck=(1, 0, 2), head=(-1, 2, 4), lift=(0.018, -0.008, 0.0),
+                   foot_l=(0.058, 0.052, -0.010), foot_r=(-0.078, 0.052, 0.024), toe_l=(0, 12, 0), toe_r=(0, -20, 0),
+                   hand_l=(0.196, 0.440, 0.050), hand_r=(-0.178, 0.430, 0.030))
+    clay = begin(p, look)
+    if home:
+        jumper(clay, look)
+    else:
+        oilskin(clay, look, p)
     lantern(clay)
     combed(clay, look, [(0, 43), (24, 41), (50, 31), (72, 13), (92, 4), (118, -14), (150, -28), (180, -31)], (180, 66), locks=pick(7, 8), per=2, cols=5, lift=0.020, ridge=0.014, puff=0.012)
     # The knot, and what came loose.
@@ -229,8 +303,8 @@ def nuno():
     skin = rgb('#C08460')
     look = dict(skin=skin, blush=rgb('#CF6E54'), lip=rgb('#B8644E'), line=rgb('#5A2622'), iris=(rgb('#66788F'), rgb('#26344A')),
                 lash=rgb('#3A2C2C'), brow=rgb('#8D8A94'), hair=rgb('#A19DAA'))
-    p = Person(brow_at=2.4, heel=0.058, smile=4.1, skew=-0.4, sides=32, head=np.array([0, 1.445, 0.026]), scale=1.02, upper=0.212, lower=0.200, arm=1.18, hand=1.42, foot=1.48, toes=0.112,
-               skull=(0.200, 0.238, 0.204), square=2.3, cheek=0.030, jaw=0.050, chin=0.045, eye=(20.5, 3.0), eye_size=(9.6, 10.8), lid=0.86,
+    p = Person(brow_at=3.2, heel=0.058, smile=6.0, skew=-0.4, sides=32, head=np.array([0, 1.445, 0.026]), scale=1.02, upper=0.212, lower=0.200, arm=1.18, hand=1.42, foot=1.48, toes=0.112,
+               skull=(0.200, 0.238, 0.204), square=2.3, cheek=0.030, jaw=0.050, chin=0.045, eye=(20.5, 3.0), eye_size=(9.6, 10.8), lid=0.95,
                nose=(0.0225, 0.0290, 0.0330), nose_at=-10.5, brow=1.45, lashes=False, freckles=False, ear=1.25, carries=False)
     p.body(0.690, 1.140, [1.25, 1.18, 1.16, 1.14, 1.16, 1.22, 1.06, 0.95], [1.25, 1.20, 1.20, 1.22, 1.16, 1.15, 1.05, 0.95])
     p.stand = dict(hips=(-3, 0, 0), spine=(8, 0, 1), chest=(6, 2, 0), neck=(3, 0, 0), head=(-10, -2, -4), lift=(-0.004, -0.004, -0.004),
@@ -238,6 +312,7 @@ def nuno():
                    hand_l=(0.080, 0.545, 0.150), finger_l=(-1.0, 0.10, 0.25), palm_l=(-0.05, -0.75, -0.65), pole_l=(0.8, -0.8, -0.4),
                    hand_r=(-0.140, 0.424, 0.020))
     clay = begin(p, look)
+    laughter(clay, look, 0.8)
     navy, light = rgb('#35508F'), rgb('#4A68AE')
     garment(clay, BODY, [(0.345, 0.640, navy, 4), (0.640, 0.690, navy, 1)], 15, collar=None, seed=52)
     # Shirt and tie in the opening of the jacket, lapels beside it.
@@ -264,7 +339,7 @@ def nuno():
     back = unit(np.array([0.766, 0.643, 0]))
     dial = ball(at + back * 0.0255, (0.0135, 0.0045, 0.0135), 8, 5, np.stack([ARM, back, np.cross(ARM, back)], 1))
     clay.grid(dial, np.array([[rgb('#FFF6E4')] * 8, [rgb('#FFF6E4')] * 8] + [[rgb('#E8A83A')] * 8] * 3), 'hand.L', METAL)
-    moustache(clay, look, look['hair'] * 1.1, half=17.0, wide=0.0165, droop=4.5, up=6.2)
+    moustache(clay, look, look['hair'] * 1.1, half=17.0, wide=0.0165, droop=2.6, up=6.4, curl=3.0)
     # Grey hair under the cap.
     combed(clay, look, [(0, 40), (40, 33), (62, 22), (78, 6), (96, 0), (120, -16), (150, -26), (180, -28)], (180, 80), locks=8, per=2, cols=3, light=4, lift=0.012, ridge=0.009, reach=0.5)
     cap, gold = rgb('#2B3F75'), rgb('#FFC247')
@@ -291,56 +366,28 @@ def nuno():
     return clay, p, tails()
 
 
-def teo():
-    """Fishmonger and tenor: a chest like a barrel on short legs, bandana, one earring, a fish in his hand."""
-    skin = rgb('#7C4C33')
-    look = dict(skin=skin, blush=rgb('#A5503A'), lip=rgb('#8E4A3E'), line=rgb('#371513'), iris=(rgb('#6A3C1A'), rgb('#22110A')),
-                lash=rgb('#150D0D'), brow=rgb('#1E1414'), hair=rgb('#33231F'))
-    p = Person(heel=0.058, smile=5.7, skew=-0.6, sides=26, head=np.array([0, 1.350, 0.0]), scale=1.05, upper=0.196, lower=0.180, arm=1.60, hand=1.52, foot=1.38, toes=0.104,
-               skull=(0.222, 0.220, 0.208), square=2.6, cheek=0.035, jaw=0.02, chin=0.045, eye=(21.0, 2.5), eye_size=(9.9, 11.2), lid=0.90,
-               nose=(0.0290, 0.0215, 0.0240), nose_at=-10, brow=1.50, lashes=False, freckles=False, ear=1.0, carries=True)
-    p.body(0.500, 1.020, [1.20, 1.18, 1.25, 1.35, 1.85, 1.85, 1.30, 1.10], [1.20, 1.18, 1.25, 1.42, 1.80, 1.60, 1.25, 1.10])
-    p.stand = dict(hips=(4, 4, 0), spine=(-9, -2, 0), chest=(-5, -3, 0), neck=(6, 0, 0), head=(2, 3, -3), lift=(0.0, -0.006, 0.006),
-                   foot_l=(0.074, 0.052, 0.008), foot_r=(-0.070, 0.052, -0.012), toe_l=(0, 26, 0), toe_r=(0, -18, 0),
-                   hand_l=(0.200, 0.445, 0.060), hand_r=(-0.196, 0.440, 0.036), finger_r=(-0.22, -1, 0.25))
-    clay = begin(p, look)
-    sky, chalk, sea = rgb('#6FB6CC'), rgb('#F6ECD8'), rgb('#1FA6A0')
-    garment(clay, BODY, [(0.332, 0.655, sky, 4)], 14, collar=(sky * 1.1, 0.030), seed=54)
+def tails_coat(clay, look, chalk, coral):
+    night, silk = rgb('#2E3563'), rgb('#6A74B8')
+    garment(clay, BODY, [(0.345, 0.440, night, 1), (0.440, 0.655, chalk, 3)], 14, collar=(chalk * 1.04, 0.032), seed=57)
+    patch(clay, BODY, 70, -70, [0.425, 0.500], coral, out=0.007, cols=7)
+    # The coat is cut away in front and long behind.
+    ys = [0.205, 0.300, 0.400, 0.450, 0.530, 0.600, 0.660]
+    long = skirt(0.195, 0.128, 0.112)
     for s in (1, -1):
-        sleeve(clay, s, sky, sky * 1.12, end=0.42, r=0.0420)
+        edge = s * np.array([140, 118, 76, 46, 34, 30, 42.0])
+        patch(clay, long, *((181, edge) if s > 0 else (edge, -181)), ys, night, out=0.012, cols=pick(6, 8), hem=0.21, lined=True)
+        lapel = s * np.array([32, 26, 24, 44.0]), s * np.array([44, 52, 56, 60.0])
+        patch(clay, BODY, *(lapel[::-1] if s > 0 else lapel), [0.470, 0.540, 0.600, 0.668], silk, out=0.019, cols=3)
+        sleeve(clay, s, night, chalk, end=0.95, r=0.0430)
         arm(clay, look, s, 'grip' if s > 0 else 'open')
-    e = 1e-6
-    ys = np.array([0.215, 0.230, 0.230 + e, 0.254, 0.254 + e, 0.340, 0.440, 0.462, 0.500, 0.612])
-    wide = np.array([70, 71, 71, 73, 73, 79, 79, 66, 44, 28])
-    tint = np.array([chalk, chalk, rgb('#4E8FC0'), rgb('#4E8FC0')] + [chalk] * 6)
-    long = skirt(0.205, 0.128, 0.108)
-    patch(clay, long, wide, -wide, ys, tint, out=0.006, cols=7, name='apron', hem=0.21, lined=True)
-    patch(clay, BODY, 288, 72, [0.452, 0.472], chalk * 0.86, out=0.006, cols=8, name='apron')
-    for s in (1, -1):
-        tube_on(clay, [(s * 0.040, 0.606, 0.084), (s * 0.052, 0.655, 0.066), (s * 0.048, 0.690, 0.018), (s * 0.036, 0.688, -0.040)], 0.0080, 0.0035, chalk * 0.95,
-                lambda q: q - np.array([0, 0.60, 0]), torso_weight, 4, 5)
-    # Bow tie.
-    clay.part, clay.space = 'tie', p.trunk
-    for s in (1, -1):
-        x = np.array([0.0, 0.012, 0.026, 0.031])
-        q = np.array([np.stack([np.full(6, s * a), 0.676 + np.sin(np.arange(6) / 6 * 6.283) * h, 0.064 + np.cos(np.arange(6) / 6 * 6.283) * z], -1)
-                      for a, h, z in zip(x, (0.008, 0.017, 0.023, 0.0), (0.008, 0.010, 0.011, 0.0))])
-        clay.grid(q, paint(sea * np.array([0.8, 1.0, 1.15, 0.9])[:, None, None], q, 67), 'chest')
-    q = ball((0, 0.676, 0.070), (0.010, 0.012, 0.010), 6, 4)
-    clay.grid(q, paint(sea * 0.8, q, 68), 'chest')
-    trousers(clay, rgb('#4A4560'), rgb('#4A4560'), end=0.110, wide=0.98, top=0.37, tuck=True)
-    shoes(clay, rgb('#FF6B4A'), rgb('#A33A28'), high=0.080, trim=rgb('#FFC247'), fat=1.04)
-    fish(clay)
-    moustache(clay, look, look['hair'], half=12.5, wide=0.0095, droop=1.5, up=5.6, curl=5.0)
-    # A little beard under the lip.
-    clay.part, clay.space = 'beard', p.skullward
+    for y in (0.545, 0.600):
+        button(clay, BODY, 0, y, 0.0080, rgb('#FFC247'), kind=METAL)
+    q = ball(cloth(BODY, math.radians(50), 0.585, 0.030), (0.017, 0.015, 0.011), 7, 5, qmat(turn(y=50)))
+    clay.part = 'buttons'
+    clay.grid(q, paint(rgb('#FFC247'), q, 58), 'chest')
 
-    def tuft(q):
-        a, b = follow(np.array([14.0, 17.0, 21.0, 25.0]), np.full(4, -math.pi / 2), q)
-        d = near((0, p.mouth), a, b)
-        return sweep(on_head(d, np.array([0.002, 0.008, 0.012, 0.006])), np.array([0.004, 0.014, 0.015, 0.002]), np.array([0.003, 0.009, 0.010, 0.002]), d, 6)
-    q = tuft(REST)
-    clay.grid(q, paint(look['hair'], q, 69), 'head', CLAY, {m: tuft({**REST, **k}) for m, k in MOUTHS.items()})
+
+def bandana(clay, look, sea, chalk, knot):
     combed(clay, look, [(0, 40), (40, 33), (62, 20), (78, 2), (96, -4), (120, -18), (150, -26), (180, -28)], (180, 80), locks=8, per=2, cols=3, light=3, lift=0.008, ridge=0.006, reach=0.5)
     line = tilt_line(33, -8)
     shell(clay, line, [(0.0, 0.008), (0.0, 0.021), (0.07, 0.026), (0.34, 0.036), (1.0, 0.038)], sea, n=16, ao=0.9)
@@ -353,7 +400,6 @@ def teo():
         t = np.arange(6) / 6 * 2 * math.pi
         q = np.array([on_head(near((y, e), np.cos(t) * r, np.sin(t) * r), 0.0375) for r in (3.6, 0.0)])
         clay.grid(q, chalk, 'head', facing=aim(y, e), ao=1.0)
-    knot = on_head(aim(152, 0), 0.030)
     q = ball(knot, (0.022, 0.019, 0.019), 6, 5)
     clay.grid(q, paint(sea * 0.8, q, 130), 'head')
     for bone, side, fall in (('hair.L', 0.055, 0.075), ('hair.R', 0.018, 0.100)):
@@ -361,6 +407,74 @@ def teo():
         pts = [knot, knot + out * 0.030 + [0, -0.012, 0], knot + out * 0.046 + [0, -fall * 0.6, 0], knot + out * 0.066 + [0, -fall, 0]]
         q = sweep(curve(pts, np.linspace(0, 1, 5)), np.array([0.007, 0.018, 0.024, 0.025, 0.004]), np.array([0.006, 0.007, 0.006, 0.005, 0.003]), out, 5)
         clay.grid(q, paint(sea * 0.92, q, 131), bone)
+
+
+def teo(stage=False):
+    """Fishmonger and tenor: a chest like a barrel on short legs, bandana, one earring, a fish in his hand.
+    On the stage: tails, a sash, hair combed back, his music in his hand."""
+    skin = rgb('#7C4C33')
+    look = dict(skin=skin, blush=rgb('#A5503A'), lip=rgb('#8E4A3E'), line=rgb('#371513'), iris=(rgb('#6A3C1A'), rgb('#22110A')),
+                lash=rgb('#150D0D'), brow=rgb('#1E1414'), hair=rgb('#33231F'))
+    p = Person(heel=0.058, smile=5.7, skew=-0.6, sides=26, head=np.array([0, 1.350, 0.0]), scale=1.05, upper=0.196, lower=0.180, arm=1.60, hand=1.52, foot=1.38, toes=0.104,
+               skull=(0.222, 0.220, 0.208), square=2.6, cheek=0.035, jaw=0.02, chin=0.045, eye=(21.0, 2.5), eye_size=(9.9, 11.2), lid=0.90,
+               nose=(0.0290, 0.0215, 0.0240), nose_at=-10, brow=1.50, lashes=False, freckles=False, ear=1.0, carries=True)
+    p.body(0.500, 1.020, [1.20, 1.18, 1.25, 1.35, 1.85, 1.85, 1.30, 1.10], [1.20, 1.18, 1.25, 1.42, 1.80, 1.60, 1.25, 1.10])
+    p.stand = dict(hips=(4, 4, 0), spine=(-9, -2, 0), chest=(-5, -3, 0), neck=(6, 0, 0), head=(2, 3, -3), lift=(0.0, -0.006, 0.006),
+                   foot_l=(0.074, 0.052, 0.008), foot_r=(-0.070, 0.052, -0.012), toe_l=(0, 26, 0), toe_r=(0, -18, 0),
+                   hand_l=(0.200, 0.445, 0.060), hand_r=(-0.196, 0.440, 0.036), finger_r=(-0.22, -1, 0.25))
+    clay = begin(p, look)
+    sky, chalk, sea = rgb('#6FB6CC'), rgb('#F6ECD8'), rgb('#1FA6A0')
+    if stage:
+        sea = rgb('#FF6B4A')
+        tails_coat(clay, look, chalk, sea)
+    else:
+        garment(clay, BODY, [(0.332, 0.655, sky, 4)], 14, collar=(sky * 1.1, 0.030), seed=54)
+        for s in (1, -1):
+            sleeve(clay, s, sky, sky * 1.12, end=0.42, r=0.0420)
+            arm(clay, look, s, 'grip' if s > 0 else 'open')
+        e = 1e-6
+        ys = np.array([0.215, 0.230, 0.230 + e, 0.254, 0.254 + e, 0.340, 0.440, 0.462, 0.500, 0.612])
+        wide = np.array([70, 71, 71, 73, 73, 79, 79, 66, 44, 28])
+        tint = np.array([chalk, chalk, rgb('#4E8FC0'), rgb('#4E8FC0')] + [chalk] * 6)
+        long = skirt(0.205, 0.128, 0.108)
+        patch(clay, long, wide, -wide, ys, tint, out=0.006, cols=7, name='apron', hem=0.21, lined=True)
+        patch(clay, BODY, 288, 72, [0.452, 0.472], chalk * 0.86, out=0.006, cols=8, name='apron')
+        for s in (1, -1):
+            tube_on(clay, [(s * 0.040, 0.606, 0.084), (s * 0.052, 0.655, 0.066), (s * 0.048, 0.690, 0.018), (s * 0.036, 0.688, -0.040)], 0.0080, 0.0035, chalk * 0.95,
+                    lambda q: q - np.array([0, 0.60, 0]), torso_weight, 4, 5)
+    # Bow tie.
+    clay.part, clay.space = 'tie', p.trunk
+    for s in (1, -1):
+        x = np.array([0.0, 0.012, 0.026, 0.031])
+        q = np.array([np.stack([np.full(6, s * a), 0.676 + np.sin(np.arange(6) / 6 * 6.283) * h, 0.064 + np.cos(np.arange(6) / 6 * 6.283) * z], -1)
+                      for a, h, z in zip(x, (0.008, 0.017, 0.023, 0.0), (0.008, 0.010, 0.011, 0.0))])
+        clay.grid(q, paint(sea * np.array([0.8, 1.0, 1.15, 0.9])[:, None, None], q, 67), 'chest')
+    q = ball((0, 0.676, 0.070), (0.010, 0.012, 0.010), 6, 4)
+    clay.grid(q, paint(sea * 0.8, q, 68), 'chest')
+    if stage:
+        trousers(clay, rgb('#2E3563'), rgb('#2E3563'), end=0.046, wide=0.98, top=0.37)
+        shoes(clay, rgb('#2A2036'), rgb('#141020'), long=1.05, fat=0.98)
+        score(clay)
+    else:
+        trousers(clay, rgb('#4A4560'), rgb('#4A4560'), end=0.110, wide=0.98, top=0.37, tuck=True)
+        shoes(clay, rgb('#FF6B4A'), rgb('#A33A28'), high=0.080, trim=rgb('#FFC247'), fat=1.04)
+        fish(clay)
+    moustache(clay, look, look['hair'], half=12.5, wide=0.0095, droop=1.5, up=5.6, curl=5.0)
+    # A little beard under the lip.
+    clay.part, clay.space = 'beard', p.skullward
+
+    def tuft(q):
+        a, b = follow(np.array([14.0, 17.0, 21.0, 25.0]), np.full(4, -math.pi / 2), q)
+        d = near((0, p.mouth), a, b)
+        return sweep(on_head(d, np.array([0.002, 0.008, 0.012, 0.006])), np.array([0.004, 0.014, 0.015, 0.002]), np.array([0.003, 0.009, 0.010, 0.002]), d, 6)
+    q = tuft(REST)
+    clay.grid(q, paint(look['hair'], q, 69), 'head', CLAY, {m: tuft({**REST, **k}) for m, k in MOUTHS.items()})
+    knot = on_head(aim(152, 0), 0.030)
+    if stage:
+        combed(clay, look, [(0, 44), (24, 43), (48, 35), (68, 18), (84, 0), (100, -10), (124, -24), (150, -32), (180, -34)], (180, 52), locks=8, per=2, cols=5, light=6, lift=0.020, ridge=0.012, puff=0.020)
+        lock(clay, look, [10, -6, -16, -14], [58, 47, 38, 30], 0.016, seed=28)
+    else:
+        bandana(clay, look, sea, chalk, knot)
     # Earring.
     at = on_head(aim(88, -15), 0.014)
     t = np.linspace(0, 2 * math.pi, 8)
@@ -413,7 +527,8 @@ def you():
     return clay, p, tails()
 
 
-PEOPLE = {'lia': lia, 'bruno': bruno, 'rosa': rosa, 'marta': marta, 'nuno': nuno, 'teo': teo, 'you': you}
+PEOPLE = {'lia': lia, 'bruno': bruno, 'rosa': rosa, 'marta': marta, 'nuno': nuno, 'teo': teo, 'you': you,
+          'lia-school': lambda: lia(True), 'rosa-home': lambda: rosa(True), 'marta-home': lambda: marta(True), 'teo-stage': lambda: teo(True)}
 
 
 def arms_out(rig):

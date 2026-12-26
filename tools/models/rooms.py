@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from kit import BLUE, CHALK, CLAY, CORAL, DEEP, GLASS, GLAZE, LEAF, METAL, NAVY, PLUM, SAND, SEA, SUNNY, TERRA, TIMBER, WOOD, lin, mix
+from kit import BLUE, CHALK, CLAY, CORAL, DEEP, GLASS, GLAZE, LEAF, METAL, NAVY, PLUM, SAND, SEA, SUNNY, TERRA, TIMBER, WOOD, Geo, Mesh, lin, mix
 from town import IRON, PANE, ROPE, STONE, flowers, smooth
 
 DARKWOOD, PALEWOOD = mix(TIMBER, "#6B4630", 0.45), mix(TIMBER, SAND, 0.4)
@@ -80,7 +80,11 @@ def shelf(g, x0, x1, z, depth=0.24, color=PALEWOOD, brackets=2):
     g.box(x0, x1, -depth, 0, z - 0.04, z, color, r=0.012, skip="+y", kind=WOOD, relief="woodx")
     for i in range(brackets):
         x = x0 + (x1 - x0) * (i + 0.5) / brackets if brackets > 1 else (x0 + x1) / 2
-        g.tube([(x, -0.01, z - 0.2), (x, -0.03, z - 0.12), (x, -depth * 0.75, z - 0.045)], 0.012, IRON, n=5, caps=False, kind=METAL)
+        v = [(x + e * 0.014, -a, z - 0.035 - b) for e in (-1, 1) for a, b in ((0.004, 0), (depth * 0.8, 0), (depth * 0.74, 0.035), (depth * 0.3, 0.07), (0.05, 0.16), (0.004, 0.17))]
+        dark = mix(color, "#6B4630", 0.35)
+        for e, look in ((0, -1), (6, 1)):
+            g.add(v, [[e, e + 1, e + 2, e + 3], [e, e + 3, e + 4, e + 5]], dark, kind=WOOD, relief="woodx", face=(look, 0, 0))
+        g.add(v, [[k, k + 1, k + 7, k + 6] for k in range(1, 5)], dark, kind=WOOD, relief="woodx", face=(0, -0.7, -0.7))
 
 
 def picture(g, x, z, w, h, frame=TIMBER, paint=SEA, motif=None, tilt=0.0, sheet=CHALK):
@@ -212,3 +216,12 @@ def loaf(g, long=0.24, color="#C98242"):
     g.blob((long / 2, long * 0.2, long * 0.19), g.tint(color, 0.05), rings=6, n=10, rough=0.05, relief="smooth")
     for k in (-0.5, 0, 0.5):
         g.tube([(k * long * 0.5 - 0.02, -long * 0.1, long * 0.155), (k * long * 0.5, 0, long * 0.19), (k * long * 0.5 + 0.02, long * 0.1, long * 0.155)], [0.003, 0.008, 0.003], "#F3D6A0", n=5, caps=False)
+
+
+def bell(x, y, z):
+    """The bell that hands an order over, as a part of its own."""
+    g = Geo("bell", 48)
+    with g.at(x, y, z):
+        g.lathe([(0.075, 0), (0.078, 0.015), (0.06, 0.022)], DARKWOOD, n=16, caps=False, kind=WOOD)
+        g.lathe([(0.066, 0.026), (0.062, 0.05), (0.04, 0.075), (0.012, 0.084), (0.012, 0.098), (0.018, 0.104), (0, 0.112)], SUNNY, n=18, caps=False, kind=METAL)
+    return Mesh(g, hand=0, pivot=(x, y, z), rays=12)

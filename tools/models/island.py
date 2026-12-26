@@ -215,8 +215,8 @@ def shore_life(g):
         for i in range(9):
             t, p = r.uniform(math.pi * 0.95, math.pi * 2.05), r.uniform(0.1, 1.2)
             with g.at(x + s * 0.98 * math.cos(p) * math.cos(t), y + s * 0.84 * math.cos(p) * math.sin(t), z + s * 0.25 + s * 0.74 * math.sin(p)):
-                g.blob(s * 0.23, g.tint(r.choice((mix(BLUE, CHALK, 0.45), mix(PLUM, CHALK, 0.5), mix(BLUE, CHALK, 0.6))), 0.05), rings=3, n=7, rough=0.12, relief="leaf")
-    for x, y, tall, lean in ((-4.4, 4.4, 1.7, 0.32), (5.3, 5.0, 1.6, -0.28), (-5.4, 6.4, 1.9, 0.3), (3.4, 8.0, 1.9, -0.2)):
+                g.blob(s * 0.23, g.tint(r.choice(("#5F7FD8", "#7C93E6", "#8C78CC")), 0.05), rings=3, n=7, rough=0.12, relief="leaf")
+    for x, y, tall, lean in ((-4.4, 4.4, 1.7, 0.32), (6.0, 5.2, 1.6, -0.28), (-5.4, 6.4, 1.9, 0.3), (5.0, 8.8, 1.9, -0.2)):
         pine(g, x, y, on(x, y), tall, lean, 0.9)
 
 
@@ -273,7 +273,7 @@ def lamp_room(g):
         g.tube([(0, 0, 2.4), (0, 0, 2.85)], [0.018, 0.01], IRON, n=5, kind=METAL)
         # What the lens turns on.
         g.lathe([(0.3, 0.33), (0.29, 0.39), (0.14, 0.44), (0.12, 0.6), (0.27, 0.66), (0.28, 0.7), (0, 0.71)], brass, n=18, caps=False, kind=METAL)
-        with g.at(-0.55, -0.3, 0.33):
+        with g.at(-0.42, 0.42, 0.33):
             g.lathe([(0.12, 0.24), (0.13, 0.28), (0, 0.29)], CORAL, n=12, caps=False, kind=WOOD)
             for t in (0.5, 2.6, 4.7):
                 g.tube([(0.11 * math.cos(t), 0.11 * math.sin(t), 0), (0.07 * math.cos(t), 0.07 * math.sin(t), 0.25)], 0.014, TIMBER, n=5, caps=False, kind=WOOD)
@@ -292,7 +292,8 @@ def hut(g):
     z = land(x, y)
     with g.at(x, y, z - 0.05, rz=0.22):
         g.block(-0.75, 0.75, 0, 1.1, -0.3, 0.95, CHALK, r=0.08, div=(3, 1, 2), skip="-z+z", relief="plaster", taper=0.04)
-        g.box(-0.77, 0.77, -0.03, 0.05, -0.2, 0.2, BLUE, r=0.03, skip="+y-z")
+        for a, b in ((-0.77, -0.03), (0.51, 0.77)):
+            g.box(a, b, -0.03, 0.05, -0.2, 0.2, BLUE, r=0.03, skip="+y-z")
         for s in (-1, 1):
             cut(g, [(-0.78, 0.86), (0.78, 0.86)] + [(-0.86 * math.cos(math.pi * u), 0.84 + 0.62 * math.sin(math.pi * u) ** 0.8) for u in np.linspace(0.96, 0.04, 13)], CHALK, -0.02, 0.04, r=0.015, relief="plaster") if s < 0 else None
         thatch = mix(LEAF, SAND, 0.3)
@@ -322,6 +323,9 @@ def far(g):
             c = (mix("#EFA58E", CORAL, 0.2), mix("#F6D48A", SUNNY, 0.3), lin(CHALK), mix("#8FB7DC", BLUE, 0.2), mix("#9CCFC4", SEA, 0.12))[i % 5]
             g.box(x - w / 2, x + w / 2, y, y + 0.8, 0, z + tall, c, r=0.03, skip="-z+z")
             g.add([(x - w / 2 - 0.08, y - 0.08, z + tall), (x + w / 2 + 0.08, y - 0.08, z + tall), (x + w / 2, y + 0.4, z + tall + 0.45), (x - w / 2, y + 0.4, z + tall + 0.45)], [[0, 1, 2, 3]], ROOFS[i % 4], face=(0, -1, 1))
+            for k in (-0.2, 0.2):
+                zz = z + tall * 0.55
+                g.add([(x + k - 0.08, y - 0.02, zz), (x + k + 0.08, y - 0.02, zz), (x + k + 0.08, y - 0.02, zz + 0.2), (x + k - 0.08, y - 0.02, zz + 0.2)], [[0, 1, 2, 3]], PANE, kind=GLASS, glow=1.0, face=(0, -1, 0))
         with g.at(-6.6, -0.5, 0):
             for k in range(4):
                 a, b = k / 4, (k + 1) / 4
@@ -332,7 +336,7 @@ def far(g):
 
 # ---- what moves or comes back ------------------------------------------------------------------
 
-def sheep(i, x, y, z, turn, size=1.0, wool="#FBF4E6"):
+def sheep(i, x, y, z, turn, size=1.0, wool="#FBF4E6", grazes=False):
     """Round wool, a dark calm face, short legs; the origin between its feet, the head at -Y."""
     g = Geo(f"sheep-{i}", 70 + i)
     dark = mix(NAVY, PLUM, 0.35)
@@ -341,9 +345,13 @@ def sheep(i, x, y, z, turn, size=1.0, wool="#FBF4E6"):
             for sy in (-0.13, 0.15):
                 g.tube([(sx, sy, 0.0), (sx, sy, 0.2)], [0.032, 0.036], dark, n=6, caps=False)
         with g.at(0, 0.02, 0.33):
-            g.blob((0.21, 0.29, 0.2), g.tint(wool, 0.02), rings=7, n=12, rough=0.16, seed=i, relief="leaf")
+            g.blob((0.21, 0.29, 0.2), g.tint(wool, 0.02), rings=6, n=11, rough=0.16, seed=i, relief="leaf")
+        # The head, up or down in the grass.
+        old = g.m
+        if grazes:
+            g.m = g.m @ kit.Matrix.Translation((0, -0.19, 0.33)) @ kit.Euler((0.95, 0, 0)).to_matrix().to_4x4() @ kit.Matrix.Translation((0, 0.17, -0.4))
         with g.at(0, -0.31, 0.44, rx=0.35):
-            g.blob((0.085, 0.12, 0.095), dark, rings=6, n=10, rough=0.03, relief="smooth")
+            g.blob((0.085, 0.12, 0.095), dark, rings=5, n=9, rough=0.03, relief="smooth")
         with g.at(0, -0.25, 0.53):
             g.blob((0.1, 0.09, 0.065), g.tint(wool, 0.02), rings=4, n=8, rough=0.2, seed=i + 3)
         for s in (-1, 1):
@@ -352,6 +360,7 @@ def sheep(i, x, y, z, turn, size=1.0, wool="#FBF4E6"):
                 g.blob(0.024, CHALK, rings=4, n=7, rough=0, kind=GLAZE)
                 with g.at(0, -0.016, 0):
                     g.blob(0.012, NAVY, rings=3, n=6, rough=0, kind=GLAZE)
+        g.m = old
         with g.at(0, 0.31, 0.38):
             g.blob(0.055, g.tint(wool, 0.02), rings=4, n=7, rough=0.1)
     return Mesh(g, hand=0, pivot=(x, y, z), rays=20)
@@ -391,12 +400,12 @@ def lanterns(name, a, b, many, sag, seed):
             g.tube([(0, 0, 0), (0, 0, -0.07)], 0.005, ROPE, n=3, caps=False)
             with g.at(0, 0, -0.2):
                 if i % 2:
-                    g.lathe([(0.05, -0.13), (0.1, -0.09), (0.13, 0.0), (0.1, 0.09), (0.05, 0.13)], c, n=11, caps=False, glow=0.9, relief="smooth")
+                    g.lathe([(0.05, -0.13), (0.1, -0.09), (0.13, 0.0), (0.1, 0.09), (0.05, 0.13)], c, n=11, caps=False, glow=0.18, relief="smooth")
                 else:
-                    g.lathe([(0.055, -0.15), (0.085, -0.13), (0.09, 0.0), (0.085, 0.13), (0.055, 0.15)], c, n=11, caps=False, glow=0.9, relief="smooth")
+                    g.lathe([(0.055, -0.15), (0.085, -0.13), (0.09, 0.0), (0.085, 0.13), (0.055, 0.15)], c, n=11, caps=False, glow=0.18, relief="smooth")
                 top = 0.13 if i % 2 else 0.15
                 for s in (-1, 1):
-                    g.lathe([(0.0, s * top - 0.012), (0.058, s * top - 0.012), (0.058, s * top + 0.012), (0, s * top + 0.012)], NAVY, n=9, caps=False, kind=WOOD)
+                    g.lathe([(0.0, s * top - 0.014), (0.068, s * top - 0.014), (0.068, s * top + 0.014), (0, s * top + 0.014)], NAVY, n=9, caps=False, kind=WOOD)
     return Mesh(g, hand=0, pivot=tuple((a + b) / 2), rays=0)
 
 
@@ -416,7 +425,7 @@ def floats():
                 g.add(p + n, [list(range(len(q)))], paper, axis=(0, 1, 0.01), face=tuple(n))
                 g.add(p - n, [list(range(len(q)))], paper * 0.85, axis=(0, 1, 0.01), face=tuple(-n))
             with g.at(0, 0, 0.17):
-                g.lathe([(0.045, -0.1), (0.065, -0.06), (0.07, 0.04), (0.045, 0.09)], c, n=11, caps=False, glow=1.0, relief="smooth")
+                g.lathe([(0.045, -0.1), (0.065, -0.06), (0.07, 0.04), (0.045, 0.09), (0, 0.1)], c, n=11, caps=False, glow=0.2, relief="smooth")
         out.append((g.name, Mesh(g, hand=0, pivot=(x, y, 0.0), rays=0), None))
     return out
 
@@ -431,17 +440,17 @@ def cloud():
     return Mesh(g, hand=0, pivot=where, rays=16)
 
 
-SHEEP = ((-1.15, 2.95, 0.5, 1.0), (-2.75, 3.75, -0.9, 1.05), (-0.25, 4.6, 1.2, 1.1), (-3.3, 6.3, 0.2, 1.1), (-0.9, 7.6, -0.6, 1.1))
+SHEEP = ((-1.5, 2.55, 0.5, 1.0), (-2.95, 3.2, -0.9, 1.05), (-0.25, 4.6, 1.2, 1.1), (-3.3, 6.3, 0.2, 1.1), (-0.9, 7.6, -0.6, 1.1))
 
 
 def parts():
     out = [("lens", lens(), None)]
     for i, (x, y, turn, size) in enumerate(SHEEP):
-        out.append((f"sheep-{i + 1}", sheep(i + 1, x, y, land(x, y) - 0.02, turn, size), None))
+        out.append((f"sheep-{i + 1}", sheep(i + 1, x, y, land(x, y) - 0.02, turn, size, grazes=i in (1, 4)), None))
     # One on the roof of the hut, one on the gallery of the lighthouse, one in the boat.
     hx, hy = -2.35, 4.75
     out.append(("sheep-6", sheep(6, hx - 0.1, hy + 0.5, land(hx, hy) + 1.42, 0.6, 1.0), None))
-    out.append(("sheep-7", sheep(7, TOWER[0] - 0.62, TOWER[1] - 0.86, ROOM + 0.33, -0.35, 0.72), None))
+    out.append(("sheep-7", sheep(7, TOWER[0] - 0.47, TOWER[1] - 0.46, ROOM + 0.33, -0.6, 0.74), None))
     boat_at = (2.85, -1.05, land(2.85, -1.05) + 0.12)
     out.append(("boat", hp.boat(boat_at, 0.75, 0.62, (CHALK, SEA, CORAL, CORAL, CORAL, NAVY)), None))
     out.append(("sheep-8", sheep(8, boat_at[0] - 0.05, boat_at[1] + 0.05, boat_at[2] + 0.1, 0.9, 0.85, "#6A5648"), None))
@@ -481,10 +490,16 @@ T = FLOOR + 0.725
 SPOTS = {
     "spot-a": Spot((0.72, -0.75, FLOOR), 0.25), "spot-b": Spot((1.45, -0.2, FLOOR), 0.05),
     **slots(TABLE[0], TABLE[1] + 0.21, T), "tray": Spot((TABLE[0], TABLE[1] - 0.45, T)),
-    "find-1": Spot((-1.2, -2.6, land(-1.2, -2.6)), size=0.34), "find-2": Spot((1.2, -2.5, land(1.2, -2.5)), size=0.34), "find-3": Spot((-1.7, 0.1, FLOOR), size=0.36),
-    "find-4": Spot((-0.35, 2.3, land(-0.35, 2.3)), size=0.4), "find-5": Spot((1.75, 2.6, land(1.75, 2.6)), size=0.42), "find-6": Spot((-1.75, 4.2, land(-1.75, 4.2)), size=0.46),
-    "find-7": Spot((0.55, 3.6, land(0.55, 3.6)), size=0.44), "find-8": Spot((TOWER[0] + 0.5, TOWER[1] - 0.95, ROOM + 0.33), size=0.4), "find-9": Spot((-0.9, 5.5, land(-0.9, 5.5)), size=0.5),
-    "find-10": Spot((0.0, 7.4, land(0.0, 7.4)), size=0.55),
+    "find-1": Spot((0.8, -2.4, land(0.8, -2.4)), size=0.34),
+    "find-2": Spot((-0.75, -2.5, land(-0.75, -2.5)), size=0.34),
+    "find-3": Spot((-1.84, -0.96, FLOOR), size=0.34),
+    "find-4": Spot((2.0, 0.16, FLOOR), size=0.37),
+    "find-5": Spot((0.08, 2.12, land(0.08, 2.12)), size=0.44),
+    "find-6": Spot((-1.96, 2.82, land(-1.96, 2.82)), size=0.46),
+    "find-7": Spot((-1.12, 5.76, land(-1.12, 5.76)), size=0.56),
+    "find-8": Spot((0.8, 8.42, land(0.8, 8.42)), size=0.56),
+    "find-9": Spot((1.76, 3.94, ROOM + 0.33), size=0.48),
+    "find-10": Spot((3.2, 7.3, land(3.2, 7.3)), size=0.56),
 }
 SHOTS = {
     "wide": (shot((0.0, 0.3, 2.55), 11.8, 0, 8), shot((0.2, 0.3, 2.3), 11.4, 2, 7.5)),
@@ -502,4 +517,5 @@ def lamps():
 
 if __name__ == "__main__":
     run(Place("island", ZONES, [island, boat_ashore, shore_life, stage, path, lighthouse, lamp_room, hut, far], parts, SPOTS, SHOTS, lamps(),
-              people=("lia", "rosa"), water=water))
+              people=("lia", "rosa"), water=water,
+              fill=(((TOWER[0], TOWER[1] - 0.95, ROOM + 1.35), (TOWER[0], TOWER[1] + 0.6, ROOM + 0.7), 0.9, 0.7),)))

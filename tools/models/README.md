@@ -7,6 +7,9 @@ write to `generated/models`, which is not part of the repository.
 | Script | Makes |
 | --- | --- |
 | `harbour.py` | `harbour.glb` (what stands still, and the water), `harbour-parts.glb` (what moves or comes back), `harbour-light.png` and `harbour-lamps.png` |
+| `cafe.py`, `house.py`, `townhall.py`, `market.py`, `station.py`, `school.py`, `island.py` | The same four files for each of these places. What comes back or moves is listed in `places/NAME.toml` |
+| `place.py` | Runs the scripts of those places: light, files, the empty nodes for people, things and cameras, previews |
+| `town.py`, `rooms.py` | What places share: walls, windows, roofs and pots; furniture and small things of rooms |
 | `market.py`, `station.py`, `school.py`, `island.py` | The same four files for each of these places. What comes back or moves is listed in `places/NAME.toml` |
 | `stalls.py` | What the open-air places share: tables, cloth, paving, fruit, fish, plants, signs, small animals, water |
 | `people.py` | One `.glb` for each person, with bones, faces and clips |
@@ -34,7 +37,9 @@ docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" -w /src model
     blender -b --factory-startup -P tools/models/harbour.py -- samples=128
 ```
 
-Use `tools/models/people.py -- lia` for a person. Options of `harbour.py`, each as `name=value`:
+Use `tools/models/people.py -- lia` for a person. `lia-school`, `rosa-home`, `marta-home` and
+`teo-stage` are the same people in other clothes, with the same bones, shapes and clips.
+Options of `harbour.py`, each as `name=value`:
 
 | Option | Meaning |
 | --- | --- |
@@ -47,6 +52,20 @@ Use `tools/models/people.py -- lia` for a person. Options of `harbour.py`, each 
 
 A preview does no more than paint times light. `grey-` shows the place before it is restored, `evening-` by
 its lamps and `film-` with full light by Cycles. The cameras are in `VIEWS` in `look.py`.
+
+## Empty nodes in `NAME-parts.glb`
+
+They tell the game where things belong. `-Z` is where somebody or something that stands there looks. People and
+things are made looking along `+Z`, so turn them by half a circle after the turn of the node.
+
+| Node | Meaning |
+| --- | --- |
+| `spot-a`, `spot-b` | Where the one who speaks and a second person stand |
+| `slot-1` to `slot-8`, `tray` | Places on the table: 1 to 4 in the row behind, 5 to 8 before it, then the tray |
+| `find-1` to `find-10` | Where things hide in plain sight; the extra `size` says how large, in metres, they are shown |
+| `shot-wide`, `shot-talk`, `shot-table` | What a camera looks at, with the extras `away`, `yaw` and `pitch` (metres, radians). With `-wide` at the end for wide screens |
+
+While a place is made, every `find` that one of the two screens would not show whole is printed.
 
 ## What a model carries
 

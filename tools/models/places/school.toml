@@ -38,10 +38,6 @@ moves = "float"
 back = 0.7
 moves = "wind"
 
-[bunting-2]
-back = 0.75
-moves = "wind"
-
 [drum]
 back = 0.8
 moves = "none"

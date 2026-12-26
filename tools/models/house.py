@@ -40,7 +40,7 @@ def shell(g):
     for x0, x1, z0, z1, c in rooms:
         g.grid(lambda u, v: (x0 + (x1 - x0) * u, BACK, z0 + (z1 - z0) * v), 6, 5, c, relief="plaster", axis=(0, 1, 0))
         for x, look in ((x0, 1), (x1, -1)):
-            g.grid(lambda u, v: (x + look * 0.004, FRONT + (BACK - FRONT) * u, z0 + (z1 - z0) * v), 5, 4, c, relief="plaster", axis=(1, 0, 0), face=(look, 0, 0))
+            g.grid(lambda u, v: (x + look * 0.022, FRONT + (BACK - FRONT) * u, z0 + (z1 - z0) * v), 5, 4, c, relief="plaster", axis=(1, 0, 0), face=(look, 0, 0))
         g.grid(lambda u, v: (x0 + (x1 - x0) * u, FRONT + (BACK - FRONT) * v, z1 - 0.004), 3, 3, TRIM, axis=(0, 0, 1), face=(0, 0, -1))
         # A skirting board and a rail near the ceiling.
         for z, h in ((z0, 0.09), (z1 - 0.07, 0.05)):
@@ -145,11 +145,16 @@ def living(g):
         with g.at(0, 0, 0.58, rz=0.3):
             g.block(-0.085, 0.085, -0.07, 0.07, 0, 0.075, CORAL, r=0.03, skip="-z", kind=GLAZE)
             g.tube([(-0.11, 0, 0.12), (-0.06, 0, 0.115), (0.06, 0, 0.115), (0.11, 0, 0.12)], [0.032, 0.018, 0.018, 0.032], CORAL, n=8, kind=GLAZE)
-    with g.at(-HALF + 0.012, 1.25, 0, rz=-math.pi / 2):
-        g.box(-0.4, 0.4, -0.03, 0, 1.5, 1.58, r.DARKWOOD, r=0.012, skip="+y", kind=WOOD, relief="woodx")
-        for x, c, b in ((-0.26, SUNNY, CORAL), (0.02, PLUM, SUNNY), (0.28, SEA, CHALK)):
-            with g.at(x, -0.07, 1.47, rx=1.25):
-                hat(g, c, b)
+    with g.at(-1.98, 1.02, FLOOR):
+        # The stand for the hats, more hats than hooks.
+        g.lathe([(0.16, 0), (0.15, 0.025), (0.035, 0.05), (0.026, 0.12), (0.024, 1.38), (0.04, 1.42), (0, 1.47)], r.DARKWOOD, n=12, caps=False, kind=WOOD, relief="woodz")
+        for t, z, c, k in ((-2.6, 1.22, SUNNY, CORAL), (-0.5, 1.28, PLUM, SUNNY), (-1.6, 0.98, SEA, CHALK)):
+            c1, s1 = math.cos(t), math.sin(t)
+            g.tube([(0, 0, z - 0.06), (0.1 * c1, 0.1 * s1, z - 0.03), (0.16 * c1, 0.16 * s1, z + 0.05)], [0.014, 0.013, 0.011], r.DARKWOOD, n=6, kind=WOOD)
+            with g.at(0.17 * c1, 0.17 * s1, z + 0.02, rz=t + math.pi / 2, rx=0.85):
+                hat(g, c, k, 0.95)
+        with g.at(0, 0, 1.45):
+            hat(g, CORAL, CHALK, 0.95)
     # The cat has the best place.
     with g.at(-1.72, 2.36, FLOOR + 0.47, rz=0.5):
         cat(g)
@@ -286,10 +291,18 @@ def garden(g):
         with g.at(x, y, 0, rz=g.rng.uniform(-0.05, 0.05)):
             g.box(-w / 2, w / 2, -d / 2, d / 2, -0.04, 0.03, g.tint(STONE, 0.06), r=0.025, skip="-z", relief="rock")
     # Beds of flowers before the house, a low fence, a lemon tree and Rosa's scooter.
-    with g.at(2.75, -0.2, 0):
+    with g.at(3.2, 0.0, 0):
         lemon_tree(g)
     with g.at(-2.95, -0.9, 0):
         pot(g, 0, 0, 0, 2.2, "round")
+    # Close to the viewer: the watering can, and lemons picked for the cake.
+    with g.at(1.42, -3.28, 0.03, rz=0.35, s=1.15):
+        watering_can(g)
+    with g.at(-1.4, -3.38, 0.03, s=1.5):
+        r.basket(g, 0.17, 0.13, handle=True)
+        for x, y in ((-0.07, -0.04), (0.06, -0.06), (0.0, 0.05), (0.08, 0.05), (-0.08, 0.06), (-0.01, -0.1)):
+            with g.at(x, y, 0.125, rz=x * 40):
+                g.blob((0.055, 0.042, 0.042), g.tint(SUNNY, 0.06), rings=6, n=10, rough=0.03)
     with g.at(1.9, -0.75, 0.03, rz=-0.7):
         scooter(g)
     for s in (-1, 1):
@@ -298,6 +311,15 @@ def garden(g):
             g.box(x - 0.08, x + 0.08, -2.62, -2.58, 0.05, 0.62 + 0.03 * (i % 2), CHALK, r=0.018, skip="-z", kind=WOOD, relief="woodz")
         for z in (0.2, 0.46):
             g.box(*sorted((s * 2.55, s * 5.4)), -2.58, -2.545, z, z + 0.07, CHALK, r=0.012, kind=WOOD, relief="woodx")
+
+
+def watering_can(g):
+    c = mix(SEA, CHALK, 0.12)
+    g.lathe([(0.15, 0), (0.155, 0.03), (0.145, 0.26), (0.15, 0.28), (0.11, 0.3), (0.05, 0.31)], c, n=20, caps=False, kind=GLAZE)
+    g.tube([(-0.13, 0, 0.06), (-0.27, 0, 0.17), (-0.38, 0, 0.36)], [0.032, 0.024, 0.02], c, n=9, kind=GLAZE)
+    with g.at(-0.395, 0, 0.385, ry=-0.95):
+        g.lathe([(0.02, -0.03), (0.06, 0.02), (0.055, 0.03), (0, 0.035)], SUNNY, n=14, caps=False, kind=METAL)
+    g.tube([(0.1 + 0.13 * math.sin(t), 0, 0.2 + 0.17 * math.cos(t)) for t in np.linspace(-0.6, 2.7, 11)], 0.014, c, n=7, kind=GLAZE)
 
 
 def kit_noise(x, y):
@@ -377,7 +399,7 @@ def sides(g):
         g.tube([(x, y, 0), (x + 0.1, y, h * 0.5), (x, y, h * 0.8)], [0.14, 0.11, 0.08], r.DARKWOOD, n=7, kind=WOOD)
         for dx, dz, k in ((0, 0, 1), (-0.6, -0.4, 0.7), (0.6, -0.35, 0.75)):
             with g.at(x + dx, y, h + dz):
-                g.blob((0.85 * k, 0.7 * k, 0.62 * k), g.tint(mix(LEAF, DEEP, 0.25), 0.07), rings=5, n=10, rough=0.2, seed=g.rng.randrange(99), relief="leaf")
+                g.blob((0.85 * k, 0.7 * k, 0.62 * k), g.tint(mix(LEAF, DEEP, 0.25), 0.07), rings=7, n=13, rough=0.2, seed=g.rng.randrange(99), relief="leaf")
     for x, y, s in ((-2.85, 0.6, 0.42), (-3.4, 0.9, 0.5), (-4.0, -0.6, 0.4), (3.5, 0.8, 0.46), (4.2, 0.2, 0.42), (6.4, 0.4, 0.55), (-6.2, 0.2, 0.55)):
         with g.at(x, y, s * 0.3):
             g.blob((s, s * 0.85, s * 0.75), g.tint(mix(LEAF, SEA, 0.12), 0.08), rings=6, n=11, rough=0.2, seed=g.rng.randrange(99), flat=-0.45, relief="leaf")
@@ -390,7 +412,7 @@ def lanterns():
     """Paper lanterns from the corners of the house to a pole on each side."""
     g = Geo("lamp-lanterns", 41)
     colors = (CORAL, SUNNY, SEA, mix(PLUM, CHALK, 0.2), SUNNY, CORAL, SEA)
-    a, b = np.array([-2.75, -0.6, 3.0]), np.array([2.75, -0.6, 3.05])
+    a, b = np.array([-2.66, -0.95, 3.0]), np.array([2.66, -0.95, 3.05])
     line = [a + (b - a) * t - np.array([0, 0, 0.42 * 4 * t * (1 - t)]) for t in np.linspace(0, 1, 23)]
     g.tube([tuple(p) for p in line], 0.008, IRON, n=4, caps=False)
     for s, p in ((-1, a), (1, b)):
@@ -403,7 +425,7 @@ def lanterns():
             g.lathe([(0.052, 0.145), (0.052, 0.17), (0, 0.172)], r.DARKWOOD, n=8, caps=False)
             g.lathe([(0, -0.172), (0.052, -0.17), (0.052, -0.145)], r.DARKWOOD, n=8, caps=False)
             g.tube([(0, 0, 0.17), (0, 0, 0.215)], 0.006, IRON, n=4, caps=False)
-    return Mesh(g, pivot=(0, -0.6, 3.0), rays=0)
+    return Mesh(g, pivot=(0, -0.95, 3.0), rays=0)
 
 
 def standing_lamp():
@@ -473,7 +495,7 @@ def smoke():
 
 def parts():
     out = [lanterns(), standing_lamp(), ceiling_lamp("lamp-kitchen", 1.4, 1.7, CEIL, SEA, 0.3), ceiling_lamp("lamp-bedroom", -0.75, 1.5, EAVES, PLUM, 0.28), ceiling_lamp("lamp-bath", 1.35, 1.3, EAVES, CORAL, 0.25),
-           curtains(), towel(), window_flowers(), kite(), smoke()]
+           curtains(), towel(), window_flowers(), kite(), smoke(), r.bell(0.66, DESK - 0.42, DESKTOP)]
     return [(m.name, m, None) for m in out]
 
 
@@ -481,18 +503,18 @@ SPOTS = {
     "spot-a": Spot((-0.38, -0.36, 0.03), 0.08), "spot-b": Spot((0.52, -0.32, 0.03), -0.16),
     **slots(0.0, DESK + 0.24, DESKTOP), "tray": Spot((0.0, DESK - 0.43, DESKTOP)),
     "find-1": Spot((-0.95, 2.38, FLOOR + 0.47)), "find-2": Spot((0.4, 1.9, FLOOR + 0.79)), "find-3": Spot((1.62, 2.7, FLOOR + 0.82)), "find-4": Spot((-1.05, 1.55, UP + 0.48)),
-    "find-5": Spot((0.72, 1.1, UP)), "find-6": Spot((0.15, 1.7, EAVES + 0.12)), "find-7": Spot((1.05, 1.85, EAVES + 0.52)), "find-8": Spot((-1.3, 0.95, FLOOR + 0.02)),
+    "find-5": Spot((0.72, 1.1, UP)), "find-6": Spot((0.15, 1.7, EAVES + 0.12)), "find-7": Spot((1.05, 1.85, EAVES + 0.52)), "find-8": Spot((-1.15, 0.95, FLOOR + 0.02)),
     "find-9": Spot((1.55, 1.0, FLOOR)), "find-10": Spot((-0.75, -2.75, 0.03)),
 }
 SHOTS = {
-    "wide": (((0.0, 2.35, -0.6), 12.2, 0.05, 0.10), ((0.0, 2.45, -0.6), 12.2, 0.05, 0.10)),
+    "wide": (((0.0, 2.9, -0.6), 11.9, 0.05, 0.10), ((0.0, 2.7, -0.6), 12.0, 0.05, 0.10)),
     "talk": (((0.04, 0.52, 0.4), 3.75, 0.0, 0.11), ((0.45, 0.85, 0.4), 4.3, 0.05, 0.10)),
-    "table": (((0.0, 0.62, 1.42), 4.9, 0.0, 0.62), ((0.0, 0.7, 1.42), 4.6, 0.0, 0.55)),
+    "table": (((0.0, 0.66, 1.35), 4.75, 0.0, 0.44), ((0.0, 0.85, 1.3), 4.3, 0.0, 0.42)),
 }
 LAMPS = [((-2.05, 2.45, FLOOR + 1.3), 0.35), ((1.4, 1.7, CEIL - 0.45), 0.35), ((-0.75, 1.5, EAVES - 0.45), 0.35), ((1.35, 1.3, EAVES - 0.42), 0.35), ((0.0, 1.6, EAVES + 0.7), 0.15), ((-0.6, 1.0, CEIL - 0.3), 0.2)]
-LAMPS += [((x, -0.75, z), 0.22) for x, z in ((-2.3, 2.55), (-1.2, 2.35), (0.0, 2.3), (1.2, 2.35), (2.3, 2.6))]
+LAMPS += [((x, -1.1, z), 0.24) for x, z in ((-2.3, 2.55), (-1.2, 2.35), (0.0, 2.3), (1.2, 2.35), (2.3, 2.6))]
 FILL = [((0.0, -2.4, 2.6), (0.0, 3.0, 2.3), 3.6, 1.9), ((-0.7, 1.7, CEIL - 0.05), (-0.7, 1.8, 0), 1.9, 1.6), ((1.55, 1.7, CEIL - 0.05), (1.55, 1.8, 0), 1.2, 1.9),
-        ((-1.0, 1.7, EAVES - 0.05), (-1.0, 1.8, 0), 1.9, 1.6), ((1.35, 1.7, EAVES - 0.05), (1.35, 1.8, 0), 1.5, 1.7), ((0.0, 1.4, RIDGE - 0.35), (0.0, 2.2, EAVES), 0.8, 3.5)]
+        ((-1.0, 1.7, EAVES - 0.05), (-1.0, 1.8, 0), 1.9, 1.6), ((1.35, 1.7, EAVES - 0.05), (1.35, 1.8, 0), 1.5, 1.7), ((0.0, 1.4, RIDGE - 0.35), (0.0, 2.2, EAVES), 0.8, 6.0)]
 
 if __name__ == "__main__":
     run(Place("house", ZONES, [garden, shell, roof, living, kitchen, upstairs, long_table, sides], parts, SPOTS, SHOTS, LAMPS, ("rosa", "you"), fill=FILL))
