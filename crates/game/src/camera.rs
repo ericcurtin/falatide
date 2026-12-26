@@ -274,6 +274,12 @@ impl Shot {
         self.at + self.turn() * Vec3::Z * self.away
     }
 
+    /// How many metres fit across the shorter side of the screen at the depth of a place.
+    pub fn across(&self, at: Vec3, shape: f32) -> f32 {
+        let deep = -(self.turn().inverse() * (at - self.eye())).z;
+        2.0 * deep.max(0.2) * (angle(shape) / 2.0).tan() * shape.min(1.0)
+    }
+
     /// Where a place will be on a screen of a shape, width by height: from -1 to 1 to the right and up.
     pub fn sees(&self, at: Vec3, shape: f32) -> Option<Vec2> {
         let own = self.turn().inverse() * (at - self.eye());

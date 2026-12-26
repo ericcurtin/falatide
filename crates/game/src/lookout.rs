@@ -55,22 +55,48 @@ fn spots(count: usize, all: usize, seed: usize) -> Vec<usize> {
     out
 }
 
-/// The spots that are nearest to each other, as many as are needed, and how they are seen from as near as possible.
-/// Nothing may stand before a face or behind another thing.
+/// How large a thing is at a spot: as the place wants it, but never too small for a finger and an eye.
+fn size(shot: &Shot, at: Vec3, own: f32, shape: f32) -> f32 {
+    /// Of the shorter side of the screen.
+    const LEAST: f32 = 0.125;
+    /// Things in the files are this large.
+    const MODEL: f32 = 0.30;
+    (LARGE * own.max(1.1)).max(LEAST * shot.across(at, shape) / MODEL).min(3.2)
+}
+
+/// The spots that are nearest to each other, as many as are needed, with the size of what stands there, and how they
+/// are seen from as near as possible. Nothing may stand before a face or behind another thing.
 fn frame(shot: Shot, finds: &[(Vec3, f32)], faces: &[Vec3], count: usize, shape: f32) -> (Shot, Vec<(Vec3, f32)>) {
-    let fit = |all: &[(Vec3, f32)]| {
-        let aside = shot.turn() * Vec3::X * 0.24;
-        let edges = all.iter().flat_map(|p| [p.0 - aside, p.0 + aside, p.0 + Vec3::Y * 0.45]);
-        shot.fit(&edges.chain(faces.iter().map(|f| *f + Vec3::Y * 0.36)).collect::<Vec<_>>(), shape)
+    let sized = |all: &[(Vec3, f32)]| {
+        let mut out = (shot, all.to_vec());
+        // Larger things need a view from further away, which makes them smaller again: it settles at once.
+        for _ in 0..3 {
+            let edges = out.1.iter().flat_map(|(at, size)| {
+                let aside = shot.turn() * Vec3::X * 0.17 * *size;
+                [*at - aside, *at + aside, *at + Vec3::Y * 0.36 * *size]
+            });
+            let heads = faces.iter().map(|f| *f + Vec3::Y * 0.36);
+            let near = shot.fit(&edges.chain(heads).collect::<Vec<_>>(), shape);
+            out = (near, all.iter().map(|(at, own)| (*at, size(&near, *at, *own, shape))).collect());
+        }
+        out
     };
     let cost = |all: &[(Vec3, f32)]| {
-        let shot = fit(all);
-        let seen = |p: Vec3| shot.sees(p, shape).unwrap_or(Vec2::splat(9.0)) * Vec2::new(shape, 1.0);
-        let near = |a: Vec3, b: Vec3, room: f32| ((seen(a) - seen(b)).abs() * shot.away * 0.45).max_element() < room;
-        let middle = |p: &(Vec3, f32)| p.0 + Vec3::Y * 0.2;
+        let (shot, all) = sized(all);
+        // In metres at the depth of the first one.
+        let apart = |a: Vec3, b: Vec3| {
+            let seen = |p: Vec3| shot.sees(p, shape).unwrap_or(Vec2::splat(9.0)) * Vec2::new(shape, 1.0);
+            (seen(a) - seen(b)).abs().max_element() * shot.across(a, shape) / (2.0 * shape.min(1.0))
+        };
+        let middle = |p: &(Vec3, f32)| p.0 + Vec3::Y * 0.15 * p.1;
         let hidden = all.iter().enumerate().map(|(i, p)| {
-            let faces = faces.iter().filter(|f| near(middle(p), **f, 0.42)).count();
-            faces + all[..i].iter().filter(|o| near(middle(p), middle(o), 0.34)).count()
+            let half = 0.15 * p.1;
+            let faces = faces.iter().filter(|f| apart(middle(p), **f) < half + 0.22).count();
+            let near = |o: &(Vec3, f32)| {
+                let k = shot.across(p.0, shape) / shot.across(o.0, shape);
+                apart(middle(p), middle(o)) < half + 0.13 * o.1 * k
+            };
+            faces + all[..i].iter().filter(|o| near(o)).count()
         });
         hidden.sum::<usize>() as f32 * 100.0 + shot.away
     };
@@ -80,7 +106,7 @@ fn frame(shot: Shot, finds: &[(Vec3, f32)], faces: &[Vec3], count: usize, shape:
         let best = (0..all.len()).map(without).min_by(|a, b| cost(a).total_cmp(&cost(b)));
         all = best.unwrap_or_default();
     }
-    (fit(&all), all)
+    sized(&all)
 }
 
 fn asked(
@@ -104,14 +130,10 @@ fn asked(
     let faces: Vec<Vec3> = running.roles.all().into_iter().map(face).collect();
     let (shot, finds) = frame(here.shot("wide")[usize::from(shape > 1.2)], &finds, &faces, among.len(), shape);
     gaze.want = [shot; 2];
-    let eye = shot.eye();
-    let near = finds.iter().map(|p| p.0.distance(eye)).fold(f32::MAX, f32::min);
     let order = spots(among.len(), finds.len(), running.at);
     let count = order.len();
     for (n, (word, spot)) in among.iter().zip(order).enumerate() {
-        let (at, own) = finds[spot];
-        // Further away they are larger, so that each can be told.
-        let size = LARGE * if own > 0.0 { own } else { 1.12 * (at.distance(eye) / near).clamp(1.0, 1.9) };
+        let (at, size) = finds[spot];
         let to = Transform::from_translation(at)
             .with_rotation(Quat::from_rotation_y((n as f32 * 2.4).sin() * 0.35))
             .with_scale(Vec3::splat(size));
@@ -203,6 +225,9 @@ mod tests {
             let (near, seen) = frame(shot, &here.finds(), &[Vec3::Y], 8, shape);
             assert_eq!(seen.len(), 8);
             assert!(seen.iter().all(|p| near.sees(p.0, shape).is_some_and(|s| s.x.abs() < 0.9)), "{shape}: {near:?}");
+            // At 390 points across, a finger needs about 44.
+            let least = seen.iter().map(|p| 0.30 * p.1 / near.across(p.0, shape) * 390.0).fold(f32::MAX, f32::min);
+            assert!(least > 44.0, "{shape}: {least}");
         }
     }
 

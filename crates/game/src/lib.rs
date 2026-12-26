@@ -36,6 +36,7 @@ mod small;
 mod stage;
 mod table;
 mod take;
+mod tally;
 mod talk;
 mod things;
 mod threads;
@@ -149,6 +150,7 @@ pub fn run() -> AppExit {
             ui::UiPlugin,
             download::DownloadPlugin,
             clock::ClockPlugin,
+            tally::TallyPlugin,
             warm::WarmPlugin,
             threads::ThreadsPlugin,
         ))
