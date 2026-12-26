@@ -37,8 +37,8 @@ words = [
   { id = "good", kind = "adjective", en = "good", pt = "bom|boa", br = "bom|boa", es = "bueno|buena" },
   { id = "bad", kind = "adjective", en = "bad", pt = "mau|má", br = "ruim|mau|má", es = "malo|mala" },
   { id = "very", kind = "little", en = "very", pt = "muito", br = "muito", es = "muy" },
-  { id = "hungry", kind = "phrase", en = "hungry", pt = "com fome|faminto|faminta|esfomeado|esfomeada", br = "com fome|faminto|faminta|estar com fome", es = "con hambre|hambriento|hambrienta|tener hambre" },
-  { id = "thirsty", kind = "phrase", en = "thirsty", pt = "com sede|sedento|sedenta", br = "com sede|sedento|sedenta|estar com sede", es = "con sed|sediento|sedienta|tener sed" },
+  { id = "hungry", kind = "phrase", en = "hungry", pt = "com fome|ter fome|estar com fome|faminto|faminta|esfomeado|esfomeada", br = "com fome|faminto|faminta|estar com fome", es = "con hambre|hambriento|hambrienta|tener hambre" },
+  { id = "thirsty", kind = "phrase", en = "thirsty", pt = "com sede|ter sede|estar com sede|sedento|sedenta", br = "com sede|sedento|sedenta|estar com sede", es = "con sed|sediento|sedienta|tener sed" },
 ]
 
 lines = [

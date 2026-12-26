@@ -73,7 +73,7 @@
 "hint.woman" = { en = "by, to or about a woman", pt = "por, para ou sobre uma mulher", br = "dito por, para ou sobre uma mulher", es = "de, a o sobre una mujer" }
 "hint.man" = { en = "by, to or about a man", pt = "por, para ou sobre um homem", br = "dito por, para ou sobre um homem", es = "de, a o sobre un hombre" }
 "done" = { en = "Round done", pt = "Ronda feita", br = "Rodada concluída", es = "Ronda terminada" }
-"done.pass" = { en = "{place} is open!", pt = "{place}: aberto!", br = "Lugar novo aberto: {place}!", es = "¡Nuevo lugar abierto: {place}!" }
+"done.pass" = { en = "{place} is open!", pt = "Novo lugar aberto: {place}!", br = "Lugar novo aberto: {place}!", es = "¡Nuevo lugar abierto: {place}!" }
 "done.fail" = { en = "{n}%. You need 75. The words you missed come back soon.", pt = "{n}%. Precisas de 75. As palavras em que falhaste voltam em breve.", br = "{n}%. Você precisa de 75. As palavras que você errou voltam logo.", es = "{n} %. Necesitas 75. Las palabras falladas volverán pronto." }
 "points.right" = { en = "Right answers", pt = "Respostas certas", br = "Respostas certas", es = "Respuestas correctas" }
 "points.combo" = { en = "Best run", pt = "Melhor série", br = "Melhor sequência", es = "Mejor racha" }
@@ -112,9 +112,9 @@
 "place.skip" = { en = "I know this already", pt = "Já sei isto", br = "Já sei isso", es = "Esto ya lo sé" }
 "stage" = { en = "Stage {n} of {all}", pt = "Etapa {n} de {all}", br = "Etapa {n} de {all}", es = "Etapa {n} de {all}" }
 "stage.done" = { en = "Done", pt = "Feita", br = "Feita", es = "Hecha" }
-"stage.locked" = { en = "Locked", pt = "Fechada", br = "Bloqueada", es = "Bloqueada" }
+"stage.locked" = { en = "Locked", pt = "Bloqueada", br = "Bloqueada", es = "Bloqueada" }
 "lost" = { en = "Things Nipper took", pt = "O que a Pinça levou", br = "O que a Pinça levou", es = "Lo que se llevó Pinza" }
-"lost.text" = { en = "Pass a harbour test and Nipper gives one back.", pt = "Passa numa prova do porto e a Pinça devolve uma.", br = "Passe em uma prova do porto e a Pinça devolve uma coisa.", es = "Supera una prueba del puerto y Pinza devuelve una cosa." }
+"lost.text" = { en = "Pass a harbour test and Nipper gives one back.", pt = "Passa numa prova do porto e a Pinça devolve uma coisa.", br = "Passe em uma prova do porto e a Pinça devolve uma coisa.", es = "Supera una prueba del puerto y Pinza devuelve una cosa." }
 "lost.u01" = { en = "One flip-flop", pt = "Um só chinelo de praia", br = "Um pé de chinelo só", es = "Una sola chancla" }
 "lost.u02" = { en = "One oar", pt = "Um só remo", br = "Um remo só", es = "Un solo remo" }
 "lost.u03" = { en = "The boathouse doorknob", pt = "A maçaneta da casa dos barcos", br = "A maçaneta da casa dos barcos", es = "El pomo de la caseta de los barcos" }
@@ -151,10 +151,10 @@
 "plan.when" = { en = "At this pace: about {n} months.", pt = "A este ritmo: cerca de {n} meses.", br = "Nesse ritmo: cerca de {n} meses.", es = "A este ritmo: unos {n} meses." }
 "plan.soon" = { en = "At this pace: in less than a month.", pt = "A este ritmo: em menos de um mês.", br = "Nesse ritmo: em menos de um mês.", es = "A este ritmo: en menos de un mes." }
 "plan.real" = { en = "Your last two weeks: {n} minutes a day.", pt = "As tuas duas últimas semanas: {n} minutos por dia.", br = "Suas duas últimas semanas: {n} minutos por dia.", es = "Tus dos últimas semanas: {n} minutos al día." }
-"plan.truth" = { en = "B2 usually takes several hundred hours. In one year that means about one and a half to two hours on most days, and part of it must be talking with people. This game now covers A1. A forecast is not a promise.", pt = "O B2 costuma pedir várias centenas de horas. Num ano, são cerca de hora e meia a duas horas na maioria dos dias, e parte delas tem de ser a falar com pessoas. Por agora, o jogo cobre o A1. Uma previsão não é uma promessa.", br = "O B2 costuma pedir várias centenas de horas. Em um ano, são cerca de uma hora e meia a duas horas na maioria dos dias, e parte desse tempo precisa ser de conversa com pessoas. Por enquanto, o jogo cobre o A1. Uma previsão não é uma promessa.", es = "El B2 suele pedir varios cientos de horas. En un año son entre hora y media y dos horas casi todos los días, y parte de ese tiempo tiene que ser hablando con gente. Por ahora el juego cubre el A1. Una previsión no es una promesa." }
+"plan.truth" = { en = "B2 usually takes several hundred hours. In one year that means about one and a half to two hours on most days, and part of it must be talking with people. This game now covers A1. A forecast is not a promise.", pt = "O B2 costuma pedir várias centenas de horas. Num ano, são cerca de hora e meia a duas horas na maioria dos dias, e parte desse tempo tem de ser a falar com pessoas. Por agora, o jogo cobre o A1. Uma previsão não é uma promessa.", br = "O B2 costuma pedir várias centenas de horas. Em um ano, são cerca de uma hora e meia a duas horas na maioria dos dias, e parte desse tempo precisa ser de conversa com pessoas. Por enquanto, o jogo cobre o A1. Uma previsão não é uma promessa.", es = "El B2 suele pedir varios cientos de horas. En un año son entre hora y media y dos horas casi todos los días, y parte de ese tiempo tiene que ser hablando con gente. Por ahora el juego cubre el A1. Una previsión no es una promesa." }
 "settings" = { en = "Settings", pt = "Definições", br = "Configurações", es = "Ajustes" }
 "set.look" = { en = "Colours", pt = "Cores", br = "Cores", es = "Colores" }
-"set.system" = { en = "Same as the device", pt = "Como o dispositivo", br = "Igual ao aparelho", es = "Igual que el dispositivo" }
+"set.system" = { en = "Same as the device", pt = "Igual ao dispositivo", br = "Igual ao aparelho", es = "Igual que el dispositivo" }
 "set.light" = { en = "Day", pt = "Dia", br = "Dia", es = "Día" }
 "set.dark" = { en = "Night", pt = "Noite", br = "Noite", es = "Noche" }
 "set.effects" = { en = "Sounds", pt = "Sons", br = "Sons", es = "Sonidos" }

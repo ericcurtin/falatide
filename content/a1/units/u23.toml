@@ -23,7 +23,7 @@ words = [
   { id = "to-put", kind = "verb", group = "happen", en = "to put", pt = "pôr|colocar|meter", br = "colocar|pôr|botar", es = "poner|colocar|meter" },
   { id = "to-stop", kind = "verb", group = "happen", en = "to stop", pt = "parar", br = "parar", es = "parar|pararse" },
   { id = "alone", kind = "adjective", group = "feeling", en = "alone", pt = "sozinho|sozinha|só", br = "sozinho|sozinha|só", es = "solo|sola" },
-  { id = "afraid", kind = "adjective", group = "feeling", en = "afraid|scared|frightened", pt = "com medo|assustado|assustada", br = "com medo|assustado|assustada", es = "con miedo|asustado|asustada" },
+  { id = "afraid", kind = "adjective", group = "feeling", en = "afraid|scared|frightened", pt = "com medo|ter medo|estar com medo|assustado|assustada", br = "com medo|assustado|assustada", es = "con miedo|asustado|asustada" },
   { id = "surprise", kind = "noun", group = "tale", en = "surprise", pt = "a surpresa", br = "a surpresa", es = "la sorpresa" },
   { id = "gift", kind = "noun", group = "tale", drawn = true, en = "gift|present", pt = "a prenda|o presente", br = "o presente", es = "el regalo" },
   { id = "to-win", kind = "verb", group = "happen", en = "to win", pt = "ganhar|vencer", br = "ganhar|vencer", es = "ganar|vencer" },
