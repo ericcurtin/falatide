@@ -1,0 +1,34 @@
+Falatide
+Copyright The Falatide authors
+https://github.com/ericcurtin/falatide
+
+Licensed under the Apache License, Version 2.0. The full text is in the file LICENSE.
+
+Rust crates
+  The program contains open source crates under permissive licences and the MPL-2.0. Every package
+  lists them with their licence texts in CRATES.txt. None is under the GPL, AGPL or LGPL.
+
+Voices
+  The recorded words and sentences were made with these voice models. The packages contain only the
+  sound, not the models or the software that ran them.
+    European Portuguese   pt_PT-tugão-medium                          CC0-1.0
+    Brazilian Portuguese  pt_BR-faber-medium and pt_BR-cadu-medium    CC0-1.0
+    Spanish               es_ES-davefx-medium                         CC0-1.0
+    English               en_US-ljspeech-medium                       public domain
+  Models: https://huggingface.co/rhasspy/piper-voices
+
+Web view
+  Falatide draws its screens with a web view. On Windows, macOS, Android, iOS and with the .deb
+  package this is part of the system or installed next to the game, not part of our packages.
+
+  The Linux AppImage is different: it carries WebKitGTK, GTK, GStreamer and the libraries they need,
+  taken from Ubuntu 22.04. Many of these are under the GNU Lesser General Public License 2.1 or
+  later. They stay under their own licences, which are in usr/share/doc inside the AppImage. The game
+  only links to them at run time, so its own code stays under the Apache License 2.0. The file
+  usr/share/doc/falatide/LIBRARIES.txt in the AppImage names every library package, its version and
+  the address of its source, and explains how to run the game with a changed library. You may take
+  the libraries apart and change them, also to find faults in your changes.
+
+  The first part of the AppImage is the AppImage runtime (MIT), which contains libfuse (LGPL-2.1),
+  squashfuse (BSD-2-Clause), zstd (BSD-3-Clause) and musl (MIT):
+  https://github.com/AppImage/type2-runtime

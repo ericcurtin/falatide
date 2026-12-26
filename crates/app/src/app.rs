@@ -63,8 +63,20 @@ pub fn launch(options: Options) {
             let dir = options.data_dir.clone().unwrap_or_else(crate::files::data_dir).join("webview");
             config = config.with_data_directory(dir);
         }
+        if let Some((w, h, rgba)) = icon() {
+            if let Ok(icon) = shell::tao::window::Icon::from_rgba(rgba, w, h) {
+                config = config.with_icon(icon);
+            }
+        }
     }
     LaunchBuilder::new().with_cfg(config).with_context(options).launch(Root);
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn icon() -> Option<(u32, u32, Vec<u8>)> {
+    let data = include_bytes!(concat!(env!("OUT_DIR"), "/icon.rgba"));
+    let side = ((data.len() / 4) as f64).sqrt() as u32;
+    (side > 0).then(|| (side, side, data.to_vec()))
 }
 
 /// Number keys press the numbered choice, and Enter the main button, wherever the focus is.
