@@ -99,7 +99,8 @@ def arcade(g):
         with g.at(x, FRONT, FLOOR + 0.2):
             g.lathe([(0.17, 0), (0.175, 0.04), (0.135, 0.07), (0.128, 0.5), (0.12, 1.2), (0.15, 1.24), (0.155, 1.28)], STONE, n=16, caps=False, relief="rock")
         g.block(x - 0.2, x + 0.2, FRONT - 0.19, FRONT + 0.19, FLOOR + 1.48, FLOOR + 1.62, STONE, r=0.03, relief="rock")
-        g.box(x - 0.055, x + 0.055, FRONT + 0.15, BACK, FLOOR, CEIL, WHITE, r=0.01, skip="-z+z+y", relief="plaster") if abs(x) < 2 else None
+        if abs(x) < 2:
+            g.box(x - 0.06, x + 0.06, FRONT + 0.1, FRONT + 0.4, FLOOR, CEIL, WHITE, skip="-z+z+y-x+x", relief="plaster")
     spring, crown = FLOOR + 1.62, UP
     for i, (x, w) in enumerate(BAYS):
         x0, x1 = COLS[i], COLS[i + 1]

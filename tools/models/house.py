@@ -40,7 +40,10 @@ def shell(g):
     for x0, x1, z0, z1, c in rooms:
         g.grid(lambda u, v: (x0 + (x1 - x0) * u, BACK, z0 + (z1 - z0) * v), 6, 5, c, relief="plaster", axis=(0, 1, 0))
         for x, look in ((x0, 1), (x1, -1)):
-            g.grid(lambda u, v: (x + look * 0.022, FRONT + (BACK - FRONT) * u, z0 + (z1 - z0) * v), 5, 4, c, relief="plaster", axis=(1, 0, 0), face=(look, 0, 0))
+            # The walls between rooms are only these two sheets and their front edge.
+            inner = abs(x) < 2
+            y0 = FRONT - 0.03 if inner else FRONT
+            g.grid(lambda u, v: (x if inner else x + look * 0.022, y0 + (BACK - y0) * u, z0 + (z1 - z0) * v), 5, 4, c, relief="plaster", axis=(1, 0, 0), face=(look, 0, 0))
         g.grid(lambda u, v: (x0 + (x1 - x0) * u, FRONT + (BACK - FRONT) * v, z1 - 0.004), 3, 3, TRIM, axis=(0, 0, 1), face=(0, 0, -1))
         # A skirting board and a rail near the ceiling.
         for z, h in ((z0, 0.09), (z1 - 0.07, 0.05)):
@@ -63,11 +66,11 @@ def shell(g):
     for s in (-1, 1):
         g.block(*sorted((s * (HALF - 0.02), s * (HALF + 0.2))), FRONT - 0.05, FRONT + 0.04, 0, EAVES + 0.12, TRIM, div=(1, 1, 6), skip="-z", **cut)
     for x, z0, z1, y in ((SPLIT, FLOOR, CEIL, FRONT), (SPLIT_UP, UP, EAVES, FRONT)):
-        g.block(x - 0.055, x + 0.055, y - 0.03, BACK, z0, z1, TRIM, r=0.015, div=(1, 3, 3), skip="-z+z+y", relief="plaster")
+        g.box(x - 0.05, x + 0.05, y - 0.03, y + 0.3, z0, z1, TRIM, skip="-z+z+y-x+x", relief="plaster")
     # Stairs that climb away from the viewer, with a runner.
     n, x0, x1, y0 = 9, 0.02, 0.76, 1.55
     for i in range(n):
-        y, z = y0 + (BACK - y0) * i / n, FLOOR + (UP - FLOOR) * (i + 1) / n
+        y, z = y0 + (BACK - y0) * i / n, FLOOR + (UP - FLOOR) * (i + 1) / n - 0.035
         g.box(x0, x1, y, BACK - 0.01, z - (UP - FLOOR) / n, z, g.tint(mix(TIMBER, SAND, 0.3), 0.05), r=0.012, skip="-z+y", kind=WOOD, relief="woodx")
         g.box(x0 + 0.16, x1 - 0.16, y - 0.008, y + (BACK - y0) / n, z - (UP - FLOOR) / n + 0.01, z + 0.008, CORAL, r=0.012, skip="-z+y")
     g.tube([(x0, y0 - 0.03, FLOOR), (x0, y0 - 0.03, FLOOR + 0.85)], 0.032, TRIM, n=8, kind=WOOD)
@@ -116,7 +119,7 @@ def roof(g):
         g.block(-0.37, 0.37, -0.21, 0.21, 0.27, 0.4, mix(PLUM, CHALK, 0.12), r=0.07, skip="-z", kind=WOOD, relief="woodx")
         for x in (-0.24, 0.24):
             g.box(x - 0.03, x + 0.03, -0.215, 0.215, 0.0, 0.405, SUNNY, r=0.015, skip="-z", kind=METAL)
-    chimney(g, 1.35, 2.3, 5.55, 0.62)
+    chimney(g, 1.35, 2.3, 5.64, 0.55)
 
 
 def photo_wall(g):
@@ -365,7 +368,7 @@ def long_table(g):
     g.zone = 6
     w, d, h = 2.3, 1.42, DESKTOP
     with g.at(0, DESK, 0):
-        r.table(g, w, d, h - 0.012, r.PALEWOOD, r.DARKWOOD)
+        r.table(g, w, d, h - 0.028, r.PALEWOOD, r.DARKWOOD)
         cloth = mix(CHALK, "#F3E3D3", 0.3)
         g.grid(lambda u, v: (-0.98 + 1.96 * u, -d / 2 - 0.02 + (d + 0.04) * v, h), 8, 5, cloth, axis=(0, 0, 1))
         drop = lambda u, v: (-0.98 + 1.96 * u, -d / 2 - 0.02 - 0.03 * v - 0.012 * math.sin(u * 40) * v, h - 0.24 * v - (0.045 * abs(math.sin(u * math.pi * 8)) if v == 1 else 0))
@@ -421,7 +424,7 @@ def lanterns():
         p = line[2 + 3 * i]
         with g.at(p[0], p[1], p[2] - 0.21, rz=i * 0.7):
             c = lin(colors[i]) if isinstance(colors[i], str) else colors[i]
-            g.lathe([(0.05, -0.15), (0.105, -0.12), (0.145, -0.05), (0.15, 0.0), (0.145, 0.05), (0.105, 0.12), (0.05, 0.15)], mix(c, CHALK, 0.12), n=14, caps=False, glow=0.75)
+            g.lathe([(0.05, -0.15), (0.105, -0.12), (0.145, -0.05), (0.15, 0.0), (0.145, 0.05), (0.105, 0.12), (0.05, 0.15)], mix(c, CHALK, 0.12), n=14, caps=False, glow=0.24)
             g.lathe([(0.052, 0.145), (0.052, 0.17), (0, 0.172)], r.DARKWOOD, n=8, caps=False)
             g.lathe([(0, -0.172), (0.052, -0.17), (0.052, -0.145)], r.DARKWOOD, n=8, caps=False)
             g.tube([(0, 0, 0.17), (0, 0, 0.215)], 0.006, IRON, n=4, caps=False)
@@ -502,7 +505,7 @@ def parts():
 SPOTS = {
     "spot-a": Spot((-0.38, -0.36, 0.03), 0.08), "spot-b": Spot((0.52, -0.32, 0.03), -0.16),
     **slots(0.0, DESK + 0.24, DESKTOP), "tray": Spot((0.0, DESK - 0.43, DESKTOP)),
-    "find-1": Spot((-0.95, 2.38, FLOOR + 0.47)), "find-2": Spot((0.4, 1.9, FLOOR + 0.79)), "find-3": Spot((1.62, 2.7, FLOOR + 0.82)), "find-4": Spot((-1.05, 1.55, UP + 0.48)),
+    "find-1": Spot((-0.95, 2.38, FLOOR + 0.47)), "find-2": Spot((0.4, 2.5, FLOOR + 1.54)), "find-3": Spot((1.62, 2.7, FLOOR + 0.82)), "find-4": Spot((-1.05, 1.55, UP + 0.48)),
     "find-5": Spot((0.72, 1.1, UP)), "find-6": Spot((0.15, 1.7, EAVES + 0.12)), "find-7": Spot((1.05, 1.85, EAVES + 0.52)), "find-8": Spot((-1.15, 0.95, FLOOR + 0.02)),
     "find-9": Spot((1.55, 1.0, FLOOR)), "find-10": Spot((-0.75, -2.75, 0.03)),
 }

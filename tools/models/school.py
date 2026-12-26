@@ -448,7 +448,7 @@ SPOTS = {
     "find-6": Spot((-0.04, 2.26, INSIDE + 0.487), size=0.44),
     "find-7": Spot((-1.48, 3.1, INSIDE + 0.487), size=0.47),
     "find-8": Spot((-2.28, Y1 - 0.2, INSIDE + 0.62), size=0.36),
-    "find-9": Spot((1.35, 3.94, FLOOR + 0.925), size=0.5),
+    "find-9": Spot((1.88, 4.4, FLOOR + 1.11), size=0.46),
     "find-10": Spot((1.28, 8.14, TOP + 0.55), size=0.56),
 }
 SHOTS = {
