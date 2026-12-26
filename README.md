@@ -9,11 +9,13 @@ account, no adverts, no tracking, no server.
 **[See the harbour in motion](https://github.com/ericcurtin/falatide/releases/tag/progress)**
 
 > **In development.** The town is being built as a real-time 3D miniature. The first place, the harbour,
-> can be played: one round of catching bottles by ear, while the colour comes back.
+> can be played: catch the bottle with the word you hear, while the colour comes back. Rounds go on through
+> the 700 words of the A1 course, explain new words first and bring back words that begin to fade.
 >
-> Ready: the text of the A1 course, 24 units and about 700 words in all four languages, checked twice;
-> grammar tips for every pair of languages; spaced repetition; round building, points, streaks, quests and
-> saves. In work: voices for the whole course, music, more places and mini-games, packages for every system.
+> Ready: the text of the A1 course, 24 units in all four languages, checked twice; grammar tips for every
+> pair of languages; spaced repetition; a plan page that says honestly how long a level takes; settings.
+> In work: voices for the whole course, more places and mini-games. No native speaker has reviewed the
+> course yet, and the speed on a real phone has not been measured.
 
 ## Try it
 
