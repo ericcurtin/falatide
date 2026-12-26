@@ -76,7 +76,7 @@ fn look(
     people: Query<(&Person, &GlobalTransform)>,
     things: Query<(Entity, &Touchable, &GlobalTransform), (With<OfTask>, Without<Flies>)>,
     names: Query<(&Nametag, &ComputedNode, &UiTransform, &Visibility)>,
-    bubbles: Query<(&Node, &ComputedNode), With<Bubble>>,
+    bubbles: Query<(&UiTransform, &ComputedNode), With<Bubble>>,
     mut seen: Local<(usize, usize, usize)>,
     mut bad: Local<usize>,
 ) {
@@ -108,7 +108,7 @@ fn look(
         }
     }
     for (n, size) in &bubbles {
-        if let (Val::Px(x), Val::Px(y)) = (n.left, n.top) {
+        if let (Val::Px(x), Val::Px(y)) = (n.translation.x, n.translation.y) {
             let size = size.size() * size.inverse_scale_factor();
             add("bubble", None, Rect::from_corners(Vec2::new(x, y), Vec2::new(x, y) + size));
         }

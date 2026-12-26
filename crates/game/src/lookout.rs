@@ -8,7 +8,7 @@ use crate::{
     frame::{Asked, Came, Exercise, Give, Helped, OfTask, Running},
     person::{Person, tall},
     stage::Here,
-    table::{Prop, places},
+    table::{Prop, four},
     things::{Bounce, Flies, Toys},
     touch::{Hangs, Nametag, Touchable, Touched, name},
     ui::{CORAL, Fonts, PAPER, SEA},
@@ -116,19 +116,27 @@ fn asked(
     here: Res<Here>,
     toys: Toys,
     mut gaze: ResMut<Gaze>,
+    mut last: Local<Option<((&'static str, usize, usize, u32), (Shot, Vec<(Vec3, f32)>))>>,
 ) {
     if on.0 != Exercise::Lookout {
         return;
     }
     let Some((_, among)) = find(&running) else { return };
-    let mut finds = here.finds();
-    if finds.len() < among.len() {
-        finds.extend(places(&here, 8).into_iter().map(|p| (p, 1.0)));
-    }
+    let count = among.len();
     let shape = running.shape;
     let face = |(second, who): (bool, Who)| here.stand(second, who).translation + Vec3::Y * (tall(who) - 0.34);
     let faces: Vec<Vec3> = running.roles.all().into_iter().map(face).collect();
-    let (shot, finds) = frame(here.shot("wide")[usize::from(shape > 1.2)], &finds, &faces, among.len(), shape);
+    // The table is one more place for things, so that the eye can come nearer.
+    let view = || {
+        let finds = here.finds().into_iter().chain(four(&here).map(|p| (p, 1.0))).collect::<Vec<_>>();
+        frame(here.shot("wide")[usize::from(shape > 1.2)], &finds, &faces, count, shape)
+    };
+    // It takes a while to work out, and is the same for a whole round.
+    let key = (here.place, count, faces.len(), shape.to_bits());
+    if last.as_ref().is_none_or(|l| l.0 != key) {
+        *last = Some((key, view()));
+    }
+    let Some((_, (shot, finds))) = last.clone() else { return };
     gaze.want = [shot; 2];
     let order = spots(among.len(), finds.len(), running.at);
     let count = order.len();

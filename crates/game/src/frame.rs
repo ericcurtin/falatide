@@ -17,8 +17,8 @@ use crate::{
     paint::Colour,
     person::{Cast, Mood, Person, tall},
     stage::{Built, Here, PLACES, Trip, chapter, host},
-    things::Things,
-    touch::covers,
+    things::{Flies, Things},
+    touch::{Touchable, covers},
     ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label, paper},
     voice::{self, Effect, Say},
     warm::Lifted,
@@ -534,8 +534,11 @@ fn begin(
 /// The longest texts of the course on everything, to see whether they fit.
 fn longest(round: &mut Round, book: &Book) {
     let order = round.tasks.iter().find_map(|t| if let Task::Serve { order, .. } = t { Some(*order) } else { None });
-    let has = |want: fn(&Task) -> bool| round.tasks.iter().any(want);
-    let (finds, odds) = (has(|t| matches!(t, Task::Find { .. })), has(|t| matches!(t, Task::Odd { .. })));
+    let all = a1().units.iter().flat_map(|u| &u.orders);
+    // Bottles have a round of their own. At a table everything comes.
+    let bottles = round.game == path::Game::Catch;
+    let (finds, odds) = (!bottles, !bottles);
+    let order = order.or_else(|| all.max_by_key(|o| o.text().get(book.to()).len()).filter(|_| !bottles));
     round.meet.clear();
     round.tasks.clear();
     // The longest first, those that can be drawn or all of them.
@@ -1207,19 +1210,21 @@ fn speak(
     if on.text.is_empty() {
         return;
     }
-    let place = Node { position_type: PositionType::Absolute, ..default() };
+    let place = Node { position_type: PositionType::Absolute, left: px(0), top: px(0), ..default() };
     commands
         .spawn((
             Only(Scene::Round),
             Bubble { who: on.who.or(running.roles.voice) },
-            Moves::up(0.15),
-            ui::unseen(),
+            // Moved without a new layout, because the eye never stands still.
+            UiTransform::default(),
             place,
             GlobalZIndex(3),
             Pickable::IGNORE,
         ))
         .with_children(|p| {
             p.spawn((
+                Moves::up(0.15),
+                ui::unseen(),
                 paper(PAPER),
                 Node {
                     flex_direction: FlexDirection::Column,
@@ -1257,8 +1262,12 @@ fn bubble(
     windows: Query<&Window, With<PrimaryWindow>>,
     eye: Query<(&Camera, &GlobalTransform), With<Eye>>,
     people: Query<&Person>,
-    mut all: Query<(&Bubble, &mut Node, &ComputedNode)>,
+    things: Query<(&Touchable, &GlobalTransform), Without<Flies>>,
+    mut all: Query<(&Bubble, &mut UiTransform, &ComputedNode)>,
 ) {
+    if all.is_empty() {
+        return;
+    }
     let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
     // Heads with their hats, which nothing may cover.
     let head = |p: &Person| {
@@ -1266,22 +1275,24 @@ fn bubble(
         covers(at, Vec2::new(0.24, 0.29), eye, w.size(), ui.0)
     };
     let heads: Vec<Rect> = people.iter().filter_map(head).collect();
+    let things: Vec<Rect> = things.iter().filter_map(|(t, at)| t.covers(at, eye, w.size(), ui.0)).collect();
     for (b, mut n, size) in &mut all {
         let who = people.iter().find(|p| Some(p.who) == b.who).or_else(|| people.iter().find(|p| !p.second));
         let Some(own) = who.and_then(head) else { continue };
         let size = size.size() * size.inverse_scale_factor();
-        let at = beside(own, size, &heads, w.size() / ui.0);
-        (n.left, n.top) = (px(at.x), px(at.y));
+        let at = beside(own, size, &heads, &things, w.size() / ui.0);
+        n.translation = Val2::px(at.x, at.y);
     }
 }
 
 /// Where a bubble goes: to the right of the head, over it, or to the left, and if somebody is there, over all.
-fn beside(own: Rect, size: Vec2, heads: &[Rect], screen: Vec2) -> Vec2 {
+/// Where there is a choice it leaves the things free too.
+fn beside(own: Rect, size: Vec2, heads: &[Rect], things: &[Rect], screen: Vec2) -> Vec2 {
     const EDGE: f32 = 10.0;
-    let clear = |at: &Vec2| {
+    let clear = |at: &Vec2, of: &[Rect]| {
         let r = Rect::from_corners(*at, *at + size).inflate(3.0);
         let inside = at.x >= EDGE && at.x + size.x <= screen.x - EDGE && at.y >= EDGE;
-        inside && heads.iter().all(|h| r.intersect(*h).is_empty())
+        inside && of.iter().all(|h| r.intersect(*h).is_empty())
     };
     let right = Vec2::new(own.max.x - 2.0, own.min.y + own.height() * 0.30 - size.y);
     let over = Vec2::new(own.center().x - 12.0, own.min.y - size.y - 6.0);
@@ -1292,7 +1303,8 @@ fn beside(own: Rect, size: Vec2, heads: &[Rect], screen: Vec2) -> Vec2 {
     let all = [right, over, fits(over), left, aside, fits(aside), fits(left)];
     let top = heads.iter().map(|h| h.min.y).fold(own.min.y, f32::min);
     let high = fits(Vec2::new(over.x, (top - size.y - 6.0).max(EDGE)));
-    all.into_iter().find(clear).unwrap_or(high)
+    let free = all.into_iter().chain([high]).find(|at| clear(at, heads) && clear(at, things));
+    free.or_else(|| all.into_iter().find(|at| clear(at, heads))).unwrap_or(high)
 }
 
 /// From 0 to 1 and back, for what hops.
@@ -1335,7 +1347,7 @@ mod tests {
                 vec![head(140.0, 300.0), head(250.0, 240.0)],
                 vec![head(260.0, 300.0), head(120.0, 250.0)],
             ] {
-                let at = beside(heads[0], size, &heads, screen);
+                let at = beside(heads[0], size, &heads, &[], screen);
                 let r = Rect::from_corners(at, at + size);
                 assert!(heads.iter().all(|h| r.intersect(*h).is_empty()), "{size} {heads:?}: {at}");
                 assert!(at.min_element() >= 10.0 && r.max.x <= 380.0, "{size}: {at}");

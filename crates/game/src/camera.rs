@@ -326,7 +326,7 @@ impl Shot {
         };
         let near = own.iter().map(|q| q.z).fold(f32::MIN, f32::max);
         let (mut a, mut b) = (near + 0.5, near + 40.0);
-        for _ in 0..30 {
+        for _ in 0..18 {
             let z = (a + b) / 2.0;
             let (low, high) = room(z);
             if low.cmple(high).all() { b = z } else { a = z }
