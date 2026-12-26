@@ -106,6 +106,8 @@ pub fn shot(here: &Here, people: &[(bool, Who)], shape: f32, spots: &[Vec3], siz
     }
     let own = here.shot("table")[wide];
     let steep = here.steepest().map_or(own.pitch.max(STEEP[wide]), |most| most.min(STEEP[wide]));
+    // Seen from far above, the cap of Nuno hides his eyes.
+    let steep = if people.iter().any(|p| p.1 == Who::Nuno) { steep.min(0.46) } else { steep };
     [Shot { pitch: steep, yaw: 0.0, ..own }.fit(&all, shape); 2]
 }
 

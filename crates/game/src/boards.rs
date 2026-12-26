@@ -169,6 +169,12 @@ pub fn spots(here: &Here) -> [Vec3; 4] {
     [behind - aside, behind + aside, front - aside, front + aside]
 }
 
+/// Grows out of the table, so that it never passes before a face.
+pub fn grows(spot: Vec3, wait: f32) -> Flies {
+    let to = Transform::from_translation(spot);
+    Flies { wait, long: 0.30, high: 0.04, ..Flies::new(to.with_scale(Vec3::splat(0.02)), to) }
+}
+
 /// Turns once round where it stands.
 pub fn turns_round(at: Transform) -> Flies {
     Flies { long: 0.45, high: 0.10, turns: 1.0, ..Flies::new(at, at) }

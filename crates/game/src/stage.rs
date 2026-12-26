@@ -491,7 +491,7 @@ fn travel(
     meshes: Res<Assets<GltfMesh>>,
     old: Query<Entity, With<Local>>,
     mut cast: ResMut<Cast>,
-    (things, shaders): (Res<Things>, Res<Shaders>),
+    (things, shaders, shadow): (Res<Things>, Res<Shaders>, Res<Shadow>),
 ) {
     if trip.leg == Leg::Stay {
         return;
@@ -524,7 +524,7 @@ fn travel(
             if new {
                 *here = Here::at(if trip.stand_in { "harbour" } else { trip.to });
                 (here.place, here.behind, here.alone) = (trip.to, trip.behind, trip.alone);
-                build(&mut commands, &mut here, &models, &paints, &gltfs, &nodes, &meshes);
+                build(&mut commands, &mut here, &models, &paints, &gltfs, &nodes, &meshes, &shadow);
                 cast.stand(&server, trip.to);
                 trip.alone.into_iter().for_each(|who| cast.ask(who, None));
                 (trip.leg, trip.t) = (Leg::Settle, 0.0);
@@ -548,6 +548,16 @@ fn travel(
     }
 }
 
+/// Parts without a shade in the baked light, because they come back or move: how wide and deep their shade is, and
+/// how far below their origin it lies.
+const SHADED: [(&str, f32, f32, f32); 5] = [
+    ("sheep", 0.62, 0.42, 0.0),
+    ("boat", 2.1, 1.0, -0.03),
+    ("parasol", 1.7, 1.5, 2.1),
+    ("parcel-walker", 0.50, 0.42, 0.0),
+    ("crab", 0.86, 0.50, 0.0),
+];
+
 fn build(
     commands: &mut Commands,
     here: &mut Here,
@@ -556,6 +566,7 @@ fn build(
     gltfs: &Assets<Gltf>,
     nodes: &Assets<GltfNode>,
     meshes: &Assets<GltfMesh>,
+    shadow: &Shadow,
 ) {
     let (Some(place), Some(parts)) = (gltfs.get(&models.place), gltfs.get(&models.parts)) else { return };
     let mut put = |name: &str, node: &GltfNode, kind: Kind| {
@@ -581,6 +592,13 @@ fn build(
             _ => {}
         }
         e.with_children(|c| tree(c, node, kind, paints, nodes, meshes));
+        if kind == Kind::Thing
+            // The water of the harbour has the shade of its boat already.
+            && !(name == "boat" && here.has_water())
+            && let Some((_, wide, deep, below)) = SHADED.iter().find(|s| name.starts_with(s.0))
+        {
+            e.with_child(shadow.at(*wide, *deep, -below));
+        }
     };
     let mut marks = Vec::new();
     for (name, h) in &place.named_nodes {
@@ -615,10 +633,15 @@ impl FromWorld for Shadow {
 impl Shadow {
     /// Longer towards the right and the back, away from the sun.
     pub fn under(&self, wide: f32, deep: f32) -> impl Bundle + use<> {
+        self.at(wide, deep, 0.0)
+    }
+
+    /// The same above or below the feet.
+    pub fn at(&self, wide: f32, deep: f32, up: f32) -> impl Bundle + use<> {
         (
             Mesh3d(self.0.clone()),
             MeshMaterial3d(self.1.clone()),
-            Transform::from_xyz(wide * 0.08, 0.012, -deep * 0.07).with_scale(Vec3::new(wide, 1.0, deep)),
+            Transform::from_xyz(wide * 0.08, up + 0.012, -deep * 0.07).with_scale(Vec3::new(wide, 1.0, deep)),
         )
     }
 }

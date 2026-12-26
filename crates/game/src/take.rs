@@ -91,7 +91,7 @@ fn asked(
                 flight,
             ));
         } else {
-            let flight = Flies::down(Transform::from_translation(spots[n]), wait);
+            let flight = boards::grows(spots[n], wait);
             boards.put(&mut commands, &toys, &fonts, n, spots[n], flight, option.text().get(lang)).insert(Choice(n));
         }
     }

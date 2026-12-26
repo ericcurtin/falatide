@@ -240,6 +240,7 @@ fn change(
                 let high = here.crate_for(second, who);
                 if high > 0.0 {
                     let stool = Transform::from_xyz(0.0, -high, 0.0).with_scale(Vec3::new(1.0, high, 1.0));
+                    p.spawn(shadow.at(0.86, 0.66, -high));
                     p.spawn((Mesh3d(blocks.stool.clone()), MeshMaterial3d(paints.alive.clone()), stool));
                 }
             });
