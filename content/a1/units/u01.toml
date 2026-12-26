@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 id = "u01"
 place = "beach"
-title = { en = "Washed ashore", pt = "Dar à costa", br = "Trazido pelo mar", es = "Llegado del mar" }
+title = { en = "Washed ashore", pt = "Dar à costa", br = "O que o mar trouxe", es = "Lo que trajo el mar" }
 goal = { en = "Say hello, give your name and be polite.", pt = "Cumprimentar, dizer o nome e falar com educação.", br = "Cumprimentar, dizer o nome e falar com educação.", es = "Saludar, decir tu nombre y hablar con educación." }
 story = { en = "The beach huts have their colours back, and somebody waves at you.", pt = "As barracas da praia voltam a ter cor, e alguém te acena.", br = "As barracas da praia voltam a ter cor, e alguém acena para você.", es = "Las casetas de la playa recuperan su color y alguien te saluda." }
 can_do = ["I1", "L1"]
