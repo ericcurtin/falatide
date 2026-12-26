@@ -97,60 +97,75 @@ fn forms(c: char, lang: Lang) -> Vec<char> {
 }
 
 pub fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, all: bool, under: f32) {
-    let place = if all {
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(0),
-            right: px(0),
-            bottom: px(under + 40.0),
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            row_gap: px(GAP),
-            ..default()
-        }
-    } else {
-        Node {
-            position_type: PositionType::Absolute,
-            right: percent(5),
-            width: px(560),
-            bottom: px(under + 150.0),
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            row_gap: px(GAP * 2.0),
-            ..default()
-        }
+    let place = Node {
+        position_type: PositionType::Absolute,
+        left: px(0),
+        right: px(0),
+        bottom: px(if all { 0.0 } else { under + 44.0 }),
+        justify_content: JustifyContent::Center,
+        ..default()
     };
+    // The keys lie on wood: a board as wide as a phone, or a strip at the lower edge.
+    let board = Node {
+        width: if all { percent(100) } else { Val::Auto },
+        flex_direction: if all { FlexDirection::Column } else { FlexDirection::Row },
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        row_gap: px(GAP),
+        column_gap: px(GAP * 1.5),
+        padding: if all { UiRect::new(px(0), px(0), px(9), px(under + 40.0)) } else { UiRect::all(px(9)) },
+        border: UiRect::top(px(3)),
+        border_radius: if all { BorderRadius::top(px(18)) } else { BorderRadius::all(px(18)) },
+        ..default()
+    };
+    let wood = |k: f32| Color::srgb(0.72 * k, 0.50 * k, 0.31 * k);
+    let grain = LinearGradient::to_bottom(vec![
+        ColorStop::percent(wood(1.06), 0.0),
+        ColorStop::percent(wood(0.97), 40.0),
+        ColorStop::percent(wood(1.02), 62.0),
+        ColorStop::percent(wood(0.84), 100.0),
+    ]);
     let row = || Node { column_gap: px(5), justify_content: JustifyContent::Center, ..default() };
     let lang = book.to();
-    commands.spawn((OfTask, Keys, place, GlobalZIndex(3), Pickable::IGNORE)).with_children(|p| {
-        let extra: Vec<char> = accents(lang).chars().filter(|c| !all || *c != '-').collect();
-        // English has no accents, and its signs are in the last row.
-        if !all || extra.len() > 2 {
-            let wide = if all { (376.0 - 5.0 * (extra.len() - 1) as f32) / extra.len() as f32 } else { 40.0 };
-            p.spawn((row(), Pickable::IGNORE)).with_children(|p| {
-                extra.iter().for_each(|c| key(p, fonts, Board::Letter(*c), wide.min(44.0), true));
-            });
-        }
-        if all {
-            for (i, line) in ["qwertyuiop", "asdfghjkl", "zxcvbnm"].into_iter().enumerate() {
+    commands.spawn((OfTask, Keys, place, GlobalZIndex(-1), Pickable::IGNORE)).with_children(|p| {
+        let wood = (
+            BackgroundGradient(vec![grain.into()]),
+            BorderColor::all(wood(1.25)),
+            BoxShadow::new(Color::srgba(0.07, 0.09, 0.22, 0.35), px(0), px(-2), px(0), px(12)),
+        );
+        p.spawn((wood, board, Pickable::IGNORE)).with_children(|p| {
+            if !all {
+                key(p, fonts, Board::Help, 48.0, false);
+            }
+            let extra: Vec<char> = accents(lang).chars().filter(|c| !all || *c != '-').collect();
+            // English has no accents, and its signs are in the last row.
+            if !all || extra.len() > 2 {
+                let wide = if all { (376.0 - 5.0 * (extra.len() - 1) as f32) / extra.len() as f32 } else { 40.0 };
                 p.spawn((row(), Pickable::IGNORE)).with_children(|p| {
-                    line.chars().for_each(|c| key(p, fonts, Board::Letter(c), 33.0, false));
-                    if i == 2 {
-                        key(p, fonts, Board::Back, 52.0, false);
-                    }
+                    extra.iter().for_each(|c| key(p, fonts, Board::Letter(*c), wide.min(44.0), true));
                 });
             }
-        }
-        p.spawn((row(), Pickable::IGNORE)).with_children(|p| {
-            key(p, fonts, Board::Help, 48.0, false);
             if all {
-                key(p, fonts, Board::Letter('-'), 36.0, false);
-                if lang == Lang::En {
-                    key(p, fonts, Board::Letter('\''), 36.0, false);
+                for (i, line) in ["qwertyuiop", "asdfghjkl", "zxcvbnm"].into_iter().enumerate() {
+                    p.spawn((row(), Pickable::IGNORE)).with_children(|p| {
+                        line.chars().for_each(|c| key(p, fonts, Board::Letter(c), 33.0, false));
+                        if i == 2 {
+                            key(p, fonts, Board::Back, 52.0, false);
+                        }
+                    });
                 }
-                key(p, fonts, Board::Letter(' '), if lang == Lang::En { 108.0 } else { 149.0 }, false);
             }
-            word(p, fonts, tr(book, "check"));
+            p.spawn((row(), Pickable::IGNORE)).with_children(|p| {
+                if all {
+                    key(p, fonts, Board::Help, 48.0, false);
+                    key(p, fonts, Board::Letter('-'), 36.0, false);
+                    if lang == Lang::En {
+                        key(p, fonts, Board::Letter('\''), 36.0, false);
+                    }
+                    key(p, fonts, Board::Letter(' '), if lang == Lang::En { 108.0 } else { 149.0 }, false);
+                }
+                word(p, fonts, tr(book, "check"));
+            });
         });
     });
 }

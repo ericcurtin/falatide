@@ -451,7 +451,7 @@ fn choose(
     let count = all.len();
     let step = i32::from(keys.just_pressed(KeyCode::ArrowDown)) - i32::from(keys.just_pressed(KeyCode::ArrowUp));
     if step != 0 {
-        let now = sheet.at.map_or(if step > 0 { count - 1 } else { 0 }, |a| a);
+        let now = sheet.at.unwrap_or(if step > 0 { count - 1 } else { 0 });
         sheet.at = Some((now as i32 + step).rem_euclid(count as i32) as usize);
     }
     let numbers = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3];

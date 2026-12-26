@@ -38,13 +38,13 @@ fn sentences(text: &str) -> Vec<(String, char)> {
 
 fn begins(text: &str, words: &[&str]) -> bool {
     let is = |w: &&str| text.strip_prefix(*w).is_some_and(|rest| !rest.starts_with(char::is_alphanumeric));
-    words.iter().any(|w| is(&w))
+    words.iter().any(is)
 }
 
 /// Whether one of these is in the text, and not only as a part of other words: "where is" has no "here is".
 fn has(text: &str, words: &[&str]) -> bool {
     let whole = |w: &&str| text.match_indices(*w).any(|(i, _)| !text[..i].ends_with(char::is_alphanumeric));
-    words.iter().any(|w| whole(&w))
+    words.iter().any(whole)
 }
 
 /// Whether the player hands something over with these words.

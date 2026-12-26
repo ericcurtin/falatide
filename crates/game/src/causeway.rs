@@ -11,7 +11,7 @@ use crate::{
     camera::{Eye, Gaze, Shot, on_screen},
     frame::{Asked, Came, Exercise, Give, Helped, OfTask, Only, Running, Scene, Step, paper_button, tr},
     insets::Insets,
-    paint::Colour,
+    paint::{ALL, Colour},
     person::{Person, tall},
     stage::{Here, Rest},
     table,
@@ -89,6 +89,11 @@ const EDGE: f32 = 27.0;
 /// How large the models are.
 const STONE: Vec2 = Vec2::new(0.62, 0.42);
 const PLANK: Vec2 = Vec2::new(0.62, 0.20);
+/// How the water is seen, on an upright and on a wide screen.
+const SHOTS: [Shot; 2] =
+    [Shot::new(Vec3::new(0.0, 0.374, 1.05), 5.75, 0.0, 0.42), Shot::new(Vec3::new(0.0, 0.66, 1.05), 6.7, 0.0, 0.40)];
+/// Metres of free water: for the way, and for the raft further out.
+const WATER: Vec2 = Vec2::new(1.90, 2.44);
 /// Metres that the tide rises while time goes by.
 const TIDE: f32 = 0.13;
 
@@ -122,12 +127,13 @@ fn build(running: &Running) -> Option<&[String]> {
     }
 }
 
-/// Fills rows with pieces of these widths, each row in the middle. The result has the same order.
-fn rows(widths: &[f32], most: f32) -> (Vec<(usize, f32)>, usize) {
+/// Fills rows with pieces of these widths, each row in the middle and as wide as there is room for it. The result
+/// has the same order.
+fn rows(widths: &[f32], most: impl Fn(usize) -> f32) -> (Vec<(usize, f32)>, usize) {
     let mut lines: Vec<Vec<usize>> = vec![vec![]];
     let mut full = 0.0;
     for (i, w) in widths.iter().enumerate() {
-        if full > 0.0 && full + w > most {
+        if full > 0.0 && full + w > most(lines.len() - 1) {
             lines.push(vec![]);
             full = 0.0;
         }
@@ -155,8 +161,10 @@ struct Room {
     top: f32,
     bottom: f32,
     letters: f32,
-    /// How wide the way and the raft may be.
+    /// How wide the raft may be.
     wide: f32,
+    /// The same for the way: at its first row, and how much more for each unit further down.
+    way: Vec2,
 }
 
 impl Room {
@@ -169,11 +177,17 @@ impl Room {
             here.slot(0).lerp(here.slot(3), 0.5) - Vec3::Z * 0.1
         };
         let top = shot.sees(at, shape).map_or(0.5, |s| (1.0 - s.y) / 2.0) * screen.y;
-        let mut room = Room { screen, top, bottom: screen.y - below - 128.0, letters, wide: screen.x - 18.0 };
-        // Between the jetty and the boat, or on the table.
-        let free = if here.has_water() { 2.2 } else { here.slot(3).x - here.slot(0).x + 0.40 };
-        let unit = room.ground(shot, Vec2::new(screen.x / 2.0, top), at.y).1.x;
-        room.wide = room.wide.min(free / unit);
+        let bottom = screen.y - below - 128.0;
+        let mut room = Room { screen, top, bottom, letters, wide: screen.x - 18.0, way: Vec2::ZERO };
+        // The way lies between the post of the jetty and the boat, and the raft between buoy and boat. On a table
+        // both have as much room.
+        let table = here.slot(3).x - here.slot(0).x + 0.40;
+        let (way, raft) = if here.has_water() { (WATER.x, WATER.y) } else { (table, table) };
+        let units = |y: f32, metres: f32| metres / room.ground(shot, Vec2::new(screen.x / 2.0, y), at.y).1.x;
+        let first = units(top, way);
+        let grows = (units(top + 100.0, way) - first) / 100.0;
+        let raft = units((top + bottom) / 2.0, raft);
+        (room.way, room.wide) = (Vec2::new(first, grows), room.wide.min(raft));
         room
     }
 
@@ -185,13 +199,18 @@ impl Room {
         self.letters * ROW
     }
 
+    /// Free water for a row of the way.
+    fn free(&self, row: usize) -> f32 {
+        (self.way.x + self.way.y * row as f32 * self.row()).min(self.screen.x - 18.0)
+    }
+
     fn rect(&self, middle: Vec2, wide: f32) -> Rect {
         Rect::from_center_size(middle, Vec2::new(wide, self.letters * HIGH))
     }
 
     /// The pieces that are not used, from the bottom up.
     fn homes(&self, widths: &[f32]) -> Vec<Rect> {
-        let (at, count) = rows(widths, self.wide);
+        let (at, count) = rows(widths, |_| self.wide);
         let first = self.bottom - (count as f32 - 0.5) * self.row();
         at.iter()
             .zip(widths)
@@ -201,7 +220,7 @@ impl Room {
 
     /// The way, from the top down.
     fn way(&self, widths: &[f32]) -> Vec<Rect> {
-        let (at, _) = rows(widths, self.wide);
+        let (at, _) = rows(widths, |r| self.free(r));
         let first = self.top + self.row() / 2.0;
         at.iter()
             .zip(widths)
@@ -239,9 +258,10 @@ fn asked(
         return;
     }
     gaze.want = if here.has_water() {
-        [Shot::new(Vec3::new(0.0, 0.374, 1.05), 5.75, 0.0, 0.42), Shot::new(Vec3::new(0.0, 0.66, 1.05), 6.7, 0.0, 0.40)]
+        SHOTS
     } else {
-        table::shot(&here, &running.roles.all(), running.shape)
+        let all: Vec<Vec3> = (0..8).map(|i| here.slot(i)).collect();
+        table::shot(&here, &running.roles.all(), running.shape, &all, Vec2::new(0.30, 0.12))
     };
     let shot = gaze.want[usize::from(running.shape > 1.2)];
     let Some(all) = build(&running) else { return };
@@ -336,9 +356,9 @@ fn measure(
     way.words.clone_from(&widths);
     let widths: Vec<f32> = widths.iter().map(|w| (w + EDGE).max(54.0)).collect();
     let room = Room::new(&here, &shot, w.size() / ui.0, insets.bottom / w.scale_factor() / ui.0, way.letters);
-    let count = rows(&widths, room.wide).1;
+    let count = rows(&widths, |_| room.wide).1;
     // The sentence is shorter than all pieces, for some of them are not part of it.
-    let own = rows(&widths[..widths.len().saturating_sub(2)], room.wide).1;
+    let own = rows(&widths[..widths.len().saturating_sub(2)], |r| room.free(r)).1;
     if count + own > room.rows() && size + 1 < LETTERS.len() {
         way.letters = LETTERS[size + 1];
         for c in all.iter().flat_map(|a| a.1) {
@@ -425,7 +445,7 @@ fn taps(
     ];
     let step = i32::from(keys.just_pressed(KeyCode::ArrowRight)) - i32::from(keys.just_pressed(KeyCode::ArrowLeft));
     if step != 0 {
-        let now = way.at.map_or(if step > 0 { count - 1 } else { 0 }, |a| a);
+        let now = way.at.unwrap_or(if step > 0 { count - 1 } else { 0 });
         way.at = Some((now as i32 + step).rem_euclid(count as i32) as usize);
     }
     let by_key = NUMBERS.iter().position(|k| keys.just_pressed(*k)).filter(|n| *n < count);
@@ -647,6 +667,7 @@ fn walk(
     stones: Query<&Piece>,
     mut people: Query<&mut Person>,
     mut effects: MessageWriter<Effect>,
+    mut colour: ResMut<Colour>,
 ) {
     let Some(t) = way.walks.map(|t| t + time.delta_secs()) else { return };
     way.walks = Some(t);
@@ -674,8 +695,16 @@ fn walk(
     let before = who.led.map_or(Quat::IDENTITY, |l| l.rotation);
     let turn = before.slerp(Quat::from_rotation_y(ahead), (time.delta_secs() * 12.0).min(1.0));
     who.led = Some(Transform::from_translation(at).with_rotation(turn));
+    // The colour spreads from where they walk. It grows by as much as it moves, so nothing turns grey again.
+    let left = (at - colour.from) * Vec3::new(1.0, 0.0, 1.0);
+    let step = left.length().min(time.delta_secs() * 0.8);
+    colour.from += left.normalize_or_zero() * step;
+    (colour.now, colour.want) = (colour.now + step, colour.want + step);
     let step = (along as usize).min(last);
     if step > way.step {
+        // Every stone gives a little more of it.
+        colour.want = (colour.want + 0.22).max(colour.want.min(ALL * 0.62));
+        colour.ring(from, 0.5);
         way.step = step;
         effects.write(Effect::Right(step as u32 - 1));
         if step == last {
@@ -773,7 +802,7 @@ mod tests {
 
     #[test]
     fn a_way_is_read_like_a_text() {
-        let (at, count) = rows(&[100.0, 150.0, 90.0, 200.0, 60.0], 360.0);
+        let (at, count) = rows(&[100.0, 150.0, 90.0, 200.0, 60.0], |_| 360.0);
         assert_eq!(count, 2);
         assert_eq!(at.iter().map(|a| a.0).collect::<Vec<_>>(), [0, 0, 0, 1, 1]);
         assert!(at[0].1 < at[1].1 && at[1].1 < at[2].1 && at[3].1 < at[4].1);
@@ -783,7 +812,8 @@ mod tests {
     #[test]
     fn a_spot_of_the_screen_is_found_in_the_world() {
         let shot = Shot::new(Vec3::new(0.0, 0.37, 1.0), 5.7, 0.0, 0.42);
-        let room = Room { screen: SCREEN, top: 400.0, bottom: 740.0, letters: 21.0, wide: 372.0 };
+        let room =
+            Room { screen: SCREEN, top: 400.0, bottom: 740.0, letters: 21.0, wide: 372.0, way: Vec2::splat(300.0) };
         for y in [420.0, 600.0, 740.0] {
             let (at, unit) = room.ground(&shot, Vec2::new(100.0, y), 0.1);
             let seen = shot.sees(at, SCREEN.x / SCREEN.y).unwrap();
@@ -794,11 +824,55 @@ mod tests {
         }
     }
 
+    /// What stands in the harbour and hides what is behind it: from the left behind to the right in front, and its height.
+    const STANDS: [(&str, [f32; 4], f32); 4] = [
+        ("hut", [-2.60, -0.96, -0.40, 1.20], 1.58),
+        ("post", [-1.05, -0.87, 1.00, 1.25], 0.58),
+        ("boat", [0.95, 3.00, 0.10, 2.27], 0.70),
+        ("buoy", [-1.76, -1.35, 2.70, 3.10], 0.57),
+    ];
+
+    /// Which of them is between the eye and a place.
+    fn hides(eye: Vec3, at: Vec3) -> Option<&'static str> {
+        let inside = |p: Vec3, (l, r, b, f): (f32, f32, f32, f32), high: f32| {
+            (l..r).contains(&p.x) && (b..f).contains(&p.z) && p.y < high
+        };
+        let stands = STANDS.iter().find(|(_, [l, r, b, f], high)| {
+            (0..400).any(|i| inside(at.lerp(eye, i as f32 / 400.0), (*l, *r, *b, *f), *high))
+        });
+        stands.map(|s| s.0)
+    }
+
+    #[test]
+    fn nothing_stands_before_a_word() {
+        let here = Here::at("harbour");
+        for (screen, wide) in [(SCREEN, 0), (Vec2::new(390.0, 888.0), 0), (Vec2::new(1312.0, 820.0), 1)] {
+            let shot = SHOTS[wide];
+            for letters in LETTERS {
+                let room = Room::new(&here, &shot, screen, 0.0, letters);
+                let words = [vec![90.0; 9], vec![room.free(0); 2], vec![150.0; 6]];
+                for (all, home) in words.iter().flat_map(|w| [(room.way(w), false), (room.homes(w), true)]) {
+                    for (i, r) in all.iter().enumerate() {
+                        assert!(all[..i].iter().all(|o| o.intersect(*r).is_empty()), "words on each other");
+                        for p in [r.min, r.max, Vec2::new(r.min.x, r.max.y), Vec2::new(r.max.x, r.min.y)] {
+                            // The raft lies beyond the way, however many rows that has.
+                            if !home && p.y > room.bottom - 2.0 * room.row() {
+                                continue;
+                            }
+                            let at = room.ground(&shot, p, 0.10).0;
+                            assert_eq!(hides(shot.eye(), at), None, "{screen} {letters} {p} {at}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn every_sentence_has_room() {
         use falatide_core::Lang;
         let here = Here::at("harbour");
-        let shot = Shot::new(Vec3::new(0.0, 0.374, 1.05), 5.75, 0.0, 0.42);
+        let shot = SHOTS[0];
         for line in a1().lines() {
             for lang in Lang::ALL {
                 let all = pieces(line.text().get(lang));
@@ -808,7 +882,7 @@ mod tests {
                     let own: Vec<f32> = all.iter().map(wide).collect();
                     let more = [own.clone(), vec![EDGE + size * 3.4; 3]].concat();
                     let room = Room::new(&here, &shot, SCREEN, 0.0, size);
-                    let (way, stock) = (rows(&own, room.wide).1, rows(&more, room.wide).1);
+                    let (way, stock) = (rows(&own, |r| room.free(r)).1, rows(&more, |_| room.wide).1);
                     way + stock <= room.rows()
                 };
                 assert!(LETTERS.iter().any(|l| fits(*l)), "{} {lang:?} {all:?}", line.id);

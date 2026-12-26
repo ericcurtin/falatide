@@ -70,6 +70,7 @@ fn festival(
     if end.as_ref().is_none_or(|e| e.passed) {
         commands.insert_resource(Shower(90));
     }
+    let wide = running.shape > 1.2;
     commands
         .spawn((
             Only(Scene::Festival),
@@ -77,8 +78,9 @@ fn festival(
             Node {
                 width: percent(100),
                 height: percent(100),
-                align_items: AlignItems::End,
-                justify_content: JustifyContent::Center,
+                align_items: if wide { AlignItems::Center } else { AlignItems::End },
+                // People stand in the middle, so on a wide screen it is beside them.
+                justify_content: if wide { JustifyContent::End } else { JustifyContent::Center },
                 ..default()
             },
             Pickable::IGNORE,
@@ -92,7 +94,7 @@ fn festival(
                     flex_direction: FlexDirection::Column,
                     align_items: AlignItems::Center,
                     padding: UiRect::axes(px(26), px(20)),
-                    margin: UiRect::bottom(px(24)),
+                    margin: if wide { UiRect::right(percent(5)) } else { UiRect::bottom(px(24)) },
                     row_gap: px(10),
                     max_width: px(350),
                     border_radius: BorderRadius::all(px(30)),

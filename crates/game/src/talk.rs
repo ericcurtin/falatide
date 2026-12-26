@@ -125,7 +125,8 @@ impl Plugin for TalkPlugin {
             .add_observer(helped)
             .add_systems(
                 Update,
-                ((by_itself, choose, beat, show).chain(), meanings, said_aloud).run_if(in_state(Exercise::Talk)),
+                ((by_itself, choose, beat, show).chain(), mouths, meanings, said_aloud)
+                    .run_if(in_state(Exercise::Talk)),
             )
             .add_systems(Update, (sway, passing, follow.run_if(any_with_component::<Spoken>)))
             .add_systems(OnExit(Exercise::Talk), |mut chat: ResMut<Chat>| *chat = Chat::default());
@@ -296,6 +297,14 @@ fn show(
     let from = Transform { translation: here.hands(second, who), scale: Vec3::splat(0.05), ..to };
     let flight = Flies { long: 0.5, high: 0.16, ..Flies::new(from, to) };
     toys.word(&mut commands, id, from).insert((Only(Scene::Round), Named(shot.yaw), flight));
+}
+
+/// Only the one whose line is heard moves the mouth, also when it is heard again.
+fn mouths(mut news: MessageReader<Say>, running: Res<Running>, mut people: Query<&mut Person>) {
+    for s in news.read() {
+        let own = running.clip.as_deref() == Some(s.id.as_str());
+        people.iter_mut().for_each(|mut p| p.speaks = own && running.roles.voice == Some(p.who));
+    }
 }
 
 /// They turn a little to both sides, to be seen from more than one, but never show their backs.
@@ -549,7 +558,7 @@ fn choose(
     let step = i32::from(keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::ArrowRight]))
         - i32::from(keys.any_just_pressed([KeyCode::ArrowUp, KeyCode::ArrowLeft]));
     if step != 0 {
-        let now = chat.at.map_or(if step > 0 { count - 1 } else { 0 }, |i| i);
+        let now = chat.at.unwrap_or(if step > 0 { count - 1 } else { 0 });
         chat.at = Some((now as i32 + step).rem_euclid(count as i32) as usize);
     }
     let numbers = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3];
