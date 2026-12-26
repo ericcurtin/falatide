@@ -41,7 +41,7 @@ Models and music are made by the scripts in [`tools/models`](tools/models/README
 | Folder | What it holds |
 | --- | --- |
 | `content` | The course and the interface texts, as text files. [How to write them](docs/content.md), [what they cover](docs/can-do.md) |
-| `crates/core` | Course, memory model, rounds, progress, saves and voice packs |
+| `crates/core` | Course, memory model, rounds and [their rules](docs/rules.md), progress, saves and voice packs |
 | `crates/game` | The 3D game, with [Bevy](https://bevy.org) |
 | `crates/xtask` | Packages, icon, voice and model bundles, repository checks |
 

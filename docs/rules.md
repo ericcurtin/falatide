@@ -1,0 +1,76 @@
+# The rules
+
+How each exercise works, what it is worth, and when things come back. `crates/core/src/play.rs` holds
+these rules, and `crates/core/tests/rules.rs` checks them.
+
+## The exercises
+
+| Exercise | What you do | If it is not right |
+| --- | --- | --- |
+| Bottle catch | Hear a word and choose its meaning, later its spelling | You see the right one and what your choice means |
+| Lookout | Find the thing you hear | You see what the thing you touched is called |
+| Nipper's swap | Find the one that does not belong | You are told what the other three have in common, also when you are right |
+| Causeway | Lay a sentence. Every correct order counts | The first wrong piece is named, the right start stays, and you try once more |
+| At the counter | Put what you hear on the tray | The customer repeats the order and says whether a thing is wrong, the number is wrong or something is missing. You try once more |
+| A chat | Choose what to say. Every line is correct, but each leads somewhere else | Nothing is wrong. The endings you have seen are kept, and there is always a way to one |
+| Echo | Hear a line, say it, and judge yourself | It never counts against you, and you can skip it when you cannot speak |
+| Message in a bottle | Read and answer, then write words and fill gaps | One letter off: you see how far it was right and try once more |
+| Harbour test | A bit of everything from one place | The words you missed come back on later days |
+| High tide | Words that are about to fade | As in the exercise it is asked in |
+| Mock exam | Six tasks for each skill, one try each, no help | You see your weakest skill and the places to visit again |
+
+New words and tips come right before the first task that needs them.
+
+## Writing
+
+- Capitals, punctuation and spaces do not matter. A name without its capital is right, with a note.
+- A missing accent or hyphen is right, with a note, unless that makes another word of the course:
+  `pais` (parents) is not `país` (country).
+- Any answer a careful teacher would accept is right, and yours is the one shown: `obrigada` stays
+  `obrigada`. A noun may go without its article, but not with a wrong one.
+- Another real word is never right, even if only one letter differs.
+
+## Time
+
+Choosing takes 11 to 20 seconds. Sentences and orders get more time the longer they are. Tests give
+twice as much. Reading, writing and speaking have no limit, and "No time limits" in the settings
+removes them all. When time runs out, what you have laid or put on the tray still counts if it is
+right. After two run-outs in a row the clock waits for you.
+
+## Points
+
+| For | Points |
+| --- | --- |
+| A right answer | 10 |
+| Right with help, at the second try, or when a missed task comes back | 5 |
+| Each step of the longest run of right answers | 2 |
+| A round of five or more right answers without mistakes or help | 20 |
+| A new stage | 30 |
+
+A half answer keeps a run going but does not make it longer. A mistake ends it.
+
+## What comes back when
+
+- A task you miss comes back once, at the end of the same round. Tests are the exception.
+- Each word has two memories: understanding it, and using it yourself. Grammar points have one too.
+- After each answer the game works out when you would begin to forget, and asks again about then: after
+  minutes for a missed word, after days for a new one, after months for one you know well.
+- An answer with help, at a second try or without its accents counts as "hard", and comes back sooner.
+- In one round a word can move up only once. A later mistake still counts.
+- When 14 words are due, high tide comes first, but never twice in a row while there is something new.
+
+## Passing
+
+- A harbour test needs 75%. A second try counts half, and speaking does not count.
+- The test is open from the start, for those who know a place already. If you pass, its words come by
+  at high tide to be checked. If you do not, words you have not met yet are taught as new.
+- The mock exam needs 75% in all and at least half in each of listening, reading, sentences and
+  writing. You judge your speaking yourself, so it is shown but does not count.
+- After that the A1 course is complete. This is practice and not a certificate.
+
+## For contributors
+
+`Play` runs a round and `Maker` makes one. A scene asks `Play::now` what to show, hands over what the
+player does, and gets an `Outcome`: right or not, what to show and say, how the character feels, and
+the points. Neither reads a clock or rolls dice; time and seed are passed in. A `Play` can be kept in
+`Save::round` at any moment and goes on later.

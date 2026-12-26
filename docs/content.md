@@ -31,8 +31,10 @@ twelve directions come from one source. `cargo test -p falatide-core` names ever
 
 - `words`: about 29 in a unit. `kind` is `noun`, `verb`, `adjective`, `phrase`, `number` or `little`.
   Nouns carry their article in pt, br and es, and none in en. `group` joins words that belong
-  together; the odd-one-out game needs at least four in a group. `drawn = true` marks a concrete
-  thing that can stand in the 3D world, be picked up and be told from every other one at a glance.
+  together; the odd-one-out game needs at least four in a group and a name for it, `group.NAME`, in
+  `interface.toml`. Groups that overlap, such as food and fruit, are listed in `round.rs`.
+  `drawn = true` marks a concrete thing that can stand in the 3D world, be picked up and be told from
+  every other one at a glance.
 - `lines`: 26 to 32 in a unit. `uses` names the words practised. Every word of the unit appears in at
   least one line, most in two. `point` names the grammar point shown, with at least five lines each.
 - `orders`: something a customer asks for; `items` are drawn words with a count.
