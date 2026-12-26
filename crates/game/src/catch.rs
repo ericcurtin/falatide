@@ -431,7 +431,7 @@ fn bottles(
                 // A ring as it breaks the surface.
                 let rise = 0.25 + b.lane as f32 * 0.108;
                 if t >= rise && t - time.delta_secs() < rise {
-                    colour.ring(place.translation, 0.6);
+                    colour.ring(place.translation, 0.22);
                 }
             }
         }
@@ -468,7 +468,7 @@ fn tags(
         let (show, colour, ink) = match game.step {
             Step::Coming => (game.t > 0.45 + tag.0 as f32 * 0.1, PAPER, INK),
             Step::Open => (true, PAPER, INK),
-            Step::Taken(lane, true) => (lane == tag.0 && game.t < 0.35, SUN, INK),
+            Step::Taken(lane, true) => (lane == tag.0 && game.t < 0.12, SUN, INK),
             Step::Taken(lane, false) if lane == tag.0 => (game.t < 1.2, CORAL, PAPER),
             _ => (answer && game.t < 2.2, SEA, PAPER),
         };

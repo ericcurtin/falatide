@@ -117,7 +117,7 @@ pub fn run() -> AppExit {
                 (|mut support: ResMut<GpuPreprocessingSupport>| {
                     support.max_supported_mode = GpuPreprocessingMode::None
                 })
-                    .after(init_gpu_resource::<GpuPreprocessingSupport>),
+                .after(init_gpu_resource::<GpuPreprocessingSupport>),
             );
         }
         // Most systems take less time than waking another thread for them.
