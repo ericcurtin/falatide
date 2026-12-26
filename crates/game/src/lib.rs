@@ -27,6 +27,7 @@ mod person;
 mod stage;
 mod table;
 mod things;
+mod threads;
 mod touch;
 mod ui;
 mod voice;
@@ -120,6 +121,7 @@ pub fn run() -> AppExit {
         .add_plugins(
             DefaultPlugins
                 .set(AssetPlugin { file_path: assets(), ..default() })
+                .set(if camera::PHONE { threads::few() } else { TaskPoolPlugin::default() })
                 .set(WindowPlugin { primary_window: Some(window), ..default() })
                 .set(PbrPlugin { use_gpu_instance_buffer_builder: !camera::PHONE, ..default() })
                 .set(RenderPlugin { render_creation: RenderCreation::Automatic(Box::new(card)), ..default() }),
@@ -136,6 +138,7 @@ pub fn run() -> AppExit {
             download::DownloadPlugin,
             clock::ClockPlugin,
             warm::WarmPlugin,
+            threads::ThreadsPlugin,
         ))
         .add_plugins((
             frame::FramePlugin,

@@ -10,7 +10,6 @@ write to `generated/models`, which is not part of the repository.
 | `cafe.py`, `house.py`, `townhall.py`, `market.py`, `station.py`, `school.py`, `island.py` | The same four files for each of these places. What comes back or moves is listed in `places/NAME.toml` |
 | `place.py` | Runs the scripts of those places: light, files, the empty nodes for people, things and cameras, previews |
 | `town.py`, `rooms.py` | What places share: walls, windows, roofs and pots; furniture and small things of rooms |
-| `market.py`, `station.py`, `school.py`, `island.py` | The same four files for each of these places. What comes back or moves is listed in `places/NAME.toml` |
 | `stalls.py` | What the open-air places share: tables, cloth, paving, fruit, fish, plants, signs, small animals, water |
 | `people.py` | One `.glb` for each person, with bones, faces and clips |
 | `harbour_parts.py` | Used by `harbour.py`: boat, tram, signs, lamps, bottle, crab and the water |

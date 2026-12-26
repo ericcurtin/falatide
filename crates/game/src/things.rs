@@ -293,6 +293,10 @@ fn bounce(
 
 /// Whether the package has the things of the course. Without them only the bottles can be played.
 pub fn are_there() -> bool {
+    if cfg!(test) {
+        // The rules of a round are the same without a picture.
+        return true;
+    }
     static THERE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *THERE.get_or_init(|| {
         const FILE: &str = "models/things-1.glb";
