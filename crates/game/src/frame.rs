@@ -204,6 +204,8 @@ pub struct Running {
     /// The game of the round before, which the rules ask for.
     pub last: Option<path::Game>,
     said: bool,
+    /// Whether the first task was asked for. A round in the same place has no curtain that would tell.
+    began: bool,
     /// The share of colour at the start of the round.
     life: f32,
 }
@@ -224,6 +226,7 @@ impl Default for Running {
             met: vec![],
             last: None,
             said: false,
+            began: false,
             life: 0.0,
         }
     }
@@ -816,16 +819,15 @@ fn run(
     old: Query<Entity, Or<(With<OfTask>, With<Bubble>)>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     (pressed, keys): (Query<&Tap, With<GoOn>>, Res<ButtonInput<KeyCode>>),
-    mut began: Local<bool>,
 ) {
     let r = &mut *running;
     // The first task waits for the mist and the curtain.
     if r.play.is_none() || trip.busy() || lifted.is_none() {
-        *began = false;
+        r.began = false;
         return;
     }
     r.t += time.delta_secs();
-    let mut on = !std::mem::replace(&mut *began, true);
+    let mut on = !std::mem::replace(&mut r.began, true);
     match r.step {
         _ if on => {}
         Step::Meet if r.t > 0.5 && !r.said => {
@@ -885,7 +887,7 @@ fn run(
     {
         // Not every point is explained to everybody.
         r.play.as_mut().map(|p| p.next(0.0));
-        *began = false;
+        r.began = false;
         return;
     }
     if r.exercise != Exercise::None {
