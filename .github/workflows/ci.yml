@@ -17,6 +17,9 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Only a release waits for the last bit of speed.
+  CARGO_PROFILE_DIST_LTO: ${{ github.ref_type == 'tag' && 'thin' || 'off' }}
+  CARGO_PROFILE_DIST_CODEGEN_UNITS: ${{ github.ref_type == 'tag' && '1' || '16' }}
 
 jobs:
   check:
