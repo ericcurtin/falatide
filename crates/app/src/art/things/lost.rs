@@ -81,7 +81,7 @@ pub fn art(id: &str) -> Option<&'static str> {
         }
         // The rubber stamp of the town hall.
         "lost-u20" => {
-            r##"<circle cx="32" cy="12" r="10" fill="#C98F55"/><path d="M36 3a10 10 0 0 1-7 19c8-2 10-11 7-19z" fill="#A06A38"/><path d="M27 20h10l3 16H24z" fill="#C98F55"/><path d="M33 20h4l3 16h-7z" fill="#A06A38"/><path d="M10 40c0-4 2-6 6-6h32c4 0 6 2 6 6v6H10z" fill="#B9814F"/><path d="M44 34h4c4 0 6 2 6 6v6H44z" fill="#8A5A3B"/><path d="M8 45h48v6H8z" fill="#E2553A"/><path d="M4 55h56v7H4z" fill="#FFF4DF"/><path d="M10 58c4-3 6 2 10 0s6 2 10 0 6 2 10 0 8 1 14-1" stroke="#E2553A" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M27 9c0-2 2-3 4-3" stroke="#F0C68C" stroke-width="3" fill="none" stroke-linecap="round"/>"##
+            r##"<circle cx="32" cy="12" r="10" fill="#C98F55"/><path d="M36 3a10 10 0 0 1-7 19c8-2 10-11 7-19z" fill="#A06A38"/><path d="M27 20h10l3 16H24z" fill="#C98F55"/><path d="M33 20h4l3 16h-7z" fill="#A06A38"/><path d="M10 40c0-4 2-6 6-6h32c4 0 6 2 6 6v6H10z" fill="#B9814F"/><path d="M44 34h4c4 0 6 2 6 6v6H44z" fill="#8A5A3B"/><path d="M8 45h48v6H8z" fill="#E2553A"/><path d="M4 55h56v7H4z" fill="#F0DDB4"/><path d="M10 58c4-3 6 2 10 0s6 2 10 0 6 2 10 0 8 1 14-1" stroke="#E2553A" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M27 9c0-2 2-3 4-3" stroke="#F0C68C" stroke-width="3" fill="none" stroke-linecap="round"/>"##
         }
         // The end of the sticky tape.
         "lost-u21" => {
