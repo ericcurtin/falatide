@@ -103,7 +103,7 @@ fn arrival(
     mut people: Query<&mut Person>,
 ) {
     gaze.want = [
-        Shot::new(Vec3::new(0.0, 1.45, -0.6), 9.6, 0.05, 0.14),
+        Shot::new(Vec3::new(0.0, 2.05, -0.6), 10.5, 0.05, 0.14),
         Shot::new(Vec3::new(-0.9, 1.35, -0.6), 9.2, 0.10, 0.12),
     ];
     for mut p in &mut people {
