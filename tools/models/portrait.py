@@ -11,7 +11,7 @@ import math
 import sys
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 
 def material(name, build):
@@ -132,6 +132,7 @@ def main():
     face = bones.data.bones['head'].head_local.z + 0.19
     tall = max((body.matrix_world @ Vector(c)).z for c in body.bound_box)
     keys = body.data.shape_keys
+    home = bones.matrix_world.copy()
     if keys.animation_data:
         keys.animation_data_clear()
     bones.animation_data_create()
@@ -147,13 +148,17 @@ def main():
         found = [a for a in bpy.data.actions if a.name == clip or a.name.startswith(clip + '_')]
         bones.animation_data.action = found[0] if found else None
         scene.frame_set(round(float(second) * scene.render.fps))
+        spin = 0.0
         if view == 'still':
             at, aim, angle, size = (0.72, face + 0.05, 1.72), (0.0, face - 0.09, 0.0), 24, (760, 950)
         elif view == 'face':
             at, aim, angle, size = (0.14, face + 0.05, 2.0), (0, face - 0.005, 0), 17.5, (640, 640)
         else:
             turn = math.radians(16 if view == 'full' else float(view))
-            at, aim, angle, size = (4.6 * math.sin(turn), tall * 0.85, 4.6 * math.cos(turn)), (0, tall * 0.50, 0), 17 * tall / 1.2, (420, 620)
+            at, aim, angle, size = (0, tall * 0.85, 4.6), (0, tall * 0.50, 0), 17 * tall / 1.2, (420, 620)
+            spin = -turn
+        # The puppet turns, the light stays.
+        bones.matrix_world = Matrix.Rotation(spin, 4, 'Z') @ home
         eye.location = up(at)
         eye.rotation_euler = (up(at) - up(aim)).to_track_quat('Z', 'Y').to_euler()
         camera.angle = math.radians(angle)

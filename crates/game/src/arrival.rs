@@ -3,15 +3,20 @@
 
 use crate::{
     args::Args,
-    book::{Book, speaks},
+    book::{Book, now, speaks},
     camera::{Gaze, Shot},
     catch::{Only, Scene, big_button, paper_button, tr, whole},
     person::{Mood, Person},
-    ui::{self, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, Tap, label},
+    ui::{self, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label},
     voice::Effect,
 };
 use bevy::prelude::*;
-use falatide_core::{Direction, Lang, content::interface, progress::Settings};
+use falatide_core::{
+    Direction, Lang,
+    content::interface,
+    plan,
+    progress::{Level, Settings},
+};
 
 /// What the player is asked.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -22,6 +27,8 @@ pub enum Asking {
     Learns,
     /// The settings are open.
     Settings,
+    /// How long the way is.
+    Plan,
 }
 
 /// The lower half of the page, filled anew for every question.
@@ -39,6 +46,9 @@ enum Choice {
     Change,
     Settings,
     Turn(Switch),
+    Plan,
+    Goal(Level),
+    Minutes(u32),
     Close,
 }
 
@@ -79,7 +89,7 @@ impl Plugin for ArrivalPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Asking>()
             .add_systems(OnEnter(Scene::Arrival), arrival)
-            .add_systems(Update, (choose, fill, switches).chain().run_if(in_state(Scene::Arrival)));
+            .add_systems(Update, (choose, fill, switches, forecast).chain().run_if(in_state(Scene::Arrival)));
     }
 }
 
@@ -101,7 +111,8 @@ fn arrival(
         p.mood = Mood::Glad;
     }
     *asking = match (args.from, args.to) {
-        _ if args.settings => Asking::Settings,
+        _ if args.page.as_deref() == Some("settings") => Asking::Settings,
+        _ if args.page.as_deref() == Some("plan") => Asking::Plan,
         _ if book.save.started || args.auto => Asking::Nothing,
         (Some(_), Some(_)) => Asking::Nothing,
         (Some(_), None) => Asking::Learns,
@@ -148,7 +159,7 @@ fn choose(
 ) {
     let numbers = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4];
     let by_key = numbers.iter().position(|k| keys.just_pressed(*k)).and_then(|n| match *asking {
-        Asking::Nothing => None,
+        Asking::Nothing | Asking::Plan => None,
         Asking::Settings => Switch::ALL.get(n).map(|s| Choice::Turn(*s)),
         Asking::Speaks => Some(Choice::Speaks(*Lang::ALL.get(n)?)),
         Asking::Learns => Some(Choice::Learns(others(book.save.settings.from).nth(n)?)),
@@ -159,12 +170,20 @@ fn choose(
     *asking = match choice {
         Choice::Change => Asking::Speaks,
         Choice::Settings => Asking::Settings,
+        Choice::Plan => Asking::Plan,
         Choice::Close => Asking::Nothing,
-        Choice::Turn(s) => {
-            let on = s.of(settings);
-            *on = !*on;
+        // The page stays as it is.
+        Choice::Turn(_) | Choice::Goal(_) | Choice::Minutes(_) => {
+            match choice {
+                Choice::Turn(s) => {
+                    let on = s.of(settings);
+                    *on = !*on;
+                }
+                Choice::Goal(level) => settings.target = level,
+                Choice::Minutes(n) => settings.minutes = n,
+                _ => {}
+            }
             book.keep();
-            // The page stays as it is.
             return;
         }
         Choice::Speaks(lang) => {
@@ -220,25 +239,21 @@ fn fill(
             match *asking {
                 Asking::Nothing => {
                     big_button(p, &fonts, tr(&book, "first.go"), wait);
-                    pill(p, &fonts, tr(&book, "settings"), 15.0, late(2), Choice::Settings);
+                    p.spawn(Node { column_gap: px(10), ..default() }).with_children(|p| {
+                        pill(p, &fonts, tr(&book, "plan"), 15.0, late(2), Choice::Plan);
+                        pill(p, &fonts, tr(&book, "settings"), 15.0, late(3), Choice::Settings);
+                    });
                 }
                 Asking::Settings => {
-                    p.spawn((
-                        Moves::up(wait),
-                        ui::unseen(),
-                        paper_button(PAPER),
-                        Node {
-                            width: px(318),
-                            flex_direction: FlexDirection::Column,
-                            padding: UiRect::axes(px(22), px(8)),
-                            border_radius: BorderRadius::all(px(28)),
-                            ..default()
-                        },
-                    ))
-                    .with_children(|p| Switch::ALL.into_iter().for_each(|s| row(p, &fonts, tr(&book, s.key()), s)));
+                    p.spawn((Moves::up(wait), card(8.0)))
+                        .with_children(|p| Switch::ALL.into_iter().for_each(|s| row(p, &fonts, tr(&book, s.key()), s)));
                     let pair = format!("{} \u{203a} {}", book.from().name(), book.to().name());
                     pill(p, &fonts, &pair, 15.0, late(1), Choice::Change);
                     pill(p, &fonts, tr(&book, "close"), 19.0, late(2), Choice::Close);
+                }
+                Asking::Plan => {
+                    p.spawn((Moves::up(wait), card(18.0))).with_children(|p| plan_page(p, &fonts, &book));
+                    pill(p, &fonts, tr(&book, "close"), 19.0, late(1), Choice::Close);
                 }
                 Asking::Speaks => {
                     for (n, l) in Lang::ALL.into_iter().enumerate() {
@@ -254,6 +269,117 @@ fn fill(
                 }
             }
         });
+    }
+}
+
+fn card(above: f32) -> impl Bundle {
+    (
+        ui::unseen(),
+        paper_button(PAPER),
+        Node {
+            width: px(330),
+            flex_direction: FlexDirection::Column,
+            padding: UiRect::axes(px(22), px(above)),
+            row_gap: px(if above > 10.0 { 8 } else { 0 }),
+            border_radius: BorderRadius::all(px(28)),
+            ..default()
+        },
+    )
+}
+
+/// A line of the forecast that follows the choices above it.
+#[derive(Component, Clone, Copy)]
+enum Told {
+    When,
+    Need,
+}
+
+fn plan_page(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book) {
+    p.spawn(label(tr(book, "plan"), &fonts.bold, 25.0, INK));
+    if book.direction().is_contrast() {
+        p.spawn(label(tr(book, "plan.contrast"), &fonts.text, 17.0, INK));
+        return;
+    }
+    p.spawn(label(tr(book, "plan.goal"), &fonts.text, 15.0, QUIET));
+    let levels = [Level::A1, Level::A2, Level::B1, Level::B2];
+    chips(p, fonts, levels.map(|l| (format!("{l:?}"), Choice::Goal(l))));
+    p.spawn(label(tr(book, "plan.minutes"), &fonts.text, 15.0, QUIET));
+    chips(p, fonts, [10, 20, 45, 90].map(|n| (n.to_string(), Choice::Minutes(n))));
+    p.spawn((Told::When, label("", &fonts.bold, 18.0, INK)));
+    p.spawn((Told::Need, label("", &fonts.text, 16.0, INK)));
+    p.spawn(label(tr(book, "plan.truth"), &fonts.text, 14.0, QUIET));
+}
+
+/// One of four, side by side.
+fn chips(p: &mut ChildSpawnerCommands, fonts: &Fonts, all: [(String, Choice); 4]) {
+    p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() }).with_children(|p| {
+        for (text, choice) in all {
+            p.spawn((
+                choice,
+                Chip,
+                Tap::default(),
+                UiTransform::default(),
+                BackgroundColor(PAPER),
+                BorderColor::all(QUIET),
+                Node {
+                    width: px(66),
+                    height: px(46),
+                    border: UiRect::all(px(2)),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    border_radius: BorderRadius::all(px(23)),
+                    ..default()
+                },
+            ))
+            .with_child(label(text, &fonts.bold, 18.0, INK));
+        }
+    });
+}
+
+#[derive(Component)]
+struct Chip;
+
+/// Where the player gets when, in words: the honest one when it takes too long.
+fn told(what: Told, book: &Book) -> String {
+    let (s, d) = (&book.save.settings, book.direction());
+    let done = plan::hours_done(&book.save);
+    match what {
+        Told::When => match plan::months(s.target, d, done, f64::from(s.minutes)) {
+            None => tr(book, "plan.long").into(),
+            Some(0 | 1) => tr(book, "plan.soon").into(),
+            Some(n) => tr(book, "plan.when").replace("{n}", &n.to_string()),
+        },
+        Told::Need => {
+            let hours = plan::hours(s.target, d).unwrap_or(0);
+            let text =
+                tr(book, "plan.need").replace("{n}", &hours.to_string()).replace("{level}", &format!("{:?}", s.target));
+            match plan::pace(&book.save, now()) {
+                Some(real) => format!("{text} {}", tr(book, "plan.real").replace("{n}", &format!("{real:.0}"))),
+                None => text,
+            }
+        }
+    }
+}
+
+fn forecast(
+    book: Res<Book>,
+    mut chips: Query<(&Choice, &mut BackgroundColor, &mut BorderColor), With<Chip>>,
+    mut lines: Query<(&Told, &mut Text)>,
+) {
+    let s = &book.save.settings;
+    for (c, mut back, mut edge) in &mut chips {
+        let on = match c {
+            Choice::Goal(l) => *l == s.target,
+            Choice::Minutes(n) => *n == s.minutes,
+            _ => false,
+        };
+        back.set_if_neq(BackgroundColor(if on { SUN } else { PAPER }));
+        edge.set_if_neq(BorderColor::all(if on { INK } else { Color::srgba(0.36, 0.39, 0.52, 0.45) }));
+    }
+    for (what, mut text) in &mut lines {
+        if book.is_changed() || text.0.is_empty() {
+            text.0 = told(*what, &book);
+        }
     }
 }
 
@@ -328,6 +454,20 @@ fn pill(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, size: f32, wait
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::args::Args;
+
+    #[test]
+    fn the_plan_does_not_promise_too_much() {
+        let mut book = Book::open(&Args { auto: true, ..default() });
+        let mut say = |target, minutes| {
+            (book.save.settings.target, book.save.settings.minutes) = (target, minutes);
+            told(Told::When, &book)
+        };
+        assert_eq!(say(Level::B2, 90), "At this pace: about 14 months.");
+        assert_eq!(say(Level::A1, 90), "At this pace: about 2 months.");
+        assert!(say(Level::B2, 0).contains("more than ten years"));
+        assert!(say(Level::B2, 10).contains("more than ten years") || say(Level::B2, 10).contains("months"));
+    }
 
     #[test]
     fn everybody_reads_their_own_language() {

@@ -339,7 +339,7 @@ def rounded(times, down, pos, col, bone, kind, morph, round_u):
     p = pos[first]
     wide = np.linalg.norm(np.diff(p, axis=0), axis=-1).mean(1)
     knots = np.append(0, np.cumsum(np.sqrt(np.maximum(wide, 1e-6))))
-    parts = np.where(wide < 0.0035, 1, np.where((wide > 0.060) & (down > 1), down + 1, down))
+    parts = np.where(wide < 0.0035, 1, np.where((wide > 0.075) & (down > 1), down + 1, down))
     at, paint_ = [], []
     for i in range(len(first)):
         at.append(knots[i])

@@ -26,9 +26,9 @@ MORPHS = ['blink', 'smile', 'mouth-a', 'mouth-o', 'mouth-e', 'mouth-m', 'brows-u
 # People ------------------------------------------------------------------------------------------------
 
 def lia():
-    skin = rgb('#D9A074')
+    skin = rgb('#C98A62')
     look = dict(
-        skin=skin, blush=rgb('#E2795C'), lip=rgb('#CB7459'), line=rgb('#6E2F2A'), iris=(rgb('#B5763A'), rgb('#5A3019')),
+        skin=skin, blush=rgb('#E2795C'), lip=rgb('#CB7459'), line=rgb('#6E2F2A'), iris=(rgb('#8A4E24'), rgb('#3E1E10')),
         lash=rgb('#2B1A18'), brow=rgb('#3E2620'), hair=rgb('#5A372B'), stripe=rgb('#1FA6A0'), shirt=rgb('#FBF1DC'),
         shorts=rgb('#35549E'), hem=rgb('#6E8BC9'))
     person = Person()
@@ -72,11 +72,11 @@ def on_hip(person, s, x, y, z):
 
 def bruno():
     """The owner of the café: a barrel of a man, full beard, curls, coral apron, a pencil behind the ear."""
-    skin = rgb('#B97B52')
-    look = dict(skin=skin, blush=rgb('#C4583F'), lip=rgb('#A3533F'), line=rgb('#4A1D1A'), iris=(rgb('#8A5A2E'), rgb('#3A2112')),
+    skin = rgb('#A96A44')
+    look = dict(skin=skin, blush=rgb('#C4583F'), lip=rgb('#A3533F'), line=rgb('#4A1D1A'), iris=(rgb('#74441F'), rgb('#2E180C')),
                 lash=rgb('#1E1312'), brow=rgb('#2B1D1B'), hair=rgb('#4A322B'))
-    p = Person(heel=0.058, smile=3.9, skew=0.3, sides=24, head=np.array([0, 1.330, 0.012]), scale=1.10, upper=0.188, lower=0.172, arm=1.48, hand=1.55, foot=1.42, toes=0.104,
-               skull=(0.234, 0.218, 0.210), square=2.4, cheek=0.055, chin=0.02, eye=(20.5, 2.5), eye_size=(8.4, 10.2), lid=0.66,
+    p = Person(heel=0.058, smile=5.4, skew=0.3, sides=24, head=np.array([0, 1.330, 0.012]), scale=1.10, upper=0.188, lower=0.172, arm=1.48, hand=1.55, foot=1.42, toes=0.104,
+               skull=(0.234, 0.218, 0.210), square=2.4, cheek=0.055, chin=0.02, eye=(20.5, 2.5), eye_size=(9.6, 10.8), lid=0.88,
                nose=(0.030, 0.0245, 0.0270), nose_at=-9.5, brow=1.55, lashes=False, freckles=False, ear=1.05, carries=False)
     p.body(0.470, 0.985, [1.55, 1.50, 1.60, 1.78, 1.72, 1.55, 1.25, 1.10], [1.40, 1.45, 1.75, 2.10, 1.75, 1.45, 1.20, 1.10])
     p.stand = dict(hips=(2, 0, -1), spine=(-7, 0, 1), chest=(4, 0, 0), neck=(2, 0, 0), head=(-1, 0, -3), lift=(-0.006, -0.008, 0.006),
@@ -118,17 +118,18 @@ def bruno():
 
 def rosa():
     """Seventy-eight, a scooter helmet, goggles, no intention of slowing down."""
-    skin = rgb('#EDBE9A')
-    look = dict(skin=skin, blush=rgb('#EE8A78'), lip=rgb('#D9606A'), line=rgb('#7A2E34'), iris=(rgb('#5FA8C9'), rgb('#275074')),
+    skin = rgb('#DDA582')
+    look = dict(skin=skin, blush=rgb('#EE8A78'), lip=rgb('#D9606A'), line=rgb('#7A2E34'), iris=(rgb('#3F8DB8'), rgb('#173A5C')),
                 lash=rgb('#4A3A44'), brow=rgb('#D8D2DE'), hair=rgb('#E9E4EC'))
-    p = Person(heel=0.058, smile=4.9, skew=1.0, sides=23, head=np.array([0, 1.055, 0.020]), scale=1.0, upper=0.146, lower=0.134, arm=1.22, hand=1.16, foot=1.12, toes=0.100,
-               skull=(0.222, 0.208, 0.204), square=2.2, cheek=0.075, chin=0.045, eye=(21.0, 1.0), eye_size=(9.2, 10.8), lid=0.62,
+    p = Person(heel=0.058, smile=6.1, skew=1.0, sides=23, head=np.array([0, 1.055, 0.020]), scale=1.0, upper=0.146, lower=0.134, arm=1.22, hand=1.16, foot=1.12, toes=0.100,
+               skull=(0.222, 0.208, 0.204), square=2.2, cheek=0.075, chin=0.045, eye=(21.0, 1.0), eye_size=(10.2, 11.2), lid=0.88,
                nose=(0.0215, 0.0190, 0.0215), nose_at=-10, brow=1.15, lashes=True, freckles=False, ear=1.0, carries=False)
     p.body(0.375, 0.760, [1.30, 1.30, 1.38, 1.45, 1.38, 1.28, 1.15, 1.05], [1.30, 1.30, 1.40, 1.55, 1.40, 1.25, 1.15, 1.05])
     p.stand = dict(hips=(6, 0, 0), spine=(5, 0, 0), chest=(-6, 0, 0), neck=(-2, 0, 0), head=(-5, 0, 3), lift=(0.0, -0.006, -0.004),
                    foot_l=(0.058, 0.052, 0.006), foot_r=(-0.058, 0.052, -0.004), toe_l=(0, 20, 0), toe_r=(0, -20, 0),
                    **on_hip(p, 1, 0.196, 0.565, 0.050), **on_hip(p, -1, 0.196, 0.565, 0.050))
     clay = begin(p, look)
+    clay.coarse += ('clothes', 'hat')
     plum, sun = rgb('#7A3E6E'), rgb('#FFC247')
     coat = skirt(0.165, 0.150, 0.132)
     garment(clay, coat, [(0.165, 0.200, plum * 1.25, 0), (0.200, 0.655, plum, pick(3, 4))], 14, collar=(plum * 1.15, 0.030))
@@ -172,11 +173,11 @@ def rosa():
 
 def marta():
     """The lighthouse keeper: tall, a yellow oilskin, hair tied up in a hurry, a lantern in her hand."""
-    skin = rgb('#E2AC82')
-    look = dict(skin=skin, blush=rgb('#E27E62'), lip=rgb('#C96A58'), line=rgb('#6A2A28'), iris=(rgb('#5FA98A'), rgb('#22513F')),
+    skin = rgb('#D0936C')
+    look = dict(skin=skin, blush=rgb('#E27E62'), lip=rgb('#C96A58'), line=rgb('#6A2A28'), iris=(rgb('#3F8F6E'), rgb('#143D2E')),
                 lash=rgb('#2B1A18'), brow=rgb('#4A302A'), hair=rgb('#7A4A34'))
-    p = Person(heel=0.058, smile=3.4, skew=0.5, sides=30, head=np.array([0, 1.365, 0.006]), scale=1.03, upper=0.196, lower=0.182, arm=1.28, hand=1.36, foot=1.36, toes=0.102,
-               skull=(0.212, 0.226, 0.206), square=2.2, cheek=0.040, jaw=0.075, chin=0.050, eye=(21.0, 1.5), eye_size=(9.0, 11.2), lid=0.68,
+    p = Person(heel=0.058, smile=5.1, skew=0.5, sides=30, head=np.array([0, 1.365, 0.006]), scale=1.03, upper=0.196, lower=0.182, arm=1.28, hand=1.36, foot=1.36, toes=0.102,
+               skull=(0.212, 0.226, 0.206), square=2.2, cheek=0.040, jaw=0.075, chin=0.050, eye=(21.0, 1.5), eye_size=(10.4, 11.6), lid=0.90,
                nose=(0.0185, 0.0190, 0.0235), nose_at=-10.5, brow=1.10, lashes=True, freckles=True, ear=0.95, carries=True)
     p.body(0.600, 1.060, [1.35, 1.30, 1.30, 1.28, 1.30, 1.32, 1.12, 1.02], [1.35, 1.30, 1.30, 1.30, 1.30, 1.28, 1.12, 1.02])
     p.stand = dict(hips=(1, -6, 4), spine=(-3, 3, -5), chest=(1, 3, -2), neck=(1, 0, 2), head=(-1, 2, 4), lift=(0.018, -0.008, 0.0),
@@ -225,11 +226,11 @@ def marta():
 
 def nuno():
     """The driver of bus and boat: long and thin, peaked cap, grey moustache, a watch he does not trust."""
-    skin = rgb('#D29A70')
-    look = dict(skin=skin, blush=rgb('#CF6E54'), lip=rgb('#B8644E'), line=rgb('#5A2622'), iris=(rgb('#8A96A8'), rgb('#39465C')),
+    skin = rgb('#C08460')
+    look = dict(skin=skin, blush=rgb('#CF6E54'), lip=rgb('#B8644E'), line=rgb('#5A2622'), iris=(rgb('#66788F'), rgb('#26344A')),
                 lash=rgb('#3A2C2C'), brow=rgb('#8D8A94'), hair=rgb('#A19DAA'))
-    p = Person(heel=0.058, smile=2.4, skew=-0.4, sides=32, head=np.array([0, 1.445, 0.026]), scale=1.02, upper=0.212, lower=0.200, arm=1.18, hand=1.42, foot=1.48, toes=0.112,
-               skull=(0.200, 0.238, 0.204), square=2.3, cheek=0.030, jaw=0.050, chin=0.045, eye=(20.5, 3.0), eye_size=(8.3, 10.0), lid=0.58,
+    p = Person(brow_at=2.4, heel=0.058, smile=4.1, skew=-0.4, sides=32, head=np.array([0, 1.445, 0.026]), scale=1.02, upper=0.212, lower=0.200, arm=1.18, hand=1.42, foot=1.48, toes=0.112,
+               skull=(0.200, 0.238, 0.204), square=2.3, cheek=0.030, jaw=0.050, chin=0.045, eye=(20.5, 3.0), eye_size=(9.6, 10.8), lid=0.86,
                nose=(0.0225, 0.0290, 0.0330), nose_at=-10.5, brow=1.45, lashes=False, freckles=False, ear=1.25, carries=False)
     p.body(0.690, 1.140, [1.25, 1.18, 1.16, 1.14, 1.16, 1.22, 1.06, 0.95], [1.25, 1.20, 1.20, 1.22, 1.16, 1.15, 1.05, 0.95])
     p.stand = dict(hips=(-3, 0, 0), spine=(8, 0, 1), chest=(6, 2, 0), neck=(3, 0, 0), head=(-10, -2, -4), lift=(-0.004, -0.004, -0.004),
@@ -292,11 +293,11 @@ def nuno():
 
 def teo():
     """Fishmonger and tenor: a chest like a barrel on short legs, bandana, one earring, a fish in his hand."""
-    skin = rgb('#8A583B')
-    look = dict(skin=skin, blush=rgb('#A5503A'), lip=rgb('#8E4A3E'), line=rgb('#371513'), iris=(rgb('#7A4A24'), rgb('#2B170D')),
+    skin = rgb('#7C4C33')
+    look = dict(skin=skin, blush=rgb('#A5503A'), lip=rgb('#8E4A3E'), line=rgb('#371513'), iris=(rgb('#6A3C1A'), rgb('#22110A')),
                 lash=rgb('#150D0D'), brow=rgb('#1E1414'), hair=rgb('#33231F'))
-    p = Person(heel=0.058, smile=4.4, skew=-0.6, sides=26, head=np.array([0, 1.350, 0.0]), scale=1.05, upper=0.196, lower=0.180, arm=1.60, hand=1.52, foot=1.38, toes=0.104,
-               skull=(0.222, 0.220, 0.208), square=2.6, cheek=0.035, jaw=0.02, chin=0.045, eye=(21.0, 2.5), eye_size=(8.8, 10.6), lid=0.70,
+    p = Person(heel=0.058, smile=5.7, skew=-0.6, sides=26, head=np.array([0, 1.350, 0.0]), scale=1.05, upper=0.196, lower=0.180, arm=1.60, hand=1.52, foot=1.38, toes=0.104,
+               skull=(0.222, 0.220, 0.208), square=2.6, cheek=0.035, jaw=0.02, chin=0.045, eye=(21.0, 2.5), eye_size=(9.9, 11.2), lid=0.90,
                nose=(0.0290, 0.0215, 0.0240), nose_at=-10, brow=1.50, lashes=False, freckles=False, ear=1.0, carries=True)
     p.body(0.500, 1.020, [1.20, 1.18, 1.25, 1.35, 1.85, 1.85, 1.30, 1.10], [1.20, 1.18, 1.25, 1.42, 1.80, 1.60, 1.25, 1.10])
     p.stand = dict(hips=(4, 4, 0), spine=(-9, -2, 0), chest=(-5, -3, 0), neck=(6, 0, 0), head=(2, 3, -3), lift=(0.0, -0.006, 0.006),
@@ -371,11 +372,11 @@ def teo():
 
 def you():
     """The player: a borrowed coral hoodie and wet hair."""
-    skin = rgb('#DBA47B')
-    look = dict(skin=skin, blush=rgb('#E27A60'), lip=rgb('#C76C58'), line=rgb('#682C2A'), iris=(rgb('#6E8FB8'), rgb('#2A4266')),
+    skin = rgb('#CB8E68')
+    look = dict(skin=skin, blush=rgb('#E27A60'), lip=rgb('#C76C58'), line=rgb('#682C2A'), iris=(rgb('#4C74A8'), rgb('#1A3156')),
                 lash=rgb('#241A2A'), brow=rgb('#3A2F4A'), hair=rgb('#4C3F62'))
-    p = Person(heel=0.058, smile=3.0, skew=-0.4, sides=32, head=np.array([0, 1.195, 0.008]), scale=1.03, upper=0.168, lower=0.156, arm=1.20, hand=1.24, foot=1.26, toes=0.106,
-               skull=(0.217, 0.220, 0.207), square=2.25, cheek=0.045, jaw=0.065, chin=0.042, eye=(21.5, 1.5), eye_size=(9.7, 11.9), lid=0.72,
+    p = Person(heel=0.058, smile=4.7, skew=-0.4, sides=32, head=np.array([0, 1.195, 0.008]), scale=1.03, upper=0.168, lower=0.156, arm=1.20, hand=1.24, foot=1.26, toes=0.106,
+               skull=(0.217, 0.220, 0.207), square=2.25, cheek=0.045, jaw=0.065, chin=0.042, eye=(21.5, 1.5), eye_size=(10.8, 12.0), lid=0.90,
                nose=(0.0190, 0.0170, 0.0190), nose_at=-10.5, brow=1.20, lashes=False, freckles=False, ear=1.0, carries=False)
     p.body(0.490, 0.880, [1.18, 1.15, 1.18, 1.22, 1.20, 1.18, 1.10, 1.02], [1.18, 1.18, 1.22, 1.28, 1.22, 1.18, 1.10, 1.02])
     p.stand = dict(hips=(0, 5, -3), spine=(1, -2, 3), chest=(4, -2, 2), neck=(1, 0, -1), head=(-4, -3, -3), lift=(-0.012, -0.008, 0.0),

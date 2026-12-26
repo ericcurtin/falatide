@@ -16,7 +16,7 @@ Usage: falatide [options]
   --size WxH      Window size.
   --scale N       Pixels for each point, as on a phone.
   --pixels N      Millions of pixels for the world, at most.
-  --settings      Open the settings first.
+  --page NAME     Start with a page open: settings or plan.
   --pace          Print the slowest frames of every scene.
   --help          Print this help.";
 
@@ -32,7 +32,7 @@ pub struct Args {
     pub scale: Option<f32>,
     pub size: Option<(u32, u32)>,
     pub pixels: Option<f32>,
-    pub settings: bool,
+    pub page: Option<String>,
     pub pace: bool,
     pub help: bool,
 }
@@ -80,7 +80,7 @@ impl Args {
                         .and_then(|s| s.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))))
                 }
                 "--pixels" => a.pixels = all.next().and_then(|n| n.parse().ok()),
-                "--settings" => a.settings = true,
+                "--page" => a.page = all.next(),
                 "--pace" => a.pace = true,
                 "--help" | "-h" => a.help = true,
                 _ => {}

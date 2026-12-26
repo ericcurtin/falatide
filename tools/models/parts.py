@@ -32,9 +32,10 @@ class Person:
         self.toes, self.heel = 0.094, 0.0430
         # Face
         self.sides = 33
-        self.smile, self.skew = 3.3, 0.35
+        self.brow_at = 4.4
+        self.smile, self.skew = 5.2, 0.35
         self.skull, self.square, self.cheek, self.jaw, self.chin = (0.224, 0.222, 0.208), 2.3, 0.050, 0.055, 0.040
-        self.eye, self.eye_size, self.lid = (21.8, 1.0), (10.2, 12.6), 0.72
+        self.eye, self.eye_size, self.lid = (22.2, 1.0), (11.4, 12.4), 0.90
         self.mouth, self.nose, self.nose_at = -27, (0.0205, 0.0170, 0.0185), -11
         self.brow, self.lashes, self.freckles, self.ear = 1.0, True, True, 1.0
         self.stand, self.carries = {}, True
@@ -174,7 +175,7 @@ def on_head(d, lift=0.0):
 # Mouth: rings from the lips over the whole head: half width, half height, height above the skull,
 # how much they follow the lips, how much they follow the jaw.
 RINGS = [
-    (11.0, 0.15, -0.0060, 1.00, 1.0), (11.4, 0.75, -0.0012, 1.00, 1.0), (12.7, 2.20, 0.0048, 0.97, 1.0),
+    (11.0, 0.15, -0.0060, 1.00, 1.0), (11.6, 1.25, -0.0016, 1.00, 1.0), (12.7, 2.20, 0.0048, 0.97, 1.0),
     (15.0, 4.70, 0.0012, 0.85, 1.0), (19.5, 9.50, 0.0, 0.55, 0.9), (26.0, 18.0, 0.0, 0.25, 0.6),
     (36.0, 29.0, 0.0, 0.08, 0.2), (49.0, 44.0, 0.0, 0.0, 0.0), (65.0, 62.0, 0.0, 0.0, 0.0),
     (84.0, 83.0, 0.0, 0.0, 0.0), (112., 112., 0.0, 0.0, 0.0), (180., 180., 0.0, 0.0, 0.0)]
@@ -225,8 +226,8 @@ def head(clay, look):
     col = mix(col, blush, np.clip(red, 0, 1))
     col = mix(col, skin * 0.78, 0.5 * np.clip(-d[..., 1] * 1.6 - 0.7, 0, 1))
     col[0] = look['line']
-    col[1] = mix(look['line'], look['lip'], 0.25)
-    col[2] = look['lip']
+    col[1] = look['line']
+    col[2] = mix(look['lip'], skin, 0.25)
     col[3] = mix(look['lip'], col[3], 0.75)
     clay.grid(pos, paint(col, pos, 5), 'head', CLAY, {m: shape({**REST, **p}) for m, p in MOUTHS.items()})
 
@@ -257,7 +258,7 @@ def head(clay, look):
         top = p['up'] * np.sqrt(1 - x ** 2) + lip(x, p) + 1.2 * open_
         low = top - 1.2 * open_ - np.clip((p['up'] + p['down']) * 0.42, 0.5, 3.4) * np.sqrt(1 - (0.72 * u) ** 2)
         deep = p['push'] * 0.7
-        return np.array([on_head(near(MOUTH, x * half, b), z + deep) for b, z in ((top, -0.0085), (low, -0.0075), (low, -0.014))])
+        return np.array([on_head(near(MOUTH, x * half, b), z + deep - 0.005 * (1 - open_)) for b, z in ((top, -0.0085), (low, -0.0075), (low, -0.014))])
     clay.grid(teeth(REST), rgb('#FFF6E4'), 'head', GLAZE, {k: teeth({**REST, **p}) for k, p in MOUTHS.items()},
               round_u=False, facing=aim(*MOUTH), ao=0.8)
 
@@ -267,7 +268,7 @@ def head(clay, look):
         x = u * 0.66
         gap = p['up'] + p['down']
         low = -(p['down'] + p['jaw'] * 0.6) * np.sqrt(1 - x ** 2) + lip(x, p) - 0.2
-        return np.array([on_head(near(MOUTH, x * half, low + w * gap * 0.55 * np.sqrt(np.maximum(1 - u ** 2, 0))), -0.011 - 0.016 * w ** 2 + p['push'] * 0.6) for w in v])
+        return np.array([on_head(near(MOUTH, x * half, low + w * gap * 0.55 * np.sqrt(np.maximum(1 - u ** 2, 0))), -0.0125 - 0.016 * w ** 2 + p['push'] * 0.6) for w in v])
     clay.grid(tongue(REST), rgb('#E0626A'), 'head', GLAZE, {k: tongue({**REST, **p}) for k, p in MOUTHS.items()},
               round_u=False, facing=aim(*MOUTH), ao=0.75)
 
@@ -287,45 +288,48 @@ def eye(clay, look, s):
     c = (s * EYE[0], EYE[1])
     n = 16
     t = np.arange(n) / n * 2 * math.pi
-    rows, cols = [], []
-    white, rim = rgb('#FFFBF0'), look['skin'] * np.array([0.52, 0.36, 0.33])
-    for r, col in ((1.10, rim), (1.0, rim), (1.0, white * 0.90), (0.66, white), (0.0, white)):
+    rows, cols, flat = [], [], []
+    white, rim = rgb('#FFFDF9'), look['skin'] * np.array([0.34, 0.20, 0.18])
+    for r, col in ((1.10, rim), (1.0, rim), (1.0, white * 0.96), (0.66, white), (0.0, white)):
         a, b = np.cos(t) * EYE_X * r, np.sin(t) * EYE_Y * r
         rows.append(on_head(near(c, a, b), dome(a, b) if r <= 1 else np.full(n, -0.0015)))
-        shade = np.where((np.sin(t) > 0.3) & (r > 0.9), 0.86, 1.0)[:, None] if r < 1 else 1.0
+        # The eye sinks a little under the closed lid, which then lies close to the face.
+        flat.append(on_head(near(c, a, b), dome(a, b) * 0.4 if r <= 1 else np.full(n, -0.0015)))
+        shade = np.where((np.sin(t) > 0.3) & (r > 0.9), 0.92, 1.0)[:, None] if r < 1 else 1.0
         cols.append(np.broadcast_to(col * shade, (n, 3)))
-    clay.grid(np.array(rows), np.array(cols), 'head', [[0.0] * n] * 2 + [[0.2] * n] * 3, ao=0.95)
+    clay.grid(np.array(rows), np.array(cols), 'head', CLAY, {'blink': np.array(flat)}, ao=1.0)
 
-    def disc(size, n, off, lift, cols, rings=(1.0, 0.0), kind=0.2):
+    def disc(size, n, off, lift, cols, rings=(1.0, 0.0), kind=CLAY):
         t = np.arange(n) / n * 2 * math.pi
-        k = EYE_X / 10.2
+        k = EYE_X / 11.4
         size, off = size * k, (off[0] * k, off[1] * k)
 
-        def at(dx, dy, sink=0.0):
+        def at(dx, dy, sink=0.0, high=1.0):
             dx, dy = dx * k, dy * k
             q = []
             for r in rings:
                 a, b = off[0] + dx + np.cos(t) * size * r, off[1] + dy + np.sin(t) * size * 1.08 * r
-                q.append(on_head(near(c, a, b), dome(a, b) + lift - sink))
+                q.append(on_head(near(c, a, b), dome(a, b) * high + lift - sink))
             return np.array(q)
         x = -0.6 * s
         clay.grid(at(x, 0), cols(t), 'head', kind, {'look-left': at(x + 3.1, 0), 'look-right': at(x - 3.1, 0),
                   'look-up': at(x, 3.3), 'look-down': at(x, -3.6),
                   # Under the lid the bright spots lie flat.
-                  'blink': at(x, 0, lift * 0.8)}, facing=aim(*c), ao=1.0)
+                  'blink': at(x, 0, lift * 0.95, 0.4)}, facing=aim(*c), ao=1.0)
     light, deep = look['iris']
-    disc(7.3, 14, (0, 0), 0.0016,
-         lambda t: np.array([np.tile(deep * 0.55, (len(t), 1)), mix(deep, light, np.clip(0.45 - np.sin(t) * 0.7, 0, 1)),
-                             np.tile(deep, (len(t), 1))]), (1.0, 0.84, 0.0))
-    disc(4.5, 11, (0, 0), 0.0028, lambda t: np.tile(rgb('#1A1420'), (2, len(t), 1)))
-    disc(2.3, 9, (-2.5, 2.9), 0.0042, lambda t: np.tile([1.6, 1.6, 1.6], (2, len(t), 1)))
-    disc(1.05, 6, (2.5, -2.9), 0.0042, lambda t: np.tile([0.9, 0.95, 1.0], (2, len(t), 1)))
+    # No gloss from the light here: from afar it would lie like a veil over the dark middle.
+    disc(7.5, 14, (0, 0), 0.0016,
+         lambda t: np.array([np.tile(deep * 0.45, (len(t), 1)), mix(deep, light, np.clip(0.30 - np.sin(t) * 0.8, 0, 1)),
+                             np.tile(deep, (len(t), 1))]), (1.0, 0.86, 0.0))
+    disc(5.3, 12, (0, 0), 0.0028, lambda t: np.tile(rgb('#120D14'), (2, len(t), 1)))
+    disc(1.9, 9, (-2.7, 3.1), 0.0042, lambda t: np.tile([1.7, 1.7, 1.7], (2, len(t), 1)))
 
     # Upper lid with a dark lash line. Half way down it must still clear the eye.
     u = np.linspace(-1, 1, 7)
     side = np.sqrt(np.maximum(1 - u ** 2, 0))
 
-    squint = 0.16 * (P.lid / 0.72) ** 3
+    # A smile must not look sleepy: the lids hardly move.
+    squint = 0.03
 
     def lid(shut):
         top = EYE_Y * 1.16 * side - 0.2
@@ -336,8 +340,8 @@ def eye(clay, look, s):
         q = []
         for j, (v, lift) in enumerate(((0, 0.0005), (0.40, 0.0070), (1.0, 0.0085), (1.0, 0.0085), (1.0, 0.0085))):
             b = mix(top, edge, min(v, 1.0))
-            b = b - (0.9 * side + 0.35) * (j == 4)
-            q.append(on_head(near(c, a, b), dome(a, np.clip(b, -EYE_Y, EYE_Y)) * (0.35 + 0.65 * side) + lift * (0.45 + 0.55 * side)))
+            b = b - (3.0 * side ** 0.6 + 0.4 + 0.7 * u * s) * (j == 4)
+            q.append(on_head(near(c, a, b), dome(a, np.clip(b, -EYE_Y, EYE_Y)) * (0.35 + 0.65 * side) * (1 - 0.6 * shut) + lift * (0.45 + 0.55 * side) * (1 - 0.10 * shut) + 0.0012 * shut * (j < 2)))
         return np.array(q)
     lash = look['lash']
     skin = look['skin']
@@ -352,13 +356,13 @@ def eye(clay, look, s):
             edge = mix(EYE_Y * (P.lid - 0.10 * v * s) * h, -EYE_Y * 0.86 * h + 0.8, shut)
             a = np.array([v * 0.86, v * 1.04, v * 1.0]) * EYE_X * 1.09 + np.array([0, 0, s * long])
             b = edge + np.array([0.7, -0.6, mix(high, -1.4, shut)])
-            return on_head(near(c, a, b), np.array([0.0118, 0.0112, 0.0135]))
+            return on_head(near(c, a, b), np.array([0.0118, 0.0112, 0.0135]) * (1 - 0.28 * shut))
         clay.add(flick(0), [(0, 1, 2)], look['lash'], 'head', CLAY, {'blink': flick(1.0), 'smile': flick(squint)}, facing=aim(*c), ao=0.9)
 
     # Lower lid: comes up with a smile.
     def under(rise):
         q = []
-        for v, lift in ((1.15, 0.0), (0.93 - 0.30 * rise, 0.0040)):
+        for v, lift in ((1.15, 0.0), (0.95 - 0.10 * rise, 0.0040)):
             a, b = u * EYE_X * 1.10, -EYE_Y * v * side
             q.append(on_head(near(c, a, b), dome(a, b) * (0.3 + 0.7 * side) + lift * (0.4 + 0.6 * side)))
         return np.array(q)
@@ -369,7 +373,7 @@ def eye(clay, look, s):
     def brow(rise, tilt):
         k = np.array([0, 0.10, 0.34, 0.58, 0.80, 1])
         a = s * mix(-7.8, 9.6, k)
-        b = EYE_Y + 4.8 + 3.2 * np.sin(math.pi * np.clip(k * 0.9 + 0.12, 0, 1)) + rise + tilt * (1 - k) + 0.7 + 0.9 * (s > 0)
+        b = EYE_Y + P.brow_at + 3.2 * np.sin(math.pi * np.clip(k * 0.9 + 0.12, 0, 1)) + rise + tilt * (1 - k) + 0.7 + 0.9 * (s > 0)
         d = near(c, a, b)
         return on_head(d, 0.006), d
     p0, d0 = brow(0, 0)
@@ -378,7 +382,7 @@ def eye(clay, look, s):
     def tube(p, d):
         return sweep(p, wide, wide * 0.62, d, 4)
     clay.grid(tube(p0, d0), paint(look['brow'], tube(p0, d0), 9), 'head', CLAY,
-              {'brows-up': tube(*brow(4.6, 0.8)), 'brows-down': tube(*brow(-2.0, -4.0)), 'smile': tube(*brow(0.8, 0))})
+              {'brows-up': tube(*brow(3.0, 1.2)), 'brows-down': tube(*brow(-2.0, -4.0)), 'smile': tube(*brow(0.8, 0))})
 
 
 # Simple shapes -----------------------------------------------------------------------------------------
@@ -487,8 +491,9 @@ def features(clay, look):
 
             def dot(p):
                 d = near((s * y, pitch), np.cos(t) * np.array([[1.0], [0.0]]), np.sin(t) * np.array([[1.0], [0.0]]))
-                return on_head(d, pick(0.0016, 0.0009) + cheeks(d, p))
-            clay.grid(dot(REST), look['skin'] * np.array([0.62, 0.45, 0.38]), 'head', CLAY, {'smile': dot({**REST, **MOUTHS['smile']})},
+                pushed = p['push'] * np.interp(math.hypot(y, pitch - P.mouth), [r[0] for r in RINGS], [r[3] for r in RINGS])
+                return on_head(d, pick(0.0016, 0.0009) + cheeks(d, p) + pushed)
+            clay.grid(dot(REST), look['skin'] * np.array([0.62, 0.45, 0.38]), 'head', CLAY, {m: dot({**REST, **MOUTHS[m]}) for m in MOUTHS},
                       facing=aim(s * y, pitch), ao=0.95)
     nose = ball(on_head(aim(0, P.nose_at), 0.001), P.nose, 9, 5)
     clay.grid(nose, paint(mix(look['skin'], look['blush'], 0.42), nose, 16), 'head')

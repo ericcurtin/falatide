@@ -872,7 +872,7 @@ fn back(
         }
         Scene::Festival => next.set(Scene::Arrival),
         // Out of a question first.
-        _ if *asking == Asking::Settings => *asking = Asking::Nothing,
+        _ if matches!(*asking, Asking::Settings | Asking::Plan) => *asking = Asking::Nothing,
         _ if *asking == Asking::Learns => *asking = Asking::Speaks,
         _ if *asking == Asking::Speaks && book.save.started => *asking = Asking::Nothing,
         _ => _ = exit.write(AppExit::Success),
