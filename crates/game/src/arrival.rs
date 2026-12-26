@@ -110,21 +110,37 @@ impl Plugin for ArrivalPlugin {
     }
 }
 
-/// A new player sees the town in its colours before the tide takes them, all but a little around the one who
-/// waits there: so everybody knows what there is to win back. Seconds since the mist began to lift.
+/// At the very first start the town is seen in its colours before the tide takes them, all but a little around the
+/// one who waits there: so everybody knows what there is to win back. Seconds since the mist began to lift.
 #[derive(Resource, Default)]
 struct Promise(Option<f32>);
 
-fn ebb(time: Res<Time>, mut promise: ResMut<Promise>, mut colour: ResMut<Colour>) {
-    /// How long the town is whole, and how far around the feet the colour stays.
-    const WHOLE: f32 = 1.9;
-    const LEFT: f32 = 1.5;
-    if let Some(t) = &mut promise.0 {
-        *t += time.delta_secs().min(0.1);
-        if *t > WHOLE {
-            colour.want = LEFT;
-            promise.0 = None;
-        }
+/// How far around the feet the colour stays.
+const LEFT: f32 = 1.5;
+
+fn ebb(
+    time: Res<Time>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    (mouse, touches, keys): (Res<ButtonInput<MouseButton>>, Res<Touches>, Res<ButtonInput<KeyCode>>),
+    mut promise: ResMut<Promise>,
+    mut colour: ResMut<Colour>,
+) {
+    /// How long the town is whole. Then the tide needs about a second.
+    const WHOLE: f32 = 1.2;
+    let Some(t) = &mut promise.0 else { return };
+    let dt = time.delta_secs().min(0.1);
+    *t += dt;
+    // Whoever touches anything has seen enough.
+    let pressed = windows.iter().any(|w| ui::press(w, &mouse, &touches).is_some());
+    let skips = pressed || keys.get_just_pressed().len() > 0;
+    if *t < WHOLE && !skips {
+        return;
+    }
+    let share = if skips { 1.0 } else { (dt * 3.0).min(1.0) };
+    colour.want = LEFT;
+    colour.now += (LEFT - colour.now) * share;
+    if colour.now - LEFT < 0.05 {
+        promise.0 = None;
     }
 }
 
@@ -144,8 +160,7 @@ fn arrival(
     gaze.want = here.shot("title");
     colour.aim(args.life.unwrap_or_else(|| life(book.save.journey(), here.place)));
     (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
-    let new = book.save.journey().is_none_or(|j| j.stages.is_empty());
-    *promise = Promise((new && args.life.is_none()).then_some(0.0));
+    *promise = Promise((!book.save.started && args.life.is_none()).then_some(0.0));
     if promise.0.is_some() {
         // Behind the mist the town still has its colour.
         colour.from = here.spot(false).translation + Vec3::Y * 0.6;
