@@ -12,7 +12,7 @@ use crate::{
     paint::{ALL, Colour, Paints},
     person::{Mood, PLACE, Person},
     stage::{Built, Kind, Models, spring, tree},
-    ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, font, label, paper, press},
+    ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label, paper, press},
     voice::{self, Effect, Say},
 };
 use bevy::{
@@ -24,11 +24,11 @@ use bevy::{
 };
 use falatide_core::{
     content::{Word, a1, interface},
-    fsrs::Grade,
     path::stops,
-    progress::Tally,
+    play::{Answer, Ask, End, Feel, Mark, Moment, Play},
+    progress::Record,
     rng::Rng,
-    round::{Maker, Meet, Task, grade},
+    round::{Cue, Maker, Meet, Round, Task},
 };
 use std::f32::consts::PI;
 
@@ -44,27 +44,61 @@ pub enum Scene {
 }
 
 /// One word to find among four.
+#[derive(Clone)]
 struct Find {
     word: &'static Word,
     options: Vec<&'static Word>,
     right: usize,
     /// The tags show the language learned, not the meaning.
     target: bool,
-    /// Said and explained first.
-    new: bool,
+    /// Seconds until nobody takes it.
+    seconds: Option<f32>,
 }
 
 #[derive(Resource)]
 pub struct Game {
-    finds: Vec<Find>,
+    /// The rules of the round, and what is asked now.
+    play: Option<Play>,
+    find: Option<Find>,
+    /// Which task of the round it is.
     at: usize,
-    combo: u32,
-    tally: Tally,
+    /// Words met in this round.
+    met: Vec<&'static Word>,
     /// Seconds in the present step.
     t: f32,
     step: Step,
-    /// Seconds since the round began.
-    long: f32,
+    said: bool,
+}
+
+impl Game {
+    /// Shows what the rules ask for next. False when the round is over.
+    fn open(&mut self) -> bool {
+        (self.t, self.said, self.find) = (0.0, false, None);
+        while let Some(play) = &mut self.play {
+            self.at = play.progress().0;
+            let (step, find) = match play.now() {
+                Moment::Meet(Meet::Word { word, .. }) => {
+                    let find = Find { word, options: vec![], right: 0, target: false, seconds: None };
+                    (Step::Meet, Some(find))
+                }
+                Moment::Meet(_) => (Step::Meet, None),
+                Moment::Task(Ask { task: Task::Pick { word, options, right, target, .. }, seconds, .. }) => {
+                    let seconds = seconds.map(|s| s as f32);
+                    (
+                        Step::Coming,
+                        Some(Find { word, options: options.clone(), right: *right, target: *target, seconds }),
+                    )
+                }
+                _ => return false,
+            };
+            if find.is_some() {
+                (self.step, self.find) = (step, find);
+                return true;
+            }
+            play.next(0.0);
+        }
+        false
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -105,6 +139,10 @@ struct Bubble;
 
 #[derive(Component)]
 struct Progress(usize);
+
+/// Holds the dots.
+#[derive(Component)]
+struct Row;
 
 #[derive(Component)]
 struct Again(bool);
@@ -159,7 +197,7 @@ impl Plugin for CatchPlugin {
 
 fn begin(mut commands: Commands) {
     let step = Step::Coming;
-    commands.insert_resource(Game { finds: vec![], at: 0, combo: 0, tally: Tally::default(), t: 0.0, step, long: 0.0 });
+    commands.insert_resource(Game { play: None, find: None, at: 0, met: vec![], t: 0.0, step, said: false });
 }
 
 fn start(mut next: ResMut<NextState<Scene>>, mut colour: ResMut<Colour>, args: Res<Args>) {
@@ -223,7 +261,7 @@ fn round(
     nodes: Res<Assets<bevy::gltf::GltfNode>>,
     meshes: Res<Assets<bevy::gltf::GltfMesh>>,
     mut game: ResMut<Game>,
-    book: Res<Book>,
+    mut book: ResMut<Book>,
     args: Res<Args>,
     mut gaze: ResMut<Gaze>,
 ) {
@@ -231,40 +269,34 @@ fn round(
         Shot::new(Vec3::new(0.0, 0.865, 1.233), 6.17, 0.0, 0.573),
         Shot::new(Vec3::new(0.0, 0.74, 0.75), 7.6, 0.0, 0.37),
     ];
-    let all = stops(a1(), book.direction());
-    let blank = Default::default();
-    let seed = now().secs as u64;
-    let made = Maker {
-        course: a1(),
-        stops: &all,
-        direction: book.direction(),
-        journey: book.save.journey().unwrap_or(&blank),
-        now: now(),
-        rng: Rng::new(seed),
-    }
-    .adrift();
-    let fresh: Vec<&str> = made
-        .meet
-        .iter()
-        .filter_map(|m| if let Meet::Word { word, .. } = m { Some(word.id.as_str()) } else { None })
-        .collect();
-    let mut met: Vec<&str> = Vec::new();
-    let finds = made.tasks.into_iter().filter_map(|t| match t {
-        Task::Pick { word, options, right, target, .. } => {
-            let new = fresh.contains(&word.id.as_str()) && !met.contains(&word.id.as_str());
-            met.push(&word.id);
-            Some(Find { word, options, right, target, new })
+    // One that was cut off goes on where it was.
+    let direction = book.direction();
+    let kept = book
+        .save
+        .round
+        .take()
+        .filter(|p| p.direction() == direction && p.round().game == falatide_core::path::Game::Catch);
+    game.play = Some(kept.unwrap_or_else(|| {
+        let all = stops(a1(), direction);
+        let blank = Default::default();
+        let mut made = Maker {
+            course: a1(),
+            stops: &all,
+            direction,
+            journey: book.save.journey().unwrap_or(&blank),
+            now: now(),
+            rng: Rng::new(now().secs as u64),
         }
-        _ => None,
-    });
-    let mut finds: Vec<Find> = finds.collect();
-    if args.long {
-        longest(&mut finds, &book);
-    }
-    let count = finds.len();
-    let first = begins(&finds, 0);
-    (game.finds, game.at, game.combo, game.t, game.step) = (finds, 0, 0, 0.0, first);
-    (game.tally, game.long) = (Tally::default(), 0.0);
+        .adrift();
+        if args.long {
+            longest(&mut made, &book);
+        }
+        Play::new(made, direction, &book.save.settings)
+    }));
+    game.met.clear();
+    game.open();
+    let results = game.play.as_ref().map_or(vec![], |p| p.results().to_vec());
+    let count = game.play.as_ref().map_or(0, |p| p.progress().1);
 
     let bottle = gltfs.get(&models.parts).and_then(|g| g.named_nodes.get("bottle")).and_then(|h| nodes.get(h));
     for lane in 0..LANES.len() {
@@ -319,18 +351,17 @@ fn round(
                 Node {
                     margin: UiRect::bottom(px(12)),
                     padding: UiRect::axes(px(12), px(7)),
-                    column_gap: px(7),
+                    column_gap: px(6),
+                    max_width: px(250),
                     border_radius: BorderRadius::all(px(13)),
                     ..default()
                 },
+                Row,
             ))
             .with_children(|p| {
                 for i in 0..count {
-                    p.spawn((
-                        Progress(i),
-                        BackgroundColor(QUIET.with_alpha(0.22)),
-                        Node { width: px(12), height: px(12), border_radius: BorderRadius::all(px(6)), ..default() },
-                    ));
+                    let done = results.get(i).and_then(|r| r.credit).map(|c| if c > 0 { SEA } else { CORAL });
+                    p.spawn(dot(i, done.unwrap_or(QUIET.with_alpha(0.22))));
                 }
             });
             p.spawn((
@@ -382,22 +413,29 @@ fn round(
         });
 }
 
-/// The longest texts of the course on all labels, to see whether they fit.
-fn longest(finds: &mut [Find], book: &Book) {
-    for (n, target) in [false, true].into_iter().enumerate() {
-        let lang = if target { book.to() } else { book.from() };
-        let mut all: Vec<&'static Word> = a1().words().collect();
-        all.sort_by_key(|w| std::cmp::Reverse(w.text().get(lang).chars().count()));
-        for (i, f) in finds.iter_mut().skip(n * 5).take(5).enumerate() {
-            f.options = all[i * 4..i * 4 + 4].to_vec();
-            (f.right, f.target) = (i % 4, target);
-            f.word = f.options[f.right];
-        }
-    }
+/// One task of the round. More of them share the same room.
+fn dot(i: usize, colour: Color) -> impl Bundle {
+    (
+        Progress(i),
+        BackgroundColor(colour),
+        Node { width: px(12), height: px(12), border_radius: BorderRadius::all(px(6)), ..default() },
+    )
 }
 
-fn begins(finds: &[Find], at: usize) -> Step {
-    if finds.get(at).is_some_and(|f| f.new) { Step::Meet } else { Step::Coming }
+/// The longest texts of the course on all labels, to see whether they fit.
+fn longest(round: &mut Round, book: &Book) {
+    round.meet.clear();
+    round.tasks.clear();
+    for show in [false, true] {
+        let lang = if show { book.to() } else { book.from() };
+        let mut all: Vec<&'static Word> = a1().words().collect();
+        all.sort_by_key(|w| std::cmp::Reverse(w.text().get(lang).chars().count()));
+        for (i, four) in all.chunks(4).take(5).enumerate() {
+            let (right, word) = (i % 4, four[i % 4]);
+            let cue = Cue::Hear(word.id.clone());
+            round.tasks.push(Task::Pick { word, cue, options: four.to_vec(), right, target: show });
+        }
+    }
 }
 
 /// Where a bottle floats at a moment: it comes up, then drifts towards the open sea.
@@ -413,11 +451,9 @@ fn bottles(
     time: Res<Time>,
     mut game: ResMut<Game>,
     mut colour: ResMut<Colour>,
-    book: Res<Book>,
     mut all: Query<(&mut Bottle, &mut Transform)>,
 ) {
     game.t += time.delta_secs();
-    game.long += time.delta_secs();
     let clock = time.elapsed_secs();
     let t = game.t;
     for (mut b, mut place) in &mut all {
@@ -442,7 +478,7 @@ fn bottles(
             }
             Step::Taken(..) | Step::Gone => {
                 let from = *b.taken_from.get_or_insert(place.translation);
-                let right = game.finds.get(game.at).is_some_and(|f| f.right == b.lane);
+                let right = game.find.as_ref().is_some_and(|f| f.right == b.lane);
                 // The others dive. The right one stays a while after a mistake, to be read.
                 let wait = if right { 1.6 } else { 0.15 };
                 place.translation = from - Vec3::Y * ((t - wait).max(0.0) * 1.3).min(1.2);
@@ -452,7 +488,8 @@ fn bottles(
                 b.taken_from = None;
                 place.scale = Vec3::splat(BOTTLE);
                 // Without time limits they stay near.
-                let far = if book.save.settings.calm { t.min(DRIFT * 0.4) } else { t };
+                let limit = game.find.as_ref().and_then(|f| f.seconds);
+                let far = limit.map_or(t.min(DRIFT * 0.4), |l| t * DRIFT / l);
                 place.translation = floats(b.lane, b.own, far, clock);
                 place.rotation = tilt;
                 // A ring as it breaks the surface.
@@ -480,7 +517,7 @@ fn tags(
     mut looks: Commands,
     mut looked: Local<(usize, usize)>,
 ) {
-    let (Ok(w), Ok(eye), Some(find)) = (windows.single(), eye.single(), game.finds.get(game.at)) else { return };
+    let (Ok(w), Ok(eye), Some(find)) = (windows.single(), eye.single(), &game.find) else { return };
     let screen = w.size() / ui.0;
     let keep = labels::buttons(screen, insets.bottom / w.scale_factor() / ui.0);
     let lang = if find.target { book.to() } else { book.from() };
@@ -499,13 +536,18 @@ fn tags(
             Step::Coming => (game.t > 0.45 + tag.lane as f32 * 0.1, PAPER, INK),
             Step::Open => (true, PAPER, INK),
             Step::Taken(lane, true) => (lane == tag.lane && game.t < 0.12, SUN, INK),
-            Step::Taken(lane, false) if lane == tag.lane => (game.t < 1.2, CORAL, PAPER),
+            Step::Taken(lane, false) if lane == tag.lane => (game.t < 2.2, CORAL, PAPER),
             _ => (answer && game.t < 2.2, SEA, PAPER),
         };
         let want = if show { Visibility::Inherited } else { Visibility::Hidden };
         seen.set_if_neq(want);
         back.set_if_neq(BackgroundColor(colour));
-        let text = find.options.get(tag.lane).map_or(String::new(), |o| o.text().get(lang).to_string());
+        let mut text = find.options.get(tag.lane).map_or(String::new(), |o| o.text().get(lang).to_string());
+        if game.step == Step::Taken(tag.lane, false) {
+            // What the one taken means.
+            let other = if find.target { book.from() } else { book.to() };
+            text += &find.options.get(tag.lane).map_or(String::new(), |o| format!("\n{}", o.text().get(other)));
+        }
         for c in children {
             if let Ok((mut t, mut c, mut f)) = texts.get_mut(*c) {
                 if t.0 != text {
@@ -536,7 +578,7 @@ fn tags(
 
 /// A finger or the mouse takes the nearest bottle or tag.
 fn taps(
-    mut game: ResMut<Game>,
+    game: Res<Game>,
     book: Res<Book>,
     windows: Query<&Window, With<PrimaryWindow>>,
     mouse: Res<ButtonInput<MouseButton>>,
@@ -552,7 +594,7 @@ fn taps(
 ) {
     for (i, a) in &again {
         if i.hit
-            && let Some(f) = game.finds.get(game.at)
+            && let Some(f) = &game.find
         {
             say.write(Say { lang: book.to(), id: f.word.id.clone(), slow: a.0 });
             return;
@@ -575,27 +617,20 @@ fn taps(
         near.filter(|n| n.0 < reach).map(|n| n.1)
     });
     if let Some(lane) = by_key.or(by_point) {
-        let right = game.finds[game.at].right == lane;
-        (game.step, game.t) = (Step::Taken(lane, right), 0.0);
-        out.trigger(Took { lane, right });
+        out.trigger(Took(lane));
     }
 }
 
+/// The bottle of a lane was taken.
 #[derive(Event)]
-struct Took {
-    lane: usize,
-    right: bool,
-}
+struct Took(usize);
 
 /// Shows the game to somebody who only watches.
-fn by_itself(args: Res<Args>, mut game: ResMut<Game>, mut out: Commands) {
+fn by_itself(args: Res<Args>, game: Res<Game>, mut out: Commands) {
     if args.auto && game.step == Step::Open && game.t > if args.long { DRIFT - 0.5 } else { 2.3 } {
-        let f = &game.finds[game.at];
+        let right = game.find.as_ref().map_or(0, |f| f.right);
         // One mistake, so that it is seen too.
-        let lane = if game.at == 3 { (f.right + 1) % 4 } else { f.right };
-        let right = lane == f.right;
-        (game.step, game.t) = (Step::Taken(lane, right), 0.0);
-        out.trigger(Took { lane, right });
+        out.trigger(Took(if game.at == 3 && !args.long { (right + 1) % 4 } else { right }));
     }
 }
 
@@ -610,50 +645,70 @@ fn took(
     mut dots: Query<(&Progress, &mut BackgroundColor)>,
     mut effects: MessageWriter<Effect>,
     mut say: MessageWriter<Say>,
+    rows: Query<Entity, With<Row>>,
     fonts: Res<Fonts>,
     old: Query<Entity, With<Bubble>>,
 ) {
     let g = &mut *game;
-    let Some(f) = g.finds.get(g.at) else { return };
-    let (word, at) = (f.word, g.at);
-    let place = bottles.iter().find(|(b, _)| b.lane == on.lane).map_or(POOL, |(_, t)| t.translation);
+    let Some(play) = &mut g.play else { return };
+    let Some(end) = play.answer(&mut book.save, Answer::Choose(on.0), g.t, now()) else { return };
+    let right = end.mark == Mark::Right;
+    (g.step, g.t) = (Step::Taken(on.0, right), 0.0);
+    // The game may be closed at any time.
+    book.save.round = Some(play.clone());
+    book.keep();
+    let place = bottles.iter().find(|(b, _)| b.lane == on.0).map_or(POOL, |(_, t)| t.translation);
     colour.ring(place, 1.0);
-    if !f.new && g.finds[..at].iter().all(|o| o.word.id != word.id) {
-        g.tally.reviewed += 1;
-    }
-    let seen = book.save.journey().and_then(|j| j.cards.get(&word.id)).map_or(0, |c| c.seen);
-    let mark: Grade = grade(on.right, false, false, seen);
-    book.save.journey_mut().learn(&word.id, mark, now());
-    if on.right {
-        g.combo += 1;
-        g.tally.right += 1;
-        g.tally.combo = g.tally.combo.max(g.combo);
+    if right {
         effects.write(Effect::Splash);
-        effects.write(Effect::Right(g.combo - 1));
+        effects.write(Effect::Right(end.combo.saturating_sub(1)));
         // Every word brings its share of the harbour back.
-        let share = g.tally.right as f32 / g.finds.len() as f32;
+        let done = play.tally().right + play.tally().half;
+        let share = done as f32 / play.progress().1.max(1) as f32;
         colour.from = PLACE + Vec3::Y * 0.6;
         colour.want = colour.want.max(share.powf(0.9) * ALL * 0.62);
     } else {
-        g.combo = 0;
-        g.tally.wrong += 1;
         effects.write(Effect::Wrong);
     }
     for mut p in &mut people {
-        p.mood = if on.right { Mood::Glad } else { Mood::Sorry };
-        p.act = Some(if on.right { "cheer" } else { "think" });
+        p.mood = match end.feel {
+            Feel::Glad => Mood::Glad,
+            Feel::Wow => Mood::Wow,
+            Feel::Calm => Mood::Calm,
+            Feel::Sorry => Mood::Sorry,
+        };
+        p.act = Some(if right { "cheer" } else { "think" });
         p.speaks = true;
     }
-    for (p, mut c) in &mut dots {
+    mark(&mut commands, &mut dots, &rows, g.at, right, end.back);
+    let to = book.to();
+    if let Some(id) = end.say {
+        say.write(Say { lang: to, id, slow: false });
+    }
+    old.iter().for_each(|e| commands.entity(e).despawn());
+    if let Some(a) = end.answer {
+        speech_bubble(&mut commands, &fonts, &a.text, &a.meaning, Scene::Round);
+    }
+}
+
+/// Shows how a task went, and one more when it comes back.
+fn mark(
+    commands: &mut Commands,
+    dots: &mut Query<(&Progress, &mut BackgroundColor)>,
+    rows: &Query<Entity, With<Row>>,
+    at: usize,
+    right: bool,
+    back: bool,
+) {
+    for (p, mut c) in dots.iter_mut() {
         if p.0 == at {
-            c.0 = if on.right { SEA } else { CORAL };
+            c.0 = if right { SEA } else { CORAL };
         }
     }
-    let to = book.to();
-    say.write(Say { lang: to, id: word.id.clone(), slow: false });
-    old.iter().for_each(|e| commands.entity(e).despawn());
-    let text = word.text();
-    speech_bubble(&mut commands, &fonts, text.get(to), text.get(book.from()), Scene::Round);
+    let count = dots.iter().count();
+    if let (true, Ok(row)) = (back, rows.single()) {
+        commands.entity(row).with_children(|p| _ = p.spawn(dot(count, QUIET.with_alpha(0.22))));
+    }
 }
 
 fn speech_bubble(commands: &mut Commands, fonts: &Fonts, text: &str, meaning: &str, scene: Scene) {
@@ -717,15 +772,16 @@ fn play(
     old: Query<Entity, With<Bubble>>,
     mut effects: MessageWriter<Effect>,
     fonts: Res<Fonts>,
-    mut said: Local<Option<(usize, bool)>>,
+    mut dots: Query<(&Progress, &mut BackgroundColor)>,
+    rows: Query<Entity, With<Row>>,
 ) {
     let g = &mut *game;
-    let Some(f) = g.finds.get(g.at) else { return };
+    let Some(f) = g.find.clone() else { return };
     match g.step {
         Step::Meet => {
-            if g.t > 0.5 && *said != Some((g.at, true)) {
-                *said = Some((g.at, true));
-                g.tally.met += 1;
+            if g.t > 0.5 && !g.said {
+                g.said = true;
+                g.met.push(f.word);
                 say.write(Say { lang: book.to(), id: f.word.id.clone(), slow: true });
                 let text = f.word.text();
                 speech_bubble(&mut commands, &fonts, text.get(book.to()), text.get(book.from()), Scene::Round);
@@ -733,13 +789,14 @@ fn play(
             }
             if g.t > 3.0 {
                 old.iter().for_each(|e| commands.entity(e).despawn());
-                (g.step, g.t) = (Step::Coming, 0.0);
+                let t = g.t;
+                g.play.as_mut().map(|p| p.next(t));
+                g.open();
             }
         }
         Step::Coming => {
-            if g.t > 0.7 && *said != Some((g.at, false)) {
-                *said = Some((g.at, false));
-                g.tally.heard += 1;
+            if g.t > 0.7 && !g.said {
+                g.said = true;
                 say.write(Say { lang: book.to(), id: f.word.id.clone(), slow: book.save.settings.slow });
                 // A word that cannot be heard is shown.
                 if !(book.save.settings.voices && voice::heard(book.to(), &f.word.id)) {
@@ -754,11 +811,11 @@ fn play(
                 g.step = Step::Open;
             }
         }
-        Step::Open if g.t > DRIFT && !book.save.settings.calm => {
-            (g.step, g.t, g.combo) = (Step::Gone, 0.0, 0);
-            g.tally.wrong += 1;
-            let id = f.word.id.clone();
-            book.save.journey_mut().learn(&id, Grade::Again, now());
+        Step::Open if f.seconds.is_some_and(|l| g.t > l) => {
+            let Some(play) = &mut g.play else { return };
+            let end = play.answer(&mut book.save, Answer::TimeOut, g.t, now());
+            (g.step, g.t) = (Step::Gone, 0.0);
+            mark(&mut commands, &mut dots, &rows, g.at, false, end.is_some_and(|e| e.back));
             effects.write(Effect::Wrong);
             people.iter_mut().for_each(|mut p| p.mood = Mood::Wow);
         }
@@ -767,10 +824,9 @@ fn play(
         Step::Gone if g.t < 2.9 => {}
         _ => {
             old.iter().for_each(|e| commands.entity(e).despawn());
-            g.at += 1;
-            (g.step, g.t) = (begins(&g.finds, g.at), 0.0);
-            if g.at >= g.finds.len() {
-                *said = None;
+            let t = g.t;
+            g.play.iter_mut().for_each(|p| p.spend(t));
+            if !g.open() {
                 next.set(Scene::Festival);
             }
         }
@@ -780,7 +836,7 @@ fn play(
 fn festival(
     mut commands: Commands,
     fonts: Res<Fonts>,
-    game: Res<Game>,
+    mut game: ResMut<Game>,
     mut book: ResMut<Book>,
     mut colour: ResMut<Colour>,
     mut gaze: ResMut<Gaze>,
@@ -800,10 +856,10 @@ fn festival(
     for mut p in &mut people {
         (p.mood, p.act) = (Mood::Glad, Some("cheer"));
     }
-    let tally = Tally { seconds: game.long as u32, ..game.tally.clone() };
-    if tally.right + tally.wrong > 0 {
+    let end = game.play.take().and_then(|mut p| p.finish(&mut book.save, now()));
+    if end.is_some() {
         book.save.started = true;
-        book.save.finish_round(&tally, false, now());
+        book.save.round = None;
         book.keep();
     }
     let colours = [CORAL, SUN, SEA, PAPER].map(|c| {
@@ -858,7 +914,7 @@ fn festival(
             ))
             .with_children(|p| {
                 // The words that came back, or the start of the story.
-                let met: Vec<&'static Word> = game.finds.iter().filter(|f| f.new).map(|f| f.word).collect();
+                let met = &game.met;
                 let unit = a1().units.iter().rev().find(|u| u.words.iter().any(|w| met.contains(&w)));
                 let unit = unit.unwrap_or(&a1().units[0]);
                 p.spawn(label(unit.title.get(book.from()), &fonts.bold, 27.0, INK));
@@ -868,16 +924,36 @@ fn festival(
                     met.iter().map(|w| w.text().get(book.to()).to_string()).collect::<Vec<_>>().join("  \u{b7}  ")
                 };
                 p.spawn((label(text, &fonts.text, 17.0, QUIET), TextLayout::justify(Justify::Center)));
-                if tally.right + tally.wrong > 0 {
-                    p.spawn((
-                        Text::new(format!("{} / {}", tally.right, tally.right + tally.wrong)),
-                        font(&fonts.bold, 34.0),
-                        TextColor(ui::SEA),
-                    ));
+                if let Some(end) = &end {
+                    let t = &end.tally;
+                    let score = format!("{} / {}", t.right, t.right + t.half + t.wrong);
+                    p.spawn(label(score, &fonts.bold, 34.0, SEA));
+                    p.spawn(label(told(&book, end), &fonts.bold, 17.0, INK));
                 }
                 big_button(p, &fonts, tr(&book, "again"), 1.7);
             });
         });
+}
+
+/// The points of a round, and the best thing about it.
+fn told(book: &Book, end: &End) -> String {
+    let points = format!("+{} XP", end.report.points.total());
+    let more = if let Some((record, ..)) = end.report.records.first() {
+        let key = match record {
+            Record::Combo => "record.combo",
+            Record::RoundXp => "record.round",
+            Record::DayXp => "record.day",
+            Record::DayRight => "record.right",
+        };
+        format!("{}: {}", tr(book, "record"), tr(book, key))
+    } else if !end.report.quests.is_empty() {
+        tr(book, "points.quest").into()
+    } else if end.tally.wrong == 0 {
+        tr(book, "points.clean").into()
+    } else {
+        return points;
+    };
+    format!("{points}\n{more}")
 }
 
 fn go_on(
@@ -928,7 +1004,8 @@ fn back(
     }
     match now.get() {
         Scene::Round => {
-            // What was answered so far is kept.
+            // What was learned so far is kept, the round is not.
+            book.save.round = None;
             book.keep();
             next.set(Scene::Arrival);
         }
@@ -970,5 +1047,36 @@ mod tests {
             }
         }
         assert!(floats(0, 0.0, 0.0, 0.0).y < -0.5, "they start under water");
+    }
+
+    #[test]
+    fn a_round_goes_on_to_its_end() {
+        let mut book = Book::open(&Args { auto: true, ..default() });
+        let (all, direction, blank) = (stops(a1(), book.direction()), book.direction(), Default::default());
+        let rng = Rng::new(3);
+        let round = Maker { course: a1(), stops: &all, direction, journey: &blank, now: now(), rng }.adrift();
+        let play = Some(Play::new(round, direction, &book.save.settings));
+        let mut game = Game { play, find: None, at: 0, met: vec![], t: 0.0, step: Step::Coming, said: false };
+        let (mut met, mut asked) = (0, 0);
+        while game.open() {
+            let find = game.find.clone().unwrap();
+            let play = game.play.as_mut().unwrap();
+            if game.step == Step::Meet {
+                assert!(play.next(3.0));
+                met += 1;
+                continue;
+            }
+            assert_eq!(find.options.len(), LANES.len(), "one for each bottle");
+            assert_eq!((game.step, game.at), (Step::Coming, asked));
+            // Two mistakes, which come back at the end.
+            let lane = if asked < 2 { (find.right + 1) % 4 } else { find.right };
+            let end = play.answer(&mut book.save, Answer::Choose(lane), 2.0, now()).unwrap();
+            assert_eq!((end.mark == Mark::Right, end.back), (asked >= 2, asked < 2));
+            asked += 1;
+        }
+        assert_eq!((met, asked), (5, 12));
+        let end = game.play.unwrap().finish(&mut book.save, now()).unwrap();
+        assert_eq!((end.tally.right, end.tally.half, end.tally.wrong), (8, 2, 2));
+        assert!(told(&book, &end).starts_with(&format!("+{} XP", end.report.points.total())));
     }
 }
