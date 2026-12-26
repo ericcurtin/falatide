@@ -6,12 +6,20 @@ the beach, and each word you learn brings a piece of the town back.
 English, European Portuguese, Brazilian Portuguese and Spanish, each from any of the others. No
 account, no adverts, no tracking, no server.
 
-> **In development.** The town is being built as a real-time 3D miniature that you walk through, use
-> and bring back to life. The first place, the harbour, is on its way. There is nothing to install yet.
+**[See the harbour in motion](https://github.com/ericcurtin/falatide/releases/tag/progress)**
+
+> **In development.** The town is being built as a real-time 3D miniature. The first place, the harbour,
+> can be played: one round of catching bottles by ear, while the colour comes back.
 >
 > Ready: the text of the A1 course, 24 units and about 700 words in all four languages, checked twice;
 > grammar tips for every pair of languages; spaced repetition; round building, points, streaks, quests and
-> saves. In work: the harbour, the first person and the first mini-game in 3D, voices, packages.
+> saves. In work: voices for the whole course, music, more places and mini-games, packages for every system.
+
+## Try it
+
+| System | Package | Good to know |
+| --- | --- | --- |
+| Android 9 or later, arm64, with Vulkan | [falatide-android-preview-3d.apk](https://github.com/ericcurtin/falatide/releases/download/preview-3d/falatide-android-preview-3d.apk) | Open it on the phone and allow the installation. It does not come from a shop, so Android warns about it. Not yet tested on a real phone. |
 
 ## Build it
 
@@ -23,8 +31,8 @@ cargo test --workspace
 cargo run
 ```
 
-The models are made by the scripts in `tools/models` and are not part of the repository; until the
-first bundle is published the window stays empty.
+The models are made by the scripts in [`tools/models`](tools/models/README.md) and are not part of the
+repository. Until the first bundle is published, a program you build yourself shows only sky.
 
 | Folder | What it holds |
 | --- | --- |
