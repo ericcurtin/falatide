@@ -151,7 +151,8 @@ impl Cast {
 
     /// Holds these people ready, dressed for a place, and nobody else.
     pub fn fetch(&mut self, server: &AssetServer, all: impl IntoIterator<Item = Who>, place: &str) {
-        let all: Vec<Who> = all.into_iter().chain([host(place), Who::Lia]).chain(self.want.into_iter().flatten()).collect();
+        let all: Vec<Who> =
+            all.into_iter().chain([host(place), Who::Lia]).chain(self.want.into_iter().flatten()).collect();
         self.files.retain(|w, _| all.contains(w));
         for who in all {
             let best = person_files(who, place).into_iter().next().unwrap_or_default();

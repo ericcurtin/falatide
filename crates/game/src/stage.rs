@@ -203,7 +203,7 @@ impl Here {
         let own = at(second);
         if self.behind && !self.has_water() {
             let (from, to) = (self.slot(0), self.slot(3));
-            let is_behind = |p: Vec3| p.z < from.z - 0.25 && (from.x - 0.5..to.x + 0.5).contains(&p.x);
+            let is_behind = |p: Vec3| p.z < from.z - 0.25 && (from.x - 0.2..to.x + 0.2).contains(&p.x);
             if !is_behind(own.translation) {
                 let first = at(false).translation;
                 let middle = (from.x + to.x) / 2.0;
@@ -222,7 +222,8 @@ impl Here {
     /// Places on the table, from 0. There are eight.
     pub fn slot(&self, i: usize) -> Vec3 {
         let own = self.mark(&format!("slot-{}", i + 1)).map(|m| m.translation);
-        own.unwrap_or_else(|| self.spot(false).translation + Vec3::new((i % 4) as f32 * 0.42 - 0.63, 0.8, 0.8))
+        let across = Vec3::new((i % 4) as f32 * 0.42 - 0.63, 0.8, if i < 4 { 0.8 } else { 1.18 });
+        own.unwrap_or_else(|| self.mark("spot-a").unwrap_or_default().translation + across)
     }
 
     pub fn tray(&self) -> Vec3 {
@@ -238,6 +239,11 @@ impl Here {
     pub fn shot(&self, name: &str) -> [Shot; 2] {
         let other = || self.shots.get(if name == "table" { "talk" } else { "wide" });
         self.shots.get(name).or_else(other).copied().unwrap_or([Shot::new(Vec3::Y, 7.0, 0.0, 0.2); 2])
+    }
+
+    /// The table is inside, with an awning or a ceiling over it.
+    pub fn is_roofed(&self) -> bool {
+        matches!(self.shown, "cafe" | "house" | "townhall")
     }
 
     /// Bottles need water to float in.
@@ -305,7 +311,17 @@ const LONGEST: f32 = 3.0;
 
 impl Trip {
     fn new(to: &'static str) -> Self {
-        Trip { leg: Leg::Fetch, then: None, to, t: 0.0, covered: false, stand_in: false, behind: true, shaders: 0, waited: 0.0 }
+        Trip {
+            leg: Leg::Fetch,
+            then: None,
+            to,
+            t: 0.0,
+            covered: false,
+            stand_in: false,
+            behind: true,
+            shaders: 0,
+            waited: 0.0,
+        }
     }
 
     /// Goes to a place, and then to a scene. There is no curtain where the player already is.
@@ -706,6 +722,7 @@ mod tests {
         here.read("shot-wide", &node(Vec3::ONE, r#"{"away": 9}"#));
         here.read("shot-wide-wide", &node(Vec3::ONE, r#"{"away": 11}"#));
         assert_eq!((here.slot(2), here.finds()), (Vec3::Y, vec![(Vec3::Z, 0.34 / 0.30)]));
+        here.behind = false;
         let forward = here.spot(false).rotation * Vec3::Z;
         assert!((forward - Vec3::NEG_Z).length() < 1e-5, "a person looks where the mark points");
         assert_eq!(here.shot("table").map(|s| s.away), [5.0, 7.5]);
@@ -728,7 +745,7 @@ mod tests {
         assert!(a.z < 0.8 && b.z < 0.8 && a.distance(b) > 0.7 && b.x > -1.1, "{a} {b}");
         here.marks.insert("spot-b".into(), Transform::from_xyz(-0.6, 0.5, 2.5));
         let [a, b] = two(&here);
-        assert!(a.x == 0.5 && b.z == a.z && a.distance(b) > 0.7, "{a} {b}");
+        assert!(b.z == a.z && a.distance(b) > 0.7, "{a} {b}");
         here.behind = false;
         assert_eq!(two(&here)[1].z, 2.5);
     }

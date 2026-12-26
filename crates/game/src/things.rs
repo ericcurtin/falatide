@@ -4,7 +4,7 @@
 
 use crate::{
     frame::{Met, OfTask, Scene},
-    paint::Paints,
+    paint::{Paint, Paints},
     person::tall,
     stage::{Here, Kind, Local, Models, Shadow, chapter, host, spring, tree},
     ui::{CORAL, PAPER, SEA, SUN},
@@ -117,6 +117,11 @@ impl Toys<'_> {
     pub fn piece<'a>(&self, commands: &'a mut Commands, name: &str, at: Transform) -> EntityCommands<'a> {
         let node = self.node(Some(&self.things.pieces), name).or_else(|| self.node(Some(&self.models.props), name));
         self.put(commands, node, name, at)
+    }
+
+    /// The paint of what is in play.
+    pub fn paint(&self) -> Handle<Paint> {
+        self.paints.alive.clone()
     }
 
     /// The soft shadow of a thing, to be put below it.

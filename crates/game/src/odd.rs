@@ -3,15 +3,16 @@
 
 use crate::{
     args::Args,
+    boards::{self, Boards},
     book::Book,
     camera::Gaze,
     frame::{Asked, Came, Exercise, Give, Helped, OfTask, Running, Step, hop},
     person::Person,
     stage::{Here, Nipper, Rest, Sways},
-    table::{self, Prop, places},
+    table::{self, Prop},
     things::{Bounce, Flies, Toys},
-    touch::{Nametag, Touchable, Touched, name, named},
-    ui::{CORAL, Fonts, INK, PAPER, SEA, SUN},
+    touch::{Hangs, Nametag, Touchable, Touched, name},
+    ui::{CORAL, Fonts, INK, PAPER, SEA},
 };
 use bevy::prelude::*;
 use falatide_core::{
@@ -58,17 +59,17 @@ fn odd(running: &Running) -> Option<(&[&'static Word], usize)> {
     }
 }
 
-/// Where the crab puts down one after the other. Things stand in one row, with their names over them. Cards need
-/// room to be read: two behind, and back along the two in front.
-fn way(here: &Here, all: &[&'static Word]) -> ([Vec3; 4], [usize; 4], bool) {
-    if all.iter().all(|w| w.drawn) {
-        let row = places(here, 4);
-        return ([row[0], row[1], row[2], row[3]], [0, 1, 2, 3], true);
-    }
-    (table::four(here), [0, 1, 3, 2], false)
+/// Where the crab puts down one after the other: two behind, and back along the two in front.
+const WAY: [usize; 4] = [0, 1, 3, 2];
+
+/// Whether the things themselves lie there, or boards with their names.
+fn are_things(options: &[&'static Word]) -> bool {
+    options.iter().all(|w| w.drawn)
 }
 
-const LARGE: f32 = 1.2;
+fn spots(here: &Here, things: bool) -> [Vec3; 4] {
+    if things { table::four(here) } else { boards::spots(here) }
+}
 
 fn asked(
     on: On<Asked>,
@@ -76,6 +77,7 @@ fn asked(
     mut running: ResMut<Running>,
     here: Res<Here>,
     toys: Toys,
+    boards: Res<Boards>,
     book: Res<Book>,
     fonts: Res<Fonts>,
     mut gaze: ResMut<Gaze>,
@@ -84,9 +86,12 @@ fn asked(
     if on.0 != Exercise::Odd {
         return;
     }
-    gaze.want = table::shot(&here, &running.roles.all(), running.shape);
     let Some((options, _)) = odd(&running) else { return };
-    let (spots, way, drawn) = way(&here, options);
+    let options = options.to_vec();
+    let things = are_things(&options);
+    let spots = spots(&here, things);
+    let size = if things { Vec2::new(0.26, 0.42) } else { boards::REACH };
+    gaze.want = table::shot(&here, &running.roles.all(), running.shape, &spots, size);
     match crabs.iter().next() {
         Some((e, rest, false)) => _ = commands.entity(e).insert(Away { home: rest.0, guest: false }),
         Some(_) => {}
@@ -101,21 +106,22 @@ fn asked(
             ));
         }
     }
-    for (turn, n) in way.into_iter().enumerate().filter(|(_, n)| *n < options.len()) {
+    for (turn, n) in WAY.into_iter().enumerate().filter(|(_, n)| *n < options.len()) {
         let (word, spot) = (options[n], spots[n]);
-        let to =
-            if drawn { Transform::from_translation(spot).with_scale(Vec3::splat(LARGE)) } else { table::card(spot) };
-        let from = Transform::from_translation(spot + ASIDE + Vec3::Y * 0.26).with_scale(Vec3::splat(0.5));
+        let text = word.text();
+        let scale = if things { table::LARGE } else { 1.0 };
+        let to = Transform::from_translation(spot).with_scale(Vec3::splat(scale));
+        // Out of her claws.
+        let from = Transform::from_translation(spot + ASIDE + Vec3::Y * 0.26).with_scale(Vec3::splat(0.4));
         let flight = Flies { wait: COMES + turn as f32 * EACH, long: 0.30, high: 0.22, ..Flies::new(from, to) };
-        let touch = Touchable { row: if drawn { 0 } else { n / 2 }, ..Touchable::new(n, 0.15 * LARGE) };
-        let touch = if drawn { touch } else { Touchable { half: 0.13 * table::CARD, up: 0.0, ..touch } };
-        let mut e = if drawn { toys.word(&mut commands, &word.id, to) } else { toys.piece(&mut commands, "card", to) };
-        if drawn {
-            e.with_child(toys.shadow());
+        if things {
+            let touch = Touchable { row: n / 2, ..Touchable::new(n, 0.15 * scale) };
+            let mut e = toys.word(&mut commands, &word.id, from);
+            let e = e.with_child(toys.shadow()).insert((OfTask, Prop, Thing(n), touch, flight)).id();
+            name(&mut commands, &fonts, Nametag::on(e, &touch, Hangs::Below), text.get(book.to()), PAPER, INK);
+        } else {
+            boards.put(&mut commands, &toys, &fonts, n, spot, flight, text.get(book.to())).insert(Thing(n));
         }
-        let e = e.insert((OfTask, Prop, Thing(n), touch, flight)).id();
-        let tag = Nametag { inside: !drawn, ..Nametag::over(e, &touch) };
-        named(&mut commands, &fonts, tag, word.text().get(book.to()));
     }
     running.comes = COMES + options.len() as f32 * EACH + 0.35;
 }
@@ -128,9 +134,9 @@ fn crab(
     mut crabs: Query<(&mut Rest, &mut Transform, &Away), With<Nipper>>,
 ) {
     let Some((options, _)) = odd(&running) else { return };
-    let (spots, way, _) = way(&here, options);
+    let spots = spots(&here, are_things(options));
     let turn = ((running.t - COMES * 0.4) / EACH).max(0.0) as usize;
-    let goal = match way.get(turn) {
+    let goal = match WAY.get(turn) {
         Some(n) if running.step == Step::Coming => spots[*n] + ASIDE,
         _ => here.tray(),
     };
@@ -176,37 +182,39 @@ fn came(
 ) {
     let Some((options, right)) = odd(&running) else { return };
     let options = options.to_vec();
-    let drawn = options.iter().all(|w| w.drawn);
+    let solid = are_things(&options);
     let chosen = if let Answer::Choose(n) = on.answer { n } else { usize::MAX };
-    // On a card the letters have the colour, over a thing the paper has it.
-    let told = |commands: &mut Commands, tag: Nametag, text: &str, colour: Color| {
-        let (back, ink) = if tag.inside { (PAPER, colour) } else { (if colour == INK { SUN } else { colour }, PAPER) };
-        let ink = if back == SUN { INK } else { ink };
-        name(commands, &fonts, tag, text, back, ink);
-    };
     for (e, t, at, touch) in &things {
         let text = options[t.0].text();
         let both = format!("{}\n{}", text.get(book.to()), text.get(book.from()));
         // Now everybody may know what they all mean.
         tags.iter().filter(|x| x.1.on == e).for_each(|x| commands.entity(x.0).despawn());
-        let tag = Nametag { inside: !drawn, ..Nametag::over(e, touch) };
-        if t.0 == right {
-            if on.outcome.mark == Mark::Wrong {
-                told(&mut commands, tag, &both, SEA);
-            }
+        let tag = Nametag::on(e, touch, if solid { Hangs::Below } else { Hangs::Inside });
+        let (wrong, right) = (t.0 == chosen && t.0 != right, t.0 == right);
+        let taken = right && on.outcome.mark == Mark::Right;
+        if !taken {
+            let (back, ink) = match () {
+                () if !solid => (PAPER, PAPER),
+                () if right => (SEA, PAPER),
+                () if wrong => (CORAL, PAPER),
+                () => (PAPER, INK),
+            };
+            name(&mut commands, &fonts, tag, &both, back, ink);
+        }
+        if let (true, Some(crab)) = (taken, crabs.iter().next()) {
             // She takes it back, a little ashamed.
-            if let (Mark::Right, Some(crab)) = (on.outcome.mark, crabs.iter().next()) {
-                let to = Transform::from_translation(crab.0.translation + Vec3::new(0.0, 0.30, 0.0))
-                    .with_scale(at.scale * 0.6)
-                    .with_rotation(at.rotation);
-                commands.entity(e).insert(Flies { long: 0.6, high: 0.5, turns: 1.0, ..Flies::new(*at, to) });
-            } else {
-                commands.entity(e).insert(Bounce::new(at.scale, -0.5));
-            }
+            let to = Transform::from_translation(crab.0.translation + Vec3::new(0.0, 0.24, 0.0))
+                .with_scale(at.scale * if solid { 0.7 } else { 0.5 });
+            commands.entity(e).insert(Flies { long: 0.6, high: 0.5, turns: 1.0, ..Flies::new(*at, to) });
         } else {
-            let wrong = t.0 == chosen;
-            told(&mut commands, tag, &both, if wrong { CORAL } else { INK });
-            commands.entity(e).insert(Bounce::new(at.scale, if wrong { 0.4 } else { -0.2 }));
+            let strength = if right {
+                -0.5
+            } else if wrong {
+                0.4
+            } else {
+                -0.15
+            };
+            commands.entity(e).insert(Bounce::new(at.scale, strength));
         }
     }
     // There are four words to read.

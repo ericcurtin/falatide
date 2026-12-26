@@ -13,17 +13,19 @@
 use crate::{
     args::Args,
     book::{Book, now},
-    camera::{Eye, Gaze, on_screen},
+    camera::{Eye, Gaze},
     paint::Colour,
     person::{Cast, Mood, Person, tall},
     stage::{Built, Here, PLACES, Trip, chapter, host},
     things::Things,
+    touch::covers,
     ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label, paper},
     voice::{self, Effect, Say},
     warm::Lifted,
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
+    Lang,
     content::{Who, Word, a1, interface},
     path::{self, STAGES, stops},
     play::{Answer, Feel, Mark, Moment, Note, Outcome, Play, Slip},
@@ -54,8 +56,8 @@ pub enum Exercise {
     None,
     /// Bottles in the water, each with a word.
     Catch,
-    /// Cards with words on the table, where there is no water.
-    Cards,
+    /// Things or boards with words on a table, where there is no water.
+    Take,
     Lookout,
     Counter,
     Odd,
@@ -69,7 +71,7 @@ impl Exercise {
     fn of(task: &Task, water: bool) -> Self {
         match task {
             Task::Pick { .. } if water => Exercise::Catch,
-            Task::Pick { .. } => Exercise::Cards,
+            Task::Pick { .. } => Exercise::Take,
             Task::Find { .. } => Exercise::Lookout,
             Task::Serve { .. } => Exercise::Counter,
             Task::Odd { .. } => Exercise::Odd,
@@ -431,6 +433,9 @@ fn needs(round: &Round) -> Vec<&'static str> {
     }
     for task in &round.tasks {
         match task {
+            Task::Pick { word, options, .. } => {
+                out.extend(options.iter().chain([word]).filter(|w| w.drawn).map(|w| w.id.as_str()));
+            }
             Task::Find { among, .. } => out.extend(among.iter().map(|w| w.id.as_str())),
             Task::Odd { options, .. } => out.extend(options.iter().filter(|w| w.drawn).map(|w| w.id.as_str())),
             Task::Serve { shelf, .. } => out.extend(shelf.iter().map(|w| w.id.as_str())),
@@ -484,18 +489,45 @@ fn begin(
     }
 }
 
-/// The longest texts of the course on all labels, to see whether they fit.
+/// The longest texts of the course on everything, to see whether they fit.
 fn longest(round: &mut Round, book: &Book) {
+    let order = round.tasks.iter().find_map(|t| if let Task::Serve { order, .. } = t { Some(*order) } else { None });
+    let has = |want: fn(&Task) -> bool| round.tasks.iter().any(want);
+    let (finds, odds) = (has(|t| matches!(t, Task::Find { .. })), has(|t| matches!(t, Task::Odd { .. })));
     round.meet.clear();
     round.tasks.clear();
-    for show in [false, true] {
-        let lang = if show { book.to() } else { book.from() };
-        let mut all: Vec<&'static Word> = a1().words().collect();
+    // The longest first, those that can be drawn or all of them.
+    let sorted = |lang: Lang, drawn: bool| {
+        let mut all: Vec<&'static Word> = a1().words().filter(|w| w.drawn || !drawn).collect();
         all.sort_by_key(|w| std::cmp::Reverse(w.text().get(lang).chars().count()));
-        for (i, four) in all.chunks(4).take(5).enumerate() {
+        all
+    };
+    let game = round.game;
+    let special = finds || odds || order.is_some();
+    for (show, drawn) in [(false, false), (true, false), (false, true), (true, true)] {
+        if drawn && game == path::Game::Catch {
+            continue;
+        }
+        let all = sorted(if show { book.to() } else { book.from() }, drawn);
+        for (i, four) in all.chunks(4).take(if special { 2 } else { 5 }).enumerate() {
             let (right, word) = (i % 4, four[i % 4]);
             let cue = Cue::Hear(word.id.clone());
             round.tasks.push(Task::Pick { word, cue, options: four.to_vec(), right, target: show });
+        }
+    }
+    for drawn in [false, true] {
+        let all = sorted(book.to(), drawn);
+        if odds {
+            let four = |(i, f): (usize, &[&'static Word])| Task::Odd { options: f.to_vec(), right: i % 4 };
+            round.tasks.extend(all.chunks(4).take(3).enumerate().map(four));
+        }
+        if finds && drawn {
+            round.tasks.extend(all.chunks(8).take(3).map(|f| Task::Find { word: f[3], among: f.to_vec() }));
+        }
+        if let (Some(order), true) = (order, drawn) {
+            let own = order.items.iter().filter_map(|i| a1().word(&i.word));
+            let shelf = own.chain(all.iter().copied()).take(6).collect();
+            round.tasks.push(Task::Serve { order, shelf });
         }
     }
 }
@@ -1008,6 +1040,8 @@ fn give(
         // The one who asked is the happiest about it, and the other one shares it.
         let own = p.second == r.roles.taker().0;
         p.act = Some(match (right, near) {
+            // Hands reach for what comes, and now and then there is a cheer.
+            (true, _) if own && r.exercise != Exercise::Catch && !outcome.combo.is_multiple_of(3) => "take",
             (true, _) if own => "cheer",
             (true, _) => "nod",
             (_, true) => "shake-head",
@@ -1151,20 +1185,39 @@ fn bubble(
     mut all: Query<(&Bubble, &mut Node, &ComputedNode)>,
 ) {
     let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
+    // Heads with their hats, which nothing may cover.
+    let head = |p: &Person| {
+        let at = here.spot(p.second).translation + Vec3::Y * (tall(p.who) - 0.26);
+        covers(at, Vec2::new(0.24, 0.29), eye, w.size(), ui.0)
+    };
+    let heads: Vec<Rect> = people.iter().filter_map(head).collect();
     for (b, mut n, size) in &mut all {
         let who = people.iter().find(|p| Some(p.who) == b.who).or_else(|| people.iter().find(|p| !p.second));
-        let high = who.map_or(1.2, |p| tall(p.who));
-        let at = here.spot(who.is_some_and(|p| p.second)).translation;
-        let side = eye.1.right().as_vec3();
-        let Some(beside) = on_screen(at + side * 0.36 + Vec3::Y * (high - 0.09), eye, w.size()) else { continue };
-        let Some(over) = on_screen(at - side * 0.1 + Vec3::Y * (high + 0.21), eye, w.size()) else { continue };
+        let Some(own) = who.and_then(head) else { continue };
         let size = size.size() * size.inverse_scale_factor();
-        let edge = w.size() / ui.0 - size - 10.0;
-        // A wide one goes over the head, never in front of the face.
-        let at = if beside.x / ui.0 > edge.x { over } else { beside };
-        let at = (at / ui.0 - Vec2::new(0.0, size.y)).clamp(Vec2::splat(10.0), edge.max(Vec2::splat(10.0)));
+        let at = beside(own, size, &heads, w.size() / ui.0);
         (n.left, n.top) = (px(at.x), px(at.y));
     }
+}
+
+/// Where a bubble goes: to the right of the head, over it, or to the left, and if somebody is there, over all.
+fn beside(own: Rect, size: Vec2, heads: &[Rect], screen: Vec2) -> Vec2 {
+    const EDGE: f32 = 10.0;
+    let clear = |at: &Vec2| {
+        let r = Rect::from_corners(*at, *at + size).inflate(3.0);
+        let inside = at.x >= EDGE && at.x + size.x <= screen.x - EDGE && at.y >= EDGE;
+        inside && heads.iter().all(|h| r.intersect(*h).is_empty())
+    };
+    let right = Vec2::new(own.max.x - 2.0, own.min.y + own.height() * 0.30 - size.y);
+    let over = Vec2::new(own.center().x - 12.0, own.min.y - size.y - 6.0);
+    let left = Vec2::new(own.min.x + 2.0 - size.x, right.y);
+    let fits = |at: Vec2| Vec2::new(at.x.clamp(EDGE, (screen.x - EDGE - size.x).max(EDGE)), at.y);
+    // Over the head, but away from the neighbour.
+    let aside = Vec2::new(own.center().x + 14.0 - size.x, over.y);
+    let all = [right, over, fits(over), left, aside, fits(aside), fits(left)];
+    let top = heads.iter().map(|h| h.min.y).fold(own.min.y, f32::min);
+    let high = fits(Vec2::new(over.x, (top - size.y - 6.0).max(EDGE)));
+    all.into_iter().find(clear).unwrap_or(high)
 }
 
 /// From 0 to 1 and back, for what hops.
@@ -1194,6 +1247,24 @@ mod tests {
         assert_eq!(named(&args("", Some("u05"), Some(2)), "harbour"), Some(Goal::Stage("u05", 1)));
         assert_eq!(named(&args("exam", None, None), "harbour"), Some(Goal::Exam));
         assert_eq!(named(&args("counter", Some("u01"), None), "harbour"), None);
+    }
+
+    #[test]
+    fn a_bubble_never_covers_a_face() {
+        let head = |x: f32, y: f32| Rect::from_center_half_size(Vec2::new(x, y), Vec2::new(48.0, 58.0));
+        let screen = Vec2::new(390.0, 845.0);
+        for size in [Vec2::new(110.0, 60.0), Vec2::new(270.0, 110.0)] {
+            for heads in [
+                vec![head(140.0, 260.0)],
+                vec![head(140.0, 300.0), head(250.0, 240.0)],
+                vec![head(260.0, 300.0), head(120.0, 250.0)],
+            ] {
+                let at = beside(heads[0], size, &heads, screen);
+                let r = Rect::from_corners(at, at + size);
+                assert!(heads.iter().all(|h| r.intersect(*h).is_empty()), "{size} {heads:?}: {at}");
+                assert!(at.min_element() >= 10.0 && r.max.x <= 380.0, "{size}: {at}");
+            }
+        }
     }
 
     #[test]

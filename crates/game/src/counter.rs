@@ -10,7 +10,7 @@ use crate::{
     stage::{Bell, Here},
     table::{self, Prop, places},
     things::{Bounce, Flies, Toys},
-    touch::{Nametag, Touchable, Touched, name},
+    touch::{Hangs, Nametag, Touchable, Touched, name},
     ui::{CORAL, Fonts, INK, PAPER, SUN},
     voice::Effect,
 };
@@ -43,7 +43,9 @@ struct Count(usize);
 const TRAY: usize = 100;
 const BELL: usize = 101;
 /// How large things are on the tray.
-const SMALL: f32 = 0.60;
+const SMALL: f32 = 0.66;
+/// And how large on the shelf.
+const LARGE: f32 = 1.2;
 /// The most of one thing on the tray, as in the rules.
 const LAYER: usize = 10;
 
@@ -91,19 +93,23 @@ fn asked(
     if on.0 != Exercise::Counter {
         return;
     }
-    gaze.want = table::shot(&here, &running.roles.all(), running.shape);
     running.comes = 1.5;
     let Some((_, shelf)) = serve(&running) else { return };
     let spots = places(&here, shelf.len());
+    let edge = [here.tray() + Vec3::new(0.40, 0.0, 0.22), here.tray() + Vec3::new(-0.20, 0.0, 0.22)];
+    let all: Vec<Vec3> = spots.iter().chain(&edge).copied().collect();
+    gaze.want = table::shot(&here, &running.roles.all(), running.shape, &all, Vec2::new(0.24, 0.40));
     for (n, (word, at)) in shelf.iter().zip(&spots).enumerate() {
-        let to = Transform::from_translation(*at).with_rotation(Quat::from_rotation_y((n as f32 * 2.4).sin() * 0.3));
-        let touch = Touchable { row: usize::from(n >= shelf.len() / 2), ..Touchable::new(n, 0.15) };
+        let to = Transform::from_translation(*at)
+            .with_rotation(Quat::from_rotation_y((n as f32 * 2.4).sin() * 0.3))
+            .with_scale(Vec3::splat(LARGE));
+        let touch = Touchable { row: usize::from(n >= shelf.len() / 2), ..Touchable::new(n, 0.15 * LARGE) };
         let e = toys
             .word(&mut commands, &word.id, to)
             .with_child(toys.shadow())
             .insert((OfTask, Prop, Offered(n), touch, Flies::down(to, 0.25 + n as f32 * 0.08)))
             .id();
-        let count = name(&mut commands, &fonts, Nametag::over(e, &touch), "", SUN, INK);
+        let count = name(&mut commands, &fonts, Nametag::on(e, &touch, Hangs::Below), "", SUN, INK);
         commands.entity(count).insert(Count(n));
     }
     let tray = Transform::from_translation(here.tray());
@@ -144,7 +150,8 @@ fn touched(
     }
     let Some(word) = serve(&running).map(|(_, all)| all.get(on.n).copied()) else { return };
     people.iter_mut().for_each(|mut p| p.look = Some(on.at));
-    commands.entity(on.thing).insert(Bounce::new(Vec3::ONE, 0.35));
+    let size = if on.n < TRAY { LARGE } else { 1.0 };
+    commands.entity(on.thing).insert(Bounce::new(Vec3::splat(size), 0.35));
     let Some(play) = running.play.as_mut() else { return };
     match on.n {
         BELL => {
@@ -225,7 +232,7 @@ fn came(
                     .find(|w| w.id == *word)
                     .map_or(String::new(), |w| format!("{}\n{}", w.text().get(book.to()), w.text().get(book.from())));
                 if out.mark == Mark::Wrong {
-                    name(&mut commands, &fonts, Nametag::over(e, touch), &text, CORAL, PAPER);
+                    name(&mut commands, &fonts, Nametag::on(e, touch, Hangs::Below), &text, CORAL, PAPER);
                 }
             }
         }

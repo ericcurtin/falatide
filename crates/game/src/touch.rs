@@ -7,7 +7,7 @@ use crate::{
     insets::Insets,
     labels,
     things::{Bounce, Flies},
-    ui::{Fonts, INK, PAPER, Tap, label, press},
+    ui::{Fonts, Tap, label, press},
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 
@@ -15,8 +15,8 @@ use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Touchable {
     pub n: usize,
-    /// Half its height, and how far its middle is above its origin.
-    pub half: f32,
+    /// Half its width and height, and how far its middle is above its origin.
+    pub half: Vec2,
     pub up: f32,
     /// Keys go from thing to thing in this order: row, then across.
     pub row: usize,
@@ -25,7 +25,7 @@ pub struct Touchable {
 impl Touchable {
     /// Something that stands on its origin.
     pub fn new(n: usize, half: f32) -> Self {
-        Touchable { n, half, up: half, row: 0 }
+        Touchable { n, half: Vec2::splat(half), up: half, row: 0 }
     }
 }
 
@@ -37,24 +37,28 @@ pub struct Touched {
     pub at: Vec3,
 }
 
-/// A name that hangs over a thing, or is written on it.
+/// Where a name is on its thing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hangs {
+    Over,
+    /// Written on it.
+    Inside,
+    /// At its feet.
+    Below,
+}
+
+/// A name that belongs to a thing.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct Nametag {
     pub on: Entity,
-    pub half: f32,
-    pub up: f32,
-    /// In the middle of the thing and not above it.
-    pub inside: bool,
+    half: Vec2,
+    up: f32,
+    hangs: Hangs,
 }
 
 impl Nametag {
-    pub fn over(on: Entity, touch: &Touchable) -> Self {
-        Nametag { on, half: touch.half, up: touch.up, inside: false }
-    }
-
-    /// Written on it.
-    pub fn inside(self) -> Self {
-        Nametag { inside: true, ..self }
+    pub fn on(on: Entity, touch: &Touchable, hangs: Hangs) -> Self {
+        Nametag { on, half: touch.half, up: touch.up, hangs }
     }
 }
 
@@ -73,15 +77,15 @@ impl Plugin for TouchPlugin {
 }
 
 /// What a thing covers of the screen, in pixels of the interface.
-fn covers(at: Vec3, half: f32, eye: (&Camera, &GlobalTransform), screen: Vec2, unit: f32) -> Option<Rect> {
+pub fn covers(at: Vec3, half: Vec2, eye: (&Camera, &GlobalTransform), screen: Vec2, unit: f32) -> Option<Rect> {
     let middle = on_screen(at, eye, screen)?;
-    let r = (on_screen(at + eye.1.right().as_vec3() * half, eye, screen)? - middle).length();
-    Some(Rect::from_center_half_size(middle / unit, Vec2::splat(r / unit)))
+    let meter = (on_screen(at + eye.1.right().as_vec3() * 0.1, eye, screen)? - middle).length() * 10.0;
+    Some(Rect::from_center_half_size(middle / unit, half * meter / unit))
 }
 
 /// The thing that a finger means: the one it is on, or the nearest within reach.
 fn meant(all: &[(usize, Rect)], p: Vec2, reach: f32) -> Option<usize> {
-    let far = |r: &Rect| (p - r.center()).length() / (r.half_size().x + reach);
+    let far = |r: &Rect| ((p - r.center()).abs() / (r.half_size() + reach)).max_element();
     let near = all.iter().map(|(i, r)| (far(r), *i)).min_by(|a, b| a.0.total_cmp(&b.0))?;
     (near.0 <= 1.0).then_some(near.1)
 }
@@ -152,7 +156,8 @@ fn touch(
 
 /// Hangs a name on a thing until the next task.
 pub fn name(commands: &mut Commands, fonts: &Fonts, tag: Nametag, text: &str, back: Color, ink: Color) -> Entity {
-    let size = if tag.inside { labels::letters(text) } else { labels::letters(text).min(18.0) };
+    let inside = tag.hangs == Hangs::Inside;
+    let size = if inside { labels::letters(text) } else { labels::letters(text).min(18.0) };
     let mut e = commands.spawn((
         OfTask,
         tag,
@@ -162,23 +167,18 @@ pub fn name(commands: &mut Commands, fonts: &Fonts, tag: Nametag, text: &str, ba
             position_type: PositionType::Absolute,
             left: px(0),
             top: px(0),
-            max_width: px(labels::WIDEST),
-            padding: if tag.inside { UiRect::ZERO } else { UiRect::axes(px(12), px(6)) },
+            max_width: px(if inside { labels::WIDEST } else { labels::WIDEST - 14.0 }),
+            padding: if inside { UiRect::ZERO } else { UiRect::axes(px(12), px(6)) },
             border_radius: BorderRadius::all(px(14)),
             ..default()
         },
         Visibility::Hidden,
     ));
-    if !tag.inside {
+    if !inside {
         e.insert(crate::ui::paper(back));
     }
     e.with_child((label(text, &fonts.bold, size, ink), TextLayout::justify(Justify::Center)));
     e.id()
-}
-
-/// A plain name in ink on paper.
-pub fn named(commands: &mut Commands, fonts: &Fonts, tag: Nametag, text: &str) -> Entity {
-    name(commands, fonts, tag, text, PAPER, INK)
 }
 
 /// Names follow their things. Neighbours in a row do not cover each other.
@@ -188,6 +188,7 @@ fn hang(
     windows: Query<&Window, With<PrimaryWindow>>,
     eye: Query<(&Camera, &GlobalTransform), With<Eye>>,
     things: Query<&GlobalTransform>,
+    flights: Query<&Flies>,
     mut tags: Query<(Entity, &Nametag, &ComputedNode, &mut UiTransform, &mut Visibility)>,
 ) {
     if tags.is_empty() {
@@ -195,7 +196,9 @@ fn hang(
     }
     let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
     let screen = w.size() / ui.0;
-    let mut there: Vec<(Entity, Rect, bool)> = Vec::new();
+    // How large a thing will be once it is there.
+    let scale = |e: Entity| flights.get(e).map_or(0.2, |f| f.to.scale.x.max(f.from.scale.x));
+    let mut there: Vec<(Entity, Rect, Hangs)> = Vec::new();
     for (e, tag, size, mut place, mut seen) in &mut tags {
         let Ok(at) = things.get(tag.on) else {
             commands.entity(e).despawn();
@@ -203,16 +206,22 @@ fn hang(
         };
         let size = size.size() * size.inverse_scale_factor();
         let Some(r) = covers(at.translation() + Vec3::Y * tag.up, tag.half, eye, w.size(), ui.0) else { continue };
-        if tag.inside && size.x > 1.0 {
-            // What is written on a card stays on it.
-            place.scale = Vec2::splat((r.width() * 1.1 / size.x).min(1.0));
+        if tag.hangs == Hangs::Inside && size.x > 1.0 {
+            // What is written on a board stays on it.
+            let k = (r.size() * Vec2::new(0.90, 0.92) / size).min_element().min(1.0);
+            place.scale = Vec2::splat(k);
         }
-        let middle = if tag.inside { r.center() } else { Vec2::new(r.center().x, r.min.y - 3.0 - size.y / 2.0) };
+        let middle = match tag.hangs {
+            Hangs::Inside => r.center(),
+            Hangs::Over => Vec2::new(r.center().x, r.min.y - 3.0 - size.y / 2.0),
+            Hangs::Below => Vec2::new(r.center().x, r.max.y + 1.0 + size.y / 2.0),
+        };
         let edge = size / 2.0 + 6.0;
         let middle = middle.clamp(edge, (screen - edge).max(edge));
-        there.push((e, Rect::from_center_size(middle, size), tag.inside));
-        // Nothing is known about its size in the first frame.
-        seen.set_if_neq(if size.x > 1.0 { Visibility::Inherited } else { Visibility::Hidden });
+        there.push((e, Rect::from_center_size(middle, size), tag.hangs));
+        // Nothing is known about its size in the first frame, and what is still on its way has no name.
+        let there = size.x > 1.0 && at.scale().x > 0.7 * scale(tag.on);
+        seen.set_if_neq(if there { Visibility::Inherited } else { Visibility::Hidden });
     }
     apart(&mut there);
     for (e, r, _) in there {
@@ -223,15 +232,15 @@ fn hang(
 }
 
 /// Moves names that would cover each other up, the ones further away first.
-fn apart(all: &mut [(Entity, Rect, bool)]) {
+fn apart(all: &mut [(Entity, Rect, Hangs)]) {
     all.sort_by(|a, b| b.1.max.y.total_cmp(&a.1.max.y).then(a.1.min.x.total_cmp(&b.1.min.x)));
     for i in 1..all.len() {
-        if all[i].2 {
+        if all[i].2 != Hangs::Over {
             continue;
         }
         for k in 0..i {
             let hit = all[i].1.inflate(1.5).intersect(all[k].1);
-            if !hit.is_empty() && !all[k].2 {
+            if !hit.is_empty() && all[k].2 != Hangs::Inside {
                 let up = all[i].1.max.y - all[k].1.min.y + 3.0;
                 all[i].1.min.y -= up;
                 all[i].1.max.y -= up;
@@ -258,7 +267,7 @@ mod tests {
     fn names_side_by_side_do_not_cover_each_other() {
         let mut world = World::new();
         let mut at = |x: f32, wide: f32| {
-            (world.spawn_empty().id(), Rect::from_center_size(Vec2::new(x, 300.0), Vec2::new(wide, 32.0)), false)
+            (world.spawn_empty().id(), Rect::from_center_size(Vec2::new(x, 300.0), Vec2::new(wide, 32.0)), Hangs::Over)
         };
         let mut all = [at(60.0, 110.0), at(150.0, 120.0), at(240.0, 90.0), at(330.0, 100.0)];
         apart(&mut all);

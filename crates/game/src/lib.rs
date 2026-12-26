@@ -5,14 +5,15 @@
 
 mod args;
 mod arrival;
+mod boards;
 mod book;
 mod camera;
-mod cards;
 mod catch;
 mod clock;
 mod counter;
 mod curtain;
 mod download;
+mod faults;
 mod festival;
 mod frame;
 mod insets;
@@ -26,6 +27,7 @@ mod passes;
 mod person;
 mod stage;
 mod table;
+mod take;
 mod things;
 mod threads;
 mod touch;
@@ -152,10 +154,11 @@ pub fn run() -> AppExit {
         .add_plugins((
             touch::TouchPlugin,
             table::TablePlugin,
-            cards::CardsPlugin,
+            take::TakePlugin,
             lookout::LookoutPlugin,
             counter::CounterPlugin,
             odd::OddPlugin,
+            faults::FaultsPlugin,
         ));
     passes::few(&mut app);
     if camera::PHONE {

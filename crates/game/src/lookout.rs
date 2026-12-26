@@ -10,7 +10,7 @@ use crate::{
     stage::Here,
     table::{Prop, places},
     things::{Bounce, Flies, Toys},
-    touch::{Nametag, Touchable, Touched, name},
+    touch::{Hangs, Nametag, Touchable, Touched, name},
     ui::{CORAL, Fonts, PAPER, SEA},
 };
 use bevy::prelude::*;
@@ -135,7 +135,7 @@ fn came(
     let chosen = if let Answer::Choose(n) = on.answer { Some(n) } else { None };
     for (e, t, at, touch) in &things {
         let w = among[t.0];
-        let tag = Nametag::over(e, touch);
+        let tag = Nametag::on(e, touch, Hangs::Over);
         let both = format!("{}\n{}", w.text().get(book.to()), w.text().get(book.from()));
         if w.id == word.id {
             if on.outcome.mark == Mark::Wrong {
