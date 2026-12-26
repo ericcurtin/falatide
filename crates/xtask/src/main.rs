@@ -3,6 +3,7 @@
 
 mod android;
 mod assets;
+mod cast;
 mod check;
 mod fetch;
 mod icon;

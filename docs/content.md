@@ -39,7 +39,7 @@ twelve directions come from one source. `cargo test -p falatide-core` names ever
   least one line, most in two. `point` names the grammar point shown, with at least five lines each.
 - `orders`: something a customer asks for; `items` are drawn words with a count.
 - `notices`: a short sign, message, menu or announcement with one question and two wrong answers.
-  `heard = true` plays it without showing it. The question is asked in the player's own language.
+  `heard = true` plays it without showing it. `who` names the person who signs or says it. The question is asked in the player's own language.
 - `talk`: a conversation of six to nine steps. Every choice is correct language and plausible to
   pick; choices differ in what happens next, and at least two endings differ, one of them `great`.
   Something mildly funny should happen on the way.

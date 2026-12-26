@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Voice packs: the texts to record, packing the recordings, and downloading finished packs.
 
-use crate::{fetch, read, root, write, Result};
+use crate::{cast, fetch, read, root, write, Result};
 use falatide_core::{
-    content::{a1, spoken, Unit, Who},
+    content::{a1, spoken},
     voice::{Voices, MAGIC, RATE},
     Lang,
 };
@@ -15,9 +15,9 @@ use std::{
 
 pub fn list() -> Result {
     for unit in &a1().units {
-        let who = speakers(unit);
+        let who = cast::speakers(unit);
         for (id, text) in spoken(unit) {
-            let who = who.get(&id).map(|w| format!("{w:?}").to_lowercase()).unwrap_or_default();
+            let who = who.get(&id).map(|w| cast::name(*w)).ok_or_else(|| format!("nobody speaks {id}"))?;
             for lang in Lang::ALL {
                 println!("{id}\t{}\t{}\t{who}", lang.key(), text.get(lang));
             }
@@ -26,19 +26,9 @@ pub fn list() -> Result {
     Ok(())
 }
 
-fn speakers(unit: &Unit) -> HashMap<String, Who> {
-    let mut out = HashMap::new();
-    out.extend(unit.lines.iter().filter_map(|l| Some((l.id.clone(), l.who?))));
-    out.extend(unit.orders.iter().map(|o| (o.id.clone(), o.who)));
-    for step in &unit.talk.steps {
-        let id = format!("{}-t-{}", unit.id, step.id);
-        out.extend((0..step.choices.len()).map(|i| (format!("{id}{i}"), Who::You)));
-        out.insert(id, step.who);
-    }
-    out
-}
-
+/// A clip may be missing: the game then shows the text, which is better than somebody else's voice.
 pub fn pack(dir: &Path) -> Result {
+    let mut sums = BTreeMap::new();
     for lang in Lang::ALL {
         let from = dir.join(lang.key());
         if !from.is_dir() {
@@ -73,11 +63,16 @@ pub fn pack(dir: &Path) -> Result {
             write(&list, (missing.join("\n") + "\n").as_bytes())?;
         }
         write(&file(lang), &bytes)?;
+        sums.insert(lang, fetch::sum(&file(lang)).unwrap_or_default());
         let voices = Voices::open(bytes).ok_or("the new pack does not open")?;
         for key in clips.keys() {
             let (id, slow) = key.strip_suffix('~').map_or((key.as_str(), false), |id| (id, true));
             voices.clip(id, slow).ok_or_else(|| format!("{key} does not decode"))?;
         }
+    }
+    let made = dir.join("made.tsv");
+    if made.is_file() {
+        cast::record(&made, &sums)?;
     }
     Ok(())
 }

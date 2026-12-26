@@ -132,6 +132,9 @@ pub struct Order {
 #[serde(deny_unknown_fields)]
 pub struct Notice {
     pub id: String,
+    /// Who wrote or says it. Without anybody the calm voice of `you` reads it.
+    #[serde(default)]
+    pub who: Option<Who>,
     /// Heard and not shown.
     #[serde(default)]
     pub heard: bool,

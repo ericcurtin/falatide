@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: Apache-2.0
+# Who speaks with which voice. A person has the same sex as the voice, in every language, and nobody shares one.
+# `you` is the player, who can be anybody, and reads what nobody signs. A person without a voice in a language is shown as text.
+
+[lia]
+sex = "female"
+
+[lia.pt]
+voice = "Paola"
+sex = "female"
+source = "Open Home Foundation voice datasets, it_IT-paola, https://github.com/OHF-Voice/voice-datasets"
+licence = "CC0-1.0"
+model = "Sopro V2 turbo, Apache-2.0"
+
+[rosa]
+sex = "female"
+
+[marta]
+sex = "female"
+
+[marta.en]
+voice = "ljspeech"
+sex = "female"
+source = "LJ Speech, https://keithito.com/LJ-Speech-Dataset/"
+licence = "public domain"
+model = "Piper, voice under the same licence"
+
+[marta.pt]
+voice = "Anna"
+sex = "female"
+source = "Open Home Foundation voice datasets, hu_HU-anna, https://github.com/OHF-Voice/voice-datasets"
+licence = "CC0-1.0"
+model = "Sopro V2 turbo, Apache-2.0"
+
+[nuno]
+sex = "male"
+
+[nuno.pt]
+voice = "tugão"
+sex = "male"
+source = "Open Home Foundation voice datasets, pt_PT-tugao, https://github.com/OHF-Voice/voice-datasets"
+licence = "CC0-1.0"
+model = "Sopro V2 turbo, Apache-2.0"
+
+[nuno.br]
+voice = "faber"
+sex = "male"
+source = "Open Home Foundation voice datasets, pt_BR-faber, https://github.com/OHF-Voice/voice-datasets"
+licence = "CC0-1.0"
+model = "Piper, voice under the same licence"
+
+[teo]
+sex = "male"
+
+[bruno]
+sex = "male"
+
+[bruno.br]
+voice = "cadu"
+sex = "male"
+source = "Open Home Foundation voice datasets, pt_BR-cadu, https://github.com/OHF-Voice/voice-datasets"
+licence = "CC0-1.0"
+model = "Piper, voice under the same licence"
+
+[bruno.es]
+voice = "davefx"
+sex = "male"
+source = "Open Home Foundation voice datasets, es_ES-dave, https://github.com/OHF-Voice/voice-datasets"
+licence = "CC0-1.0"
+model = "Piper, voice under the same licence"
+
+[you]
+sex = "any"

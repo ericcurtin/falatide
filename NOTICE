@@ -18,17 +18,18 @@ Models, music and sounds
 Voices
   The recorded words and sentences were made with these voice models. The packages contain only the
   sound, not the models or the software that ran them.
-    European Portuguese   Sopro V2 turbo by Samuel Vitorino           Apache-2.0
-      Lia                 after recordings of "Anna", a grown woman,
-                          changed to sound like a child               CC0-1.0
-      everybody else      after recordings of "tugão"                 CC0-1.0
-                          a few clips: pt_PT-tugão-medium             CC0-1.0
-    Brazilian Portuguese  pt_BR-faber-medium and pt_BR-cadu-medium    CC0-1.0
-    Spanish               es_ES-davefx-medium                         CC0-1.0
-    English               en_US-ljspeech-medium                       public domain
-  Models: https://huggingface.co/rhasspy/piper-voices
-          https://huggingface.co/samuel-vitorino/sopro-v2-turbo
-  Recordings of Anna and tugão: https://github.com/OHF-Voice/voice-datasets
+    Sopro V2 turbo by Samuel Vitorino, speaking after recordings of       Apache-2.0
+      readers of LibriTTS-R by Yuma Koizumi and others (new speech         CC BY 4.0
+      was made after them; the recordings are not in the packages)
+      volunteers of the Open Home Foundation voice datasets                CC0-1.0
+    Piper voices faber and cadu (Brazilian Portuguese), davefx (Spanish)   CC0-1.0
+    Piper voice ljspeech (English)                                         public domain
+  Which person of the game has which voice is in content/cast.toml.
+  Models: https://huggingface.co/samuel-vitorino/sopro-v2-turbo
+          https://huggingface.co/rhasspy/piper-voices
+  Recordings: https://www.openslr.org/141/
+              https://github.com/OHF-Voice/voice-datasets
+  Licence of LibriTTS-R: https://creativecommons.org/licenses/by/4.0/
 
 Models, pictures and sounds
   Made for Falatide by the programs in this repository, unless this file names another source.

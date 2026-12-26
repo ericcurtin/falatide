@@ -66,7 +66,7 @@ orders = []
 
 notices = [
   { id = "u01-n1", text = { en = "Welcome to the beach! Good morning!", pt = "Bem-vindos à praia! Bom dia!", br = "Bem-vindos à praia! Bom dia!", es = "¡Bienvenidos a la playa! ¡Buenos días!" }, ask = { en = "Where does the sign stand?", pt = "Onde está a placa?", br = "Onde está a placa?", es = "¿Dónde está el cartel?" }, right = { en = "At the beach", pt = "Na praia", br = "Na praia", es = "En la playa" }, wrong = [{ en = "On a boat", pt = "Num barco", br = "Em um barco", es = "En un barco" }, { en = "In a shell", pt = "Numa concha", br = "Em uma concha", es = "En una concha" }] },
-  { id = "u01-n2", heard = true, text = { en = "Good afternoon! My name is Nuno. Welcome!", pt = "Boa tarde! O meu nome é Nuno. Bem-vindos!", br = "Boa tarde! Meu nome é Nuno. Bem-vindos!", es = "¡Buenas tardes! Mi nombre es Nuno. ¡Bienvenidos!" }, ask = { en = "Who is speaking?", pt = "Quem está a falar?", br = "Quem está falando?", es = "¿Quién habla?" }, right = { en = "Nuno", pt = "O Nuno", br = "O Nuno", es = "Nuno" }, wrong = [{ en = "Marta", pt = "A Marta", br = "A Marta", es = "Marta" }, { en = "Lia", pt = "A Lia", br = "A Lia", es = "Lia" }] },
+  { id = "u01-n2", who = "nuno", heard = true, text = { en = "Good afternoon! My name is Nuno. Welcome!", pt = "Boa tarde! O meu nome é Nuno. Bem-vindos!", br = "Boa tarde! Meu nome é Nuno. Bem-vindos!", es = "¡Buenas tardes! Mi nombre es Nuno. ¡Bienvenidos!" }, ask = { en = "Who is speaking?", pt = "Quem está a falar?", br = "Quem está falando?", es = "¿Quién habla?" }, right = { en = "Nuno", pt = "O Nuno", br = "O Nuno", es = "Nuno" }, wrong = [{ en = "Marta", pt = "A Marta", br = "A Marta", es = "Marta" }, { en = "Lia", pt = "A Lia", br = "A Lia", es = "Lia" }] },
 ]
 
 [talk]
