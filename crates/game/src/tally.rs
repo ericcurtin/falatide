@@ -10,6 +10,7 @@ use bevy::{
     camera::visibility::ViewVisibility,
     mesh::{morph::MorphWeights, skinning::SkinnedMesh},
     pbr::MeshMaterial3d,
+    platform::collections::HashMap,
     prelude::*,
 };
 
@@ -31,6 +32,8 @@ struct Sums {
     texts: f32,
     moved: f32,
     most: (usize, usize),
+    /// How many triangles a mesh has, noted when it comes: later only the graphics card may know it.
+    known: HashMap<AssetId<Mesh>, usize>,
     /// What was in the picture with the most meshes: names, how often, and thousands of triangles.
     list: Vec<(String, usize, usize)>,
 }
@@ -46,7 +49,7 @@ impl Plugin for TallyPlugin {
 fn count(
     scene: Res<State<Scene>>,
     exercise: Res<State<Exercise>>,
-    meshes: Res<Assets<Mesh>>,
+    (meshes, mut news): (Res<Assets<Mesh>>, MessageReader<AssetEvent<Mesh>>),
     seen: Query<(Entity, &Mesh3d, &ViewVisibility, Has<SkinnedMesh>)>,
     (names, parents): (Query<&Name>, Query<&ChildOf>),
     clear: Query<&ViewVisibility, Or<(With<MeshMaterial3d<Glass>>, With<MeshMaterial3d<Shade>>)>>,
@@ -59,6 +62,17 @@ fn count(
 ) {
     let at = (*scene.get(), *exercise.get());
     let s = &mut *sums;
+    for e in news.read() {
+        match e {
+            AssetEvent::Added { id } | AssetEvent::Modified { id } => {
+                if let Some(Ok(corners)) = meshes.get(*id).map(|m| m.try_indices()) {
+                    s.known.insert(*id, corners.len() / 3);
+                }
+            }
+            AssetEvent::Removed { id } => _ = s.known.remove(id),
+            _ => {}
+        }
+    }
     if s.at != Some(at) || s.pictures >= 600.0 {
         if let Some(at) = s.at.filter(|_| s.pictures > 20.0) {
             let each = |v: f32| v / s.pictures;
@@ -85,7 +99,7 @@ fn count(
             let all: Vec<_> = all.iter().map(|(name, n, t)| format!("{name} {n}/{t}")).collect();
             info!("most {at:?}: {}", all.join(", "));
         }
-        *s = Sums { at: Some(at), ..default() };
+        *s = Sums { at: Some(at), known: std::mem::take(&mut s.known), ..default() };
     }
     let (mut n, mut triangles, mut skinned) = (0, 0, 0);
     let mut different = Vec::new();
@@ -93,8 +107,7 @@ fn count(
         n += 1;
         skinned += usize::from(bones);
         different.push(mesh.id());
-        let corners = meshes.get(mesh).and_then(|m| m.indices().map(|i| i.len()));
-        triangles += corners.unwrap_or(0) / 3;
+        triangles += s.known.get(&mesh.id()).copied().unwrap_or(0);
     }
     different.sort_unstable();
     different.dedup();
@@ -114,7 +127,7 @@ fn count(
         for (e, mesh, ..) in seen.iter().filter(|m| m.2.get()) {
             let own = std::iter::once(e).chain(parents.iter_ancestors(e)).find_map(|e| names.get(e).ok());
             let name = own.map_or("nameless", |n| n.as_str());
-            let count = meshes.get(mesh).and_then(|m| m.indices().map(|i| i.len())).unwrap_or(0) / 3;
+            let count = s.known.get(&mesh.id()).copied().unwrap_or(0);
             match s.list.iter_mut().find(|l| l.0 == name) {
                 Some(l) => (l.1, l.2) = (l.1 + 1, l.2 + count),
                 None => s.list.push((name.to_string(), 1, count)),

@@ -10,6 +10,7 @@ use bevy::{
             VecReader,
         },
     },
+    gltf::{Gltf, GltfLoaderSettings},
     image::{CompressedImageFormatSupport, CompressedImageFormats},
     prelude::*,
     reflect::TypePath,
@@ -34,6 +35,13 @@ pub fn there(path: &str) -> bool {
     }
     #[cfg(not(target_os = "android"))]
     Path::new(&crate::assets()).join(path).is_file()
+}
+
+/// Loads a model. Only the graphics card needs its shapes, above all those of the faces, so the other memory is given
+/// back.
+pub fn model(server: &AssetServer, path: String) -> Handle<Gltf> {
+    let settings = |s: &mut GltfLoaderSettings| s.load_meshes = RenderAssetUsages::RENDER_WORLD;
+    server.load_builder().with_settings(settings).load(path)
 }
 
 /// Reads the assets in `folder`.

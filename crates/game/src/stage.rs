@@ -11,6 +11,7 @@ use crate::{
     paint::{self, Colour, Glass, Paint, Paints, Shade, Sky, Water},
     person::{Cast, Person, tall},
     pieces::{self, Begins},
+    small,
     table::{NUNO, STEEP},
     things::Things,
     warm::{Calm, Shaders},
@@ -512,9 +513,9 @@ fn load(
 
 fn models(server: &AssetServer, place: &str) -> Models {
     Models {
-        place: server.load(format!("models/{place}.glb")),
-        parts: server.load(format!("models/{place}-parts.glb")),
-        props: server.load("models/harbour-parts.glb"),
+        place: small::model(server, format!("models/{place}.glb")),
+        parts: small::model(server, format!("models/{place}-parts.glb")),
+        props: small::model(server, "models/harbour-parts.glb".into()),
     }
 }
 

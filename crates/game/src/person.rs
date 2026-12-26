@@ -3,6 +3,7 @@
 
 use crate::{
     camera::Eye,
+    small,
     stage::{Here, Local, Shadow, host, person_files, spring},
     things::Toys,
     voice::Speech,
@@ -142,7 +143,7 @@ impl Files {
     fn new(server: &AssetServer, who: Who, place: &str) -> Self {
         let mut others = person_files(who, place);
         let name = if others.is_empty() { String::new() } else { others.remove(0) };
-        Files { now: server.load(name.clone()), name, others }
+        Files { now: small::model(server, name.clone()), name, others }
     }
 }
 
@@ -208,7 +209,7 @@ impl Cast {
 fn mend(server: Res<AssetServer>, mut cast: ResMut<Cast>) {
     for f in cast.bypass_change_detection().files.values_mut() {
         if !f.others.is_empty() && server.load_state(&f.now).is_failed() {
-            f.now = server.load(f.others.remove(0));
+            f.now = small::model(&server, f.others.remove(0));
         }
     }
 }

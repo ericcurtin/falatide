@@ -5,6 +5,7 @@
 use crate::{
     frame::{Met, OfTask, Scene},
     paint::{Paint, Paints},
+    small,
     stage::{Here, Kind, Local, Models, Shadow, chapter, spring, tree},
     ui::{CORAL, PAPER, SEA, SUN},
     voice::Effect,
@@ -37,7 +38,7 @@ impl Things {
         let all: Vec<usize> = words.into_iter().filter_map(file).collect();
         self.files.retain(|n, _| all.contains(n));
         for n in all {
-            self.files.entry(n).or_insert_with(|| server.load(format!("models/things-{n}.glb")));
+            self.files.entry(n).or_insert_with(|| small::model(server, format!("models/things-{n}.glb")));
         }
     }
 
@@ -252,6 +253,7 @@ impl Plugin for ThingsPlugin {
         app.init_resource::<Things>()
             .init_resource::<Blocks>()
             .add_systems(Startup, |server: Res<AssetServer>, mut all: ResMut<Things>| {
+                // Not only for the graphics card: planks are joined to one mesh.
                 all.pieces = server.load("models/pieces.glb");
             })
             .add_observer(met)
