@@ -31,7 +31,9 @@ pub fn Say(line: &'static Line) -> Element {
         }
         div { class: "your-turn",
             p { {tr("say.now")} }
-            div { key: "{turn}", class: "breath", style: "--time:{time}s", "aria-hidden": "true" }
+            for n in [turn()] {
+                div { key: "{n}", class: "breath", style: "--time:{time}s", "aria-hidden": "true" }
+            }
         }
         if !answered {
             p { class: "quiet center", {tr("say.how")} }

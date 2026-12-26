@@ -3,6 +3,7 @@
 
 mod app;
 mod art;
+mod auto;
 mod files;
 mod games;
 mod options;

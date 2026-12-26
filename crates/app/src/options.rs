@@ -9,6 +9,7 @@ Usage: falatide [options]
   --sample N         Start with the first N places restored. Nothing is saved.
   --screen NAME      Open on town, practise, album, me, tide or exam.
   --play N.S         Open stage S (1 to 8) of place N.
+  --auto             Play by itself, for demos.
   --from KEY         The language spoken: en, pt, br or es.
   --to KEY           The language learned.
   --theme NAME       Use light or dark for this run.
@@ -30,6 +31,7 @@ pub struct Options {
     pub screen: Option<String>,
     /// Place and stage, counted from 0.
     pub play: Option<(usize, usize)>,
+    pub auto: bool,
     pub from: Option<Lang>,
     pub to: Option<Lang>,
     pub theme: Option<Theme>,
@@ -68,6 +70,7 @@ impl Options {
         while let Some(arg) = args.next() {
             match arg.as_str() {
                 "--sample" => options.sample = args.next().and_then(|n| n.parse().ok()),
+                "--auto" => options.auto = true,
                 "--screen" => options.screen = args.next(),
                 "--play" => {
                     options.play = args.next().and_then(|s| {

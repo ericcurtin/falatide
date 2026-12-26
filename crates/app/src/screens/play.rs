@@ -74,12 +74,16 @@ pub fn Playing() -> Element {
                 div { class: "bar", role: "progressbar", "aria-valuenow": "{(part * 100.0) as u32}", "aria-valuemin": "0", "aria-valuemax": "100",
                     div { style: "transform:scaleX({part})" }
                 }
-                div { key: "{play.combo}", class: if play.combo >= 3 { "combo hot" } else { "combo" }, "aria-label": fill(tr("combo"), "n", play.combo),
-                    Glyph { icon: Icon::Flame } "{play.combo}"
+                for combo in [play.combo] {
+                    div { key: "{combo}", class: if combo >= 3 { "combo hot" } else { "combo" }, "aria-label": fill(tr("combo"), "n", combo),
+                        Glyph { icon: Icon::Flame } "{combo}"
+                    }
                 }
             }
+            // A key starts afresh only in a list, so a list of one keeps one task's state out of the next.
+            for phase in [play.phase] {
             div { key: "{play.phase:?}", class: "stage-area",
-                match play.phase {
+                match phase {
                     Phase::Intro => rsx! {
                         div { class: "intro",
                             Portrait { who: host(play.round.game), mood: Mood::Glad, class: "large" }
@@ -110,7 +114,8 @@ pub fn Playing() -> Element {
                     },
                 }
             }
-            if play.verdict.is_some() { Foot { key: "{play.phase:?}" } }
+            }
+            if play.verdict.is_some() { Foot {} }
             if *app.leaving.read() {
                 div { class: "veil",
                     div { class: "dialog", role: "alertdialog", "aria-label": tr("leave"),

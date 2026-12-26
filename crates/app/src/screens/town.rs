@@ -65,7 +65,7 @@ pub fn Town() -> Element {
                     }
                 }
             }
-            Plot { key: "{chosen}", at: chosen }
+            Plot { at: chosen }
         }
     }
 }

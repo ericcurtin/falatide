@@ -99,6 +99,12 @@ fn Root() -> Element {
     let options = use_context::<Options>();
     let mut app = use_context_provider(|| App::create(&options));
     sound::use_sound();
+    let auto = options.auto;
+    use_future(move || async move {
+        if auto {
+            crate::auto::play(app).await;
+        }
+    });
     use_future(move || async move {
         let mut events = document::eval(KEYS);
         while events.recv::<String>().await.is_ok() {
@@ -123,7 +129,7 @@ fn Root() -> Element {
     rsx! {
         div { class: if tabs { "shell with-tabs" } else { "shell" }, lang: app.save.read().settings.from.tag(),
             if *app.save_failed.read() { p { class: "alert", role: "alert", {tr("save.failed")} } }
-            main { key: "{screen:?}", class: "page",
+            main { class: "page",
                 match screen {
                     Screen::First => rsx! { First {} },
                     Screen::Town => rsx! { Town {} },
