@@ -41,7 +41,7 @@
 "back" = { en = "Back", pt = "Voltar", br = "Voltar", es = "Volver" }
 "close" = { en = "Close", pt = "Fechar", br = "Fechar", es = "Cerrar" }
 "check" = { en = "Check", pt = "Verificar", br = "Verificar", es = "Comprobar" }
-"cross" = { en = "Cross", pt = "Atravessar", br = "Atravessar", es = "Cruzar" }
+"cross" = { en = "Done", pt = "Pronto", br = "Pronto", es = "Listo" }
 "serve" = { en = "Serve", pt = "Servir", br = "Servir", es = "Servir" }
 "listen" = { en = "Listen", pt = "Ouvir", br = "Ouvir", es = "Escuchar" }
 "slowly" = { en = "Slowly", pt = "Devagar", br = "Devagar", es = "Despacio" }
@@ -69,7 +69,7 @@
 "say.now" = { en = "Now you", pt = "Agora tu", br = "Agora você", es = "Ahora tú" }
 "say.how" = { en = "How did it sound?", pt = "Como soou?", br = "Como soou?", es = "¿Cómo ha sonado?" }
 "say.again" = { en = "Try again", pt = "Tentar outra vez", br = "Tentar de novo", es = "Otra vez" }
-"say.close" = { en = "Close", pt = "Quase lá", br = "Parecido", es = "Parecido" }
+"say.close" = { en = "Almost", pt = "Quase", br = "Quase", es = "Casi" }
 "say.good" = { en = "Just like that", pt = "Tal e qual", br = "Igualzinho", es = "Igualito" }
 "hint.friend" = { en = "to a friend", pt = "entre amigos", br = "entre amigos", es = "entre amigos" }
 "hint.polite" = { en = "politely, to a stranger", pt = "com cortesia, a quem não conheces", br = "com educação, para quem você não conhece", es = "con cortesía, a alguien que no conoces" }
