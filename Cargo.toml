@@ -25,6 +25,8 @@ postcard = { version = "1", default-features = false, features = ["use-std"] }
 inherits = "release"
 lto = "thin"
 codegen-units = 1
+# Nothing catches a panic, and the tables for it are an eighth of the program.
+panic = "abort"
 
 [profile.release]
 opt-level = 3

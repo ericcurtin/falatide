@@ -20,7 +20,8 @@ use std::{io, path::Path, sync::LazyLock};
 /// Whether the light maps are those for phones. A computer can show them too, to compare: the packaging leaves them in
 /// `dist/phone-assets`, for `FALATIDE_ASSETS`.
 pub fn maps() -> bool {
-    static MAPS: LazyLock<bool> = LazyLock::new(|| Path::new(&crate::assets()).join("models/harbour-light.astc").is_file());
+    static MAPS: LazyLock<bool> =
+        LazyLock::new(|| Path::new(&crate::assets()).join("models/harbour-light.astc").is_file());
     cfg!(any(target_os = "android", target_os = "ios")) || *MAPS
 }
 

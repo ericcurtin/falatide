@@ -77,6 +77,8 @@ impl Kit {
             .env(format!("CC_{small}"), &clang)
             .env(format!("CXX_{small}"), self.bin.join(format!("{triple}{MIN_SDK}-clang++")))
             .env(format!("AR_{small}"), self.bin.join("llvm-ar"))
+            // Android wants them for all programs, but the engine is far too large to carry them for nothing.
+            .env(format!("CARGO_TARGET_{big}_RUSTFLAGS"), "-C force-unwind-tables=no")
             .args(["--example", "falatide", "--features", "android"]);
         run(&mut cargo)?;
         Ok(package::built(Some(triple)).join("examples/libfalatide.so"))
