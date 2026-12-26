@@ -102,7 +102,7 @@ def shell_horn(g):
                 z, r = z + h, r1
             wide = r
             prof += [(wide * 0.86, z + 0.015), (wide * 0.60, z + 0.055), (wide * 0.30, z + 0.090), (0.014, z + 0.120), (0, z + 0.124)]
-            g.lathe(prof, WHITE, n=20, caps=False, kind=GLAZE)
+            g.lathe(prof, WHITE, n=20, caps=False, whole=True, kind=GLAZE)
             p = np.array(prof)
             first = len(g.c) - 1
             along = np.repeat(p[:, 1], 21)
@@ -119,3 +119,73 @@ def shell_horn(g):
     g.deck(circle(0.105, 16, 0.0, 0.0, ry=0.075), 0, 0.026, TIMBER, bev=0.007, kind=WOOD)
     for x in (-0.055, 0.055):
         g.b(x, 0, 0.02, 0.022, 0.10, 0.035, TIMBER, r=0.007, kind=WOOD)
+
+
+@piece("bell")
+def bell(g):
+    """Hands an order over. The same as in the places that have their own."""
+    g.lathe([(0.075, 0), (0.078, 0.015), (0.06, 0.022)], mix(TIMBER, "#6B4630", 0.45), n=16, caps=False, kind=WOOD)
+    g.lathe([(0.066, 0.026), (0.062, 0.05), (0.04, 0.075), (0.012, 0.084), (0.012, 0.098), (0.018, 0.104), (0, 0.112)], SUNNY, n=18, caps=False, kind=METAL)
+
+
+OAK, WALNUT = mix(TIMBER, SAND, 0.28), mix(TIMBER, "#6B4630", 0.30)
+
+
+@piece("step")
+def step(g):
+    """The raised shelf at the back of a table, 1.80 by 0.36 and 0.32 high: a small piece of furniture with three arches in front."""
+    w, d, h = 0.90, 0.18, 0.32
+    g.box(-w, w, -d - 0.012, d, h - 0.034, h, OAK, r=0.012, kind=WOOD, relief="woodx")
+    g.box(-w + 0.030, w - 0.030, -d + 0.014, d - 0.012, h - 0.056, h - 0.030, WALNUT, r=0.008, skip="+z", kind=WOOD, relief="woodx")
+    # Ends and two walls between, on a foot rail.
+    for x in (-w + 0.045, -0.29, 0.29, w - 0.045):
+        g.box(x - 0.020, x + 0.020, -d + 0.022, d - 0.020, 0.0, h - 0.050, WALNUT, r=0.009, skip="+z-z", kind=WOOD, relief="woodz")
+    g.box(-w + 0.040, w - 0.040, d - 0.040, d - 0.022, 0.012, h - 0.050, mix(WALNUT, NAVY, 0.25), r=0.004, skip="+z-z-x+x", kind=WOOD, relief="woodx")
+    g.box(-w + 0.034, w - 0.034, -d + 0.016, d - 0.016, 0.0, 0.030, WALNUT, r=0.009, skip="-z", kind=WOOD, relief="woodx")
+    # Each bay has an arched rail with an inlay of sea green.
+    y = -d + 0.026
+    for a, b in ((-w + 0.065, -0.31), (-0.27, 0.27), (0.31, w - 0.065)):
+        n = 9
+        low = [(a + (b - a) * i / (n - 1), h - 0.128 + 0.072 * math.sin(PI * i / (n - 1)) ** 0.7) for i in range(n)]
+        v = [(x, y, z) for x, z in low] + [(x, y, h - 0.050) for x, _ in low]
+        g.add(v, [[i, i + 1, n + i + 1, n + i] for i in range(n - 1)], SEA, kind=WOOD, relief="woodx", face=(0, -1, 0), axis=(0, 1, 0))
+        v = [(x, yy, z) for yy in (y, y + 0.022) for x, z in low]
+        g.add(v, [[i, i + 1, n + i + 1, n + i] for i in range(n - 1)], mix(SEA, NAVY, 0.2), kind=WOOD, face=(0, 0, -1), axis=(0, 0, 1))
+
+
+def stand(g, h):
+    """A sturdy crate to stand on, 0.60 by 0.46: slats between posts, a worn step on top, holes to carry it by."""
+    a, b = 0.29, 0.22
+    slat, post = mix(TIMBER, SAND, 0.16), WALNUT
+    for i, y in enumerate((-0.157, 0.0, 0.157)):
+        g.box(-a - 0.012, a + 0.012, y - 0.0745, y + 0.0745, h - 0.030, h + 0.002 * (i - 1), g.tint(mix(slat, SAND, 0.12), 0.05), r=0.010, kind=WOOD, relief="woodx")
+    for x in (-a + 0.026, a - 0.026):
+        for y in (-b + 0.024, b - 0.024):
+            g.box(x - 0.026, x + 0.026, y - 0.024, y + 0.024, 0, h - 0.028, post, r=0.008, skip="+z-z", kind=WOOD, relief="woodz")
+    rows = max(1, round((h - 0.05) / 0.125))
+    tall = (h - 0.044) / rows
+    for k in range(rows):
+        z0, z1 = 0.014 + tall * k, 0.014 + tall * (k + 1) - 0.018
+        c = mix(slat, CORAL, 0.72) if k == rows - 1 else slat
+        for s in (-1, 1):
+            Y = sorted((s * (b + 0.010), s * (b - 0.008)))
+            g.box(-a, a, *Y, z0, z1, g.tint(c, 0.05), r=0.008, kind=WOOD, relief="woodx")
+            X = sorted((s * (a + 0.010), s * (a - 0.008)))
+            g.box(*X, -b + 0.010, b - 0.010, z0, z1, g.tint(c, 0.05), r=0.008, kind=WOOD, relief="woody")
+            for x in (-a + 0.028, a - 0.028):
+                g.ball(x, s * (b + 0.0095), (z0 + z1) / 2, (0.0085, 0.0045, 0.0085), STEEL, n=7, rings=3, rough=0, kind=METAL)
+
+
+@piece("stand-low")
+def stand_low(g):
+    stand(g, 0.20)
+
+
+@piece("stand-mid")
+def stand_mid(g):
+    stand(g, 0.36)
+
+
+@piece("stand-high")
+def stand_high(g):
+    stand(g, 0.58)

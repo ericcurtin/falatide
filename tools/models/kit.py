@@ -93,6 +93,10 @@ class Geo:
         self.charts = 0
         self.m = Matrix()
         self.zone = 0
+        # Faces made while this is set stay in the file even if no sampled ray finds them, as behind narrow joints.
+        self.forced, self.always = False, set()
+        # The same for faces that show as mere slits: they borrow the light of a neighbour and need no room in the light map.
+        self.slit, self.slits = False, set()
         self.dense = 1.0
         self.arc = 3
         self.weights = []
@@ -169,6 +173,10 @@ class Geo:
             self.relief.append(r)
             self.chart.append(base + k)
             self.group.append(self.zone)
+            if self.forced:
+                self.always.add(base + k)
+            if self.slit:
+                self.slits.add(base + k)
         self.charts += used
         self.weights += [self.dense] * used
         self.n += n
@@ -273,8 +281,9 @@ class Geo:
             good.append(f if n @ (p.mean(0) - mid) >= 0 else f[::-1])
         self.add(v, good, color, **kw)
 
-    def lathe(self, profile, color, n=16, caps=True, wobble=0.0, turn=1.0, **kw):
-        """Turns (radius, height) pairs, from the bottom up, round Z. color: one, or one for each step."""
+    def lathe(self, profile, color, n=16, caps=True, wobble=0.0, turn=1.0, whole=False, **kw):
+        """Turns (radius, height) pairs, from the bottom up, round Z. color: one, or one for each step.
+        whole: keep all steps of one paint in one piece, for those who paint the points later."""
         rings = len(profile)
         many = isinstance(color, (list, tuple)) and len(color) == rings - 1 and not isinstance(color[0], float)
         length = np.concatenate([[0], np.cumsum([math.dist(profile[i], profile[i + 1]) for i in range(rings - 1)])])
@@ -294,7 +303,7 @@ class Geo:
                 flat = lambda i: math.copysign(1, profile[i + 1][0] - profile[i][0]) * (abs(profile[i + 1][1] - profile[i][1]) < 0.5 * abs(profile[i + 1][0] - profile[i][0]))
                 runs = [[a, a + 1]]
                 for i in range(a + 1, b):
-                    if flat(i) == flat(i - 1):
+                    if whole or flat(i) == flat(i - 1):
                         runs[-1][1] = i + 1
                     else:
                         runs.append([i, i + 1])
@@ -314,7 +323,7 @@ class Geo:
                             elif profile[a + i + 1][0] < 1e-6:
                                 q = q[:3]
                             f.append(q)
-                    if flat(a):
+                    if flat(a) and not whole:
                         self.add(v, f, c, axis=(0, 0, 1), **kw)
                     else:
                         self.add(v, f, c, uv=uv, **kw)
@@ -598,7 +607,24 @@ def seen_from(mesh, eyes):
                     break
             if seen[i]:
                 break
+    if mesh.geo.always:
+        seen |= np.isin(mesh.geo.chart, list(mesh.geo.always))
     mesh.seen = seen
+
+
+def borrow_light(mesh):
+    """Gives slits that no camera was found to see, and that have no chart, the light of the nearest face that has one."""
+    lost = np.flatnonzero(np.isin(mesh.geo.chart, list(mesh.geo.slits)) & ~mesh.seen)
+    if not len(lost):
+        return
+    has = np.flatnonzero(mesh.seen)
+    middle = lambda some: np.array([mesh.v[mesh.faces[i]].mean(0) for i in some])
+    there = middle(has)
+    for i, at in zip(lost, middle(lost)):
+        far = np.linalg.norm(there - at, axis=1) + 9.0 * (mesh.fn[has] @ mesh.fn[i] < 0.3)
+        k = has[np.argmin(far)]
+        mesh.light_uv[mesh.start[i]:mesh.start[i + 1]] = mesh.light_uv[mesh.start[k]:mesh.start[k + 1]].mean(0)
+    mesh.seen[lost] = True
 
 
 def pack(mesh, size=2048, gap=4, eye=(0, -9, 2.6)):

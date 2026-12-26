@@ -35,8 +35,9 @@ VIEWS = {
 }
 
 
-def bake_light(place, static, out, size, samples, spots, sea=True, fill=(), day=True):
-    """fill: soft panels of daylight for rooms, as (middle, looks at, width, light). day: False keeps the day map that is there."""
+def bake_light(place, static, out, size, samples, spots, sea=True, fill=(), day=True, still=()):
+    """fill: soft panels of daylight for rooms, as (middle, looks at, width, light). day: False keeps the day map that is there.
+    still: meshes of their own that always stand there, such as lamp posts. They throw shadows by day; their lamps shine through them."""
     image = kit.picture("light", size)
     mats = [kit.relief_material(n, image) for n in kit.RELIEF]
     ob = kit.to_blender(static, mats, static.light_uv)
@@ -45,6 +46,7 @@ def bake_light(place, static, out, size, samples, spots, sea=True, fill=(), day=
     hollow = kit.fill_gaps(kit.bake(ob, image, 4, "EMIT"))[..., :1]
     kit.wire(mats, "paint")
     normal = kit.fill_gaps(kit.bake(ob, image, 4, "NORMAL"))
+    casters = [kit.to_blender(m, mats) for m in still] if day else []
     # The sun alone has hardly any grain, but sharp edges. All other light is soft, so it can be smoothed.
     sun = kit.daylight(sky=False)
     sharp = kit.bake(ob, image, max(48, samples), bounced=False) if day else None
@@ -62,7 +64,7 @@ def bake_light(place, static, out, size, samples, spots, sea=True, fill=(), day=
         light[..., :3] = (kit.smooth_light(light, normal, static.rects, 7) + sharp[..., :3]) * hollow
         kit.save_light(f"{out}/{place}-light.png", kit.fill_gaps(light))
     # The same place by its lamps alone.
-    for o in [sun] + panels:
+    for o in [sun] + panels + casters:
         bpy.data.objects.remove(o)
     kit.daylight(False)
     lamps = []

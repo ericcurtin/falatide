@@ -669,7 +669,7 @@ def arm(clay, look, s, hand):
     f = frame(d, [0, 0, 1])
     t = np.arange(7) / 7 * 2 * math.pi
     long = UPPER + LOWER
-    steps = [(0.052, 0.0305), *pick((), ((0.092, 0.0300),)), (0.122, 0.0284), (0.176, 0.0275), (long - 0.004, 0.0205), (long + 0.006, 0.0198)]
+    steps = [(0.052, 0.0305), *pick((), ((0.092, 0.0300),)), (0.122, 0.0284), (0.176, 0.0275), (long - 0.004, 0.0208), (long + 0.008, 0.0205), (long + 0.017, 0.0165), (long + 0.022, 0.0)]
     q = np.array([start + d * x + np.outer(np.cos(t) * r, f[:, 0]) + np.outer(np.sin(t) * r * 1.02, f[:, 1]) for x, r in steps])
     x = np.array([[k[0]] * 7 for k in steps])
     low, end = ramp(x, UPPER - 0.024, UPPER + 0.024), ramp(x, long - 0.018, long + 0.008)
@@ -691,7 +691,8 @@ def arm(clay, look, s, hand):
         fingers.append(([(0.0170, 0.012, 0.010), (0.0240, 0.026, 0.024), (0.0140, 0.036, 0.038)], 0.0108))
     lines = [(np.array(p), r) for p, r in fingers]
     mid, half = np.array([0, 0.030, 0.002]), np.array([0.0275, 0.030, 0.0145])
-    stem = np.array([[0, -0.030, 0], [0, 0.018, 0]])
+    # No further back than the joint, or it would swing out of the arm when the hand bends.
+    stem = np.array([[0, -0.001, 0], [0, 0.018, 0]])
 
     def shape(p):
         k = (p - mid) / half
@@ -711,7 +712,11 @@ def arm(clay, look, s, hand):
     r = wrap(np.broadcast_to(c, q.shape), unit(q * half), lambda p: soft([shape(p)], 1), 0.06)
     flat = 1 / np.linalg.norm(unit(q * half) / (half * 0.92), axis=-1)
     r = np.where(np.isnan(r), flat, np.minimum(r, np.linalg.norm(unit(q * half) * half * 1.35, axis=-1) + 0.004))
-    put(c + unit(q * half) * r[..., None], 70)
+    q = c + unit(q * half) * r[..., None]
+    # The end towards the arm is slim and stays inside it, however the hand bends.
+    slim = 1 - 0.5 * ramp(-q[..., 1], -0.014, 0.0)
+    q = np.stack([q[..., 0] * slim, np.maximum(q[..., 1], -0.001), q[..., 2] * slim], -1)
+    put(q, 70)
     for i, (line, r) in enumerate(lines):
         n = pick(3 if len(line) == 3 else 4, 6 if len(line) == 3 else 8)
         path = curve(line, np.linspace(0, 1, n) ** 0.9)

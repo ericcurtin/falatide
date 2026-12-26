@@ -79,7 +79,7 @@ def tumbler(g, r, h, fill=None, level=0.75, inside=None, n=24, glass=ICE):
     else:
         prof += [(low * 0.86, h * 0.12), (0, h * 0.12)]
         cols += [mix(glass, NAVY, 0.22), mix(glass, WHITE, 0.4)]
-    g.lathe(prof, cols, n=n, caps=False, kind=GLASS)
+    g.lathe(prof, cols, n=n, caps=False, whole=True, kind=GLASS)
 
 
 @thing("juice")

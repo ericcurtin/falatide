@@ -13,7 +13,9 @@ from place import Place, run, slots  # noqa: E402
 from town import *  # noqa: E402,F403
 
 ZONES = ["square", "arcade", "upper", "clinic", "office", "post", "green", "sides"]
-FRONT, BACK, FLOOR, CEIL, UP = 0.4, 3.0, 0.3, 2.98, 3.45
+# RAISE lifts the arches, so that they never hide a face behind the counter.
+RAISE = 0.3
+FRONT, BACK, FLOOR, CEIL, UP = 0.4, 3.0, 0.3, 2.98 + RAISE, 3.45 + RAISE
 COLS, BAYS = (-3.12, -1.12, 1.12, 3.12), ((-2.12, 1.66), (0.0, 1.9), (2.12, 1.66))
 WHITE, OCHRE = mix(CHALK, "#F3E3D3", 0.35), mix("#E9B95B", SAND, 0.25)
 CLINIC, OFFICE, POST = mix("#C8E8E2", CHALK, 0.25), mix("#F6DDB0", CHALK, 0.1), mix("#F4C7B4", CHALK, 0.25)
@@ -52,8 +54,9 @@ def square(g):
         g.grid(lambda u, v: (x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, 0.0), nx, ny, pale, **flat)
     g.dense = 0.3
     cobble = mix("#C9B8A6", CHALK, 0.12)
-    for x0, x1, y0, y1, nx, ny in ((-14, -5, -9, 12, 5, 9), (5, 14, -9, 12, 5, 9), (-5, 5, -9, -5.2, 6, 2), (-5, -3.2, FRONT, 12, 2, 6), (3.2, 5, FRONT, 12, 2, 6)):
-        g.grid(lambda u, v: (x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, 0.0), nx, ny, cobble, relief="cobble", axis=(0, 0, 1))
+    # Each a little lower than its neighbour and a little under it, so that no sky shows between them.
+    for k, (x0, x1, y0, y1, nx, ny) in enumerate(((-14, -4.8, -9, 12, 5, 9), (4.8, 14, -9, 12, 5, 9), (-5.2, 5.2, -9, -5.0, 6, 2), (-5.2, -3.1, FRONT - 0.2, 12, 2, 6), (3.1, 5.2, FRONT - 0.2, 12, 2, 6))):
+        g.grid(lambda u, v: (x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, -0.008 - 0.006 * (k > 1)), nx, ny, cobble, relief="cobble", axis=(0, 0, 1))
     g.dense = 1.0
     # Lines of dark stones that lead to the door.
     for x in (-1.12, 1.12, -3.12, 3.12):
@@ -97,11 +100,11 @@ def arcade(g):
     for x in COLS:
         g.block(x - 0.2, x + 0.2, FRONT - 0.2, FRONT + 0.2, 0.0, FLOOR + 0.2, STONE, r=0.035, skip="-z", relief="rock")
         with g.at(x, FRONT, FLOOR + 0.2):
-            g.lathe([(0.17, 0), (0.175, 0.04), (0.135, 0.07), (0.128, 0.5), (0.12, 1.2), (0.15, 1.24), (0.155, 1.28)], STONE, n=16, caps=False, relief="rock")
-        g.block(x - 0.2, x + 0.2, FRONT - 0.19, FRONT + 0.19, FLOOR + 1.48, FLOOR + 1.62, STONE, r=0.03, relief="rock")
+            g.lathe([(0.17, 0), (0.175, 0.04), (0.135, 0.07), (0.128, 0.5), (0.12, 1.2 + RAISE), (0.15, 1.24 + RAISE), (0.155, 1.28 + RAISE)], STONE, n=16, caps=False, relief="rock")
+        g.block(x - 0.2, x + 0.2, FRONT - 0.19, FRONT + 0.19, FLOOR + 1.48 + RAISE, FLOOR + 1.62 + RAISE, STONE, r=0.03, relief="rock")
         if abs(x) < 2:
             g.box(x - 0.06, x + 0.06, FRONT + 0.1, FRONT + 0.4, FLOOR, CEIL, WHITE, skip="-z+z+y-x+x", relief="plaster")
-    spring, crown = FLOOR + 1.62, UP
+    spring, crown = FLOOR + 1.62 + RAISE, UP
     for i, (x, w) in enumerate(BAYS):
         x0, x1 = COLS[i], COLS[i + 1]
         a = (x1 - x0) / 2 - 0.2
@@ -132,7 +135,8 @@ def upper(g):
             window(g, x, 0.38, 0.52, 0.72, frame=OCHRE, shut=BLUE, box=TERRA)
         for x in (-0.85, 0.85):
             window(g, x, 0.22, 0.42, 0.92, frame=OCHRE, arch=0.21)
-        door(g, 0, 0.62, 1.2, BLUE, frame=OCHRE)
+        with g.at(0, 0, 0.09):
+            door(g, 0, 0.62, 1.12, BLUE, frame=OCHRE)
         # The balcony for speeches.
         g.block(-1.3, 1.3, -0.62, 0, -0.03, 0.08, STONE, r=0.035, div=(3, 1, 1), skip="+y", relief="rock")
         for x in np.linspace(-1.18, 1.18, 13):
@@ -143,7 +147,9 @@ def upper(g):
             g.box(s * 1.25 - 0.07, s * 1.25 + 0.07, -0.62, -0.46, 0.05, 0.5, STONE, r=0.025, relief="rock")
             g.box(*sorted((s * 1.18, s * 1.3)), -0.5, 0, 0.37, 0.45, STONE, r=0.02, relief="rock")
         for s in (-1, 1):
-            g.tube([(s * 0.8, -0.02, -0.38), (s * 0.8, -0.2, -0.28), (s * 0.8, -0.5, -0.04)], [0.05, 0.065, 0.06], STONE, n=8, caps=False, relief="rock")
+            # Brackets in two steps, as cut from stone.
+            g.box(s * 0.85 - 0.085, s * 0.85 + 0.085, -0.5, 0.02, -0.14, -0.02, STONE, r=0.03, skip="+y+z", relief="rock")
+            g.box(s * 0.85 - 0.07, s * 0.85 + 0.07, -0.28, 0.02, -0.27, -0.12, STONE, r=0.035, skip="+y+z", relief="rock")
     # Ledge, then the curved gable with the bell.
     y = FRONT - 0.1
     g.block(-3.45, 3.45, y - 0.12, y + 0.3, top - 0.05, top + 0.1, OCHRE, r=0.045, div=(6, 1, 1), relief="rock")
@@ -414,7 +420,7 @@ def sides(g):
 def hanging_sign(name, x, color, draw):
     """A round board that hangs in an arch."""
     g = Geo(name, 60)
-    y, z = FRONT - 0.02, FLOOR + 2.36
+    y, z = FRONT - 0.02, FLOOR + 2.36 + RAISE
     with g.at(x, y, z):
         for s in (-1, 1):
             g.tube([(s * 0.14, 0, 0.12), (s * 0.12, 0, -0.06)], 0.009, IRON, n=5, caps=False, kind=METAL)
@@ -498,7 +504,7 @@ def pendant(name, x, y, color, cord=0.42):
 def lantern(name, x):
     """Iron lanterns on the outer columns."""
     g = Geo(name, 66)
-    y, z = FRONT - 0.42, FLOOR + 1.95
+    y, z = FRONT - 0.42, FLOOR + 1.95 + RAISE
     with g.at(x, y, z):
         g.tube([(0, 0.24, 0.05), (0, 0.1, 0.24), (0, 0, 0.2)], 0.014, IRON, n=6, kind=METAL)
         g.lathe([(0.055, -0.16), (0.09, 0.08)], mix(SUNNY, CHALK, 0.6), n=6, caps=False, kind=GLASS, glow=1.0)
@@ -537,15 +543,15 @@ SPOTS = {
     "spot-a": Spot((0.0, ROW + 0.72, FLOOR), 0.0), "spot-b": Spot((-0.62, ROW + 0.82, FLOOR), 0.12),
     **slots(0.0, ROW, TOP), "tray": Spot((0.0, 0.76, LEDGE)),
     "find-1": Spot((-2.0, 2.1, FLOOR + 0.64)), "find-2": Spot((-1.75, 2.88, FLOOR + 1.35)), "find-3": Spot((-2.25, 1.0, FLOOR)), "find-4": Spot((1.62, 1.9, FLOOR + 0.6)),
-    "find-5": Spot((2.14, 1.2, FLOOR)), "find-6": Spot((0.45, -0.95, 0.0)), "find-7": Spot((-0.55, -1.7, 0.0)), "find-8": Spot((0.5, 0.0, UP + 0.08)),
+    "find-5": Spot((2.14, 1.2, FLOOR)), "find-6": Spot((0.45, -0.95, 0.0)), "find-7": Spot((-0.55, -1.7, 0.0)), "find-8": Spot((0.3, 0.1, FLOOR)),
     "find-9": Spot((1.55, -0.85, 0.0)), "find-10": Spot((-1.75, -1.0, 0.0)),
 }
 SHOTS = {
-    "wide": (((0.0, 3.0, -0.7), 11.7, 0.04, 0.10), ((0.0, 2.75, -0.7), 12.4, 0.04, 0.10)),
+    "wide": (((0.0, 3.05, -0.7), 11.9, 0.04, 0.10), ((0.0, 2.9, -0.7), 12.6, 0.04, 0.10)),
     "talk": (((0.04, 1.08, -1.6), 3.8, 0.0, 0.10), ((0.5, 1.45, -1.6), 4.4, 0.05, 0.10)),
     "table": (((0.0, 1.02, -1.15), 4.7, 0.0, 0.42), ((0.0, 1.2, -1.25), 4.3, 0.0, 0.4)),
 }
-LAMPS = [((BAYS[0][0], 1.6, CEIL - 0.6), 0.45), ((0.0, 2.2, CEIL - 0.48), 0.45), ((BAYS[2][0], 1.6, CEIL - 0.6), 0.45), ((-1.12, FRONT - 0.5, FLOOR + 1.9), 0.4), ((1.12, FRONT - 0.5, FLOOR + 1.9), 0.4),
+LAMPS = [((BAYS[0][0], 1.6, CEIL - 0.6), 0.45), ((0.0, 2.2, CEIL - 0.48), 0.45), ((BAYS[2][0], 1.6, CEIL - 0.6), 0.45), ((-1.12, FRONT - 0.5, FLOOR + 1.9 + RAISE), 0.4), ((1.12, FRONT - 0.5, FLOOR + 1.9 + RAISE), 0.4),
          ((-2.35, 0.0, UP + 0.75), 0.15), ((2.35, 0.0, UP + 0.75), 0.15), ((0.0, 0.0, UP + 0.8), 0.2), ((-5.2, 1.2, 1.3), 0.25), ((5.3, 1.0, 1.3), 0.25)]
 FILL = [((0.0, -1.6, 2.2), (0.0, 3.0, 1.5), 3.2, 1.6)] + [((x, 1.7, CEIL - 0.06), (x, 1.8, 0), 1.6, k) for (x, _), k in zip(BAYS, (1.8, 1.8, 3.0))]
 

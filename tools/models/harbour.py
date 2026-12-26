@@ -122,11 +122,13 @@ def quay(g):
     wall(g, -4.15, 4.3, 0.0)
     # Dark mortar behind the stones, so that no light comes through the joints.
     mortar = mix(STONE_DARK, "#5C5148", 0.6)
+    g.forced, g.dense = True, 0.4
     for y, z in ((0.05, QUAY - 0.02), (0.3, QUAY - 0.02)):
         g.add([(-4.15, y, -0.1), (4.6, y, -0.1), (4.6, y, z), (-4.15, y, z)], [[0, 1, 2, 3]], mortar, face=(0, -1, 0))
     g.add([(-4.15, 0.05, QUAY - 0.02), (4.6, 0.05, QUAY - 0.02), (4.6, 0.4, QUAY - 0.02), (-4.15, 0.4, QUAY - 0.02)], [[0, 1, 2, 3]], mortar, face=(0, 0, 1))
     g.add([(4.35, -3.6, -0.1), (4.35, 0.1, -0.1), (4.35, 0.1, QUAY - 0.02), (4.35, -3.6, QUAY - 0.02)], [[0, 1, 2, 3]], mortar, face=(-1, 0, 0))
     g.add([(4.35, -3.6, QUAY - 0.02), (4.7, -3.6, QUAY - 0.02), (4.7, 0.4, QUAY - 0.02), (4.35, 0.4, QUAY - 0.02)], [[0, 1, 2, 3]], mortar, face=(0, 0, 1))
+    g.forced, g.dense = False, 1.0
     g.box(4.22, 4.62, -0.1, 0.3, 0.0, QUAY + 0.04, STONE, r=0.05, skip="-z", relief="rock")
     wet = mix(STONE_DARK, DEEP, 0.35)
     g.box(-4.15, 4.35, 0.012, 0.3, -0.5, 0.04, wet, r=0.02, skip="-z+y", relief="rock")
@@ -500,6 +502,7 @@ def main():
     size = int(args.get("size", 2048))
     kit.seen_from(static, EYES)
     kit.pack(static, size)
+    kit.borrow_light(static)
     lap("packed")
     parts = build_parts()
     solid = [p for p in parts if isinstance(p[1], Mesh)]
@@ -508,7 +511,8 @@ def main():
     lap("water")
     import look
     if "light" not in args or args["light"] == "bake":
-        look.bake_light("harbour", static, out, size, int(args.get("samples", 128)), lamp_spots())
+        look.bake_light("harbour", static, out, size, int(args.get("samples", 128)), lamp_spots(),
+                        still=[m for n, m, _ in solid if n.startswith("lamp-") or n == "tram"])
         lap("light")
     nodes = []
     for i, name in enumerate(ZONES):

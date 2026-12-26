@@ -172,7 +172,9 @@ def eaves_house(g, w, d, h, rise, color, trim, cols=9, rows=5):
     start = Vector((-w / 2 - 0.13, -over, h + 0.03 - rise * over / half))
     g.tiles(start, (w + 0.26, 0, 0), slope, cols, rows, ROOFS, relief="clay")
     under = [tuple(start + Vector((x, 0, -0.012)) + slope * t) for x, t in ((0.02, 0.02), (w + 0.24, 0.02), (w + 0.24, 1), (0.02, 1))]
+    g.slit = True
     g.add(under, [[0, 1, 2, 3]], ROOFS[1] * 0.8, face=(0, -1, 1))
+    g.slit = False
     # The slope behind, plain, and the gables.
     y1, z1 = half, h + 0.03 + rise
     a, b = -w / 2 - 0.13, w / 2 + 0.13
@@ -209,7 +211,9 @@ def gable_house(g, w, d, h, rise, color, trim, rows=7, cols=5):
         side = up.normalized()
         low = Vector((0, 0, -0.012))
         under = [tuple(edge + low + Vector((0, 0.08, 0))), tuple(edge + low + Vector((0, d + 0.08, 0))), tuple(ridge + low + Vector((0, d + 0.08, 0))), tuple(ridge + low + Vector((0, 0.08, 0)))]
+        g.slit = True
         g.add(under, [[0, 1, 2, 3]], ROOFS[1] * 0.8, face=(s, 0, 1))
+        g.slit = False
         g.add([(edge.x, 0.02, edge.z + 0.01), (s * w / 2 * 0.96, 0.02, h + 0.02), (s * w / 2 * 0.96, d, h + 0.02), (edge.x, d + 0.1, edge.z + 0.01)], [[0, 1, 2, 3]], TERRA, face=(0, 0, -1))
         g.tube([tuple(edge + Vector((0, -0.01, 0.03)) - side * 0.05), tuple(edge + up * 0.5 + Vector((0, -0.01, 0.045))), tuple(ridge + Vector((0, -0.01, 0.03)))], 0.075, trim, n=8)
     g.tube([(0, y, h + rise + 0.05) for y in np.linspace(0, d + 0.1, 5)], 0.065, ROOFS[1], n=7)

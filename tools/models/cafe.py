@@ -33,11 +33,11 @@ def street(g):
         g.add(v, [[j, j + 1, n + j + 1, n + j] for j in range(n - 1)], dark if i % 2 else pale, relief="mosaic", axis=(0, 0, 1))
     cobble = mix("#C9B8A6", CHALK, 0.12)
     g.dense = 0.42
-    g.grid(lambda u, v: (-14 + 28 * u, -9 + 4.72 * v + 0.13 * math.sin((-14 + 28 * u) * 2.1) * v, -0.006), 40, 3, cobble, relief="cobble", axis=(0, 0, 1))
+    g.grid(lambda u, v: (-14 + 28 * u, -9 + 4.9 * v + 0.13 * math.sin((-14 + 28 * u) * 2.1) * v, -0.012), 40, 3, cobble, relief="cobble", axis=(0, 0, 1))
     g.dense = 0.3
     for s in (-1, 1):
-        g.grid(lambda u, v: (s * (4.4 + 9.6 * u), -4.3 + 18 * v, -0.004), 5, 9, cobble, relief="cobble", face=(0, 0, 1), axis=(0, 0, 1))
-    g.grid(lambda u, v: (-4.4 + 8.8 * u, 0.4 + 13 * v, -0.01), 4, 4, cobble, relief="cobble", axis=(0, 0, 1))
+        g.grid(lambda u, v: (s * (4.25 + 9.75 * u), -4.3 + 18 * v, -0.008), 5, 9, cobble, relief="cobble", face=(0, 0, 1), axis=(0, 0, 1))
+    g.grid(lambda u, v: (-4.7 + 9.4 * u, 0.4 + 13.3 * v, -0.018), 4, 4, cobble, relief="cobble", axis=(0, 0, 1))
     g.dense = 1.0
     # The tram passes in front of the house.
     for y in (-4.72, -5.34):
@@ -255,8 +255,9 @@ def house(g):
         eaves_house(g, 2 * HALF + 0.3, BACK - FRONT + 0.2, 1.24, 0.92, WALL, CHALK, cols=17, rows=6)
         for x in (-1.5, 1.5):
             window(g, x, 0.3, 0.46, 0.66, shut=WOODWORK, box=TERRA)
+        with g.at(0, 0, 0.0):
+            door(g, 0, 0.62, 1.12, WOODWORK)
         with g.at(0, 0, -0.1):
-            door(g, 0, 0.62, 1.22, WOODWORK)
             # The balcony: a slab on brackets with an iron rail.
             g.block(-0.75, 0.75, -0.5, 0, -0.1, -0.01, STONE, r=0.03, skip="+y", relief="rock")
             for x in (-0.55, 0.55):
@@ -333,21 +334,22 @@ def sides(g):
 
 def awning():
     g = Geo("awning", 23)
-    x0, x1, y, z = -HALF - 0.12, HALF + 0.12, FRONT - 0.07, ROOF + 0.02
+    x0, x1, y, z = -HALF - 0.12, HALF + 0.12, FRONT - 0.07, ROOF + 0.09
     n = 13
-    line = [(0, 0), (-0.17, -0.03), (-0.34, -0.09), (-0.48, -0.18), (-0.5, -0.215)]
+    # Short and high, so that it never hides a face behind the counter.
+    line = [(0, 0), (-0.1, -0.02), (-0.2, -0.055), (-0.29, -0.105), (-0.305, -0.13)]
     for i in range(n):
         a, b = x0 + (x1 - x0) * i / n, x0 + (x1 - x0) * (i + 1) / n
         us = (0, 0.5, 1)
         v = [(a + (b - a) * u, y + p, z + q + 0.018 * math.sin(u * math.pi)) for p, q in line for u in us]
-        v += [(a + (b - a) * u, y - 0.505, z - 0.26 - 0.07 * math.sin(u * math.pi)) for u in us]
+        v += [(a + (b - a) * u, y - 0.31, z - 0.16 - 0.055 * math.sin(u * math.pi)) for u in us]
         f = [[k * 3 + e, k * 3 + e + 1, k * 3 + e + 4, k * 3 + e + 3] for k in range(5) for e in (0, 1)]
         c = g.tint(CORAL if i % 2 == 0 else CHALK, 0.03)
         g.add(v, f, c, axis=(0, -0.8, 1), face=(0, -1, 0.6))
         g.add([(p, q + 0.014, s - 0.014) for p, q, s in v], f, c * 0.7, axis=(0, -0.8, 1), face=(0, 1, -0.6))
-    g.tube([(x, y - 0.5, z - 0.21) for x in np.linspace(x0 - 0.02, x1 + 0.02, 15)], 0.018, TIMBER, n=7, kind=WOOD)
+    g.tube([(x, y - 0.3, z - 0.125) for x in np.linspace(x0 - 0.02, x1 + 0.02, 15)], 0.018, TIMBER, n=7, kind=WOOD)
     for x in (x0 + 0.05, x1 - 0.05):
-        g.tube([(x, y - 0.02, z - 0.6), (x, y - 0.47, z - 0.22)], 0.016, IRON, n=5, kind=METAL)
+        g.tube([(x, y - 0.02, z - 0.42), (x, y - 0.28, z - 0.13)], 0.016, IRON, n=5, kind=METAL)
     return Mesh(g, pivot=(0, y, z), rays=16)
 
 
@@ -394,7 +396,7 @@ def big_cup():
 def board():
     """A long board over the door. Its words are still missing."""
     g = Geo("sign-board", 26)
-    x, y, z = 0, FRONT - 0.12, ROOF + 0.13
+    x, y, z = 0, FRONT - 0.12, ROOF + 0.17
     g.block(-1.15, 1.15, y - 0.05, y + 0.02, z, z + 0.34, WOODWORK, r=0.03, div=(3, 1, 1), kind=WOOD, relief="woodx")
     g.box(-1.08, 1.08, y - 0.085, y - 0.03, z + 0.055, z + 0.285, mix(CHALK, SAND, 0.2), r=0.015, skip="+y", kind=WOOD, relief="woodx")
     for s in (-1, 1):
@@ -473,7 +475,7 @@ SPOTS = {
     "tray": Spot((MID, 0.96, LEDGE)),
     "find-1": Spot((-1.38, -1.46, 0.72)), "find-2": Spot((1.5, -2.42, 0.72)), "find-3": Spot((-1.42, 0.12, 0.655)), "find-4": Spot((1.72, 0.12, 0.655)),
     "find-5": Spot((0.62, -0.35, 0.0)), "find-6": Spot((-0.5, -1.0, 0.0)), "find-7": Spot((0.3, 0.12, FLOOR2 - 0.11)), "find-8": Spot((1.05, 3.06, 1.24)),
-    "find-9": Spot((-0.72, 3.06, 1.7)), "find-10": Spot((2.0, -0.85, 0.0)),
+    "find-9": Spot((-0.72, 3.06, 1.7)), "find-10": Spot((0.25, -2.0, 0.0)),
 }
 SHOTS = {
     "wide": (((0.0, 2.5, -1.0), 10.7, 0.05, 0.12), ((0.0, 2.2, -1.0), 11.6, 0.05, 0.11)),

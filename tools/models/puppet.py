@@ -247,9 +247,10 @@ class Clay:
         order[w4 == 0] = 0
         return order, w4
 
-    def finish(self, bones, shape=None, poses=(), rays=64, reach=0.35):
+    def finish(self, bones, shape=None, poses=(), rays=64, reach=0.35, joints=()):
         """`shape` bends the points into a second pose; light is measured in both. What cannot be seen from
-        anywhere in any of the `poses` is left out."""
+        anywhere in any of the `poses` is left out, but for the skin round `joints`, (place, radius), which other
+        poses may open."""
         pos = np.vstack(self.pos)
         tri = np.vstack(self.tri)
         group = np.concatenate(self.group)
@@ -264,16 +265,21 @@ class Clay:
             pos = pos + nor * (soft_ * (0.0008 * noise(pos, 36, 77) + 0.0004 * noise(pos, 85, 78)))[:, None]
             nor = normals(pos, tri, group)
         col = np.vstack(self.col)
+        skin = np.zeros(len(pos), bool)
+        for at, r in joints:
+            skin |= (np.linalg.norm(pos - at, axis=1) < r) & np.isin(group, [g for g, name in enumerate(self.label) if name == 'arms'])
         joints, weights = self.weights(bones)
         off = np.concatenate(self.bias)[:, None]
         ao = openness(pos, nor, tri, rays, reach, off)
         if shape is not None:
             bent = shape(pos, joints, weights)
             ao = 0.3 * ao + 0.7 * openness(bent, normals(bent, tri, group), tri, rays, reach, off)
+        # Where hand and arm lie in each other it is dark, until a bend shows it.
+        ao = np.where(skin, np.maximum(ao, 0.78), ao)
         fixed = np.concatenate(self.fixed)
         ao = np.where(np.isnan(fixed), ao, fixed)
         if poses:
-            tri = tri[visible([bend(pos, joints, weights) for bend in poses], tri) | ~np.isnan(fixed[tri[:, 0]])]
+            tri = tri[visible([bend(pos, joints, weights) for bend in poses], tri) | ~np.isnan(fixed[tri[:, 0]]) | skin[tri].all(1)]
         morph = {}
         for m in self.morphs:
             d = np.vstack(self.delta[m])

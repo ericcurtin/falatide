@@ -83,6 +83,7 @@ def run(place):
     else:
         kit.seen_from(static, eyes(place))
         kit.pack(static, size, eye=eye(place.shots["wide"][0]))
+        kit.borrow_light(static)
     lap(f"static: {sum(len(f) - 2 for f, s in zip(static.faces, static.seen) if s)} of {static.tris()} triangles are seen")
     parts = list(place.parts())
     if place.water:
@@ -105,7 +106,9 @@ def run(place):
         if not same:
             raise RuntimeError("the shapes have changed since the day map was baked; bake all the light")
     if args.get("light", "bake") in ("bake", "lamps"):
-        look.bake_light(place.name, static, out, size, int(args.get("samples", 128)), place.lamps, sea=place.water is not None, fill=place.fill, day=args.get("light") != "lamps")
+        still = [m for n, m, _ in parts if isinstance(m, Mesh) and "back" not in place.habits.get(n, {}) and place.habits.get(n, {}).get("moves", "none") == "none"]
+        look.bake_light(place.name, static, out, size, int(args.get("samples", 128)), place.lamps, sea=place.water is not None, fill=place.fill, day=args.get("light") != "lamps",
+                        still=still)
         lap("light")
     kit.write_glb(f"{out}/{place.name}.glb", nodes)
     kit.write_glb(f"{out}/{place.name}-parts.glb", [(n, m, None, p) for n, m, p in parts])

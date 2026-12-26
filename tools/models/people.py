@@ -549,7 +549,7 @@ def main():
     fine = '--fine' in names
     names = [n for n in names if not n.startswith('--')]
     detail(fine)
-    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../generated/models')
+    out = os.environ.get('OUT') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../generated/models')
     os.makedirs(out, exist_ok=True)
     for name in names or PEOPLE:
         clay, person, loose = PEOPLE[name]()
@@ -558,7 +558,8 @@ def main():
         poses = [rig.shape({}), rig.shape(arms_out(rig))]
         for frames in films.values():
             poses.append(rig.shape(*frames[len(frames) * 2 // 5]))
-        mesh = worn(clay.finish(rig.names, poses[1], () if draft else poses))
+        wrists = [(np.array(at), 0.052 * person.hand) for bone, _, at in person.bones(loose) if bone.startswith('hand')]
+        mesh = worn(clay.finish(rig.names, poses[1], () if draft else poses, joints=wrists))
         path = os.path.normpath(os.path.join(out, name + ('-fine' if fine else '') + '.glb'))
         write_glb(path, name, mesh, rig, films, FPS)
         print('%s: %d triangles, %d points, %d bones, %d morphs, clips %s, %d kB' % (

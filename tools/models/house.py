@@ -370,7 +370,7 @@ def long_table(g):
     with g.at(0, DESK, 0):
         r.table(g, w, d, h - 0.028, r.PALEWOOD, r.DARKWOOD)
         cloth = mix(CHALK, "#F3E3D3", 0.3)
-        g.grid(lambda u, v: (-0.98 + 1.96 * u, -d / 2 - 0.02 + (d + 0.04) * v, h), 8, 5, cloth, axis=(0, 0, 1))
+        g.grid(lambda u, v: (-0.98 + 1.96 * u, -d / 2 - 0.02 + (d + 0.04) * v, h), 33, 4, cloth, axis=(0, 0, 1))  # as many columns as the hem below, or cracks show between them
         drop = lambda u, v: (-0.98 + 1.96 * u, -d / 2 - 0.02 - 0.03 * v - 0.012 * math.sin(u * 40) * v, h - 0.24 * v - (0.045 * abs(math.sin(u * math.pi * 8)) if v == 1 else 0))
         g.grid(drop, 33, [0.0, 0.7, 1.0], cloth, flip=True, axis=(0, 1, 0))
         g.grid(lambda u, v: tuple(np.array(drop(u, 0.62 + 0.14 * v)) - (0, 0.012, 0)), 33, 1, mix(BLUE, CHALK, 0.1), flip=True, axis=(0, 1, 0))
