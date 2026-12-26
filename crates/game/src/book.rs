@@ -62,7 +62,11 @@ impl Book {
     /// Pictures and shows leave the player's progress alone.
     pub fn open(args: &Args) -> Book {
         let kept = !(args.auto || args.film.is_some() || !args.shots.is_empty() || args.life.is_some());
-        let store = if kept { Store::at(folder()) } else { Store::memory() };
+        let store = match &args.save {
+            Some(dir) => Store::at(dir),
+            None if kept => Store::at(folder()),
+            None => Store::memory(),
+        };
         let mut save = store.load();
         if let Some(from) = args.from {
             speaks(&mut save.settings, from);

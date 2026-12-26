@@ -3,6 +3,14 @@
 
 use bevy::prelude::*;
 
+/// A phone may end a game in the background at any time and without a word. So whatever is new is written before it
+/// goes there.
+pub fn write_before_rest(mut news: MessageReader<bevy::window::AppLifecycle>, book: Res<crate::book::Book>) {
+    if news.read().any(|n| *n == bevy::window::AppLifecycle::WillSuspend) {
+        book.finish();
+    }
+}
+
 #[cfg(not(target_os = "android"))]
 pub fn leave(exit: &mut MessageWriter<AppExit>) {
     exit.write(AppExit::Success);
@@ -85,5 +93,29 @@ pub mod android {
         thread::sleep(Duration::from_millis(300));
         // SAFETY: ends the program, nothing runs after it.
         unsafe { libc::_exit(0) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{args::Args, book::Book};
+    use bevy::window::AppLifecycle;
+
+    #[test]
+    fn a_phone_writes_the_save_before_it_rests() {
+        let dir = std::env::temp_dir().join(format!("falatide-rest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut book = Book::open(&Args { save: dir.to_str().map(String::from), ..default() });
+        // An answer whose write beside the game has not come to its turn.
+        (book.save.started, book.save.writes) = (true, 1);
+        let mut app = App::new();
+        app.add_message::<AppLifecycle>().insert_resource(book).add_systems(Last, write_before_rest);
+        app.update();
+        assert!(!dir.exists());
+        app.world_mut().write_message(AppLifecycle::WillSuspend);
+        app.update();
+        assert!(falatide_core::store::Store::at(&dir).load().started);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

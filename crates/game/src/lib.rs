@@ -204,6 +204,7 @@ pub fn run() -> AppExit {
             all.iter_mut().for_each(|(_, s)| _ = s.set_executor(SingleThreadedExecutor::new()));
         }
     }
+    app.add_systems(Last, leave::write_before_rest);
     #[cfg(not(target_os = "android"))]
     leave::at_once(&mut app);
     app.run()

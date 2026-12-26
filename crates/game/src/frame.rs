@@ -1147,6 +1147,7 @@ fn give(
     let Some(outcome) = play.answer(&mut book.save, on.0.clone(), t, now()) else { return };
     book.save.round = Some(play.clone());
     book.keep();
+    debug!("{} answers are kept", play.results().len());
     if r.exercise == Exercise::Talk {
         // Nothing is right or wrong. The scene shows where it leads, and says when that is over.
         (r.step, r.t, r.stays) = (Step::Told, 0.0, f32::MAX);
