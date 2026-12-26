@@ -109,7 +109,7 @@ struct Dots(usize);
 
 /// A thing that somebody talks about, and how it is turned to the player.
 #[derive(Component)]
-struct Named(f32);
+pub struct Named(f32);
 
 /// Goes in this many seconds.
 #[derive(Component)]
@@ -292,7 +292,7 @@ fn show(
     let shot = gaze.want[wide];
     let to = Transform::from_translation(shot.place(*spot, shot.away * 0.88, running.shape) - Vec3::Y * 0.13)
         .with_rotation(Quat::from_rotation_y(shot.yaw))
-        .with_scale(Vec3::splat(1.0));
+        .with_scale(Vec3::splat(0.82));
     let (second, who) = running.roles.taker();
     let from = Transform { translation: here.hands(second, who), scale: Vec3::splat(0.05), ..to };
     let flight = Flies { long: 0.5, high: 0.16, ..Flies::new(from, to) };

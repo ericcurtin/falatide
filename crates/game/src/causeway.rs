@@ -93,7 +93,7 @@ const PLANK: Vec2 = Vec2::new(0.62, 0.20);
 const SHOTS: [Shot; 2] =
     [Shot::new(Vec3::new(0.0, 0.374, 1.05), 5.75, 0.0, 0.42), Shot::new(Vec3::new(0.0, 0.66, 1.05), 6.7, 0.0, 0.40)];
 /// Metres of free water: for the way, and for the raft further out.
-const WATER: Vec2 = Vec2::new(1.90, 2.44);
+const WATER: Vec2 = Vec2::new(1.71, 2.44);
 /// Metres that the tide rises while time goes by.
 const TIDE: f32 = 0.13;
 
@@ -408,7 +408,7 @@ fn raft(commands: &mut Commands, toys: &Toys, room: &Room, shot: &Shot, home: &[
         }
     }
     // At its side, where nobody stands before the words.
-    Vec3::new(half * 0.72, crate::stage::RAFT, behind.z * 0.6 + front.z * 0.4)
+    Vec3::new(half * 0.60, crate::stage::RAFT, behind.z * 0.6 + front.z * 0.4)
 }
 
 /// Takes what the player touches: a piece into the way or back, and the call to cross.

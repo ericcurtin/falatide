@@ -11,8 +11,9 @@ use crate::{
     paint::{ALL, Colour},
     person::{Cast, Mood, Person, tall},
     stage::{Here, Nipper},
-    things::Toys,
-    ui::{CORAL, Fonts, INK, PAPER, QUIET, SEA, SUN, Tap, label},
+    talk::{Named, Spoken},
+    things::{Flies, Toys},
+    ui::{CORAL, Fonts, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label},
     voice::Effect,
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
@@ -121,6 +122,8 @@ fn begin(
     mut colour: ResMut<Colour>,
     mut gaze: ResMut<Gaze>,
     crabs: Query<Entity, With<Nipper>>,
+    mut lines: Query<&mut Moves, With<Spoken>>,
+    named: Query<(Entity, &Transform), With<Named>>,
     mut effects: MessageWriter<Effect>,
 ) {
     let Ok(w) = windows.single() else { return };
@@ -136,6 +139,14 @@ fn begin(
         Ending::Odd => (0.0, 0.0),
     };
     effects.write(Effect::Bloom);
+    // The line stands under the picture, and what it was about is not part of it.
+    for mut m in &mut lines {
+        (m.leaving, m.t) = (true, 0.0);
+    }
+    for (e, at) in &named {
+        let to = Transform { scale: Vec3::splat(0.001), ..*at };
+        commands.entity(e).remove::<Named>().insert(Flies { gone: true, long: 0.3, high: 0.1, ..Flies::new(*at, to) });
+    }
     if ending == Ending::Odd {
         // There is only one of her.
         crabs.iter().for_each(|e| _ = commands.entity(e).insert(Visibility::Hidden));
@@ -156,7 +167,6 @@ fn take(
     (ui, insets): (Res<UiScale>, Res<Insets>),
     windows: Query<&Window, With<PrimaryWindow>>,
     mut people: Query<&mut Person>,
-    mut lines: Query<&mut crate::ui::Moves, With<crate::talk::Spoken>>,
     mut effects: MessageWriter<Effect>,
 ) {
     let p = &mut *photo;
@@ -197,9 +207,6 @@ fn take(
     let (screen, top) = screen(w, &ui, &insets);
     effects.write(Effect::Pop);
     effects.write(Effect::Right(4));
-    for mut m in &mut lines {
-        (m.leaving, m.t) = (true, 0.9);
-    }
     commands.spawn((
         Only(Scene::Round),
         Flash(0.0),
@@ -213,11 +220,11 @@ fn take(
         let shot = gaze.want[0];
         let win = window(screen, top);
         // Close to the lens, in the free corner.
-        let spot = Vec2::new(win.min.x + win.width() * 0.76, win.min.y + win.height() * 0.10);
+        let spot = Vec2::new(win.min.x + win.width() * 0.77, win.min.y + win.height() * 0.05);
         let home = shot.place(spot, 1.25, running.shape);
         let at = Transform::from_translation(home - Vec3::Y * 0.5)
             .with_rotation(Quat::from_rotation_y(shot.yaw - 0.25))
-            .with_scale(Vec3::splat(0.34));
+            .with_scale(Vec3::splat(0.29));
         toys.piece(&mut commands, "crab", at).insert((Only(Scene::Round), Peeps { home, t: 0.0 }));
     }
 }
@@ -307,7 +314,7 @@ fn paper(
         // The endings of this talk, and those that nobody has seen yet.
         let row =
             Node { margin: UiRect::top(px(18)), column_gap: px(10), align_items: AlignItems::Center, ..default() };
-        p.spawn((row, crate::ui::Moves::up(0.8), crate::ui::unseen(), Pickable::IGNORE)).with_children(|p| {
+        p.spawn((row, Moves::up(0.8), crate::ui::unseen(), Pickable::IGNORE)).with_children(|p| {
             for (id, kind, seen) in &all {
                 let now = *id == ask.step.id;
                 let colour = match kind {
@@ -333,7 +340,7 @@ fn paper(
         let more = tr(book, "ending.more").replace("{n}", &all.len().to_string()).replace("{seen}", &seen.to_string());
         p.spawn((
             Node { margin: UiRect::top(px(9)), max_width: px(330), ..default() },
-            crate::ui::Moves::up(0.9),
+            Moves::up(0.9),
             crate::ui::unseen(),
             Pickable::IGNORE,
         ))
