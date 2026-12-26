@@ -15,6 +15,13 @@ model = "Sopro V2 turbo, Apache-2.0"
 [rosa]
 sex = "female"
 
+[rosa.pt]
+voice = "reader 4992"
+sex = "female"
+source = "LibriTTS-R speaker 4992, https://www.openslr.org/141/"
+licence = "CC BY 4.0"
+model = "Sopro V2 turbo, Apache-2.0"
+
 [marta]
 sex = "female"
 
@@ -52,8 +59,22 @@ model = "Piper, voice under the same licence"
 [teo]
 sex = "male"
 
+[teo.pt]
+voice = "Pim"
+sex = "male"
+source = "Open Home Foundation voice datasets, nl_NL-pim, https://github.com/OHF-Voice/voice-datasets"
+licence = "CC0-1.0"
+model = "Sopro V2 turbo, Apache-2.0"
+
 [bruno]
 sex = "male"
+
+[bruno.pt]
+voice = "Mihai"
+sex = "male"
+source = "Open Home Foundation voice datasets, ro_RO-mihai, https://github.com/OHF-Voice/voice-datasets"
+licence = "CC0-1.0"
+model = "Sopro V2 turbo, Apache-2.0"
 
 [bruno.br]
 voice = "cadu"
@@ -71,3 +92,10 @@ model = "Piper, voice under the same licence"
 
 [you]
 sex = "any"
+
+[you.pt]
+voice = "reader 2961"
+sex = "female"
+source = "LibriTTS-R speaker 2961, https://www.openslr.org/141/"
+licence = "CC BY 4.0"
+model = "Sopro V2 turbo, Apache-2.0"

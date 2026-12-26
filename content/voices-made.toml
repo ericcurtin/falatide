@@ -2,62 +2,62 @@
 # Who speaks in the voice packs, counted by `cargo xtask voices pack`.
 
 [br]
-sha256 = "5d43a0ca68826c7c4b0da2f2b9ef87419a1d00e29bf44bef0da53add79385b9f"
+sha256 = "54eaef194aa5beb8844f666b9a4021d3af8c7e1ecc506fba50f77c027c7741ea"
 
 [br.cast.bruno]
 voice = "cadu"
 sex = "male"
-clips = 2
+clips = 214
 needed = 214
-pitch = 134
+pitch = 131
 
 [br.cast.nuno]
 voice = "faber"
 sex = "male"
-clips = 298
+clips = 227
 needed = 298
-pitch = 151
+pitch = 146
 
 [en]
-sha256 = "038841b2976ff85f6ba44de635bec3aa7bbe7a890b96e44e1d3f9d282a5117a5"
+sha256 = "817dd09f934a7da2d3afea34a2b86d411c46e2c69f80b5d5d400cd464b832c4b"
 
 [en.cast.marta]
 voice = "ljspeech"
 sex = "female"
-clips = 292
+clips = 284
 needed = 292
-pitch = 215
+pitch = 214
 
 [es]
-sha256 = "59de0c266cdb7b09fe46e863d428a9e62c3d266709738593047c779c0cb783d6"
+sha256 = "5c6a57f95b726d3bba337bd5dae0b07ced99e99bedfb4e17ffc2081b82670880"
 
 [es.cast.bruno]
 voice = "davefx"
 sex = "male"
-clips = 214
+clips = 206
 needed = 214
-pitch = 117
+pitch = 116
 
 [pt]
-sha256 = "5d6251a006d24cd5d6783277feea91db2cb5f95c6659648afa505bd9111ee43c"
+sha256 = "16d16804f5876ce9cd744b5dc5665baa7199e58624af768e75cccbf4d1a2a920"
 
 [pt.cast.lia]
 voice = "Paola"
 sex = "female"
-clips = 1788
+clips = 1745
 needed = 1788
 pitch = 223
 
 [pt.cast.marta]
 voice = "Anna"
 sex = "female"
-clips = 292
+clips = 291
 needed = 292
 pitch = 192
 
 [pt.cast.nuno]
 voice = "tugão"
 sex = "male"
-clips = 298
+clips = 246
 needed = 298
-pitch = 131
+pitch = 128
