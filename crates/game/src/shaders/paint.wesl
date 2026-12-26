@@ -16,14 +16,15 @@ struct Paint {
 @group(constants::MATERIAL_BIND_GROUP) @binding(3) var lamp_map: texture_2d<f32>;
 
 const SUN: vec3<f32> = vec3(-0.5497, 0.6197, 0.5597);
-const SUNLIGHT: vec3<f32> = vec3(2.30, 1.98, 1.52);
-const SKY: vec3<f32> = vec3(0.60, 0.74, 0.96);
-const GROUND: vec3<f32> = vec3(0.46, 0.38, 0.30);
+// As bright as in the light maps, so that things and scenery belong together.
+const SUNLIGHT: vec3<f32> = vec3(1.35, 1.22, 1.00);
+const SKY: vec3<f32> = vec3(0.32, 0.37, 0.45);
+const GROUND: vec3<f32> = vec3(0.26, 0.22, 0.18);
 const CLAY: vec3<f32> = vec3(0.50, 0.49, 0.50);
 
 // A film curve, so bright places roll off softly and colours stay rich.
 fn film(x: vec3<f32>) -> vec3<f32> {
-    let c = x * 0.78;
+    let c = x * 0.92;
     return clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), vec3(0.0), vec3(1.0));
 }
 
@@ -49,8 +50,8 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     let ripple = sin(p.x * 3.1 + p.y * 2.3) * 0.16 + sin(p.z * 4.3 - p.x * 1.7) * 0.12;
     let behind = paint.wave.w - distance(p, paint.wave.xyz) + ripple;
     let own_life = paint.look.x >= 0.0;
-    let life = select(smoothstep(0.0, 0.9, behind), paint.look.x, own_life);
-    let edge = select(smoothstep(-0.25, 0.10, behind) * smoothstep(0.75, 0.10, behind), 0.0, own_life);
+    let life = select(smoothstep(0.0, 0.45, behind), paint.look.x, own_life);
+    let edge = select(smoothstep(-0.10, 0.03, behind) * smoothstep(0.30, 0.03, behind), 0.0, own_life);
     let tone = dot(own, vec3(0.3, 0.6, 0.1));
     let colour = mix(CLAY * (0.72 + 0.5 * tone), own, life);
 
@@ -61,14 +62,14 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     let baked = textureSample(light_map, light_sampler, in.uv_b).rgb;
     light = baked * baked * 4.0 * day;
     let lamps = textureSample(lamp_map, light_sampler, in.uv_b).rgb;
-    light += lamps * lamps * 4.0 * paint.look.y * vec3(1.0, 0.72, 0.38);
+    light += lamps * lamps * 4.0 * paint.look.y;
 }
 @else {
     let facing = dot(n, SUN);
     // Clay lets a little light through, so the edge of the shade is soft and warm.
     let sun = smoothstep(-0.25, 1.0, facing) * mix(0.55, 1.0, open);
-    light = SUNLIGHT * sun + mix(GROUND, SKY, n.y * 0.5 + 0.5) * open * 0.85;
-    light += vec3(0.32, 0.10, 0.05) * smoothstep(0.35, 0.0, abs(facing)) * open;
+    light = SUNLIGHT * sun + mix(GROUND, SKY, n.y * 0.5 + 0.5) * open;
+    light += vec3(0.16, 0.05, 0.025) * smoothstep(0.35, 0.0, abs(facing)) * open;
     // Lamps stand all around, so in the evening things are lit softly from everywhere.
     light = light * day + vec3(1.0, 0.66, 0.36) * paint.look.y * dusk * open * (0.62 + 0.3 * n.z);
 }

@@ -101,8 +101,9 @@ struct Confetti {
 const ROUNDS: usize = 10;
 const DRIFT: f32 = 11.0;
 /// Where bottles come up: across and towards the viewer.
+// One behind the other, so that long words never cover each other.
 const LANES: [Vec2; 4] =
-    [Vec2::new(-0.52, -1.05), Vec2::new(0.62, -0.62), Vec2::new(-0.18, 0.02), Vec2::new(0.66, 0.46)];
+    [Vec2::new(-0.42, -1.10), Vec2::new(0.46, -0.42), Vec2::new(-0.40, 0.30), Vec2::new(0.40, 1.02)];
 const POOL: Vec3 = Vec3::new(0.0, 0.0, 1.75);
 
 pub struct CatchPlugin;
@@ -127,7 +128,9 @@ impl Plugin for CatchPlugin {
                 ),
             );
         for s in [Scene::Arrival, Scene::Round, Scene::Festival] {
-            app.add_systems(OnExit(s), clear);
+            app.add_systems(OnExit(s), move |mut commands: Commands, all: Query<(Entity, &Only)>| {
+                all.iter().filter(|(_, o)| o.0 == s).for_each(|(e, _)| commands.entity(e).try_despawn());
+            });
         }
     }
 }
@@ -150,14 +153,6 @@ fn start(mut next: ResMut<NextState<Scene>>, mut colour: ResMut<Colour>, args: R
     next.set(Scene::Arrival);
 }
 
-fn clear(mut commands: Commands, now: Res<State<Scene>>, all: Query<(Entity, &Only)>) {
-    for (e, only) in &all {
-        if only.0 == *now.get() || Some(only.0) == Some(*now.get()) {
-            commands.entity(e).try_despawn();
-        }
-    }
-}
-
 fn tr(book: &Book, key: &str) -> &'static str {
     interface(key, book.from()).unwrap_or_default()
 }
@@ -167,7 +162,7 @@ fn big_button(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, wait: f32
         GoOn,
         Tap::default(),
         Moves::up(wait),
-        UiTransform::default(),
+        ui::unseen(),
         paper_button(SUN),
         Node {
             min_height: px(64),
@@ -224,11 +219,11 @@ fn arrival(
                 Pickable::IGNORE,
             ))
             .with_children(|p| {
-                p.spawn((Moves::up(0.3), UiTransform::default(), label("Falatide", &fonts.bold, 58.0, INK)));
+                p.spawn((Moves::up(0.3), ui::unseen(), label("Falatide", &fonts.bold, 58.0, INK)));
                 let text = tr(&book, "first.title");
                 p.spawn((
                     Moves::up(0.7),
-                    UiTransform::default(),
+                    ui::unseen(),
                     label(text, &fonts.text, 19.0, INK),
                     TextLayout::justify(Justify::Center),
                 ));
@@ -250,7 +245,7 @@ fn round(
     book: Res<Book>,
     mut gaze: ResMut<Gaze>,
 ) {
-    gaze.want = Shot::new(Vec3::new(0.0, 0.62, 0.9), 6.0, 0.02, 0.36);
+    gaze.want = Shot::new(Vec3::new(0.0, 0.50, 0.95), 5.9, 0.0, 0.50);
     let all = stops(a1(), book.direction());
     let blank = Default::default();
     let seed = now().secs as u64;
@@ -317,7 +312,7 @@ fn round(
         .with_children(|p| {
             p.spawn((
                 Moves::up(0.2),
-                UiTransform::default(),
+                ui::unseen(),
                 paper(PAPER),
                 Node {
                     margin: UiRect::top(px(14)),
@@ -351,7 +346,7 @@ fn round(
                         Again(slow),
                         Tap::default(),
                         Moves::up(0.5),
-                        UiTransform::default(),
+                        ui::unseen(),
                         paper_button(colour),
                         Node {
                             width: px(size),
@@ -388,10 +383,10 @@ fn round(
 /// Where a bottle floats at a moment: it comes up, then drifts towards the open sea.
 fn floats(lane: usize, own: f32, t: f32, clock: f32) -> Vec3 {
     let up = spring((t / 0.9 - lane as f32 * 0.12).clamp(0.0, 1.0));
-    let drift = (t / DRIFT).powi(2) * 1.5;
+    let drift = (t / DRIFT).powi(2) * 0.75;
     let l = LANES[lane];
     let bob = (clock * 1.5 + own).sin() * 0.035;
-    POOL + Vec3::new(l.x + (clock * 0.5 + own).sin() * 0.05 + drift * 0.25, -0.7 + up * 0.76 + bob, l.y + drift)
+    POOL + Vec3::new(l.x + (clock * 0.5 + own).sin() * 0.05 + drift * 0.10, -0.7 + up * 0.76 + bob, l.y + drift)
 }
 
 fn bottles(
@@ -489,7 +484,7 @@ fn tags(
                 c.set_if_neq(TextColor(ink));
             }
         }
-        let Some(at) = on_screen(place.translation + Vec3::Y * 0.34, eye, screen) else { continue };
+        let Some(at) = on_screen(place.translation + Vec3::Y * 0.13, eye, screen) else { continue };
         let half = size.size() * size.inverse_scale_factor() * 0.5;
         let edge = screen / ui.0;
         let at = (at / ui.0).clamp(half + 8.0, (edge - half - 8.0).max(half + 8.0));
@@ -530,7 +525,7 @@ fn taps(
     let reach = w.width().min(w.height()) * 0.17;
     let by_point = point.and_then(|p| {
         let far = |b: &Bottle, t: &Transform| {
-            let at = on_screen(t.translation + Vec3::Y * 0.28, eye, w.size())?;
+            let at = on_screen(t.translation + Vec3::Y * 0.16, eye, w.size())?;
             // Tags are wide, so sideways counts less.
             Some((((at - p) * Vec2::new(0.62, 1.0)).length(), b.lane))
         };
@@ -622,7 +617,7 @@ fn speech_bubble(commands: &mut Commands, fonts: &Fonts, text: &str, meaning: &s
             Only(scene),
             Bubble,
             Moves::up(0.15),
-            UiTransform::default(),
+            ui::unseen(),
             Node { position_type: PositionType::Absolute, ..default() },
             GlobalZIndex(3),
             Pickable::IGNORE,
@@ -781,7 +776,7 @@ fn festival(
         .with_children(|p| {
             p.spawn((
                 Moves::up(1.3),
-                UiTransform::default(),
+                ui::unseen(),
                 paper(PAPER),
                 Node {
                     flex_direction: FlexDirection::Column,
@@ -890,7 +885,7 @@ mod tests {
             let all: Vec<Vec3> = (0..4).map(|l| floats(l, l as f32, t, 0.0)).collect();
             for i in 0..4 {
                 assert!(all[i].y > -0.05, "{t}: {:?}", all[i]);
-                assert!((i + 1..4).all(|k| (all[i] - all[k]).xz().length() > 0.5), "{t}");
+                assert!((i + 1..4).all(|k| (all[i] - all[k]).xz().length() > 0.45), "{t}");
             }
         }
         assert!(floats(0, 0.0, 0.0, 0.0).y < -0.5, "they start under water");

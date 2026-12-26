@@ -94,6 +94,7 @@ class Geo:
         self.m = Matrix()
         self.zone = 0
         self.dense = 1.0
+        self.arc = 3
         self.weights = []
         self.weld, self.welds = None, []
 
@@ -417,7 +418,7 @@ class Geo:
         if n.z < 0:
             n = -n
         look = tuple(n * 1.0 - b.normalized() * 0.9)
-        k = 3 if self.dense >= 1 else 2
+        k = self.arc if self.dense >= 1 else 2
         angles = np.linspace(0, math.pi, k + 1)
         for i in range(rows):
             for j in range(cols):
@@ -522,16 +523,29 @@ def open_sky(mesh, rays, ground=None):
             elif ground is not None and q[2] < -0.05 and (o.z - ground) / -q[2] < reach:
                 hit += 0.6
         out[i] = 1 - hit / rays
-    return np.clip(out * 1.12, 0, 1)
+    # Corners that stick inside something would drag whole sides into the dark.
+    return np.clip(out * 1.12, 0.25, 1)
 
 
 def seen_from(mesh, eyes):
-    """Which faces turn towards at least one of the places a camera can be. The others still throw shadows."""
-    middle = np.array([mesh.v[f].mean(0) for f in mesh.faces])
-    seen = np.zeros(len(middle), bool)
-    for e in eyes:
-        to = np.asarray(e, float) - middle
-        seen |= (to * mesh.fn).sum(1) > -0.04 * np.linalg.norm(to, axis=1)
+    """Which faces a camera can see from at least one of its places. The others still throw shadows."""
+    tree = BVHTree.FromPolygons([tuple(p) for p in mesh.v], [tuple(f) for f in mesh.faces])
+    eyes = [np.asarray(e, float) for e in eyes]
+    seen = np.zeros(len(mesh.faces), bool)
+    for i, f in enumerate(mesh.faces):
+        p, n = mesh.v[f], mesh.fn[i]
+        middle = p.mean(0)
+        ahead = [e for e in eyes if (e - middle) @ n > -0.04 * np.linalg.norm(e - middle)]
+        spots = [middle] + [middle + (q - middle) * 0.85 for q in p]
+        for q in spots:
+            start = Vector(q + n * 0.004)
+            for e in ahead:
+                way = Vector(e) - start
+                if tree.ray_cast(start, way.normalized(), way.length)[0] is None:
+                    seen[i] = True
+                    break
+            if seen[i]:
+                break
     mesh.seen = seen
 
 
@@ -825,6 +839,8 @@ def cycles(samples):
     s.cycles.diffuse_bounces = 4
     s.cycles.use_adaptive_sampling = False
     s.cycles.use_denoising = False
+    # Single very bright paths would leave sparks in the light map.
+    s.cycles.sample_clamp_indirect = 2.0
     s.view_settings.view_transform = "Standard"
     return s
 

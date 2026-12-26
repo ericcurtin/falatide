@@ -21,7 +21,7 @@ def lamp_spots():
         z = QUAY if y < 2.6 else ground(x, y)
         out.append(((x, y, z + LAMP_TALL + 0.03), 1.0))
     # Shop windows and the lighthouse.
-    out += [((-2.6, 2.7, 1.55), 0.5), ((2.6, 2.85, 1.55), 0.45), ((-1.65, 2.75, 1.7), 0.3), ((1.7, 2.9, 1.7), 0.3), ((-2.1, 6.05, 3.2), 0.4), ((2.5, 6.65, 3.3), 0.4)]
+    out += [((-2.6, 2.7, 1.55), 0.5), ((2.6, 2.85, 1.55), 0.45), ((-1.65, 2.75, 1.7), 0.3), ((1.7, 2.9, 1.7), 0.3), ((-2.1, 6.05, 3.2), 0.4), ((2.5, 6.65, 3.3), 0.4), ((5.75, 3.45, 1.5), 0.3), ((-4.8, 6.55, 1.9), 0.3), ((5.6, 7.1, 3.3), 0.3), ((-0.95, 12.4, 5.6), 0.8)]
     return out
 
 
@@ -30,13 +30,13 @@ def lamp(i):
     x, y = LAMPS[i]
     z = QUAY if y < 2.6 else ground(x, y)
     with g.at(x, y, z):
-        g.lathe([(0.12, 0), (0.115, 0.05), (0.075, 0.1), (0.06, 0.22), (0.045, 0.3), (0.034, 0.6), (0.03, LAMP_TALL - 0.25), (0.05, LAMP_TALL - 0.2), (0.035, LAMP_TALL - 0.16), (0.09, LAMP_TALL - 0.12), (0.085, LAMP_TALL - 0.09)], IRON, n=14, caps=False, kind=METAL)
+        g.lathe([(0.12, 0), (0.115, 0.05), (0.075, 0.1), (0.06, 0.22), (0.045, 0.3), (0.034, 0.6), (0.03, LAMP_TALL - 0.25), (0.05, LAMP_TALL - 0.2), (0.035, LAMP_TALL - 0.16), (0.09, LAMP_TALL - 0.12), (0.085, LAMP_TALL - 0.09)], IRON, n=14 if i < 2 else 9, caps=False, kind=METAL)
         g.lathe([(0.082, LAMP_TALL - 0.09), (0.125, LAMP_TALL + 0.15)], mix(SUNNY, CHALK, 0.6), n=6, caps=False, kind=GLASS, glow=1.0, relief="smooth")
         for k in range(6):
             t = 2 * math.pi * k / 6
             c, s = math.cos(t), math.sin(t)
             g.tube([(0.084 * c, 0.084 * s, LAMP_TALL - 0.09), (0.128 * c, 0.128 * s, LAMP_TALL + 0.16)], 0.011, IRON, n=4, caps=False, kind=METAL)
-        g.lathe([(0.165, LAMP_TALL + 0.15), (0.16, LAMP_TALL + 0.18), (0.09, LAMP_TALL + 0.26), (0.04, LAMP_TALL + 0.29), (0.035, LAMP_TALL + 0.33), (0, LAMP_TALL + 0.36)], SEA, n=18, caps=False, kind=GLAZE)
+        g.lathe([(0.165, LAMP_TALL + 0.15), (0.16, LAMP_TALL + 0.18), (0.09, LAMP_TALL + 0.26), (0.04, LAMP_TALL + 0.29), (0.035, LAMP_TALL + 0.33), (0, LAMP_TALL + 0.36)], SEA, n=18 if i < 2 else 11, caps=False, kind=GLAZE)
     return Mesh(g, pivot=(x, y, z), rays=24)
 
 
@@ -70,6 +70,14 @@ def boat():
             # Inside.
             inner = lambda u, t: hull_point(u, t, -0.035 * min(1, u / 0.1)) * (1, 0.985, 1) + (0, 0, 0.07 * math.sin(math.pi * t))
             g.grid(lambda u, v: tuple(inner(0.005 + 0.99 * v, u)), [0, 0.08, 0.2, 0.35, 0.5, 0.65, 0.8, 0.92, 1], 11, mix(TIMBER, SAND, 0.45), kind=WOOD, relief="woody")
+            # Floor boards, above the water outside.
+            v = []
+            for u in np.linspace(0.13, 0.985, 8):
+                t = min(np.linspace(0.02, 0.5, 60), key=lambda t: abs(inner(u, t)[2] - 0.12))
+                p = inner(u, t)
+                v += [(p[0], p[1], 0.12), (0, p[1], 0.112), (-p[0], p[1], 0.12)]
+            f = [[3 * i + k, 3 * i + k + 1, 3 * i + k + 4, 3 * i + k + 3] for i in range(7) for k in (0, 1)]
+            g.add(v, f, mix(TIMBER, SAND, 0.3), kind=WOOD, relief="woody", face=(0, 0, 1))
             # Stern board.
             rim = [tuple(hull_point(1, t)) for t in ts]
             mid = (0, rim[0][1], 0.25)
@@ -97,7 +105,7 @@ def boat():
                     n = -n
                 e2 = np.cross(n, e1)
                 e2 = -e2 if e2[2] < 0 else e2
-                def disc(cx, cz, rx, rz, low, lift, color, m=20):
+                def disc(cx, cz, rx, rz, low, lift, color, m=18):
                     pts = [at[0] + e1 * (cx + rx * math.cos(a)) + e2 * (cz + rz * math.sin(a)) + n * low for a in np.linspace(0, 2 * math.pi, m + 1)[:-1]]
                     top = at[0] + e1 * cx + e2 * cz + n * lift
                     ring = [[i, (i + 1) % m, m] for i in range(m)]
@@ -128,9 +136,8 @@ def boat():
     fore, aft = frame @ kit.Vector(tuple(hull_point(0.05, 1) + (0, 0, 0.03))), frame @ kit.Vector(tuple(hull_point(0.97, 1) + (0, 0, 0.03)))
     for a, (x, y), sag in ((fore, h.BOLLARDS[1], 0.24), (aft, h.BOLLARDS[2], 0.07)):
         b = kit.Vector((x, y - 0.07, QUAY + 0.21))
-        g.tube([tuple(a.lerp(b, t) - kit.Vector((0, 0, sag * 4 * t * (1 - t)))) for t in np.linspace(0, 1, 13)], 0.02, ROPE, n=6)
-        for k in range(2):
-            g.tube([(x + 0.094 * math.cos(t), y + 0.094 * math.sin(t), QUAY + 0.185 + 0.034 * k) for t in np.linspace(0, 2 * math.pi, 15)[:-1]], 0.02, ROPE, n=6, closed=True)
+        g.tube([tuple(a.lerp(b, t) - kit.Vector((0, 0, sag * 4 * t * (1 - t)))) for t in np.linspace(0, 1, 11)], 0.02, ROPE, n=6)
+        g.tube([(x + 0.094 * math.cos(t), y + 0.094 * math.sin(t), QUAY + 0.18 + 0.0055 * t) for t in np.linspace(0, 4 * math.pi, 25)], 0.019, ROPE, n=5)
         with g.at(*a):
             g.blob(0.034, ROPE, rings=4, n=8, rough=0.1)
     return Mesh(g, hand=0.35, pivot=where, rays=32)
@@ -145,8 +152,8 @@ def tram():
     w, d = 0.47, 0.98
     with g.at(x, y, z, rx=tilt):
         g.block(-w * 0.86, w * 0.86, -d * 0.82, d * 0.82, 0.07, 0.3, IRON, r=0.05, skip="+z", kind=METAL)
-        g.block(-w, w, -d, d, 0.24, 0.72, gold, r=0.12, div=(2, 4, 1), skip="+z", kind=GLAZE)
-        g.block(-w, w, -d, d, 0.7, 1.22, cream, r=0.12, div=(2, 4, 1), skip="+z-z", kind=GLAZE)
+        g.block(-w, w, -d, d, 0.24, 0.72, gold, r=0.12, div=(2, 4, 2), skip="+z", kind=GLAZE)
+        g.block(-w, w, -d, d, 0.7, 1.22, cream, r=0.12, div=(2, 4, 3), skip="+z-z", kind=GLAZE)
         g.block(-w - 0.015, w + 0.015, -d - 0.015, d + 0.015, 0.665, 0.735, CORAL, r=0.03, skip="", kind=GLAZE)
         # The roof in two steps.
         g.block(-w - 0.05, w + 0.05, -d - 0.07, d + 0.07, 1.2, 1.32, cream, r=0.055, div=(2, 2, 1), kind=GLAZE)
@@ -190,8 +197,8 @@ def sign(i):
             g.tube([(k * side, -0.04, 0.0), (k * side, -0.04, -0.09)], 0.009, IRON, n=4, caps=False, kind=METAL)
         cx = 0.22 * side
         outline = {
-            0: [(0.24 * math.cos(t), 0.135 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 19)[:-1]],
-            1: [(0.19 * math.cos(t), 0.19 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 19)[:-1]],
+            0: [(0.24 * math.cos(t), 0.135 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 27)[:-1]],
+            1: [(0.19 * math.cos(t), 0.19 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 27)[:-1]],
             2: [(-0.19, 0.15), (-0.19, -0.05), (-0.12, -0.15), (0, -0.2), (0.12, -0.15), (0.19, -0.05), (0.19, 0.15), (0, 0.19)],
         }[i]
         cz = -0.09 - max(p[1] for p in outline)
@@ -263,7 +270,7 @@ def laundry():
     g.tube([tuple(at(t)) for t in np.linspace(0, 1, 13)], 0.009, ROPE, n=4, caps=False)
 
     def cloth(t0, t1, long, color, shape=None, stripes=None):
-        n, m = 6, 5
+        n, m = 5, 4
         def fn(u, v):
             p = at(t0 + (t1 - t0) * u)
             k = 1 if shape is None else shape(u, v)
@@ -368,28 +375,24 @@ def bottle():
 
     def glass(g):
         pale, deep = mix("#A9E4D2", SEA, 0.16), mix("#57B3A0", SEA, 0.45)
-        r = [(0.0, -0.2), (0.045, -0.204), (0.078, -0.226), (0.094, -0.233), (0.107, -0.226), (0.114, -0.206), (0.1155, -0.17), (0.1155, -0.06), (0.1155, 0.03),
-             (0.113, 0.068), (0.104, 0.1), (0.087, 0.127), (0.066, 0.149), (0.05, 0.171), (0.043, 0.196), (0.041, 0.226), (0.041, 0.243)]
-        lip = [(0.041, 0.243), (0.05, 0.246), (0.056, 0.256), (0.056, 0.27), (0.05, 0.279), (0.04, 0.281), (0.031, 0.278), (0.029, 0.265)]
+        base = [(0.0, -0.205), (0.05, -0.209), (0.082, -0.23), (0.098, -0.232), (0.11, -0.223), (0.1152, -0.205)]
+        side = [(0.1152, -0.205), (0.1165, -0.08), (0.1155, 0.03), (0.112, 0.07), (0.102, 0.104), (0.084, 0.133), (0.062, 0.156), (0.048, 0.178), (0.042, 0.203), (0.041, 0.243)]
+        lip = [(0.041, 0.243), (0.053, 0.248), (0.0575, 0.259), (0.055, 0.273), (0.045, 0.281), (0.03, 0.276)]
         with g.welded():
-            g.lathe(r[:6], deep, n=28, caps=False, kind=GLASS, relief="smooth")
-            g.lathe(r[5:], pale, n=28, caps=False, kind=GLASS, relief="smooth")
+            g.lathe(base, deep, n=28, caps=False, kind=GLASS, relief="smooth")
+            g.lathe(side, pale, n=28, caps=False, kind=GLASS, relief="smooth")
             g.lathe(lip, deep, n=28, caps=False, kind=GLASS, relief="smooth")
 
     def cork(g):
-        pale = lin("#D9AE78")
-        g.lathe([(0.0285, 0.235), (0.03, 0.28), (0.0335, 0.318), (0.034, 0.33), (0.0315, 0.337), (0.026, 0.339), (0, 0.34)], pale, n=20, caps=False)
-        g.lathe([(0, 0.2345), (0.0285, 0.235)], pale * 0.8, n=20, caps=False)
-        for k in range(9):
-            t, z = g.rng.uniform(0, 6.28), g.rng.uniform(0.288, 0.33)
-            with g.at(0.0325 * math.cos(t), 0.0325 * math.sin(t), z, rz=t):
-                g.blob((0.0025, g.rng.uniform(0.003, 0.006), 0.003), pale * 0.45, rings=2, n=5, rough=0)
+        pale = lin("#D29F66")
+        g.lathe([(0.0285, 0.235), (0.031, 0.29), (0.034, 0.328), (0.0305, 0.338), (0, 0.34)], pale, n=22, caps=False)
+        g.lathe([(0, 0.2345), (0.0285, 0.235)], pale * 0.8, n=22, caps=False)
 
     def letter(g):
-        paper, inside = mix("#FFF4DC", SAND, 0.12), mix("#E9D3A4", SAND, 0.3)
+        paper, inside = lin("#F3DDB0"), lin("#CDAE78")
         with g.at(0.006, -0.03, -0.055, rx=0.03, ry=0.05):
-            turns = np.linspace(0, 4.6 * math.pi, 58)
-            heights = (-0.155, -0.146, -0.05, 0.05, 0.146, 0.155)
+            turns = np.linspace(0, 4.6 * math.pi, 41)
+            heights = (-0.155, -0.14, 0.14, 0.155)
             v, f = [], []
             for z in heights:
                 wide = 0.03 + 0.0027 * turns + (0.003 if abs(z) > 0.15 else 0)
@@ -397,7 +400,7 @@ def bottle():
                 v += [(a * math.cos(t), a * math.sin(t), z + w) for a, t, w in zip(wide, turns, wave)]
             n = len(turns)
             f = [[r * n + i, r * n + i + 1, (r + 1) * n + i + 1, (r + 1) * n + i] for r in range(len(heights) - 1) for i in range(n - 1)]
-            outer = [q for q in f if q[0] % n >= n - 27]
+            outer = [q for q in f if q[0] % n >= n - 20]
             with g.welded():
                 g.add(v, outer, paper)
             # The coils show at the ends only.
@@ -410,25 +413,24 @@ def bottle():
                 z = heights[low]
                 a0, a1 = 0.03 + 0.0027 * t0, 0.03 + 0.0027 * t1
                 q = [(a * math.cos(t), a * math.sin(t), z) for a, t in ((a0, t0), (a1, t1), (a1 + 0.0062, t1), (a0 + 0.0062, t0))]
-                g.add(q, [[0, 1, 2, 3]], paper if i % 14 < 11 else inside, axis=(0, 0, 1), face=(0, 0, 1 if low else -1))
-            g.lathe([(0.0735, -0.017), (0.076, -0.013), (0.0765, 0), (0.076, 0.013), (0.0735, 0.017)], CORAL, n=24, caps=False, kind=GLAZE)
+                g.add(q, [[0, 1, 2, 3]], paper if i % 9 < 6 else inside, axis=(0, 0, 1), face=(0, 0, 1 if low else -1))
+            g.lathe([(0.074, -0.018), (0.0765, -0.012), (0.0765, 0.012), (0.074, 0.018)], CORAL, n=24, caps=False, kind=GLAZE)
             # A bow on the upper side.
             for s in (-1, 1):
-                loop = [(s * (0.002 + 0.036 * math.sin(a)), 0.079 + 0.013 * math.sin(2 * a) * (1 if a < 1.57 else 0.4) + 0.006, 0.019 * math.sin(a) * math.cos(a) * 1.6) for a in np.linspace(0, math.pi, 9)]
-                g.tube(loop, [0.004, 0.007, 0.0085, 0.009, 0.009, 0.009, 0.0085, 0.007, 0.004], CORAL, n=6, caps=False, kind=GLAZE)
-                g.tube([(0, 0.081, 0), (s * 0.016, 0.081, -0.024), (s * 0.03, 0.073, -0.05)], [0.005, 0.007, 0.0085], CORAL, n=6, kind=GLAZE)
+                loop = [(s * (0.002 + 0.036 * math.sin(a)), 0.079 + 0.013 * math.sin(2 * a) * (1 if a < 1.57 else 0.4) + 0.006, 0.019 * math.sin(a) * math.cos(a) * 1.6) for a in np.linspace(0, math.pi, 8)]
+                g.tube(loop, [0.004, 0.0075, 0.009, 0.0095, 0.0095, 0.009, 0.0075, 0.004], CORAL, n=5, caps=False, kind=GLAZE)
+                g.tube([(0, 0.081, 0), (s * 0.016, 0.081, -0.024), (s * 0.03, 0.073, -0.05)], [0.005, 0.007, 0.0085], CORAL, n=5, kind=GLAZE)
             with g.at(0, 0.084, 0):
-                g.blob((0.01, 0.008, 0.01), mix(CORAL, "#B5342A", 0.25), rings=4, n=8, rough=0, kind=GLAZE)
+                g.blob((0.01, 0.008, 0.01), mix(CORAL, "#B5342A", 0.25), rings=3, n=7, rough=0, kind=GLAZE)
 
-    spin, lean = 1.95, 0.122
+    spin, lean = 2.2, 0.122
     knot = (0.05 * math.cos(spin), 0.05 * math.sin(spin), 0.205)
 
     def tag(g):
-        twine, card = mix(ROPE, "#B98A55", 0.3), mix("#FFF8E8", SAND, 0.06)
-        for k in range(2):
-            g.tube([(0.0455 * math.cos(t), 0.0455 * math.sin(t), 0.2 + 0.0085 * k + 0.003 * math.sin(t + k)) for t in np.linspace(0, 2 * math.pi, 21)[:-1]], 0.0046, twine, n=6, closed=True)
+        twine, card = lin("#B98A55"), lin("#EED5A6")
+        g.tube([(0.0465 * math.cos(t), 0.0465 * math.sin(t), 0.203 + 0.003 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 17)[:-1]], 0.0065, twine, n=5, closed=True)
         with g.at(*knot):
-            g.blob(0.0095, twine, rings=4, n=8, rough=0.1)
+            g.blob(0.0105, twine, rings=4, n=7, rough=0)
 
         def on(across, down, out=0.0):
             """A point of the card, which bends a little with the glass."""
@@ -436,21 +438,20 @@ def bottle():
             t = spin - across / lean
             return r * math.cos(t), r * math.sin(t), 0.082 - down
         for s in (-1, 1):
-            g.tube([knot, (0.085 * math.cos(spin + s * 0.09), 0.085 * math.sin(spin + s * 0.09), 0.15), (0.117 * math.cos(spin + s * 0.05), 0.117 * math.sin(spin + s * 0.05), 0.105), on(s * 0.002, 0.018, 0.006)], 0.0032, twine, n=5)
-        half = lambda d: 0.057 * min(1, 0.45 + d / 0.05) if d < 0.0275 else 0.057
-        downs = [0, 0.0275, 0.05, 0.085, 0.12, 0.158, 0.165]
-        acrosses = [-1, -0.94, -0.5, 0, 0.5, 0.94, 1]
+            g.tube([knot, (0.085 * math.cos(spin + s * 0.09), 0.085 * math.sin(spin + s * 0.09), 0.15), (0.117 * math.cos(spin + s * 0.05), 0.117 * math.sin(spin + s * 0.05), 0.105), on(s * 0.002, 0.018, 0.006)], 0.0034, twine, n=4)
+        half = lambda d: 0.034 if d == 0 else 0.062
+        downs = [0, 0.03, 0.08, 0.13, 0.172, 0.178]
+        acrosses = [-1, -0.92, 0, 0.92, 1]
         m = len(acrosses)
         with g.welded():
-            sides = []
             for out in (0.0035, -0.0035):
-                v = [on(a * half(d) * (0.93 if d == 0.165 else 1), d, out if 0 < i < 6 and abs(a) < 1 else out * 0.3) for i, d in enumerate(downs) for a in acrosses]
-                f = [[i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j] for i in range(6) for j in range(m - 1)]
+                v = [on(a * half(d) * (0.95 if d == 0.178 else 1), d, out if 0 < i < 5 and abs(a) < 1 else out * 0.3) for i, d in enumerate(downs) for a in acrosses]
+                f = [[i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j] for i in range(5) for j in range(m - 1)]
                 n = (math.cos(spin), math.sin(spin), 0)
                 g.add(v, f, card if out > 0 else card * 0.85, axis=n, face=n if out > 0 else tuple(-x for x in n))
         # The eyelet.
-        ring = [on(0.0075 * math.cos(t), 0.019 + 0.0075 * math.sin(t), 0.0045) for t in np.linspace(0, 2 * math.pi, 15)[:-1]]
-        g.tube(ring, 0.0028, CORAL, n=5, closed=True, kind=GLAZE)
+        ring = [on(0.0075 * math.cos(t), 0.019 + 0.0075 * math.sin(t), 0.0045) for t in np.linspace(0, 2 * math.pi, 11)[:-1]]
+        g.tube(ring, 0.003, CORAL, n=4, closed=True, kind=GLAZE)
     return [("bottle", BOTTLE, None), part("bottle-glass", 28, glass), part("bottle-cork", 29, cork, (0, 0, 0.28)), part("bottle-letter", 30, letter, (0, 0, -0.055), vary=0.5), part("bottle-tag", 31, tag, knot, vary=0.4)]
 
 
@@ -482,15 +483,17 @@ def crab():
 
     def body(g):
         with g.at(0, 0, 0.135, rx=0.1):
-            g.blob((0.185, 0.135, 0.095), red, rings=10, n=20, rough=0.05, seed=3, kind=GLAZE)
-            with g.at(0, -0.018, -0.022):
-                g.blob((0.168, 0.122, 0.07), pale, rings=6, n=14, rough=0.03, kind=GLAZE)
+            first = len(g.v)
+            g.blob((0.185, 0.135, 0.095), red, rings=12, n=22, rough=0.03, seed=3, kind=GLAZE)
+            # The pale belly is paint, so the shell stays whole.
+            local = np.array([tuple(g.m.inverted() @ kit.Vector(p)) for p in g.v[first]])
+            g.c[first] = np.where((local[:, 2] < -0.03)[:, None], pale, red)
             for x, y, r in ((-0.07, 0.03, 0.02), (0.06, 0.045, 0.024), (0.0, 0.075, 0.016), (0.105, -0.005, 0.014), (-0.115, -0.01, 0.013)):
                 z = 0.092 * math.sqrt(max(0, 1 - (x / 0.185) ** 2 - (y / 0.135) ** 2))
                 with g.at(x, y, z):
                     g.blob((r, r, 0.007), dark, rings=3, n=8, rough=0, kind=GLAZE)
             # A smile.
-            g.tube([(0.052 * math.sin(a), -0.137 + 0.02 * (1 - math.cos(a)), -0.012 - 0.026 * math.cos(a) + 0.018) for a in np.linspace(-1.2, 1.2, 9)], [0.002, 0.005, 0.006, 0.007, 0.007, 0.007, 0.006, 0.005, 0.002], mix(NAVY, PANE, 0.1), n=5, caps=False)
+            g.tube([(0.052 * math.sin(a), -0.136 + 0.018 * (1 - math.cos(a)), 0.022 - 0.028 * math.cos(a)) for a in np.linspace(-1.2, 1.2, 9)], [0.002, 0.005, 0.006, 0.007, 0.007, 0.007, 0.006, 0.005, 0.002], mix(NAVY, PANE, 0.1), n=5, caps=False)
     part("crab", body, (0, 0, 0), None)
     for s, side in ((-1, "left"), (1, "right")):
         def eye(g, s=s):
@@ -506,7 +509,7 @@ def crab():
         def claw(g, s=s):
             g.tube([(s * 0.15, -0.05, 0.13), (s * 0.23, -0.08, 0.135), (s * 0.265, -0.13, 0.17)], [0.022, 0.024, 0.02], red, n=7, kind=GLAZE)
             with g.at(s * 0.275, -0.165, 0.215, rz=s * 0.35, rx=-0.35):
-                g.blob((0.062, 0.05, 0.068), red, rings=6, n=11, rough=0.04, seed=6, kind=GLAZE)
+                g.blob((0.062, 0.05, 0.068), red, rings=7, n=14, rough=0.04, seed=6, kind=GLAZE)
                 for a, long in ((-0.55, 1.0), (0.5, 0.85)):
                     pts = [(0.03 * a * 1.6 + 0.05 * a * math.sin(t * 2.2), -0.005, 0.04 + 0.085 * long * t) for t in np.linspace(0, 1, 5)]
                     g.tube(pts, [0.03, 0.029, 0.024, 0.016, 0.004], mix(red, pale, 0.25), n=7, caps=False, kind=GLAZE)
@@ -550,7 +553,7 @@ def build_parts():
     parts += [("flag", flag(), None), ("awning", awning(), None)]
     parts += [(f"lamp-{i + 1}", lamp(i), None) for i in range(4)]
     parts += [("bunting", bunting(), None), ("laundry", laundry(), None)]
-    parts += gull("gull-1", (0.75, 4.5, 4.05), 0.9) + gull("gull-2", (-0.55, 9, 5.4), -0.7)
+    parts += gull("gull-1", (0.75, 4.5, 4.05), 0.9) + gull("gull-2", (1.15, 7.5, 6.1), -0.7)
     parts += [("smoke", smoke(), None)] + bottle() + [("buoy", buoy(), None)] + crab() + [("crate", loose_crate(), None), ("shell", shell(), None)]
     return parts
 
@@ -558,7 +561,7 @@ def build_parts():
 def build_water():
     """Paint: red is depth, green is nearness to a shore or wall."""
     g = Geo("water", 1)
-    xs = np.concatenate([[-60, -36, -22, -15, -11, -9, -7.8, -6.8, -6, -5.3, -4.7, -4.2], np.arange(-3.8, 3.9, 0.29), [4.0, 4.14, 4.26, 4.6, 5.2, 6.2, 7.5, 9.5, 13, 20, 34, 60]])
+    xs = np.concatenate([[-60, -36, -22, -15, -11, -9, -7.8, -6.8, -6, -5.3, -4.8, -4.5, -4.25, -4.05, -3.85, -3.6], np.arange(-3.3, 3.9, 0.3), [4.0, 4.14, 4.26, 4.6, 5.2, 6.2, 7.5, 9.5, 13, 20, 34, 60]])
     ys = np.concatenate([np.arange(-6.6, -0.45, 0.25), [-0.4, -0.24, -0.12, -0.02, 0.2, 0.6, 1.5, 3, 5, 8, 11, 14, 17, 21, 28, 40, 65, 100]])
 
     def near(x, y):
@@ -566,9 +569,8 @@ def build_water():
         if -4.3 < x < 4.4:
             d.append(max(0, -0.05 - y))
         d.append(math.hypot(max(0, 4.25 - x), max(0, -y - 3.65)) if y < 0.2 else 9)
-        if x < -4.0:
-            shore = -2.35 + 0.35 * kit.noise([(x, 0, 0)], 0.8, 3)[0]
-            d.append(max(0, shore - y) * 0.7)
+        if x < -3.3:
+            d.append(max(0, -h.beach_height(x, y)) * 1.6)
         if y > 10:
             d.append(max(0, math.hypot(x + 1.0, (y - 14)) - 3.2) * 0.5)
         return min(d)
@@ -586,7 +588,7 @@ def build_water():
     for x, y, _ in v:
         d = near(x, y)
         beach = max(0, min(1, (-1.9 - y) / 3.5)) if x < -4.2 else 1
-        c.append((min(1, 0.25 + d / 2.2) * beach, math.exp(-max(0, d) / 0.1), 0))
+        c.append((min(1, 0.3 + d / 1.1) * beach, math.exp(-max(0, d) / 0.1), 0))
     g.add(v, f, np.array(c), kind=GLASS, relief="smooth", axis=(0, 0, 1))
     mesh = Mesh(g, hand=0, vary=0, rays=0)
     print(f"  water: {mesh.tris()}")

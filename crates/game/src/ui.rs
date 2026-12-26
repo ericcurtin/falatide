@@ -32,6 +32,11 @@ impl Moves {
     }
 }
 
+/// Things that arrive start with no size, or they would flash once before their first move.
+pub fn unseen() -> UiTransform {
+    UiTransform { scale: Vec2::ZERO, ..default() }
+}
+
 /// Can be pressed. `hit` is on for one frame, and the button gives way under the finger.
 #[derive(Component, Clone, Copy, Default)]
 pub struct Tap {

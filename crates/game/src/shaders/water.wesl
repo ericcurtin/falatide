@@ -25,9 +25,12 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     let t = globals.time;
     var depth = 0.7;
     var near = 0.0;
+    // Baked shadow of quay, hut and boat.
+    var open = 1.0;
 @if(VERTEX_COLORS) {
     depth = in.color.r;
     near = in.color.g;
+    open = in.color.b;
 }
     // Four long, slow swells. Only their slope is needed.
     let a = p.x * 1.7 + p.y * 2.9 + t * 0.9;
@@ -43,9 +46,9 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
             let away = p - r.xy;
             let far = length(away);
             let band = far - r.w * 1.5;
-            let ring = exp(-band * band * 42.0) * (1.6 - r.w) * r.z;
-            slope += away / max(far, 0.05) * ring * 0.32;
-            foam += ring * 0.35;
+            let ring = exp(-band * band * 190.0) * (1.6 - r.w) * r.z;
+            slope += away / max(far, 0.05) * ring * 0.40;
+            foam += ring * 0.30;
         }
     }
     let n = normalize(vec3(-slope.x, 1.0, -slope.y));
@@ -55,8 +58,8 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
 
     let behind = water.wave.w - distance(in.world_position.xyz, water.wave.xyz) + sin(a) * 0.12;
     let own_life = water.look.x >= 0.0;
-    let life = select(smoothstep(0.0, 0.9, behind), water.look.x, own_life);
-    let edge = select(smoothstep(-0.25, 0.1, behind) * smoothstep(0.75, 0.1, behind), 0.0, own_life);
+    let life = select(smoothstep(0.0, 0.45, behind), water.look.x, own_life);
+    let edge = select(smoothstep(-0.10, 0.03, behind) * smoothstep(0.16, 0.03, behind), 0.0, own_life);
 
     let shallow = mix(vec3(0.40, 0.43, 0.46), vec3(0.075, 0.56, 0.52), life);
     let deep = mix(vec3(0.20, 0.23, 0.27), vec3(0.010, 0.165, 0.245), life);
@@ -70,10 +73,11 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     // Lamps on the quay draw long, trembling lines on the water.
     let lines = smoothstep(0.80, 1.0, sin(in.world_position.x * 2.05 + slope.x * 9.0 + 0.7)) * smoothstep(-0.4, 0.5, n.x * 6.0 + 0.4);
     colour += vec3(1.0, 0.62, 0.28) * lines * water.look.y * dusk * 0.55;
+    colour *= mix(0.42, 1.0, open);
     let nh = max(dot(n, normalize(SUN + eye)), 0.0);
     let s = nh * nh * nh * nh;
     let s4 = s * s * s * s;
-    colour += s4 * s4 * s4 * vec3(2.6, 2.1, 1.5) * mix(0.35, 1.0, life) * (1.0 - 0.8 * dusk);
+    colour += s4 * s4 * s4 * vec3(2.6, 2.1, 1.5) * mix(0.35, 1.0, life) * (1.0 - 0.8 * dusk) * open;
     foam += smoothstep(0.62, 0.92, near + sin(a * 1.7 + near * 9.0 - t) * 0.10 + sin(d) * 0.05);
     colour = mix(colour, vec3(0.92, 0.95, 0.94) * mix(1.0, 0.42, dusk), clamp(foam, 0.0, 0.9));
     colour += edge * vec3(1.0, 0.74, 0.36) * 0.9;

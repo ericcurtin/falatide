@@ -27,7 +27,7 @@ impl Plugin for InsetsPlugin {
         app.init_resource::<Insets>();
         #[cfg(target_os = "android")]
         app.add_systems(PreUpdate, android::read);
-        #[cfg(all(target_os = "ios"))]
+        #[cfg(target_os = "ios")]
         app.add_systems(PreUpdate, ios);
     }
 }
@@ -161,7 +161,7 @@ mod android {
 }
 
 /// The inner size of a window is its safe area there.
-#[cfg(all(target_os = "ios"))]
+#[cfg(target_os = "ios")]
 fn ios(
     windows: Query<Entity, With<bevy::window::PrimaryWindow>>,
     mut insets: ResMut<Insets>,

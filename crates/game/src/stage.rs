@@ -3,7 +3,7 @@
 
 use crate::{
     camera::Eye,
-    paint::{self, Colour, Paint, Paints, Sky, Water},
+    paint::{self, Colour, Glass, Paint, Paints, Sky, Water},
 };
 use bevy::{
     camera::visibility::NoFrustumCulling,
@@ -70,9 +70,10 @@ fn load(
     mut paints: ResMut<Assets<Paint>>,
     mut waters: ResMut<Assets<Water>>,
     mut skies: ResMut<Assets<Sky>>,
+    mut glasses: ResMut<Assets<Glass>>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
-    let all = paint::make(&server, &mut paints, &mut waters, &mut skies, "harbour");
+    let all = paint::make(&server, &mut paints, &mut waters, &mut skies, &mut glasses, "harbour");
     let dome = Sphere::new(60.0).mesh().uv(24, 12);
     commands.spawn((
         Dome,
@@ -94,6 +95,7 @@ fn habit(name: &str) -> (Option<f32>, Option<Sways>) {
     let part = name.split(['-', '.']).next().unwrap_or(name);
     match part {
         "boat" => (None, Some(Sways::Float(0.030, 0.035, 0.8))),
+        "crab" => (None, Some(Sways::Float(0.006, 0.05, 2.2))),
         "buoy" => (None, Some(Sways::Float(0.045, 0.12, 1.3))),
         "sign" => (Some(0.25), Some(Sways::Wind(0.05, 1.1))),
         "awning" => (Some(0.35), None),
@@ -129,7 +131,7 @@ fn build(
             sways.map(|s| e.insert(s));
         }
         // Things that only serve as patterns are taken from the file when they are needed.
-        if kind == Kind::Thing && ["bottle", "crate", "shell", "crab"].iter().any(|n| name.starts_with(n)) {
+        if kind == Kind::Thing && ["bottle", "crate", "shell"].iter().any(|n| name.starts_with(n)) {
             e.despawn();
             return;
         }
@@ -163,6 +165,7 @@ pub fn tree(
         let mut e = c.spawn(Mesh3d(p.mesh.clone()));
         match kind {
             _ if node.name.starts_with("water") => e.insert(MeshMaterial3d(paints.water.clone())),
+            _ if node.name.starts_with("bottle-glass") => e.insert(MeshMaterial3d(paints.glass.clone())),
             Kind::Place => e.insert(MeshMaterial3d(paints.place.clone())),
             Kind::Thing => e.insert(MeshMaterial3d(paints.things.clone())),
             Kind::Alive => e.insert(MeshMaterial3d(paints.alive.clone())),

@@ -107,7 +107,7 @@ fn spawn(
         Transform::from_xyz(0.0, 3.0, 9.0),
         Tonemapping::None,
         DebandDither::Disabled,
-        if PHONE { Msaa::Sample4 } else { Msaa::Sample4 },
+        Msaa::Sample4,
         passes::Straight,
     ));
     let front = commands

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The materials of the world, and the colour that comes back to it.
 
-use bevy::{asset::embedded_asset, prelude::*, render::render_resource::AsBindGroup, shader::ShaderRef};
+use bevy::{
+    asset::embedded_asset, image::ImageLoaderSettings, prelude::*, render::render_resource::AsBindGroup,
+    shader::ShaderRef,
+};
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
 pub struct Paint {
@@ -59,6 +62,27 @@ pub struct Sky {
 impl Material for Sky {
     fn fragment_shader() -> ShaderRef {
         "embedded://falatide_game/shaders/sky.wesl".into()
+    }
+    fn enable_prepass() -> bool {
+        false
+    }
+    fn enable_shadows() -> bool {
+        false
+    }
+}
+
+#[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
+pub struct Glass {
+    #[uniform(0)]
+    pub look: Vec4,
+}
+
+impl Material for Glass {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://falatide_game/shaders/glass.wesl".into()
+    }
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Blend
     }
     fn enable_prepass() -> bool {
         false
@@ -130,6 +154,7 @@ pub struct Paints {
     pub alive: Handle<Paint>,
     pub water: Handle<Water>,
     pub sky: Handle<Sky>,
+    pub glass: Handle<Glass>,
 }
 
 pub struct PaintPlugin;
@@ -139,11 +164,13 @@ impl Plugin for PaintPlugin {
         embedded_asset!(app, "shaders/paint.wesl");
         embedded_asset!(app, "shaders/water.wesl");
         embedded_asset!(app, "shaders/sky.wesl");
+        embedded_asset!(app, "shaders/glass.wesl");
         app.init_resource::<Colour>()
             .add_plugins((
                 MaterialPlugin::<Paint>::default(),
                 MaterialPlugin::<Water>::default(),
                 MaterialPlugin::<Sky>::default(),
+                MaterialPlugin::<Glass>::default(),
             ))
             .add_systems(PostUpdate, spread);
     }
@@ -154,16 +181,20 @@ pub fn make(
     paints: &mut Assets<Paint>,
     waters: &mut Assets<Water>,
     skies: &mut Assets<Sky>,
+    glasses: &mut Assets<Glass>,
     place: &str,
 ) -> Paints {
     let flat = |look| Paint { wave: Vec4::ZERO, look, light: None, lamps: None };
-    let map = |name: &str| Some(server.load(format!("models/{place}-{name}.png")));
+    // Numbers and not colours, so they are read as they are.
+    let raw = |s: &mut ImageLoaderSettings| s.is_srgb = false;
+    let map = |name: &str| Some(server.load_builder().with_settings(raw).load(format!("models/{place}-{name}.png")));
     Paints {
         place: paints.add(Paint { light: map("light"), lamps: map("lamps"), ..flat(Vec4::new(-1.0, 0.0, 0.0, 0.0)) }),
         things: paints.add(flat(Vec4::new(-1.0, 0.0, 0.0, 0.0))),
         alive: paints.add(flat(Vec4::new(1.0, 0.0, 0.0, 0.0))),
         water: waters.add(Water { wave: Vec4::ZERO, look: Vec4::new(-1.0, 0.0, 0.0, 0.0), rings: [Vec4::ZERO; 4] }),
         sky: skies.add(Sky { look: Vec4::ZERO }),
+        glass: glasses.add(Glass { look: Vec4::ZERO }),
     }
 }
 
@@ -195,11 +226,11 @@ fn spread(
     }
     let news = [c.now, c.lamps, c.dusk];
     let moved = told.is_none_or(|t| t.iter().zip(news).any(|(a, b)| (a - b).abs() > 0.002));
-    if moved || rings {
-        if let Some(mut w) = waters.get_mut(&all.water) {
-            (w.wave, w.rings) = (c.from.extend(c.now), c.rings);
-            (w.look.y, w.look.z) = (c.lamps, c.dusk);
-        }
+    if (moved || rings)
+        && let Some(mut w) = waters.get_mut(&all.water)
+    {
+        (w.wave, w.rings) = (c.from.extend(c.now), c.rings);
+        (w.look.y, w.look.z) = (c.lamps, c.dusk);
     }
     if !moved {
         return;

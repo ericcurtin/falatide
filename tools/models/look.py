@@ -54,7 +54,7 @@ def bake_light(static, out, size, samples, spots):
     lamps = []
     for (p, k) in spots:
         data = bpy.data.lights.new("lamp", "POINT")
-        data.energy, data.color, data.shadow_soft_size = 34 * k, (1.0, 0.66, 0.34), 0.12
+        data.energy, data.color, data.shadow_soft_size = 70 * k, (1.0, 0.66, 0.34), 0.12
         lamp = bpy.data.objects.new("lamp", data)
         lamp.location = p
         bpy.context.collection.objects.link(lamp)
@@ -224,7 +224,7 @@ def preview(static, parts, water, out, view):
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
     film, evening = kind == "film", f"{out}/harbour-lamps.png" if kind == "evening" else None
-    s = kit.cycles(160 if film else 12)
+    s = kit.cycles(64 if film else 12)
     if film:
         mats = [kit.relief_material(n) for n in kit.RELIEF]
         kit.wire(mats, "paint")

@@ -23,7 +23,7 @@ ZONES = ["quay", "street", "house-a", "house-b", "house-c", "house-d", "huts", "
 QUAY = 0.5
 BOLLARDS = [(-2.25, 0.2), (1.38, 0.2), (3.2, 0.2), (4.55, -1.9)]
 # Where the camera can go; what never faces it is left out of the file.
-EYES = [(x, y, z) for x in (-5, 0, 5) for y in (-10, -5, -2) for z in (0.8, 4.2)]
+EYES = [(x, y, z) for x in (0, -5, 5, -2.5, 2.5, -1.2, 1.2) for y in (-9, -6, -3) for z in (2.7, 0.9, 4.2)]
 
 
 # ---- the ground --------------------------------------------------------------------------------
@@ -54,6 +54,19 @@ def ground(x, y):
     return z + rise - fall - far + lump
 
 
+def beach_height(x, y):
+    if y > 3.1:
+        return ground(x, y) - 0.08
+    z = 0.62 * smooth(-3.6, 1.6, y) - 0.42 * (1 - smooth(-5.5, -2.0, y)) + 0.02
+    inland = smooth(1.4, 3.1, y)
+    z += (ground(x, 3.1) - z) * inland + 0.03 * kit.noise([(x, y, 0)], 1.1, 8)[0] * (1 - inland)
+    # Lower than the stones of the quay, then down into the pool.
+    z += (min(z, QUAY - 0.06) - z) * smooth(-5.2, -4.3, x) * (1 - inland)
+    if x > -4.15 and y > -0.05:
+        return min(z, 0.3)
+    return z + (-0.4 - z) * smooth(-4.75, -3.5, x) * (1 - smooth(-0.35, -0.05, y))
+
+
 def land(g):
     ys = [0.33, 1.0, 1.8, 2.5, 3.1, 3.8, 4.6, 5.4, 6.2, 7.0, 7.8, 8.6, 9.5, 10.5, 11.6, 12.8, 14.2, 16, 18]
     xs = [-13, -10.5, -8.5, -7.2, -6.2, -5.4, -4.7, -4.1, -3.5, -2.8, -2.1, -1.5, -1.0, -0.5, 0, 0.5, 1.0, 1.5, 2.1, 2.8, 3.5, 4.2, 5, 6, 7.2, 8.8, 10.8, 13]
@@ -82,13 +95,9 @@ def land(g):
     # The beach on the left, from the dune into the water.
     g.zone = 6
 
-    def beach(u, v):
-        z = 0.62 * smooth(-3.6, 1.6, v) - 0.42 * (1 - smooth(-5.5, -2.0, v)) + 0.02
-        z = z + (ground(u, 3.1) - z) * smooth(1.4, 3.1, v)
-        z += 0.03 * kit.noise([(u, v, 0)], 1.1, 8)[0]
-        return u, v, z + (min(z, QUAY - 0.06) - z) * smooth(-5.2, -4.3, u)
+    beach = lambda u, v: (u, v, beach_height(u, v))
     wet, dry = mix("#C9A772", SAND, 0.2), lin("#EFD6A2")
-    g.grid(beach, np.array([-13, -10.5, -9, -8, -7.2, -6.6, -6, -5.4, -4.8, -4.1]), np.array([-5.6, -4.4, -3.6, -3, -2.5, -2, -1.4, -0.7, 0, 0.7, 1.4, 2.2, 3.1]),
+    g.grid(beach, np.array([-13, -10.5, -9, -8, -7.2, -6.6, -6, -5.4, -4.9, -4.5, -4.1, -3.7, -3.4]), np.array([-5.6, -4.4, -3.6, -3, -2.5, -2, -1.4, -0.7, -0.3, 0, 0.7, 1.4, 2.2, 3.1, 3.4]),
            lambda x, y, z: mix(wet, dry, smooth(-0.02, 0.18, z)), relief="sand")
 
 
@@ -131,7 +140,7 @@ def quay(g):
     with g.at(4.3, 0, 0, rz=-math.pi / 2):
         wall(0.0, 3.6, 0.0)
     with g.at(4.3, -3.6, 0):
-        wall(-0.1, 4.6, 0.0)
+        wall(-0.1, 2.4, 0.0)
     g.grid(lambda u, v: (4.55 + u * 8, -3.35 + v * 3.7, QUAY), 6, 5, lambda x, y, z: mix("#C9B8A6", CHALK, 0.12), relief="cobble")
     with g.at(-4.15, 0.0, 0, rz=math.pi / 2):
         for i in range(6):
@@ -140,15 +149,15 @@ def quay(g):
     for i in range(3):
         g.box(-3.7, -2.75, -0.24 - 0.24 * i, 0.0 - 0.24 * i, -0.4, QUAY - 0.16 - 0.17 * i, g.tint(STONE, 0.05), r=0.03, skip="-z", relief="clay")
 
-    def bollard(x, y):
+    def bollard(x, y, n):
         with g.at(x, y, QUAY):
-            g.lathe([(0.12, 0), (0.1, 0.05), (0.075, 0.12), (0.075, 0.2), (0.125, 0.25), (0.12, 0.31), (0.09, 0.335), (0.045, 0.35), (0, 0.353)], IRON, n=18, caps=False, kind=METAL)
-    for x, y in BOLLARDS:
-        bollard(x, y)
+            g.lathe([(0.12, 0), (0.1, 0.05), (0.075, 0.12), (0.075, 0.2), (0.125, 0.25), (0.12, 0.31), (0.09, 0.335), (0.045, 0.35), (0, 0.353)], IRON, n=n, caps=False, kind=METAL)
+    for (x, y), n in zip(BOLLARDS, (12, 18, 14, 10)):
+        bollard(x, y, n)
     # A coil of rope and a rope between two bollards.
-    pts = [(math.cos(t) * (0.2 - 0.004 * t), math.sin(t) * (0.2 - 0.004 * t), QUAY + 0.05 + 0.011 * t) for t in np.linspace(0, 6 * math.pi, 60)]
+    pts = [(math.cos(t) * (0.2 - 0.004 * t), math.sin(t) * (0.2 - 0.004 * t), QUAY + 0.05 + 0.011 * t) for t in np.linspace(0, 6 * math.pi, 46)]
     with g.at(-1.15, 0.5, 0):
-        g.tube(pts, 0.032, ROPE, n=7)
+        g.tube(pts, 0.032, ROPE, n=6)
 
 
 def jetty(g):
@@ -178,10 +187,10 @@ def jetty(g):
     g.box(-1.06, -0.97, -1.1, -0.1, top - 0.17, top - 0.055, beam, r=0.02, kind=WOOD, relief="woody")
     g.box(-3.65, 2.65, -4.1, -4.0, top - 0.17, top - 0.055, beam, r=0.02, kind=WOOD, relief="woodx")
     g.box(-2.84, -2.74, -4.0, -0.7, top - 0.17, top - 0.055, beam, r=0.02, kind=WOOD, relief="woody")
-    for x, y, h in ((-2.72, -3.95, 0.62), (-2.72, -2.4, 0.55), (-0.95, -1.12, 0.56), (-0.75, -4.0, 0.5), (1.2, -4.0, 0.52), (2.62, -4.0, 0.66), (-3.62, -2.4, 0.5)):
+    for x, y, h, n in ((-2.72, -3.95, 0.62, 10), (-2.72, -2.4, 0.55, 10), (-0.95, -1.12, 0.56, 14), (-0.95, -4.0, 0.5, 14), (1.2, -4.0, 0.52, 14), (2.62, -4.0, 0.66, 10), (-3.62, -2.4, 0.5, 9)):
         lean = r.uniform(-0.03, 0.03)
-        g.tube([(x, y, -0.5), (x + lean, y, h - 0.05), (x + lean, y, h - 0.015), (x + lean, y, h)], [0.078, 0.073, 0.064, 0.045], g.tint(beam, 0.08), n=14, kind=WOOD, relief="woodz")
-        g.tube([(x + lean + 0.074 * math.cos(t), y + 0.074 * math.sin(t), h - 0.13 + 0.012 * math.sin(3 * t)) for t in np.linspace(0, 2 * math.pi, 13)[:-1]], 0.018, ROPE, n=5, closed=True)
+        g.tube([(x, y, -0.5), (x + lean, y, h - 0.05), (x + lean, y, h - 0.015), (x + lean, y, h)], [0.078, 0.073, 0.064, 0.045], g.tint(beam, 0.08), n=n, kind=WOOD, relief="woodz")
+        g.tube([(x + lean + 0.074 * math.cos(t), y + 0.074 * math.sin(t), h - 0.13 + 0.012 * math.sin(3 * t)) for t in np.linspace(0, 2 * math.pi, 13)[:-1]], 0.018, ROPE, n=4, closed=True)
 
 
 # ---- houses ------------------------------------------------------------------------------------
@@ -193,10 +202,10 @@ def window(g, x, z, w, h, frame=CHALK, shut=None, box=None, arch=None, bars=True
         ztop = h - (arch or 0)
         if arch:
             t = np.linspace(0, math.pi, 9)
-            v = [(-w / 2, -0.008, 0), (w / 2, -0.008, 0)] + [(w / 2 * math.cos(a), -0.008, ztop + arch * math.sin(a)) for a in t]
+            v = [(-w / 2, -0.016, 0), (w / 2, -0.016, 0)] + [(w / 2 * math.cos(a), -0.016, ztop + arch * math.sin(a)) for a in t]
             f = [[0, 1, 2]] + [[0, i, i + 1] for i in range(2, 10)]
         else:
-            v, f = [(-w / 2, -0.008, 0), (w / 2, -0.008, 0), (w / 2, -0.008, h), (-w / 2, -0.008, h)], [[0, 1, 2, 3]]
+            v, f = [(-w / 2, -0.016, 0), (w / 2, -0.016, 0), (w / 2, -0.016, h), (-w / 2, -0.016, h)], [[0, 1, 2, 3]]
         c = np.array([PANE * 0.75 if p[2] < h * 0.5 else mix(PANE, "#8FC3C9", 0.45) for p in v]) if inside is None else lin(inside)
         g.add(v, f, c, kind=GLASS, glow=warm, relief="smooth")
         if bars:
@@ -262,13 +271,14 @@ def hatter(g, w, h):
 def flowers(g, x0, x1, y, z, tall=0.1, colors=(CORAL, SUNNY, "#F6A9A0", CHALK)):
     r = g.rng
     n = max(2, round((x1 - x0) / 0.13))
+    near = g.m.translation.y < 4
     for i in range(n):
         x = x0 + (x1 - x0) * (i + 0.5) / n
         with g.at(x, y + r.uniform(-0.02, 0.02), z + tall * 0.4):
-            g.blob((0.085, 0.075, tall * r.uniform(0.7, 1)), g.tint(LEAF, 0.12), rings=3, n=6, rough=0.3, seed=r.randrange(99), relief="leaf")
+            g.blob((0.085, 0.075, tall * r.uniform(0.7, 1)), g.tint(LEAF, 0.12), rings=4 if near else 3, n=8 if near else 6, rough=0.18, seed=r.randrange(99), relief="leaf")
         for _ in range(2):
             with g.at(x + r.uniform(-0.06, 0.06), y - r.uniform(0.02, 0.08), z + tall * r.uniform(0.5, 1.25)):
-                g.blob(r.uniform(0.026, 0.036), g.tint(r.choice(colors), 0.05), rings=2, n=5, rough=0.1, relief="smooth")
+                g.blob(r.uniform(0.026, 0.036), g.tint(r.choice(colors), 0.05), rings=3 if near else 2, n=6 if near else 5, rough=0, relief="smooth")
 
 
 def door(g, x, w, h, color, frame=CHALK, glass=True):
@@ -276,16 +286,16 @@ def door(g, x, w, h, color, frame=CHALK, glass=True):
         g.ring(w, h, 0.09, 0.07, frame, top=w * 0.42)
         ztop = h - w * 0.42
         t = np.linspace(0, math.pi, 9)
-        v = [(-w / 2, -0.012, 0), (w / 2, -0.012, 0)] + [(w / 2 * math.cos(a), -0.012, ztop + w * 0.42 * math.sin(a)) for a in t]
+        v = [(-w / 2, -0.024, 0), (w / 2, -0.024, 0)] + [(w / 2 * math.cos(a), -0.024, ztop + w * 0.42 * math.sin(a)) for a in t]
         g.add(v, [[0, 1, 2]] + [[0, i, i + 1] for i in range(2, 10)], g.tint(color, 0.03), kind=WOOD, relief="woodz")
         dark = lin(color) * 0.8 if isinstance(color, str) else color * 0.8
-        for z0, z1 in ((0.1, h * 0.4), (h * 0.46, ztop - 0.03)):
+        for z0, z1 in ((0.1, h * 0.4), (h * 0.46, ztop - 0.03)) if g.dense >= 1 else ():
             for s in (-1, 1):
                 a, b = sorted((s * 0.035, s * (w / 2 - 0.05)))
                 pane = glass and z0 > 0.2
-                g.box(a, b, -0.03, -0.005, z0, z1, PANE if pane else dark, r=0.012, skip="+y", kind=GLASS if pane else WOOD, glow=1.0 if pane else 0, relief="smooth" if pane else "woodz")
-        with g.at(0.0, -0.05, h * 0.43):
-            g.blob(0.028, SUNNY, rings=3, n=7, rough=0, kind=METAL)
+                g.box(a, b, -0.042, -0.015, z0, z1, PANE if pane else dark, r=0.012, skip="+y", kind=GLASS if pane else WOOD, glow=1.0 if pane else 0, relief="smooth" if pane else "woodz")
+        with g.at(0.0, -0.06, h * 0.43):
+            g.blob(0.028, SUNNY, rings=4, n=8, rough=0, kind=METAL)
         g.box(-w / 2 - 0.12, w / 2 + 0.12, -0.26, 0.02, -0.1, 0.045, STONE, r=0.03, skip="+y-z")
 
 
@@ -335,6 +345,8 @@ def eaves_house(g, w, d, h, rise, color, trim, cols=9, rows=5):
     slope = Vector((0, half + over, rise * (1 + over / half)))
     start = Vector((-w / 2 - 0.13, -over, h + 0.03 - rise * over / half))
     g.tiles(start, (w + 0.26, 0, 0), slope, cols, rows, ROOFS, relief="clay")
+    under = [tuple(start + Vector((x, 0, -0.012)) + slope * t) for x, t in ((0.02, 0.02), (w + 0.24, 0.02), (w + 0.24, 1), (0.02, 1))]
+    g.add(under, [[0, 1, 2, 3]], ROOFS[1] * 0.8, face=(0, -1, 1))
     # The slope behind, plain, and the gables.
     y1, z1 = half, h + 0.03 + rise
     a, b = -w / 2 - 0.13, w / 2 + 0.13
@@ -369,6 +381,9 @@ def gable_house(g, w, d, h, rise, color, trim, rows=7, cols=5):
         up = ridge - edge
         g.tiles((edge.x, 0.06 if s > 0 else d + 0.1, edge.z), (0, (d + 0.04) * (1 if s > 0 else -1), 0), tuple(up), cols, 5, ROOFS)
         side = up.normalized()
+        low = Vector((0, 0, -0.012))
+        under = [tuple(edge + low + Vector((0, 0.08, 0))), tuple(edge + low + Vector((0, d + 0.08, 0))), tuple(ridge + low + Vector((0, d + 0.08, 0))), tuple(ridge + low + Vector((0, 0.08, 0)))]
+        g.add(under, [[0, 1, 2, 3]], ROOFS[1] * 0.8, face=(s, 0, 1))
         g.add([(edge.x, 0.02, edge.z + 0.01), (s * w / 2 * 0.96, 0.02, h + 0.02), (s * w / 2 * 0.96, d, h + 0.02), (edge.x, d + 0.1, edge.z + 0.01)], [[0, 1, 2, 3]], TERRA, face=(0, 0, -1))
         g.tube([tuple(edge + Vector((0, -0.01, 0.03)) - side * 0.05), tuple(edge + up * 0.5 + Vector((0, -0.01, 0.045))), tuple(ridge + Vector((0, -0.01, 0.03)))], 0.075, trim, n=8)
     g.tube([(0, y, h + rise + 0.05) for y in np.linspace(0, d + 0.1, 5)], 0.065, ROOFS[1], n=7)
@@ -415,6 +430,7 @@ def houses(g):
             t = np.linspace(0, math.pi, 9)
             v = [(-0.13, -0.01, 0), (0.13, -0.01, 0)] + [(0.13 * math.cos(a), -0.01, 0.13 + 0.13 * math.sin(a)) for a in t]
             g.add(v, [[0, i, i + 1] for i in range(1, 10)], PANE, kind=GLASS, glow=1.0, relief="smooth")
+    g.arc = 2
     # C: tall and yellow, behind the shop.
     g.zone = 4
     with g.at(-2.15, 6.3, ground(-1.6, 6.3) - 0.05, rz=0.05):
@@ -515,19 +531,16 @@ def huts(g):
     g.zone = 6
     beach_life(g)
     # One for the bathers, on the planks beside the pool, where an upright phone sees it.
-    hut(g, -1.6, -0.7, 0.31, CORAL, 0.2, 0.95, 0.72)
+    hut(g, -1.4, -0.68, 0.31, CORAL, 0.16, 0.95, 0.72)
     hut(g, -4.95, 1.75, 0.55, SUNNY, 0.16)
     hut(g, -6.25, 1.95, 0.55, BLUE, 0.24)
     hut(g, -7.6, 2.3, 0.56, CORAL, 0.32)
-    hut(g, -9.0, 2.9, 0.58, SEA, 0.38)
 
 
 def beach_life(g):
     """A towel, a bucket, a sand castle, a starfish and a boat turned over to dry."""
     sand = lin("#EBD09B")
-    def on(x, y):
-        z = 0.62 * smooth(-3.6, 1.6, y) - 0.42 * (1 - smooth(-5.5, -2.0, y)) + 0.02
-        return z + 0.03 * kit.noise([(x, y, 0)], 1.1, 8)[0]
+    on = beach_height
     # Parasol over a towel.
     x, y = -5.95, 0.1
     with g.at(x, y, on(x, y), ry=0.12):
@@ -544,7 +557,7 @@ def beach_life(g):
     for i in range(5):
         g.box(x + 0.15 + 0.13 * i, x + 0.28 + 0.13 * i, y - 0.75, y + 0.35, on(x, y - 0.2) - 0.02, on(x, y - 0.2) + 0.035, CORAL if i % 2 == 0 else CHALK, r=0.012, skip="-z", relief="clay")
     # Sand castle with a paper flag, bucket and spade.
-    x, y = -4.75, -0.75
+    x, y = -5.3, -0.85
     with g.at(x, y, on(x, y) - 0.02):
         for dx, dy, r, h in ((0, 0, 0.13, 0.3), (-0.2, -0.05, 0.09, 0.2), (0.2, -0.03, 0.09, 0.19), (0.02, -0.2, 0.085, 0.16)):
             with g.at(dx, dy, 0):
@@ -555,7 +568,7 @@ def beach_life(g):
         with g.at(0.45, -0.1, 0.0):
             g.lathe([(0.06, 0), (0.085, 0.14), (0.092, 0.145), (0.09, 0.155), (0.075, 0.15), (0.06, 0.03), (0, 0.03)], BLUE, n=14, caps=False, kind=GLAZE)
             g.tube([(0.085 * math.cos(t), 0.02, 0.15 + 0.085 * math.sin(t)) for t in np.linspace(0.05, math.pi - 0.05, 8)], 0.007, CHALK, n=5, caps=False)
-    with g.at(-5.35, -1.25, on(-5.35, -1.25) + 0.012, rz=0.4):
+    with g.at(-5.7, -1.6, on(-5.7, -1.6) + 0.012, rz=0.4):
         for i in range(5):
             t = 2 * math.pi * i / 5
             g.tube([(0, 0, 0.012), (0.07 * math.cos(t), 0.07 * math.sin(t), 0.014), (0.13 * math.cos(t + 0.12), 0.13 * math.sin(t + 0.12), 0.004)], [0.034, 0.026, 0.008], CORAL, n=6)
@@ -564,9 +577,10 @@ def beach_life(g):
     with g.at(x, y, on(x, y) - 0.03, rz=0.7):
         def upside(u, v):
             a = math.pi * v
-            wide = 0.42 * math.sin(math.pi * (0.08 + 0.84 * u)) ** 0.6
-            return -math.cos(a) * wide, (u - 0.5) * 1.7, 0.36 * math.sin(a) ** 0.8 * math.sin(math.pi * (0.1 + 0.8 * u)) ** 0.4
-        g.grid(upside, 8, 10, lambda a, b, c: lin(CHALK) if c - on(x, y) < 0.13 else lin(SEA), kind=WOOD, relief="woody", flip=True)
+            k = math.sin(math.pi * (0.004 + 0.992 * u))
+            wide = 0.42 * k ** 0.6
+            return -math.cos(a) * wide, (u - 0.5) * 1.7, 0.36 * math.sin(a) ** 0.8 * k ** 0.35
+        g.grid(upside, 12, 10, lambda a, b, c: lin(CHALK) if c < 0.15 else lin(SEA), kind=WOOD, relief="woody", flip=True)
         g.tube([(0, (u - 0.5) * 1.7, 0.02 + upside(u, 0.5)[2]) for u in np.linspace(0, 1, 9)], 0.022, SUNNY, n=6, kind=WOOD)
 
 
@@ -621,23 +635,24 @@ def tree(g, x, y, h, lean=0.1, kind="pine"):
 def bush(g, x, y, s=0.3):
     fine = y < 5.5 and abs(x) < 4.5
     with g.at(x, y, ground(x, y) + s * 0.25):
-        g.blob((s, s * 0.85, s * 0.72), g.tint(mix(LEAF, SEA, g.rng.uniform(0, 0.25)), 0.08), rings=7 if fine else 4, n=14 if fine else 8, rough=0.2, seed=g.rng.randrange(99), flat=-0.45, relief="leaf")
+        g.blob((s, s * 0.85, s * 0.72), g.tint(mix(LEAF, SEA, g.rng.uniform(0, 0.25)), 0.08), rings=6 if fine else 4, n=11 if fine else 8, rough=0.2, seed=g.rng.randrange(99), flat=-0.45, relief="leaf")
 
 
 def green(g):
     g.zone = 7
-    for x, y, h, k in ((4.3, 9.6, 2.0, "pine"), (7.0, 9.8, 2.3, "pine"), (10.2, 8.6, 2.2, "pine"), (-4.2, 9.4, 1.7, "pine"), (-7.4, 8.2, 1.5, "pine"), (3.0, 11.2, 1.7, "cypress"), (3.6, 11.6, 1.9, "cypress"), (-3.5, 8.9, 1.5, "cypress"), (7.4, 4.0, 1.7, "cypress"), (10.0, 5.4, 1.8, "cypress")):
+    for x, y, h, k in ((4.3, 9.6, 2.0, "pine"), (7.0, 9.8, 2.3, "pine"), (-4.2, 9.4, 1.7, "pine"), (-7.4, 8.2, 1.5, "pine"), (3.0, 11.2, 1.7, "cypress"), (3.6, 11.6, 1.9, "cypress"), (-3.5, 8.9, 1.5, "cypress"), (7.4, 4.0, 1.7, "cypress")):
         tree(g, x, y, h, g.rng.uniform(-0.12, 0.12), k)
-    for x, y, s in ((-3.5, 3.6, 0.3), (-3.55, 4.4, 0.36), (-4.1, 5.2, 0.34), (3.55, 3.7, 0.3), (3.7, 5.0, 0.4), (4.0, 6.4, 0.42), (-3.6, 6.4, 0.3), (1.65, 9.2, 0.36), (2.2, 10.0, 0.42), (-1.7, 9.0, 0.36), (-1.3, 9.9, 0.32), (-6.6, 5.2, 0.42), (-8.6, 5.0, 0.5), (6.9, 5.6, 0.45), (7.2, 7.8, 0.5), (9.3, 4.6, 0.45), (-10.6, 5.6, 0.5), (0.6, 11.4, 0.4), (-2.6, 11.2, 0.4)):
+    for x, y, s in ((-3.5, 3.6, 0.3), (-3.55, 4.4, 0.36), (-4.1, 5.2, 0.34), (3.55, 3.7, 0.3), (3.7, 5.0, 0.4), (4.0, 6.4, 0.42), (-3.6, 6.4, 0.3), (1.65, 9.2, 0.36), (2.2, 10.0, 0.42), (-1.7, 9.0, 0.36), (-1.3, 9.9, 0.32), (-6.6, 5.2, 0.42), (-8.6, 5.0, 0.5), (6.9, 5.6, 0.45), (7.2, 7.8, 0.5), (0.6, 11.4, 0.4), (-2.6, 11.2, 0.4)):
         bush(g, x, y, s)
 
 
 def pot(g, x, y, z, s=1.0, plant="round", color=TERRA):
+    fine = abs(x) < 1.3 and y < 4
     with g.at(x, y, z, s=s):
-        g.lathe([(0.085, 0), (0.12, 0.17), (0.135, 0.18), (0.135, 0.225), (0.105, 0.225), (0.1, 0.19), (0, 0.19)], color, n=20, caps=False)
+        g.lathe([(0.085, 0), (0.12, 0.17), (0.135, 0.18), (0.135, 0.225), (0.105, 0.225), (0.1, 0.19), (0, 0.19)], color, n=20 if fine else 11, caps=False)
         if plant == "round":
             with g.at(0, 0, 0.33):
-                g.blob((0.17, 0.17, 0.16), g.tint(LEAF, 0.1), rings=8, n=16, rough=0.25, seed=g.rng.randrange(99), relief="leaf")
+                g.blob((0.17, 0.17, 0.16), g.tint(LEAF, 0.1), rings=8 if fine else 5, n=16 if fine else 10, rough=0.25, seed=g.rng.randrange(99), relief="leaf")
         elif plant == "flowers":
             flowers(g, -0.1, 0.1, 0.0, 0.2, 0.17)
             flowers(g, -0.09, 0.09, -0.07, 0.17, 0.13)
@@ -672,7 +687,7 @@ def barrel(g, x, y, z, s=1.0, color=TIMBER):
     with g.at(x, y, z, s=s):
         a, b = mix(color, "#6B4630", 0.15), IRON
         g.lathe([(0.15, 0), (0.17, 0.07), (0.178, 0.1), (0.186, 0.17), (0.186, 0.25), (0.178, 0.32), (0.17, 0.35), (0.15, 0.42), (0.135, 0.42), (0.135, 0.39), (0, 0.39)],
-                [a, b, a, a, a, b, a, a, a, a], n=18, caps=False, kind=WOOD, relief="woodz")
+                [a, b, a, a, a, b, a, a, a, a], n=14, caps=False, kind=WOOD, relief="woodz")
 
 
 def props(g):
@@ -691,20 +706,14 @@ def props(g):
         x = street_x(y) + side * 0.98
         pot(g, x, y, ground(x, y) + 0.06, 1.0, "flowers" if side < 0 else "round")
     # Nets and floats drying on the arm of the quay, lobster pots behind.
-    for i, (x, y) in enumerate(((5.6, -1.6), (6.0, -2.3))):
+    for i, (x, y) in enumerate(((5.4, -1.7),)):
         crate(g, x, y, q, 0.4 - i, 1.2, color=(TIMBER, BLUE)[i])
     for i in range(7):
         with g.at(5.35 + 0.2 * i, -0.75 + 0.05 * math.sin(i * 2), q + 0.1):
-            g.blob(0.11, g.tint((CORAL, SUNNY, CHALK)[i % 3], 0.05), rings=5, n=9, rough=0.05, kind=GLAZE)
+            g.blob(0.11, g.tint((CORAL, SUNNY, CHALK)[i % 3], 0.05), rings=4, n=8, rough=0.05, kind=GLAZE)
     g.tube([(5.3 + 0.21 * i, -0.72 + 0.09 * math.sin(i * 1.7), q + 0.035) for i in range(8)], 0.03, ROPE, n=5)
-    for x in (6.6, 8.2):
-        g.tube([(x, 0.9, q), (x, 0.9, q + 1.15)], 0.045, TIMBER, n=7, kind=WOOD, relief="woodz")
-    g.tube([(6.5, 0.9, q + 1.1), (8.3, 0.9, q + 1.1)], 0.035, TIMBER, n=7, kind=WOOD, relief="woodx")
-    net = lambda u, v: (6.68 + 1.45 * u, 0.86 - 0.12 * math.sin(v * 2.4) - 0.03 * math.sin(u * 17), q + 1.1 - 0.75 * v - 0.12 * math.sin(u * math.pi * 3) ** 2 * v)
-    g.grid(net, 14, 4, mix(SEA, DEEP, 0.3), relief="cobble", flip=True)
-    # Beach: a pulled-up plank, a ring, shells.
-    for i, (x, y, c) in enumerate(((-4.65, -0.9, CORAL), (-5.6, -0.4, CHALK), (-6.6, -0.7, "#F6A9A0"))):
-        with g.at(x, y, 0.36 + 0.03 * i):
+    for i, (x, y, c) in enumerate(((-6.5, -1.5, CHALK), (-6.6, -0.7, "#F6A9A0"))):
+        with g.at(x, y, beach_height(x, y) + 0.02):
             g.blob((0.1, 0.08, 0.06), c, rings=4, n=8, rough=0.15, seed=i)
 
 
