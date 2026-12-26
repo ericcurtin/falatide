@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# Mac machines are scarce, and GitHub cancels a job that got none. Such a job has no steps and is tried again, at
+# most twice, while its run is the newest on main. A job that ran is never repeated.
+name: again
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: write
+
+jobs:
+  again:
+    if: >-
+      github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+    steps:
+      - run: |
+          newest=$(gh run list --workflow ci --branch main --event push --limit 1 --json databaseId --jq '.[0].databaseId')
+          bad=$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN/jobs" --jq '.jobs[] | select(.conclusion | IN("success", "skipped") | not) | "\(.steps | length) \(.name)"')
+          echo "newest run: $newest, this run: $RUN, jobs that did not succeed (steps, name):"
+          echo "$bad"
+          if [ "$newest" = "$RUN" ] && [ -n "$bad" ] && ! grep -qv '^0 ' <<<"$bad"; then
+            gh run rerun "$RUN" --failed
+          fi
