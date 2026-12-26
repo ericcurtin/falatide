@@ -11,11 +11,15 @@ Rust crates
 Voices
   The recorded words and sentences were made with these voice models. The packages contain only the
   sound, not the models or the software that ran them.
-    European Portuguese   pt_PT-tugão-medium                          CC0-1.0
+    European Portuguese   Sopro V2 turbo by Samuel Vitorino           Apache-2.0
+                          speaking as "tugão", from his recordings    CC0-1.0
+                          a few clips: pt_PT-tugão-medium             CC0-1.0
     Brazilian Portuguese  pt_BR-faber-medium and pt_BR-cadu-medium    CC0-1.0
     Spanish               es_ES-davefx-medium                         CC0-1.0
     English               en_US-ljspeech-medium                       public domain
   Models: https://huggingface.co/rhasspy/piper-voices
+          https://huggingface.co/samuel-vitorino/sopro-v2-turbo
+  Recordings of tugão: https://github.com/OHF-Voice/voice-datasets
 
 Models, pictures and sounds
   Made for Falatide by the programs in this repository, unless this file names another source.
