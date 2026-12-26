@@ -527,6 +527,30 @@ def open_sky(mesh, rays, ground=None):
     return np.clip(out * 1.12, 0.25, 1)
 
 
+def shade_on(points, meshes, soft=9.0, suns=48, skies=48):
+    """The light left at points of a level surface, from 0 to 1, where meshes stand before the sun and the sky."""
+    trees = [BVHTree.FromPolygons([tuple(p) for p in m.v], [tuple(f) for f in m.faces]) for m in meshes]
+    side = SUN_DIR.cross(Vector((0, 0, 1))).normalized()
+    up = SUN_DIR.cross(side)
+    rays = []
+    golden = math.pi * (3 - math.sqrt(5))
+    for i in range(suns):
+        r, t = math.tan(math.radians(soft)) * math.sqrt((i + 0.5) / suns), i * golden
+        rays.append(((SUN_DIR + side * r * math.cos(t) + up * r * math.sin(t)).normalized(), SUN_LIGHT * SUN_DIR.z / suns))
+    for i in range(skies):
+        r, t = math.sqrt((i + 0.5) / skies), i * golden
+        rays.append((Vector((r * math.cos(t), r * math.sin(t), math.sqrt(1 - r * r))), SKY_LIGHT / skies))
+    whole = sum(w for _, w in rays)
+    out = []
+    for p in points:
+        if p is None:
+            out.append(1.0)
+            continue
+        start = Vector(p) + Vector((0, 0, 0.004))
+        out.append(sum(w for d, w in rays if all(t.ray_cast(start, d, 14)[0] is None for t in trees)) / whole)
+    return out
+
+
 def seen_from(mesh, eyes):
     """Which faces a camera can see from at least one of its places. The others still throw shadows."""
     tree = BVHTree.FromPolygons([tuple(p) for p in mesh.v], [tuple(f) for f in mesh.faces])
@@ -667,7 +691,7 @@ def relief_material(name, picture=None):
         normal = bump(noise_tex(5, (1, 1, 2.6), 3), 0.022, bump(noise_tex(30, detail=2), 0.004))
     elif name.startswith("wood"):
         s = {"x": (0.12, 1, 1), "y": (1, 0.12, 1), "z": (1, 1, 0.12)}[name[-1]]
-        normal = bump(noise_tex(24, s, 3, 0.6), 0.012, bump(noise_tex(5), 0.008))
+        normal = bump(noise_tex(20, s, 3, 0.6), 0.02, bump(noise_tex(5), 0.008))
     elif name == "cobble":
         edge = voronoi(4.6)
         ramp = add("ShaderNodeMapRange")

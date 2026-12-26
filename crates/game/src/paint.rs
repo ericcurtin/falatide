@@ -92,6 +92,27 @@ impl Material for Glass {
     }
 }
 
+#[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
+pub struct Shade {
+    #[uniform(0)]
+    pub look: Vec4,
+}
+
+impl Material for Shade {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://falatide_game/shaders/shade.wesl".into()
+    }
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Blend
+    }
+    fn enable_prepass() -> bool {
+        false
+    }
+    fn enable_shadows() -> bool {
+        false
+    }
+}
+
 /// How much of the place has its colour back.
 #[derive(Resource, Clone, Debug)]
 pub struct Colour {
@@ -165,12 +186,14 @@ impl Plugin for PaintPlugin {
         embedded_asset!(app, "shaders/water.wesl");
         embedded_asset!(app, "shaders/sky.wesl");
         embedded_asset!(app, "shaders/glass.wesl");
+        embedded_asset!(app, "shaders/shade.wesl");
         app.init_resource::<Colour>()
             .add_plugins((
                 MaterialPlugin::<Paint>::default(),
                 MaterialPlugin::<Water>::default(),
                 MaterialPlugin::<Sky>::default(),
                 MaterialPlugin::<Glass>::default(),
+                MaterialPlugin::<Shade>::default(),
             ))
             .add_systems(PostUpdate, spread);
     }

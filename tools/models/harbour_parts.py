@@ -12,6 +12,7 @@ from kit import BLUE, CHALK, CORAL, DEEP, GLASS, GLAZE, LEAF, METAL, NAVY, SAND,
 LAMPS = [(-1.45, 0.95), (1.75, 1.0), (-3.95, 0.8), (1.28, 5.0)]
 LAMP_TALL = 2.05
 TRAM_Y = 5.9
+BOAT, BOAT_TURN, BOAT_SIZE = (1.92, -1.22, 0.03), -0.76, 0.9
 
 
 def lamp_spots():
@@ -53,15 +54,24 @@ def hull_point(u, t, grow=0.0):
     return np.array([x * (wide + grow), y, sheer - (sheer - keel) * s])
 
 
+def mooring(g):
+    """Ropes of the quay: slack from each bollard, over the rail of the boat and down inside, so the boat may rock under them."""
+    frame = kit.Matrix.Translation(BOAT) @ kit.Euler((0, 0, BOAT_TURN)).to_matrix().to_4x4() @ kit.Matrix.Scale(BOAT_SIZE, 4)
+    for u, (x, y), sag in ((0.1, h.BOLLARDS[1], 0.3), (0.95, h.BOLLARDS[2], 0.16)):
+        rail, inside = hull_point(u, 1) + (0, 0, 0.062), hull_point(u, 1, -0.11) + (0, 0, -0.1)
+        over, end = frame @ kit.Vector(tuple(rail)), frame @ kit.Vector(tuple(inside))
+        b = kit.Vector((x, y - 0.07, QUAY + 0.2))
+        line = [b.lerp(over, t) - kit.Vector((0, 0, sag * 4 * t * (1 - t))) for t in np.linspace(0, 1, 12)]
+        g.tube([tuple(q) for q in line + [over.lerp(end, 0.35) + kit.Vector((0, 0, 0.012)), end]], 0.02, ROPE, n=6)
+        g.tube([(x + 0.094 * math.cos(t), y + 0.094 * math.sin(t), QUAY + 0.18 + 0.0055 * t) for t in np.linspace(0, 4 * math.pi, 25)], 0.019, ROPE, n=5)
+
+
 def boat():
     g = Geo("boat", 21)
-    where = (1.92, -1.22, 0.03)
-    turn = -0.76
     us = np.array([0, 0.025, 0.06, 0.1, 0.15, 0.21, 0.28, 0.37, 0.47, 0.58, 0.7, 0.81, 0.91, 1])
     ts = [0, 0.05, 0.1, 0.17, 0.25, 0.36, 0.5, 0.64, 0.75, 0.83, 0.9, 0.95, 1]
     paints = [CHALK, CORAL, SEA, SEA, SEA, DEEP]
-    with g.at(*where, rz=turn, s=0.9):
-        frame = g.m.copy()
+    with g.at(*BOAT, rz=BOAT_TURN, s=BOAT_SIZE):
         with g.at():
             with g.welded():
                 for k in range(12):
@@ -132,15 +142,7 @@ def boat():
             with g.at(0, -0.6, 1.2):
                 g.lathe([(0.03, -0.07), (0.045, 0.0), (0.03, 0.06)], mix(SUNNY, CHALK, 0.5), n=8, kind=GLASS, glow=1.0)
                 g.lathe([(0.05, 0.06), (0, 0.11)], CORAL, n=8, caps=False)
-    # Moored fore and aft.
-    fore, aft = frame @ kit.Vector(tuple(hull_point(0.05, 1) + (0, 0, 0.03))), frame @ kit.Vector(tuple(hull_point(0.97, 1) + (0, 0, 0.03)))
-    for a, (x, y), sag in ((fore, h.BOLLARDS[1], 0.24), (aft, h.BOLLARDS[2], 0.07)):
-        b = kit.Vector((x, y - 0.07, QUAY + 0.21))
-        g.tube([tuple(a.lerp(b, t) - kit.Vector((0, 0, sag * 4 * t * (1 - t)))) for t in np.linspace(0, 1, 11)], 0.02, ROPE, n=6)
-        g.tube([(x + 0.094 * math.cos(t), y + 0.094 * math.sin(t), QUAY + 0.18 + 0.0055 * t) for t in np.linspace(0, 4 * math.pi, 25)], 0.019, ROPE, n=5)
-        with g.at(*a):
-            g.blob(0.034, ROPE, rings=4, n=8, rough=0.1)
-    return Mesh(g, hand=0.35, pivot=where, rays=32)
+    return Mesh(g, hand=0.35, pivot=BOAT, rays=32)
 
 
 def tram():
@@ -375,24 +377,23 @@ def bottle():
 
     def glass(g):
         pale, deep = mix("#A9E4D2", SEA, 0.16), mix("#57B3A0", SEA, 0.45)
-        base = [(0.0, -0.205), (0.05, -0.209), (0.082, -0.23), (0.098, -0.232), (0.11, -0.223), (0.1152, -0.205)]
-        side = [(0.1152, -0.205), (0.1165, -0.08), (0.1155, 0.03), (0.112, 0.07), (0.102, 0.104), (0.084, 0.133), (0.062, 0.156), (0.048, 0.178), (0.042, 0.203), (0.041, 0.243)]
-        lip = [(0.041, 0.243), (0.053, 0.248), (0.0575, 0.259), (0.055, 0.273), (0.045, 0.281), (0.03, 0.276)]
+        base = [(0.0, -0.205), (0.082, -0.23), (0.1, -0.231), (0.1152, -0.205)]
+        side = [(0.1152, -0.205), (0.1158, 0.03), (0.11, 0.08), (0.093, 0.121), (0.066, 0.153), (0.047, 0.184), (0.041, 0.243)]
+        lip = [(0.041, 0.243), (0.0565, 0.252), (0.0565, 0.27), (0.044, 0.281), (0.03, 0.276)]
         with g.welded():
-            g.lathe(base, deep, n=28, caps=False, kind=GLASS, relief="smooth")
-            g.lathe(side, pale, n=28, caps=False, kind=GLASS, relief="smooth")
-            g.lathe(lip, deep, n=28, caps=False, kind=GLASS, relief="smooth")
+            g.lathe(base, deep, n=24, caps=False, kind=GLASS, relief="smooth")
+            g.lathe(side, pale, n=24, caps=False, kind=GLASS, relief="smooth")
+            g.lathe(lip, deep, n=24, caps=False, kind=GLASS, relief="smooth")
 
     def cork(g):
         pale = lin("#D29F66")
-        g.lathe([(0.0285, 0.235), (0.031, 0.29), (0.034, 0.328), (0.0305, 0.338), (0, 0.34)], pale, n=22, caps=False)
-        g.lathe([(0, 0.2345), (0.0285, 0.235)], pale * 0.8, n=22, caps=False)
+        g.lathe([(0.0285, 0.235), (0.034, 0.328), (0.0305, 0.338), (0, 0.34)], pale, n=16, caps=False)
 
     def letter(g):
         paper, inside = lin("#F3DDB0"), lin("#CDAE78")
         with g.at(0.006, -0.03, -0.055, rx=0.03, ry=0.05):
-            turns = np.linspace(0, 4.6 * math.pi, 41)
-            heights = (-0.155, -0.14, 0.14, 0.155)
+            turns = np.linspace(0, 4.6 * math.pi, 37)
+            heights = (-0.155, 0.155)
             v, f = [], []
             for z in heights:
                 wide = 0.03 + 0.0027 * turns + (0.003 if abs(z) > 0.15 else 0)
@@ -400,13 +401,13 @@ def bottle():
                 v += [(a * math.cos(t), a * math.sin(t), z + w) for a, t, w in zip(wide, turns, wave)]
             n = len(turns)
             f = [[r * n + i, r * n + i + 1, (r + 1) * n + i + 1, (r + 1) * n + i] for r in range(len(heights) - 1) for i in range(n - 1)]
-            outer = [q for q in f if q[0] % n >= n - 20]
+            outer = [q for q in f if q[0] % n >= n - 18]
             with g.welded():
                 g.add(v, outer, paper)
             # The coils show at the ends only.
             ends = []
             for low in (0, len(heights) - 1):
-                for i in range(n - 1):
+                for i in range(0 if low else n - 18, n - 1):
                     ends.append((low, i))
             for low, i in ends:
                 t0, t1 = turns[i], turns[i + 1]
@@ -414,23 +415,23 @@ def bottle():
                 a0, a1 = 0.03 + 0.0027 * t0, 0.03 + 0.0027 * t1
                 q = [(a * math.cos(t), a * math.sin(t), z) for a, t in ((a0, t0), (a1, t1), (a1 + 0.0062, t1), (a0 + 0.0062, t0))]
                 g.add(q, [[0, 1, 2, 3]], paper if i % 9 < 6 else inside, axis=(0, 0, 1), face=(0, 0, 1 if low else -1))
-            g.lathe([(0.074, -0.018), (0.0765, -0.012), (0.0765, 0.012), (0.074, 0.018)], CORAL, n=24, caps=False, kind=GLAZE)
+            g.lathe([(0.0755, -0.017), (0.0775, 0), (0.0755, 0.017)], CORAL, n=18, caps=False, kind=GLAZE)
             # A bow on the upper side.
             for s in (-1, 1):
-                loop = [(s * (0.002 + 0.036 * math.sin(a)), 0.079 + 0.013 * math.sin(2 * a) * (1 if a < 1.57 else 0.4) + 0.006, 0.019 * math.sin(a) * math.cos(a) * 1.6) for a in np.linspace(0, math.pi, 8)]
-                g.tube(loop, [0.004, 0.0075, 0.009, 0.0095, 0.0095, 0.009, 0.0075, 0.004], CORAL, n=5, caps=False, kind=GLAZE)
-                g.tube([(0, 0.081, 0), (s * 0.016, 0.081, -0.024), (s * 0.03, 0.073, -0.05)], [0.005, 0.007, 0.0085], CORAL, n=5, kind=GLAZE)
+                loop = [(s * (0.002 + 0.036 * math.sin(a)), 0.079 + 0.013 * math.sin(2 * a) * (1 if a < 1.57 else 0.4) + 0.006, 0.019 * math.sin(a) * math.cos(a) * 1.6) for a in np.linspace(0, math.pi, 6)]
+                g.tube(loop, [0.004, 0.008, 0.0095, 0.0095, 0.008, 0.004], CORAL, n=4, caps=False, kind=GLAZE)
+                g.tube([(0, 0.081, 0), (s * 0.016, 0.081, -0.024), (s * 0.03, 0.073, -0.05)], [0.005, 0.007, 0.0085], CORAL, n=4, caps=False, kind=GLAZE)
             with g.at(0, 0.084, 0):
-                g.blob((0.01, 0.008, 0.01), mix(CORAL, "#B5342A", 0.25), rings=3, n=7, rough=0, kind=GLAZE)
+                g.blob((0.01, 0.008, 0.01), mix(CORAL, "#B5342A", 0.25), rings=3, n=6, rough=0, kind=GLAZE)
 
     spin, lean = 2.2, 0.122
     knot = (0.05 * math.cos(spin), 0.05 * math.sin(spin), 0.205)
 
     def tag(g):
         twine, card = lin("#B98A55"), lin("#EED5A6")
-        g.tube([(0.0465 * math.cos(t), 0.0465 * math.sin(t), 0.203 + 0.003 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 17)[:-1]], 0.0065, twine, n=5, closed=True)
+        g.tube([(0.0465 * math.cos(t), 0.0465 * math.sin(t), 0.203 + 0.003 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 13)[:-1]], 0.0065, twine, n=4, closed=True)
         with g.at(*knot):
-            g.blob(0.0105, twine, rings=4, n=7, rough=0)
+            g.blob(0.0105, twine, rings=3, n=6, rough=0)
 
         def on(across, down, out=0.0):
             """A point of the card, which bends a little with the glass."""
@@ -438,20 +439,20 @@ def bottle():
             t = spin - across / lean
             return r * math.cos(t), r * math.sin(t), 0.082 - down
         for s in (-1, 1):
-            g.tube([knot, (0.085 * math.cos(spin + s * 0.09), 0.085 * math.sin(spin + s * 0.09), 0.15), (0.117 * math.cos(spin + s * 0.05), 0.117 * math.sin(spin + s * 0.05), 0.105), on(s * 0.002, 0.018, 0.006)], 0.0034, twine, n=4)
+            g.tube([knot, (0.085 * math.cos(spin + s * 0.09), 0.085 * math.sin(spin + s * 0.09), 0.15), (0.117 * math.cos(spin + s * 0.05), 0.117 * math.sin(spin + s * 0.05), 0.105), on(s * 0.002, 0.018, 0.006)], 0.0036, twine, n=3, caps=False)
         half = lambda d: 0.034 if d == 0 else 0.062
-        downs = [0, 0.03, 0.08, 0.13, 0.172, 0.178]
+        downs = [0, 0.03, 0.1, 0.172, 0.178]
         acrosses = [-1, -0.92, 0, 0.92, 1]
         m = len(acrosses)
         with g.welded():
             for out in (0.0035, -0.0035):
-                v = [on(a * half(d) * (0.95 if d == 0.178 else 1), d, out if 0 < i < 5 and abs(a) < 1 else out * 0.3) for i, d in enumerate(downs) for a in acrosses]
-                f = [[i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j] for i in range(5) for j in range(m - 1)]
+                v = [on(a * half(d) * (0.95 if d == 0.178 else 1), d, out if 0 < i < 4 and abs(a) < 1 else out * 0.3) for i, d in enumerate(downs) for a in acrosses]
+                f = [[i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j] for i in range(4) for j in range(m - 1)]
                 n = (math.cos(spin), math.sin(spin), 0)
                 g.add(v, f, card if out > 0 else card * 0.85, axis=n, face=n if out > 0 else tuple(-x for x in n))
         # The eyelet.
-        ring = [on(0.0075 * math.cos(t), 0.019 + 0.0075 * math.sin(t), 0.0045) for t in np.linspace(0, 2 * math.pi, 11)[:-1]]
-        g.tube(ring, 0.003, CORAL, n=4, closed=True, kind=GLAZE)
+        ring = [on(0.0075 * math.cos(t), 0.019 + 0.0075 * math.sin(t), 0.0045) for t in np.linspace(0, 2 * math.pi, 9)[:-1]]
+        g.tube(ring, 0.0032, CORAL, n=3, closed=True, kind=GLAZE)
     return [("bottle", BOTTLE, None), part("bottle-glass", 28, glass), part("bottle-cork", 29, cork, (0, 0, 0.28)), part("bottle-letter", 30, letter, (0, 0, -0.055), vary=0.5), part("bottle-tag", 31, tag, knot, vary=0.4)]
 
 
@@ -558,11 +559,11 @@ def build_parts():
     return parts
 
 
-def build_water():
-    """Paint: red is depth, green is nearness to a shore or wall."""
+def build_water(solid):
+    """Paint: red is depth, green is nearness to a shore or wall, blue is the light left by the shade of the solid meshes."""
     g = Geo("water", 1)
-    xs = np.concatenate([[-60, -36, -22, -15, -11, -9, -7.8, -6.8, -6, -5.3, -4.8, -4.5, -4.25, -4.05, -3.85, -3.6], np.arange(-3.3, 3.9, 0.3), [4.0, 4.14, 4.26, 4.6, 5.2, 6.2, 7.5, 9.5, 13, 20, 34, 60]])
-    ys = np.concatenate([np.arange(-6.6, -0.45, 0.25), [-0.4, -0.24, -0.12, -0.02, 0.2, 0.6, 1.5, 3, 5, 8, 11, 14, 17, 21, 28, 40, 65, 100]])
+    xs = np.concatenate([[-60, -36, -22, -15, -11, -9, -7.8, -6.8, -6, -5.3, -4.8, -4.5, -4.25, -4.05, -3.85, -3.6], [-3.3], np.arange(-3.0, 3.1, 0.2), [3.35, 3.7, 4.0, 4.14, 4.26, 4.6, 5.2, 6.2, 7.5, 9.5, 13, 20, 34, 60]])
+    ys = np.concatenate([[-6.8, -5.9, -5.2, -4.6], np.arange(-4.2, -0.55, 0.2), [-0.4, -0.24, -0.12, -0.02, 0.2, 0.6, 1.5, 3, 5, 8, 11, 14, 17, 21, 28, 40, 65, 100]])
 
     def near(x, y):
         d = [9.0]
@@ -584,11 +585,13 @@ def build_water():
             if (-4.0 < x < 13 and 0.2 < y < 13) or (x > 4.6 and -3.3 < y < 13):
                 continue
             f.append([j * m + i, j * m + i + 1, (j + 1) * m + i + 1, (j + 1) * m + i])
+    used = {i for q in f for i in q}
+    shade = kit.shade_on([p if i in used else None for i, p in enumerate(v)], solid)
     c = []
-    for x, y, _ in v:
+    for (x, y, _), light in zip(v, shade):
         d = near(x, y)
         beach = max(0, min(1, (-1.9 - y) / 3.5)) if x < -4.2 else 1
-        c.append((min(1, 0.3 + d / 1.1) * beach, math.exp(-max(0, d) / 0.1), 0))
+        c.append((min(1, 0.3 + d / 1.1) * beach, math.exp(-max(0, d) / 0.1), light))
     g.add(v, f, np.array(c), kind=GLASS, relief="smooth", axis=(0, 0, 1))
     mesh = Mesh(g, hand=0, vary=0, rays=0)
     print(f"  water: {mesh.tris()}")

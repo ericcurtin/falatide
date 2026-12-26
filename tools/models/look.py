@@ -178,7 +178,11 @@ def water_shader(evening):
     t.links.new(ramp.outputs[2], foam.inputs[6])
     t.links.new(split.outputs[1], foam.inputs[0])
     glow, out = t.nodes.new("ShaderNodeEmission"), t.nodes.new("ShaderNodeOutputMaterial")
-    t.links.new(foam.outputs[2], glow.inputs[0])
+    shade = t.nodes.new("ShaderNodeVectorMath")
+    shade.operation = "SCALE"
+    t.links.new(foam.outputs[2], shade.inputs[0])
+    t.links.new(split.outputs[2], shade.inputs["Scale"])
+    t.links.new(shade.outputs[0], glow.inputs[0])
     t.links.new(glow.outputs[0], out.inputs[0])
     return m
 

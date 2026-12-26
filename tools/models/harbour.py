@@ -154,7 +154,9 @@ def quay(g):
             g.lathe([(0.12, 0), (0.1, 0.05), (0.075, 0.12), (0.075, 0.2), (0.125, 0.25), (0.12, 0.31), (0.09, 0.335), (0.045, 0.35), (0, 0.353)], IRON, n=n, caps=False, kind=METAL)
     for (x, y), n in zip(BOLLARDS, (12, 18, 14, 10)):
         bollard(x, y, n)
-    # A coil of rope and a rope between two bollards.
+    from harbour_parts import mooring
+    mooring(g)
+    # A coil of rope.
     pts = [(math.cos(t) * (0.2 - 0.004 * t), math.sin(t) * (0.2 - 0.004 * t), QUAY + 0.05 + 0.011 * t) for t in np.linspace(0, 6 * math.pi, 46)]
     with g.at(-1.15, 0.5, 0):
         g.tube(pts, 0.032, ROPE, n=6)
@@ -179,7 +181,9 @@ def jetty(g):
             else:
                 g.box(s, t, y0 + e, y1 + f, z - 0.055, z, c, r=0.014, skip="-z", kind=WOOD, relief="woody")
     # Across the front, planks seen end to end, then the walk to the steps.
+    g.dense = 1.4
     planks(-3.6, 2.6, -4.95, -4.05, False)
+    g.dense = 1.0
     planks(-3.6, -2.75, -4.0, -0.75, True)
     planks(-2.74, -0.98, -1.12, -0.12, False)
     beam = mix(TIMBER, "#6B4630", 0.45)
@@ -730,7 +734,7 @@ def build_static():
 
 def main():
     args = dict(a.split("=", 1) for a in sys.argv[sys.argv.index("--") + 1:]) if "--" in sys.argv else {}
-    out = args.get("out", "generated/models")
+    out = os.path.abspath(args.get("out", "generated/models"))
     os.makedirs(out, exist_ok=True)
     began = time.time()
     lap = lambda what: print(f"[{time.time() - began:.0f} s] {what}", flush=True)
@@ -745,7 +749,8 @@ def main():
     parts = build_parts()
     solid = [p for p in parts if isinstance(p[1], Mesh)]
     lap("parts")
-    water = build_water()
+    water = build_water([static, next(m for n, m, _ in parts if n == "boat")])
+    lap("water")
     import look
     if "light" not in args or args["light"] == "bake":
         look.bake_light(static, out, size, int(args.get("samples", 128)), lamp_spots())

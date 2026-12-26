@@ -11,7 +11,9 @@ Usage: falatide [options]
   --life N        Start with this share of the colour back, 0 to 1.
   --shots LIST    Save pictures after these seconds, such as 3,8.5, then end.
   --out DIR       Where pictures go (default: shots).
+  --film N        Save every frame of N seconds as a picture, 30 for each second.
   --size WxH      Window size.
+  --scale N       Pixels for each point, as on a phone.
   --pixels N      Millions of pixels for the world, at most.
   --pace          Print the slowest frames of every scene.
   --help          Print this help.";
@@ -24,6 +26,8 @@ pub struct Args {
     pub life: Option<f32>,
     pub shots: Vec<f32>,
     pub out: Option<String>,
+    pub film: Option<f32>,
+    pub scale: Option<f32>,
     pub size: Option<(u32, u32)>,
     pub pixels: Option<f32>,
     pub pace: bool,
@@ -64,6 +68,8 @@ impl Args {
                 "--shots" => {
                     a.shots = all.next().map_or(vec![], |l| l.split(',').filter_map(|n| n.parse().ok()).collect())
                 }
+                "--film" => a.film = all.next().and_then(|n| n.parse().ok()),
+                "--scale" => a.scale = all.next().and_then(|n| n.parse().ok()),
                 "--out" => a.out = all.next(),
                 "--size" => {
                     a.size = all

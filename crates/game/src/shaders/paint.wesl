@@ -87,7 +87,7 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     out_colour += (tight * tight * shine * 0.9 + sharp * sharp * 0.05) * SUNLIGHT * open * mix(0.4, 1.0, life) * (1.0 - 0.8 * dusk);
     out_colour += rim * SKY * day * (0.10 + 0.55 * shine) * open;
     out_colour += (own * 0.4 + vec3(1.0, 0.70, 0.34)) * glow * paint.look.y * (0.6 + 1.6 * dusk);
-    out_colour += edge * vec3(1.0, 0.74, 0.36) * 0.9;
+    out_colour += edge * vec3(1.0, 0.62, 0.22) * 0.55 + edge * own * 0.5;
     out_colour += rim * paint.look.w * vec3(1.0, 0.78, 0.40) * 1.6;
 
     var out: FragmentOutput;

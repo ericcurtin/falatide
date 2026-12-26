@@ -1,0 +1,70 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+# Models
+
+Everything seen in the 3D world is made by these Python scripts. They run inside Blender without a window and
+write to `generated/models`, which is not part of the repository.
+
+| Script | Makes |
+| --- | --- |
+| `harbour.py` | `harbour.glb` (what stands still, and the water), `harbour-parts.glb` (what moves or comes back), `harbour-light.png` and `harbour-lamps.png` |
+| `people.py` | One `.glb` for each person, with bones, faces and clips |
+| `harbour_parts.py` | Used by `harbour.py`: boat, tram, signs, lamps, bottle, crab and the water |
+| `kit.py` | Shapes, paint, charts for the light map, baking and the `.glb` writer for places |
+| `puppet.py` | The same for people |
+| `look.py` | Bakes the light and draws previews |
+
+Shapes and colours come from fixed random seeds, so the same scripts give the same models.
+
+## Running them
+
+Any image with Blender 4.0 and its NumPy will do. On Ubuntu 24.04:
+
+```dockerfile
+FROM ubuntu:24.04
+RUN apt-get update && apt-get install -y --no-install-recommends blender python3-numpy
+```
+
+```sh
+docker build -t models - < Dockerfile
+docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" -w /src models \
+    blender -b --factory-startup -P tools/models/harbour.py -- samples=128
+```
+
+Use `tools/models/people.py -- lia` for a person. Options of `harbour.py`, each as `name=value`:
+
+| Option | Meaning |
+| --- | --- |
+| `out` | Folder for the results, `generated/models` if left out |
+| `samples` | Light paths for each point of the light maps. 8 is enough to judge a shape, 128 for the game |
+| `size` | Width of the day map, 2048 if left out. The lamp map is half as wide. 1024 is enough for a trial |
+| `rays` | Rays for each corner to find how open it is |
+| `light=none` | Keeps the light maps that are there. Only right when nothing that stands still has changed |
+| `view` | Previews to draw, such as `tall,wide,grey-tall,evening-wide,film-tall` |
+
+A preview does no more than paint times light. `grey-` shows the place before it is restored, `evening-` by
+its lamps and `film-` with full light by Cycles. The cameras are in `VIEWS` in `look.py`.
+
+## What a model carries
+
+Metres, Y up, a grown person about 1.6 tall. One material serves for everything; the corners say the rest.
+
+| Attribute | Meaning |
+| --- | --- |
+| `COLOR_0` rgb | Paint in linear light, with its brush marks, worn edges and dark corners |
+| `COLOR_0` a | How open the point is to the sky, 1 for fully open. For things without a light map |
+| `TEXCOORD_0` x | Kind of surface: 0 clay, 0.25 painted wood, 0.5 glaze, 0.75 glass or wet, 1 metal |
+| `TEXCOORD_0` y | How much it glows when its lamp is on, 0 to 1 |
+| `TEXCOORD_1` | Place in the light maps. Only on what stands still |
+
+The mesh `water` uses `COLOR_0` in its own way: red is depth, green is nearness to a shore or wall, blue is
+the light left by the shade of hut, boat, quay and jetty.
+
+Both light maps hold light without paint, in 8 bits as `sqrt(light / 4)`: square the value and multiply by 4.
+The day map has the sun and the sky, the lamp map only the lamps, in their warm colour. Fine relief such as wood
+grain, cobbles and finger marks is not in the meshes but in this light.
+
+The sun stands at `(-0.55, 0.62, 0.56)`, the same for every place. A node of `harbour-parts.glb` has its origin
+where the thing turns or stands. The bottle is an empty node with glass, cork, letter and tag below it.
+
+Faces that none of the points in `EYES` in `harbour.py` can see still throw shadows but are left out of the
+file. Add points there before a camera goes somewhere new, then bake again.

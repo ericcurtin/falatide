@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! How long frames take. With `--pace` it prints the slowest ones of every scene.
 
-use crate::{args::Args, camera::Sharp, catch::Scene};
+use crate::{args::Args, camera::Sharp, catch::Scene, stage::Built};
 use bevy::{
     prelude::*,
     render::view::screenshot::{Screenshot, save_to_disk},
@@ -18,7 +18,7 @@ pub struct ClockPlugin;
 
 impl Plugin for ClockPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Times>().add_systems(Last, (measure, shots));
+        app.init_resource::<Times>().add_systems(Last, (measure, shots, film.run_if(resource_exists::<Built>)));
     }
 }
 
@@ -78,6 +78,27 @@ fn shots(
         let _ = std::fs::create_dir_all(&dir);
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(format!("{dir}/{:02}.png", *done)));
     }
+}
+
+/// Every frame as a picture. Time goes on by a thirtieth of a second for each, however long it takes.
+fn film(
+    mut commands: Commands,
+    args: Res<Args>,
+    mut n: Local<u32>,
+    open: Query<(), With<Screenshot>>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let Some(long) = args.film else { return };
+    if *n as f32 / 30.0 >= long {
+        if open.is_empty() {
+            exit.write(AppExit::Success);
+        }
+        return;
+    }
+    *n += 1;
+    let dir = args.out.clone().unwrap_or_else(|| "shots".into());
+    let _ = std::fs::create_dir_all(&dir);
+    commands.spawn(Screenshot::primary_window()).observe(save_to_disk(format!("{dir}/{:05}.png", *n)));
 }
 
 #[cfg(test)]

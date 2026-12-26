@@ -51,7 +51,7 @@ fn folder() -> PathBuf {
 impl Book {
     /// Pictures and shows leave the player's progress alone.
     pub fn open(args: &Args) -> Book {
-        let kept = !(args.auto || !args.shots.is_empty() || args.life.is_some());
+        let kept = !(args.auto || args.film.is_some() || !args.shots.is_empty() || args.life.is_some());
         let store = if kept { Store::at(folder()) } else { Store::memory() };
         let mut save = store.load();
         if let Some(d) = Direction::new(args.from.unwrap_or(save.settings.from), args.to.unwrap_or(save.settings.to)) {

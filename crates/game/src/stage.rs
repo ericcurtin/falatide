@@ -3,7 +3,7 @@
 
 use crate::{
     camera::Eye,
-    paint::{self, Colour, Glass, Paint, Paints, Sky, Water},
+    paint::{self, Colour, Glass, Paint, Paints, Shade, Sky, Water},
 };
 use bevy::{
     camera::visibility::NoFrustumCulling,
@@ -11,6 +11,9 @@ use bevy::{
     prelude::*,
     world_serialization::WorldAssetRoot,
 };
+
+/// Where the crab sits.
+const NIPPER: Vec3 = Vec3::new(0.7, 0.535, -0.13);
 
 /// Which material the parts of a model get.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,6 +119,8 @@ fn build(
     meshes: Res<Assets<bevy::gltf::GltfMesh>>,
     paints: Res<Paints>,
     server: Res<AssetServer>,
+    mut shapes: ResMut<Assets<Mesh>>,
+    mut shades: ResMut<Assets<Shade>>,
 ) {
     let ready = |h: &Handle<Gltf>| server.is_loaded_with_dependencies(h);
     if !ready(&models.place) || !ready(&models.parts) || !ready(&models.person) {
@@ -148,6 +153,16 @@ fn build(
         if let Some(n) = nodes.get(h) {
             put(name, n, Kind::Thing);
         }
+    }
+    // Longer towards the right and the back, away from the sun.
+    let sheet = shapes.add(Plane3d::default().mesh().size(1.0, 1.0).build());
+    let dark = shades.add(Shade { look: Vec4::splat(0.75) });
+    for (at, wide, deep) in [(crate::person::PLACE, 0.62, 0.46), (NIPPER, 0.86, 0.50)] {
+        commands.spawn((
+            Mesh3d(sheet.clone()),
+            MeshMaterial3d(dark.clone()),
+            Transform::from_translation(at + Vec3::new(0.05, 0.022, -0.03)).with_scale(Vec3::new(wide, 1.0, deep)),
+        ));
     }
     commands.insert_resource(Built);
 }

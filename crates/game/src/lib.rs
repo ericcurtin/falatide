@@ -25,7 +25,8 @@ use bevy::{
         RenderPlugin,
         settings::{InstanceFlags, MemoryHints, RenderCreation, WgpuSettings},
     },
-    window::{MonitorSelection, WindowMode},
+    time::TimeUpdateStrategy,
+    window::{MonitorSelection, WindowMode, WindowResolution},
 };
 
 /// Android starts here, see `main.rs`.
@@ -64,7 +65,10 @@ pub fn run() -> AppExit {
     let window = Window {
         title: "Falatide".into(),
         name: Some("io.github.ericcurtin.falatide".into()),
-        resolution: (w, h).into(),
+        resolution: match args.scale {
+            Some(k) => WindowResolution::new(w, h).with_scale_factor_override(k),
+            None => (w, h).into(),
+        },
         mode: if camera::PHONE {
             WindowMode::BorderlessFullscreen(MonitorSelection::Primary)
         } else {
@@ -73,7 +77,11 @@ pub fn run() -> AppExit {
         prefers_home_indicator_hidden: true,
         ..default()
     };
+    let film = args.film.is_some();
     let mut app = App::new();
+    if film {
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f64(1.0 / 30.0)));
+    }
     app.set_error_handler(bevy::ecs::error::error)
         .insert_resource(book::Book::open(&args))
         .insert_resource(args)

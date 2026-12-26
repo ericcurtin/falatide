@@ -71,8 +71,11 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     let dusk = water.look.z;
     colour *= mix(vec3(1.0), vec3(0.20, 0.24, 0.42), dusk);
     // Lamps on the quay draw long, trembling lines on the water.
-    let lines = smoothstep(0.80, 1.0, sin(in.world_position.x * 2.05 + slope.x * 9.0 + 0.7)) * smoothstep(-0.4, 0.5, n.x * 6.0 + 0.4);
-    colour += vec3(1.0, 0.62, 0.28) * lines * water.look.y * dusk * 0.55;
+    let across = max(cos((in.world_position.x - 0.35) * 2.1 + slope.x * 3.0), 0.0);
+    let a2 = across * across * across * across;
+    let broken = 0.45 + 0.55 * sin(p.y * 17.0 + t * 1.4 + slope.x * 26.0);
+    let fades = smoothstep(4.2, 0.3, p.y);
+    colour += vec3(1.0, 0.60, 0.26) * a2 * a2 * a2 * max(broken, 0.0) * fades * water.look.y * dusk * 0.75;
     colour *= mix(0.42, 1.0, open);
     let nh = max(dot(n, normalize(SUN + eye)), 0.0);
     let s = nh * nh * nh * nh;
@@ -80,7 +83,7 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     colour += s4 * s4 * s4 * vec3(2.6, 2.1, 1.5) * mix(0.35, 1.0, life) * (1.0 - 0.8 * dusk) * open;
     foam += smoothstep(0.62, 0.92, near + sin(a * 1.7 + near * 9.0 - t) * 0.10 + sin(d) * 0.05);
     colour = mix(colour, vec3(0.92, 0.95, 0.94) * mix(1.0, 0.42, dusk), clamp(foam, 0.0, 0.9));
-    colour += edge * vec3(1.0, 0.74, 0.36) * 0.9;
+    colour += edge * vec3(1.0, 0.66, 0.26) * 0.75;
 
     var out: FragmentOutput;
     out.color = vec4(film(colour), 1.0);
