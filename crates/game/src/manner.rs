@@ -66,9 +66,6 @@ pub fn manner(step: &Step, opens: bool, given: bool) -> Manner {
         Some(Ending::Great) if hands || has(&whole, &["is for you", "for you, a", "for you, very"]) => {
             return say("give", Mood::Glad);
         }
-        Some(Ending::Great) if has(&whole, &["hero", "party", "cheers", "won", "very good", "good!", "good to"]) => {
-            return say("cheer", Mood::Glad);
-        }
         Some(Ending::Great) => return say("laugh", Mood::Glad),
         Some(Ending::Odd) if first == "no" || begins(first, &["then it isn't", "small", "sometimes"]) => {
             return say("shake-head", Mood::Wow);
@@ -126,7 +123,7 @@ mod tests {
         assert_eq!(of("u02", "b"), Manner { act: Some("sorry"), mood: Mood::Sorry });
         assert_eq!(of("u05", "e"), Manner { act: Some("shake-head"), mood: Mood::Wow });
         assert_eq!(of("u04", "e").act, Some("give"));
-        assert_eq!(of("u24", "h").act, Some("cheer"));
+        assert_eq!(of("u24", "h").act, Some("laugh"));
         assert_eq!(manner(step("u03", "b"), false, true).act, Some("take"));
         assert!(gives("Yes, here is a pen.") && !gives("The town hall. Where is it, please?"));
     }

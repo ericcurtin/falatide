@@ -88,7 +88,7 @@ fn compose(here: &Here, people: &[(bool, Who)], window: Rect, crab: bool, shape:
     }
     let (aside, low) = if people.len() > 1 { (0.34, 0.42) } else { (0.40, 0.42) };
     let all = people.iter().flat_map(|(second, who)| {
-        let at = here.spot(*second);
+        let at = here.stand(*second, *who);
         let side = at.rotation * Vec3::X * aside;
         let feet = at.translation;
         [feet + side + Vec3::Y * tall(*who) * 0.8, feet - side + Vec3::Y * tall(*who) * 0.8]

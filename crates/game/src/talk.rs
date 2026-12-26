@@ -21,7 +21,7 @@ use crate::{
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
-    content::{self, Talk},
+    content::{self, Talk, Who},
     play::{Answer, Moment, Play, TalkAsk, endings},
 };
 use std::f32::consts::FRAC_PI_4;
@@ -149,7 +149,7 @@ fn step_of(running: &Running) -> Option<TalkAsk> {
 pub fn view(here: &Here, roles: Roles, shape: f32, near: f32) -> Shot {
     let wide = shape > 1.2;
     let (second, who) = roles.taker();
-    let head = here.spot(second).translation + Vec3::Y * (tall(who) + 0.03);
+    let head = here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
     // Two are seen side by side, and the one who speaks more of the two.
     let aside = match roles.second {
         Some(_) => 0.24 * (here.spot(second).translation.x - here.spot(!second).translation.x).signum(),
@@ -316,7 +316,7 @@ fn sway(time: Res<Time>, mut all: Query<(&Named, &mut Transform), Without<Flies>
 /// One says something with their whole body, and the other one listens to them.
 fn acts(people: &mut Query<&mut Person>, here: &Here, roles: Roles, how: Manner) {
     let (second, who) = roles.taker();
-    let face = here.spot(second).translation + Vec3::Y * tall(who) * 0.75;
+    let face = here.stand(second, who).translation + Vec3::Y * tall(who) * 0.75;
     for mut p in people.iter_mut() {
         p.speaks = p.who == who;
         if p.speaks {
@@ -730,8 +730,9 @@ fn follow(
 ) {
     let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
     for (s, mut node, size, children) in &mut all {
-        let high = people.iter().filter(|p| p.second == s.second).map(|p| tall(p.who)).fold(0.0, f32::max).max(1.0);
-        let head = here.spot(s.second).translation + Vec3::Y * (high + 0.04);
+        let tallest = people.iter().filter(|p| p.second == s.second).max_by(|a, b| tall(a.who).total_cmp(&tall(b.who)));
+        let who = tallest.map_or(Who::Lia, |p| p.who);
+        let head = here.stand(s.second, who).translation + Vec3::Y * (tall(who) + 0.04);
         let Some(head) = on_screen(head, eye, w.size()).map(|p| p / ui.0) else { continue };
         let size = size.size() * size.inverse_scale_factor();
         let screen = w.size() / ui.0;
@@ -794,7 +795,6 @@ mod tests {
 
     #[test]
     fn heads_leave_room_for_lines_and_choices() {
-        use falatide_core::content::Who;
         let here = Here::at("harbour");
         for (first, second) in [(Who::Lia, None), (Who::Marta, None), (Who::Marta, Some(Who::Teo))] {
             let roles = Roles { first, second, voice: Some(second.unwrap_or(first)) };

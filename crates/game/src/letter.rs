@@ -123,7 +123,7 @@ fn asked(
     let (over, under) = (insets.top / w.scale_factor() / ui.0, insets.bottom / w.scale_factor() / ui.0);
     // The head is high up, with room for a bubble, and the sheet is below or beside it.
     let (second, who) = running.roles.taker();
-    let head = here.spot(second).translation + Vec3::Y * (tall(who) + 0.03);
+    let head = here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
     let spot = if wide { Vec2::new(-0.42, 0.36) } else { Vec2::new(0.0, 1.0 - 2.0 * (over + 150.0) / screen.y) };
     let deep = if wide { 4.6 } else { 4.3 };
     gaze.want = [here.shot("talk")[usize::from(wide)].put(head, spot, deep, running.shape); 2];

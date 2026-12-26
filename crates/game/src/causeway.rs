@@ -93,7 +93,7 @@ const PLANK: Vec2 = Vec2::new(0.62, 0.20);
 const SHOTS: [Shot; 2] =
     [Shot::new(Vec3::new(0.0, 0.374, 1.05), 5.75, 0.0, 0.42), Shot::new(Vec3::new(0.0, 0.66, 1.05), 6.7, 0.0, 0.40)];
 /// Metres of free water: for the way, and for the raft further out.
-const WATER: Vec2 = Vec2::new(1.71, 1.86);
+const WATER: Vec2 = Vec2::new(1.71, 1.62);
 /// Metres that the tide rises while time goes by.
 const TIDE: f32 = 0.13;
 
@@ -678,7 +678,7 @@ fn walk(
     }
     let Some(mut who) = people.iter_mut().find(|p| p.second == second) else { return };
     let top = |n: usize| stones.iter().find(|s| s.n == n).map(|s| s.to + Vec3::Y * 0.115);
-    let mut path = vec![here.spot(second).translation];
+    let mut path = vec![here.stand(second, who.who).translation];
     path.extend(way.laid.iter().filter_map(|n| top(*n)));
     // Over to the player at the end.
     path.extend(way.raft);
