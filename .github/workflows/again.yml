@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-# Mac machines are scarce, and GitHub cancels a job that got none. Such a job has no steps and is tried again, at
-# most twice, while its run is the newest on main. A job that ran is never repeated.
+# Mac machines are scarce. When GitHub finds none for the Mac job within 15 minutes, it cancels the job before its first
+# step, and the run cannot publish. Then that job is tried again, up to three times in all, as long as its run is the
+# newest on main. The jobs that were green are not repeated: their packages stay with the run. Anything that really
+# failed is never tried again.
 name: again
 
 on:
@@ -24,10 +26,18 @@ jobs:
       RUN: ${{ github.event.workflow_run.id }}
     steps:
       - run: |
-          newest=$(gh run list --workflow ci --branch main --event push --limit 1 --json databaseId --jq '.[0].databaseId')
-          bad=$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN/jobs" --jq '.jobs[] | select(.conclusion | IN("success", "skipped") | not) | "\(.steps | length) \(.name)"')
-          echo "newest run: $newest, this run: $RUN, jobs that did not succeed (steps, name):"
-          echo "$bad"
-          if [ "$newest" = "$RUN" ] && [ -n "$bad" ] && ! grep -qv '^0 ' <<<"$bad"; then
-            gh run rerun "$RUN" --failed
+          # Name, end and number of steps of every job that was not green or skipped.
+          bad=$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN/jobs" \
+            --jq '.jobs[] | select(.conclusion | IN("success", "skipped") | not) | "\(.name) \(.conclusion) \(.steps | length)"')
+          echo "Not green: $bad"
+          if [ "$bad" != "apple cancelled 0" ]; then
+            echo "This is no lack of Mac machines."
+            exit 0
           fi
+          # A run that starts again takes the place of one that waits, so it must not when there is a newer one.
+          newest=$(gh run list --workflow ci --branch main --event push --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ "$newest" != "$RUN" ]; then
+            echo "Run $newest is newer."
+            exit 0
+          fi
+          gh run rerun "$RUN" --failed
