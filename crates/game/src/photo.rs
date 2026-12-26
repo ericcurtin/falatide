@@ -248,7 +248,7 @@ fn paper(
     let (key, colour, ink) = match ending {
         Ending::Great => ("ending.great", SUN, INK),
         Ending::Fine => ("ending.fine", SEA, PAPER),
-        Ending::Odd => ("ending.odd", CORAL, PAPER),
+        Ending::Odd => ("ending.odd", CORAL, INK),
     };
     let all = book.save.journey().map_or(vec![], |j| endings(unit, talk, j));
     let seen = all.iter().filter(|e| e.2).count();

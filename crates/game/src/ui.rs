@@ -217,9 +217,6 @@ mod tests {
         }
     }
 
-    /// These belong to somebody else at the moment.
-    const OPEN_YET: [&str; 2] = ["letter.rs", "photo.rs"];
-
     /// Cream letters on coral or yellow, or coral ones on paper, cannot be read.
     #[test]
     fn nobody_writes_in_colours_that_cannot_be_read() {
@@ -228,7 +225,7 @@ mod tests {
             let text = std::fs::read_to_string(&file).unwrap();
             for bad in [["CORAL,", "PAPER)"].join(" "), ["SUN,", "PAPER)"].join(" ")] {
                 for (n, line) in text.lines().enumerate().filter(|l| l.1.contains(&bad)) {
-                    assert!(OPEN_YET.contains(&&*file.file_name().unwrap().to_string_lossy()), "{file:?} {n}: {line}");
+                    panic!("{file:?} {n}: {line}");
                 }
             }
         }

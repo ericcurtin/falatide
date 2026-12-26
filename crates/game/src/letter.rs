@@ -574,7 +574,7 @@ fn ink(
         let told = sheet.told.is_some();
         let (b, e, t) = match () {
             () if told && o.0 == *right => (SEA, SEA, PAPER),
-            () if told && sheet.chosen == Some(o.0) => (CORAL, CORAL, PAPER),
+            () if told && sheet.chosen == Some(o.0) => (CORAL, CORAL, INK),
             () if sheet.not == Some(o.0) => (Color::NONE, INK.with_alpha(0.08), INK.with_alpha(0.35)),
             () if sheet.at == Some(o.0) => (SUN.with_alpha(0.35), SUN, INK),
             () => (INK.with_alpha(0.07), INK.with_alpha(0.16), INK),
