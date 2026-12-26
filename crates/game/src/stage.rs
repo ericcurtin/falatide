@@ -667,7 +667,8 @@ pub fn tree(
     for p in node.mesh.as_ref().and_then(|m| meshes.get(m)).into_iter().flat_map(|m| &m.primitives) {
         let mut e = c.spawn(Mesh3d(p.mesh.clone()));
         match kind {
-            _ if node.name.starts_with("water") => e.insert(MeshMaterial3d(paints.water.clone())),
+            // Only the sea: a glass of water has a name like that too.
+            Kind::Place if node.name.starts_with("water") => e.insert(MeshMaterial3d(paints.water.clone())),
             _ if node.name.starts_with("bottle-glass") => e.insert(MeshMaterial3d(paints.glass.clone())),
             Kind::Place => e.insert(MeshMaterial3d(paints.place.clone())),
             Kind::Thing => e.insert(MeshMaterial3d(paints.things.clone())),
