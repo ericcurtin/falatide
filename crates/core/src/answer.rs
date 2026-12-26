@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Checks typed answers. Case, punctuation and spacing never matter. A missing accent is accepted
-//! with a note. A different word is wrong, even if it is only one letter away.
+//! with a note, and so is a missing hyphen. A different word is wrong, even if it is only one letter away.
 
 use crate::Lang;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Right,
-    /// Right apart from accents. Holds the correct spelling.
+    /// Right apart from accents or hyphens. Holds the correct spelling.
     Accents(String),
     Wrong,
 }
@@ -80,6 +80,11 @@ fn without_article(words: &[String], lang: Lang) -> &[String] {
     }
 }
 
+/// The words with hyphens opened up, so that a forgotten or an extra one can be forgiven.
+fn open_hyphens(words: &[String]) -> Vec<String> {
+    words.iter().flat_map(|w| w.split('-')).map(str::to_string).collect()
+}
+
 /// Compares `typed` with the accepted answers; the first one is the model answer.
 /// For a single noun, `noun` lets the article be left out, but a wrong one is still wrong.
 pub fn check<'a>(typed: &str, accepted: impl IntoIterator<Item = &'a str>, lang: Lang, noun: bool) -> Verdict {
@@ -96,7 +101,7 @@ pub fn check<'a>(typed: &str, accepted: impl IntoIterator<Item = &'a str>, lang:
             if typed == *option {
                 return Verdict::Right;
             }
-            if near.is_none() && only_misses_accents(&typed, option) {
+            if near.is_none() && only_misses_accents(&open_hyphens(&typed), &open_hyphens(option)) {
                 near = Some(answer.to_string());
             }
         }
@@ -123,6 +128,7 @@ mod tests {
     fn missing_accents_get_a_note() {
         assert_eq!(pt("o pao", "o pão"), Verdict::Accents("o pão".into()));
         assert_eq!(pt("pequeno-almoco", "pequeno-almoço"), Verdict::Accents("pequeno-almoço".into()));
+        assert_eq!(pt("o pequeno almoço", "o pequeno-almoço"), Verdict::Accents("o pequeno-almoço".into()));
         assert_eq!(pt("o pa\u{303}o", "o pão"), Verdict::Right);
     }
 

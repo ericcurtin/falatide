@@ -27,3 +27,6 @@ strip = "symbols"
 
 [profile.dev.package."*"]
 opt-level = 1
+
+[profile.dev.package.falatide-core]
+opt-level = 1

@@ -55,7 +55,7 @@
 "wrong" = { en = "Not quite", pt = "Quase", br = "Quase", es = "Casi" }
 "taken" = { en = "The tide took it", pt = "A maré levou-a", br = "A maré levou", es = "Se la llevó la marea" }
 "answer" = { en = "Answer", pt = "Resposta", br = "Resposta", es = "Respuesta" }
-"accents" = { en = "Right. Mind the accents:", pt = "Certo. Atenção aos acentos:", br = "Certo. Atenção aos acentos:", es = "Bien. Ojo con las tildes:" }
+"accents" = { en = "Right. Mind the spelling:", pt = "Certo. Atenção à escrita:", br = "Certo. Atenção à escrita:", es = "Bien. Ojo con la ortografía:" }
 "combo" = { en = "{n} in a row", pt = "{n} seguidas", br = "{n} seguidas", es = "{n} seguidas" }
 "word.type" = { en = "Write it in {lang}", pt = "Escreve em {lang}", br = "Escreva em {lang}", es = "Escríbelo en {lang}" }
 "type.here" = { en = "Your answer", pt = "A tua resposta", br = "Sua resposta", es = "Tu respuesta" }

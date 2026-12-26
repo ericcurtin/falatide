@@ -6,14 +6,13 @@ the beach, and each word you learn brings a piece of the town back.
 English, European Portuguese, Brazilian Portuguese and Spanish, each from any of the others. No
 account, no adverts, no tracking, no server.
 
-> **In development.** There is nothing to install yet, and the game cannot be played yet.
+> **In development.** There is nothing to install yet, but you can build it and play the first rounds.
 >
-> Works so far: the course format with its first unit in all four languages, the spaced-repetition
-> memory model, answer checking, saves that survive a crash, points, streaks, quests and the building of
-> rounds, all with tests. The app itself opens an empty window.
+> Works so far: the text of the A1 course, 24 units and about 700 words in all four languages; eight
+> mini-games; spaced repetition; points, streaks, quests and saves that survive a crash.
 >
-> Next: the first mini-games, then the full A1 course, voices and packages for Android, iPhone, macOS,
-> Windows and Linux.
+> Still missing: voices, most of the art, grammar tips, a full check of the texts, and packages for
+> Android, iPhone, macOS, Windows and Linux.
 
 ## Build it
 

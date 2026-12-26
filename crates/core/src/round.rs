@@ -148,6 +148,11 @@ impl Maker<'_> {
             }
             Game::HighTide | Game::Exam => Vec::new(),
         };
+        // The contrast course can be short of new words, but not of sentences that differ.
+        if stage < 4 && tasks.len() < 10 {
+            let more = self.causeway(stop, &[], 10 - tasks.len());
+            tasks.extend(more);
+        }
         if stage < 4 {
             let due = self.due(at, 4);
             for word in due {
@@ -401,9 +406,10 @@ impl Maker<'_> {
     fn find(&mut self, word: &'static Word, at: usize) -> Task {
         let seen = |s: &Stop| s.units.iter().flat_map(|u| &u.words).filter(|w| w.drawn).collect::<Vec<_>>();
         let mut among: Vec<&'static Word> = self.stops[..=at].iter().rev().flat_map(seen).collect();
-        among.retain(|w| w.id != word.id && !clash(w, word, self.direction));
+        among.retain(|w| w.id != word.id);
         among.truncate(24);
         self.rng.shuffle(&mut among);
+        among.retain(|w| !clash(w, word, self.direction));
         among.truncate(7);
         among.insert(self.rng.below(among.len() + 1), word);
         Task::Find { word, among }
@@ -415,11 +421,14 @@ impl Maker<'_> {
         let mut own = pieces(text.get(to));
         let used: BTreeSet<String> = text.all(to).flat_map(answer::words).collect();
         let extra = if own.len() <= 3 { 2 } else { 3 };
+        // Decoys come from a few lines at or before this one.
+        let end = self.stops.iter().position(|s| s.lines.iter().any(|l| l.id == line.id)).unwrap_or(0);
         let mut others: Vec<String> = Vec::new();
-        for other in
-            self.stops.iter().flat_map(|s| &s.lines).take_while(|l| l.id != line.id).chain(&self.stops[0].lines)
-        {
-            others.extend(pieces(other.text().get(to)));
+        for _ in 0..12 {
+            let stop = self.rng.below(end + 1);
+            if let Some(other) = self.rng.pick(&self.stops[stop].lines) {
+                others.extend(pieces(other.text().get(to)));
+            }
         }
         self.rng.shuffle(&mut others);
         for piece in others {

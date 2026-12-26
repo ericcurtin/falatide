@@ -122,7 +122,7 @@ impl Course {
             for line in &unit.letter.lines {
                 check_text("letter line", line, &mut |t| {
                     // Inside brackets "|" separates answers, so only spacing is checked there.
-                    if !t.contains("empty answer") {
+                    if t.contains("spaced") {
                         say(t);
                     }
                 });
