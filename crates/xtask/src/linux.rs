@@ -70,7 +70,7 @@ Version: {VERSION}
 Architecture: {arch}
 Maintainer: The Falatide authors <noreply@github.com>
 Depends: libc6 (>= 2.35), libasound2t64 | libasound2, libudev1, libvulkan1, libwayland-client0, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxrandr2
-Recommends: mesa-vulkan-drivers
+Recommends: mesa-vulkan-drivers, libasound2-plugins | pipewire-alsa
 Section: education
 Priority: optional
 Homepage: {HOME}
