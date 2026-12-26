@@ -5,7 +5,7 @@
 use crate::{
     args::Args,
     book::Book,
-    camera::Gaze,
+    camera::{Eye, Gaze, on_screen},
     frame::{Asked, Came, Exercise, Give, OfTask, Running, Step, paper_button, tr},
     person::{Mood, Person},
     stage::Here,
@@ -14,7 +14,7 @@ use crate::{
     ui::{self, Fonts, Free, INK, Moves, PAPER, SEA, SUN, Tap, label, paper},
     voice::{Effect, Say, Speech, heard},
 };
-use bevy::prelude::*;
+use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
     content::{Line, Who},
     play::{Answer, Said},
@@ -52,9 +52,11 @@ struct Horn(Transform);
 #[derive(Component)]
 struct Panel;
 
-/// A ring that goes out from the horn while the player speaks.
+/// A ring around the horn while the player speaks, and how wide the widest is.
 #[derive(Component)]
 struct Ring(f32);
+
+const ROUND: f32 = 170.0;
 
 #[derive(Component, Clone, Copy)]
 struct Verdict(Said);
@@ -106,10 +108,10 @@ fn asked(
     gaze.want = [shot; 2];
     // The horn lies in front, and goes up when it is the player's turn.
     let wide = running.shape > 1.2;
-    let spot = if wide { Vec2::new(0.42, -0.10) } else { Vec2::new(0.0, -0.36) };
+    let spot = if wide { Vec2::new(0.42, -0.10) } else { Vec2::new(0.0, -0.40) };
     let to = Transform::from_translation(shot.place(spot, shot.away * 0.62, running.shape))
         .with_rotation(Quat::from_rotation_y(shot.yaw - 0.9))
-        .with_scale(Vec3::splat(0.62));
+        .with_scale(Vec3::splat(if wide { 0.9 } else { 0.72 }));
     let from = to.with_translation(to.translation - Vec3::Y * 1.2).with_scale(Vec3::splat(0.2));
     toys.piece(&mut commands, "shell-horn", from).insert((
         OfTask,
@@ -166,7 +168,7 @@ fn beat(
                 next(e, Beat::You);
                 horns.iter_mut().for_each(|mut h| (h.wait, h.t) = (0.0, 0.0));
                 people.iter_mut().for_each(|mut p| (p.speaks, p.act) = (false, Some("listen")));
-                yours(&mut commands, &fonts, &book);
+                yours(&mut commands, &fonts, &book, running.shape > 1.2);
             }
         }
         // Nobody hurries: twice as long as it took them, and a breath.
@@ -183,7 +185,7 @@ fn beat(
         Beat::Again if e.t > 0.5 && over => {
             next(e, Beat::Judge);
             running.comes = 0.0;
-            verdicts(&mut commands, &fonts, &book);
+            verdicts(&mut commands, &fonts, &book, running.shape > 1.2);
             // The horn has done its work.
             for (h, at) in &places {
                 let to = Transform { scale: Vec3::splat(0.001), ..*at };
@@ -208,7 +210,9 @@ fn panel(p: &mut Commands, wide: bool, inside: impl FnOnce(&mut ChildSpawnerComm
         flex_direction: FlexDirection::Column,
         align_items: AlignItems::Center,
         row_gap: px(12),
-        margin: UiRect::bottom(px(132)),
+        // Under the horn, which is at the side on a wide screen.
+        width: if wide { percent(58) } else { Val::Auto },
+        margin: UiRect::bottom(if wide { percent(24) } else { px(132) }),
         ..default()
     };
     p.spawn((OfTask, Panel, Free, whole, GlobalZIndex(3), Pickable::IGNORE)).with_children(|p| {
@@ -245,35 +249,31 @@ fn button(
     ));
 }
 
-fn yours(commands: &mut Commands, fonts: &Fonts, book: &Book) {
-    panel(commands, false, |p| {
-        // Sound goes out from here.
-        p.spawn((Node { width: px(1), height: px(1), ..default() }, Pickable::IGNORE)).with_children(|p| {
-            for i in 0..3 {
-                p.spawn((
-                    Ring(i as f32 / 3.0),
-                    UiTransform::from_scale(Vec2::ZERO),
-                    BorderColor::all(PAPER),
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: px(-90),
-                        top: px(-182),
-                        width: px(180),
-                        height: px(180),
-                        border: UiRect::all(px(4)),
-                        border_radius: BorderRadius::all(px(90)),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ));
-            }
-        });
-        button(p, fonts, tr(book, "say.now"), Ready, (21.0, SEA), 0.25);
-    });
+fn yours(commands: &mut Commands, fonts: &Fonts, book: &Book, wide: bool) {
+    // The horn is open for the player: rings go into it from all around.
+    for i in 0..3 {
+        commands.spawn((
+            OfTask,
+            Panel,
+            Ring(i as f32 / 3.0),
+            UiTransform::from_scale(Vec2::ZERO),
+            BorderColor::all(PAPER),
+            Node {
+                position_type: PositionType::Absolute,
+                width: px(ROUND),
+                height: px(ROUND),
+                border: UiRect::all(px(4)),
+                border_radius: BorderRadius::all(px(ROUND / 2.0)),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ));
+    }
+    panel(commands, wide, |p| button(p, fonts, tr(book, "say.now"), Ready, (21.0, SEA), 0.25));
 }
 
-fn verdicts(commands: &mut Commands, fonts: &Fonts, book: &Book) {
-    panel(commands, false, |p| {
+fn verdicts(commands: &mut Commands, fonts: &Fonts, book: &Book, wide: bool) {
+    panel(commands, wide, |p| {
         let pill = Node { padding: UiRect::axes(px(20), px(9)), border_radius: BorderRadius::all(px(22)), ..default() };
         p.spawn((Moves::up(0.0), ui::unseen(), paper(PAPER), pill)).with_child(label(
             tr(book, "say.how"),
@@ -344,11 +344,23 @@ fn horn(time: Res<Time>, echo: Res<Echo>, mut all: Query<(&Horn, &mut Transform)
     }
 }
 
-fn rings(time: Res<Time>, mut all: Query<(&mut Ring, &mut UiTransform, &mut BorderColor)>) {
-    for (mut r, mut shape, mut colour) in &mut all {
+/// They stay around the horn, wherever that is on the screen.
+fn rings(
+    time: Res<Time>,
+    ui: Res<UiScale>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    eye: Query<(&Camera, &GlobalTransform), With<Eye>>,
+    horns: Query<&GlobalTransform, With<Horn>>,
+    mut all: Query<(&mut Ring, &mut Node, &mut UiTransform, &mut BorderColor)>,
+) {
+    let (Ok(w), Ok(eye), Some(horn)) = (windows.single(), eye.single(), horns.iter().next()) else { return };
+    // The model stands on its origin.
+    let Some(at) = on_screen(horn.transform_point(Vec3::Y * 0.14), eye, w.size()).map(|p| p / ui.0) else { return };
+    for (mut r, mut node, mut shape, mut colour) in &mut all {
         r.0 = (r.0 + time.delta_secs() * 0.55).fract();
-        shape.scale = Vec2::splat(0.35 + r.0 * 1.25);
-        *colour = BorderColor::all(PAPER.with_alpha((1.0 - r.0).powi(2) * 0.8));
+        (node.left, node.top) = (px(at.x - ROUND / 2.0), px(at.y - ROUND / 2.0));
+        shape.scale = Vec2::splat(1.60 - r.0 * 1.15);
+        *colour = BorderColor::all(PAPER.with_alpha(r.0.powi(2) * (1.0 - r.0) * 4.0));
     }
 }
 

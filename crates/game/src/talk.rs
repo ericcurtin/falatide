@@ -358,9 +358,13 @@ pub fn speak(
             Pickable::IGNORE,
         ))
         .with_children(|p| {
+            // What the player says points at nobody, and has the colour of the player.
+            let own = who == Who::You;
+            let (back, ink, below) = if own { (SEA, PAPER, PAPER) } else { (PAPER, INK, QUIET) };
             p.spawn((
                 Tail,
-                BackgroundColor(PAPER),
+                if own { Visibility::Hidden } else { Visibility::Inherited },
+                BackgroundColor(back),
                 UiTransform::from_rotation(Rot2::radians(FRAC_PI_4)),
                 Node {
                     position_type: PositionType::Absolute,
@@ -373,7 +377,7 @@ pub fn speak(
                 Pickable::IGNORE,
             ));
             p.spawn((
-                paper(PAPER),
+                paper(back),
                 Node {
                     flex_direction: FlexDirection::Column,
                     padding: UiRect::new(px(19), px(19), px(17), px(12)),
@@ -384,10 +388,10 @@ pub fn speak(
             ))
             .with_children(|p| {
                 let size = letters(text, [(24, 25.0), (68, 21.0), (0, 18.0)]);
-                p.spawn(label(text, &fonts.bold, size, INK));
+                p.spawn(label(text, &fonts.bold, size, ink));
                 p.spawn((
                     Meaning(None),
-                    label(meaning, &fonts.text, 15.0, QUIET.with_alpha(if seen { 1.0 } else { 0.0 })),
+                    label(meaning, &fonts.text, 15.0, below.with_alpha(if seen { 1.0 } else { 0.0 })),
                 ));
             });
             for i in 0..3 {
