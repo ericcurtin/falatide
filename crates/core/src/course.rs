@@ -278,6 +278,13 @@ pub struct CanDoFile {
     pub can_do: Vec<CanDo>,
 }
 
+/// The words of the interface, by key.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Interface {
+    pub text: std::collections::BTreeMap<String, Text>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Course {
     pub units: Vec<Unit>,

@@ -41,4 +41,6 @@ fn main() {
     let course = course::Course { units, tips, can_do };
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     fs::write(out.join("a1.bin"), postcard::to_stdvec(&course).unwrap()).unwrap();
+    let interface: course::Interface = read(&content.join("interface.toml"));
+    fs::write(out.join("interface.bin"), postcard::to_stdvec(&interface).unwrap()).unwrap();
 }

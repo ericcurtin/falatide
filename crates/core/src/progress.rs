@@ -234,7 +234,7 @@ impl Streak {
         } else {
             self.days = 1;
         }
-        if self.days % DAYS_FOR_CALM == 0 {
+        if self.days.is_multiple_of(DAYS_FOR_CALM) {
             self.calm = (self.calm + 1).min(MOST_CALM);
         }
         self.best = self.best.max(self.days);

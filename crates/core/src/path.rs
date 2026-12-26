@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The way through the course in one direction.
+
+use crate::{
+    content::{is_new, Course, Line, Unit, Word},
+    progress::Journey,
+    Direction,
+};
+
+/// What a stop on the way is played as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Game {
+    /// Catch the word you hear before the tide takes it.
+    Catch,
+    /// Find what is asked for in the scene.
+    Lookout,
+    /// Lay a sentence across the water before it rises.
+    Causeway,
+    /// Serve customers by what they say.
+    Counter,
+    /// Spot the one that does not belong.
+    Odd,
+    /// A conversation that goes where you take it.
+    Talk,
+    /// Say it aloud and compare.
+    Echo,
+    /// Read, then write.
+    Letter,
+    Checkpoint,
+    /// Due words from everywhere.
+    HighTide,
+    Exam,
+}
+
+pub const STAGES: usize = 8;
+pub const CHECKPOINT: usize = STAGES - 1;
+/// Percent needed to pass a checkpoint and the exam.
+pub const PASS: u8 = 75;
+
+/// One stop: a unit, or for the contrast course the differences of a whole chapter.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stop {
+    pub id: &'static str,
+    pub units: Vec<&'static Unit>,
+    pub words: Vec<&'static Word>,
+    pub lines: Vec<&'static Line>,
+}
+
+const CHAPTER: usize = 3;
+
+pub fn stops(course: &'static Course, direction: Direction) -> Vec<Stop> {
+    let size = if direction.is_contrast() { CHAPTER } else { 1 };
+    let stop = |units: &'static [Unit]| Stop {
+        id: &units[0].id,
+        units: units.iter().collect(),
+        words: units.iter().flat_map(|u| &u.words).filter(|w| is_new(&w.text(), direction)).collect(),
+        lines: units.iter().flat_map(|u| &u.lines).filter(|l| is_new(&l.text(), direction)).collect(),
+    };
+    course.units.chunks(size).map(stop).filter(|s| !s.lines.is_empty()).collect()
+}
+
+impl Stop {
+    pub fn games(&self) -> [Game; STAGES] {
+        let drawn = self.words.iter().filter(|w| w.drawn).count();
+        let orders = self.units.iter().any(|u| !u.orders.is_empty());
+        [
+            Game::Catch,
+            if drawn >= 4 { Game::Lookout } else { Game::Odd },
+            Game::Causeway,
+            if orders { Game::Counter } else { Game::Catch },
+            Game::Talk,
+            Game::Echo,
+            Game::Letter,
+            Game::Checkpoint,
+        ]
+    }
+
+    /// The first four stages bring the new words, a quarter each.
+    pub fn new_words(&self, stage: usize) -> &[&'static Word] {
+        const PARTS: usize = 4;
+        if stage >= PARTS {
+            return &[];
+        }
+        let n = self.words.len();
+        &self.words[n * stage / PARTS..n * (stage + 1) / PARTS]
+    }
+
+    /// Grammar points in the order they appear.
+    pub fn points(&self) -> Vec<&'static str> {
+        let mut out: Vec<&str> = Vec::new();
+        for point in self.lines.iter().filter_map(|l| l.point.as_deref()) {
+            if !out.contains(&point) {
+                out.push(point);
+            }
+        }
+        out
+    }
+
+    pub fn is_passed(&self, journey: &Journey) -> bool {
+        journey.passed.contains_key(self.id)
+    }
+
+    /// Whether a stage may be played. The checkpoint is always open, for players who know it already.
+    pub fn is_open(&self, journey: &Journey, stage: usize) -> bool {
+        stage == 0 || stage == CHECKPOINT || self.is_passed(journey) || journey.finished(self.id, stage - 1)
+    }
+
+    /// The next stage to play, or none when all are done.
+    pub fn next_stage(&self, journey: &Journey) -> Option<usize> {
+        (0..STAGES).find(|s| !journey.finished(self.id, *s))
+    }
+}
+
+/// How many stops are open: every passed one and the one after.
+pub fn open_stops(stops: &[Stop], journey: &Journey) -> usize {
+    let passed = stops.iter().take_while(|s| s.is_passed(journey)).count();
+    (passed + 1).min(stops.len())
+}
