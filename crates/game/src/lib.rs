@@ -9,6 +9,7 @@ mod camera;
 mod catch;
 mod clock;
 mod insets;
+mod music;
 mod paint;
 mod passes;
 mod person;
@@ -22,7 +23,9 @@ use bevy::{
     pbr::PbrPlugin,
     prelude::*,
     render::{
-        RenderPlugin,
+        RenderApp, RenderPlugin, RenderStartup,
+        batching::gpu_preprocessing::{GpuPreprocessingMode, GpuPreprocessingSupport},
+        init_gpu_resource,
         settings::{InstanceFlags, MemoryHints, RenderCreation, WgpuSettings},
     },
     time::TimeUpdateStrategy,
@@ -100,12 +103,23 @@ pub fn run() -> AppExit {
             stage::StagePlugin,
             person::PersonPlugin,
             voice::VoicePlugin,
+            music::MusicPlugin,
             ui::UiPlugin,
             catch::CatchPlugin,
             clock::ClockPlugin,
         ));
     passes::few(&mut app);
     if camera::PHONE {
+        // The processor sorts what to draw. `PbrPlugin` was told above, the rest of the engine is here.
+        if let Some(render) = app.get_sub_app_mut(RenderApp) {
+            render.add_systems(
+                RenderStartup,
+                (|mut support: ResMut<GpuPreprocessingSupport>| {
+                    support.max_supported_mode = GpuPreprocessingMode::None
+                })
+                    .after(init_gpu_resource::<GpuPreprocessingSupport>),
+            );
+        }
         // Most systems take less time than waking another thread for them.
         if let Some(mut all) = app.world_mut().get_resource_mut::<Schedules>() {
             all.iter_mut().for_each(|(_, s)| _ = s.set_executor(SingleThreadedExecutor::new()));

@@ -203,10 +203,33 @@ fn sound(e: Effect) -> Vec<i16> {
     }
 }
 
-fn prepare(mut commands: Commands, mut sources: ResMut<Assets<AudioSource>>) {
+/// The recording of an effect in the bundle.
+fn file(e: Effect) -> &'static str {
+    const WORDS: [&str; 5] = ["word-1", "word-2", "word-3", "word-4", "word-5"];
+    match e {
+        Effect::Tap => "button",
+        Effect::Right(n) => WORDS[(n as usize).min(4)],
+        Effect::Wrong => "wrong",
+        Effect::Splash => "bottle-splash",
+        Effect::Pop => "bottle-pop",
+        Effect::Bloom => "wave-of-colour",
+        Effect::Win => "finish",
+    }
+}
+
+/// Recordings where there are some, otherwise sounds made here.
+fn prepare(mut commands: Commands, mut sources: ResMut<Assets<AudioSource>>, server: Res<AssetServer>) {
     let rising = (0..8).map(Effect::Right);
     let rest = [Effect::Tap, Effect::Wrong, Effect::Splash, Effect::Pop, Effect::Bloom, Effect::Win];
-    commands.insert_resource(Effects(rising.chain(rest).map(|e| (e, sources.add(wav(&sound(e))))).collect()));
+    commands.insert_resource(Effects(
+        rising
+            .chain(rest)
+            .map(|e| {
+                let ready = crate::music::there(file(e));
+                (e, if ready { server.load(format!("sound/{}.ogg", file(e))) } else { sources.add(wav(&sound(e))) })
+            })
+            .collect(),
+    ));
 }
 
 fn effects(mut commands: Commands, all: Res<Effects>, mut news: MessageReader<Effect>) {
