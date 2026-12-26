@@ -230,7 +230,7 @@ fn hang(
         let Some(r) = covers(at.translation() + Vec3::Y * tag.up, tag.half, eye, w.size(), ui.0) else { continue };
         if tag.hangs == Hangs::Inside && size.x > 1.0 {
             // What is written on a board stays on it.
-            let k = (r.size() * Vec2::new(0.90, 0.92) / size).min_element().min(1.0);
+            let k = (r.size() * Vec2::new(0.90, 0.84) / size).min_element().min(1.0);
             place.scale = Vec2::splat(k);
         }
         let middle = match tag.hangs {
@@ -256,10 +256,21 @@ fn hang(
     }
 }
 
-/// Moves names that would cover each other up, the ones further away first.
+/// Moves names over their things up where they would cover each other, the ones further away first, and names below
+/// their things to the sides.
 fn apart(all: &mut [(Entity, Rect, Hangs)]) {
     all.sort_by(|a, b| b.1.max.y.total_cmp(&a.1.max.y).then(a.1.min.x.total_cmp(&b.1.min.x)));
     for i in 1..all.len() {
+        for k in 0..i {
+            let both = all[i].1.inflate(1.0).intersect(all[k].1);
+            if all[i].2 == Hangs::Below && all[k].2 == Hangs::Below && !both.is_empty() && both.width() < 24.0 {
+                let aside = Vec2::X * (both.width() / 2.0) * (all[i].1.center().x - all[k].1.center().x).signum();
+                for (n, way) in [(i, aside), (k, -aside)] {
+                    all[n].1.min += way;
+                    all[n].1.max += way;
+                }
+            }
+        }
         if all[i].2 != Hangs::Over {
             continue;
         }
@@ -286,6 +297,22 @@ mod tests {
         assert_eq!(meant(&all, Vec2::new(155.0, 100.0), 16.0), None);
         assert_eq!(meant(&all, Vec2::new(200.0, 138.0), 16.0), Some(2));
         assert_eq!(meant(&[], Vec2::ZERO, 16.0), None);
+    }
+
+    #[test]
+    fn names_below_move_to_the_sides() {
+        let mut world = World::new();
+        let mut at = |x: f32| {
+            (
+                world.spawn_empty().id(),
+                Rect::from_center_size(Vec2::new(x, 300.0), Vec2::new(150.0, 30.0)),
+                Hangs::Below,
+            )
+        };
+        let mut all = [at(100.0), at(240.0)];
+        apart(&mut all);
+        assert!(all[0].1.intersect(all[1].1).is_empty(), "{all:?}");
+        assert_eq!((all[0].1.center().x + all[1].1.center().x) / 2.0, 170.0);
     }
 
     #[test]

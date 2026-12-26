@@ -59,8 +59,11 @@ fn odd(running: &Running) -> Option<(&[&'static Word], usize)> {
     }
 }
 
-/// How large the things are: small enough that those in front leave the names of the others free.
-const LARGE: f32 = 1.15;
+/// How large the things are: small enough that those in front leave the names of the others free, also where the eye
+/// cannot look down on them.
+fn large(here: &Here) -> f32 {
+    if here.steepest().is_some_and(|most| most < 0.35) { 1.0 } else { 1.15 }
+}
 
 /// Where the crab puts down one after the other: two behind, and back along the two in front.
 const WAY: [usize; 4] = [0, 1, 3, 2];
@@ -122,7 +125,7 @@ fn asked(
     for (turn, n) in WAY.into_iter().enumerate().filter(|(_, n)| *n < options.len()) {
         let (word, spot) = (options[n], spots[n]);
         let text = word.text();
-        let scale = if things { LARGE } else { 1.0 };
+        let scale = if things { large(&here) } else { 1.0 };
         let to = Transform::from_translation(spot).with_scale(Vec3::splat(scale));
         // Out of her claws.
         let from = Transform::from_translation(spot + ASIDE + Vec3::Y * 0.26).with_scale(Vec3::splat(0.4));
@@ -219,7 +222,7 @@ fn came(
         if let (true, Some(crab)) = (taken, crabs.iter().next()) {
             // She takes it back, a little ashamed.
             let to = Transform::from_translation(crab.0.translation + Vec3::new(0.0, 0.24, 0.0))
-                .with_scale(at.scale * if solid { 0.7 } else { 0.5 });
+                .with_scale(at.scale * if solid { 0.55 } else { 0.5 });
             commands.entity(e).insert(Flies { long: 0.6, high: 0.5, turns: 1.0, ..Flies::new(*at, to) });
         } else if !solid {
             commands.entity(e).insert(boards::turns_round(*at));
