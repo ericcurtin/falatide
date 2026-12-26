@@ -15,7 +15,7 @@ these rules, and `crates/core/tests/rules.rs` checks them.
 | A chat | Choose what to say. Every line is correct, but each leads somewhere else | Nothing is wrong. The endings you have seen are kept, and there is always a way to one |
 | Echo | Hear a line, say it, and judge yourself | It never counts against you, and you can skip it when you cannot speak |
 | Message in a bottle | Read and answer, then write words and fill gaps | One letter off: you see how far it was right and try once more |
-| Harbour test | A bit of everything from one place | The words you missed come back on later days |
+| Harbour test | A bit of everything from one place | The words you missed come back soon, at high tide |
 | High tide | Words that are about to fade | As in the exercise it is asked in |
 | Mock exam | Six tasks for each skill, one try each, no help | You see your weakest skill and the places to visit again |
 
@@ -47,7 +47,8 @@ right. After two run-outs in a row the clock waits for you.
 | A round of five or more right answers without mistakes or help | 20 |
 | A new stage | 30 |
 
-A half answer keeps a run going but does not make it longer. A mistake ends it.
+A half answer keeps a run going but does not make it longer. A mistake ends it. Leaving a round early
+gives no points, but what you learned is kept.
 
 ## What comes back when
 

@@ -263,7 +263,7 @@
 "group.music" = { en = "music", pt = "música", br = "música", es = "música" }
 "group.media" = { en = "news and films", pt = "notícias e filmes", br = "notícias e filmes", es = "noticias y películas" }
 "group.body" = { en = "the body", pt = "o corpo", br = "o corpo", es = "el cuerpo" }
-"group.illness" = { en = "being ill", pt = "estar doente", br = "estar doente", es = "estar enfermo" }
+"group.illness" = { en = "being ill", pt = "estar doente", br = "estar doente", es = "enfermedades" }
 "group.month" = { en = "months", pt = "meses", br = "meses", es = "meses" }
 "group.form" = { en = "on a form", pt = "num formulário", br = "em um formulário", es = "en un formulario" }
 "group.door" = { en = "signs on doors", pt = "avisos nas portas", br = "avisos nas portas", es = "carteles en las puertas" }
