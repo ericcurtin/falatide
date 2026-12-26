@@ -39,7 +39,7 @@ needed = 214
 pitch = 117
 
 [pt]
-sha256 = "76d9ade3dec5505463432ef4e7cd21880d77ec409c258487ecf5d131ba0661c6"
+sha256 = "5d6251a006d24cd5d6783277feea91db2cb5f95c6659648afa505bd9111ee43c"
 
 [pt.cast.lia]
 voice = "Paola"
@@ -47,6 +47,13 @@ sex = "female"
 clips = 1788
 needed = 1788
 pitch = 223
+
+[pt.cast.marta]
+voice = "Anna"
+sex = "female"
+clips = 292
+needed = 292
+pitch = 192
 
 [pt.cast.nuno]
 voice = "tugão"
