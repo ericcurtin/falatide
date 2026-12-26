@@ -123,18 +123,13 @@ pub fn four(here: &Here) -> [Vec3; 4] {
         .map(|(a, b, k, up, deep)| here.slot(a).lerp(here.slot(b), k) + Vec3::new(0.0, up, deep))
 }
 
-/// How much higher the row behind stands.
+/// How much higher the row behind stands, as high as the piece `step`.
 const STEP: f32 = 0.32;
 
 /// A step for the row behind, so that nothing hides behind something else.
 pub fn step(commands: &mut Commands, toys: &Toys, here: &Here) {
-    let (a, b) = (here.slot(0), here.slot(3));
-    for i in 0..3 {
-        let at = a.lerp(b, i as f32 / 2.0 * 0.96 + 0.02) + Vec3::Z * (i as f32 * 1.7).sin() * 0.008;
-        // A plank that is as thick as a box.
-        let to = Transform::from_translation(at).with_scale(Vec3::new(1.01, STEP / 0.04, 1.75));
-        toys.piece(commands, "plank", to).insert((OfTask, Prop, Flies::down(to, 0.0)));
-    }
+    let to = Transform::from_translation((here.slot(0) + here.slot(3)) / 2.0);
+    toys.piece(commands, "step", to).insert((OfTask, Prop, Flies::down(to, 0.0)));
 }
 
 /// Once the outcome has been seen the things go, before the next ones come.

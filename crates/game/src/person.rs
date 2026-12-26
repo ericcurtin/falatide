@@ -3,9 +3,8 @@
 
 use crate::{
     camera::Eye,
-    paint::Paints,
     stage::{Here, Local, Shadow, host, person_files, spring},
-    things::Blocks,
+    things::Toys,
     voice::Speech,
 };
 use bevy::{
@@ -220,10 +219,9 @@ fn change(
     here: Res<Here>,
     gltfs: Res<Assets<Gltf>>,
     server: Res<AssetServer>,
-    (shadow, blocks, paints): (Res<Shadow>, Res<Blocks>, Option<Res<Paints>>),
+    (shadow, toys): (Res<Shadow>, Toys),
     mut people: Query<&mut Person>,
 ) {
-    let Some(paints) = paints else { return };
     for (i, want) in cast.want.into_iter().enumerate() {
         let second = i == 1;
         let mut free = true;
@@ -246,17 +244,24 @@ fn change(
         let walks = !cast.still[i];
         let at = here.stand(second, who);
         let at = if walks { at.with_scale(Vec3::splat(0.001)) } else { at };
-        commands
+        let person = commands
             .spawn((Local, Person::new(who, second, file, walks), WorldAssetRoot(scene), at, Visibility::default()))
             .with_child(shadow.under(0.62, 0.46))
-            .with_children(|p| {
-                let high = here.crate_for(second, who);
-                if high > 0.0 {
-                    let stool = Transform::from_xyz(0.0, -high, 0.0).with_scale(Vec3::new(1.0, high, 1.0));
-                    p.spawn(shadow.at(0.86, 0.66, -high));
-                    p.spawn((Mesh3d(blocks.stool.clone()), MeshMaterial3d(paints.alive.clone()), stool));
-                }
-            });
+            .id();
+        let high = here.crate_for(second, who);
+        if high > 0.0 {
+            commands.entity(person).with_child(shadow.at(0.86, 0.66, -high));
+            // The crate whose height is nearest, made a little lower or higher.
+            let (name, own) = match high {
+                ..0.28 => ("stand-low", 0.20),
+                0.28..0.47 => ("stand-mid", 0.36),
+                _ => ("stand-high", 0.58),
+            };
+            let at = Transform::from_xyz(0.0, -high, 0.0).with_scale(Vec3::new(1.0, high / own, 1.0));
+            // It goes with whoever stands on it.
+            let stand = toys.piece(&mut commands, name, at).remove::<Local>().id();
+            commands.entity(person).add_child(stand);
+        }
         cast.still[i] = false;
     }
 }

@@ -284,7 +284,6 @@ impl Here {
     /// How steeply the eye may look down on the table where an awning or a ceiling hangs over it.
     pub fn steepest(&self) -> Option<f32> {
         match self.shown {
-            "townhall" => Some(0.24),
             "house" => Some(0.45),
             _ => None,
         }

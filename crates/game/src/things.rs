@@ -57,8 +57,6 @@ pub struct Blocks {
     card: Handle<Mesh>,
     plank: Handle<Mesh>,
     bell: Handle<Mesh>,
-    /// One high, to stand on.
-    pub stool: Handle<Mesh>,
 }
 
 /// A mesh in one colour, as our material wants it.
@@ -82,7 +80,6 @@ impl FromWorld for Blocks {
             tray: add(0.72, 0.035, 0.46, wood),
             card: add(0.30, 0.02, 0.20, PAPER),
             plank: add(0.62, 0.04, 0.20, wood),
-            stool: add(0.56, 1.0, 0.44, wood),
             bell: {
                 // Half a ball on a plate, with a button to press.
                 let mut whole = painted(Sphere::new(0.085).mesh().uv(20, 12).translated_by(Vec3::Y * 0.014), SUN);
@@ -155,7 +152,6 @@ impl Toys<'_> {
                 "tray" => &b.tray,
                 "card" => &b.card,
                 "plank" => &b.plank,
-                "stool" => &b.stool,
                 "bell" => &b.bell,
                 _ => &b.boxes[name.bytes().map(usize::from).sum::<usize>() % b.boxes.len()],
             };
@@ -187,10 +183,15 @@ impl Flies {
         Flies { from, to, wait: 0.0, long: 0.5, high: 0.45, turns: 0.0, gone: false, t: 0.0 }
     }
 
-    /// Falls from above.
+    /// Pops up a little above its place and falls on it. From higher up it would pass before the faces behind.
     pub fn down(to: Transform, wait: f32) -> Self {
-        let from = to.with_translation(to.translation + Vec3::Y * 1.6);
+        let from = to.with_translation(to.translation + Vec3::Y * 0.22).with_scale(to.scale * 0.05);
         Flies { wait, long: 0.34, high: 0.0, ..Flies::new(from, to) }
+    }
+
+    /// Too small to be seen while it waits.
+    fn waits(&self) -> Option<Transform> {
+        (self.wait > 0.0).then_some(Transform { scale: Vec3::splat(0.001), ..self.from })
     }
 
     fn at(&self) -> Transform {
@@ -237,6 +238,7 @@ impl Plugin for ThingsPlugin {
                 all.pieces = server.load("models/pieces.glb");
             })
             .add_observer(met)
+            .add_observer(set_out)
             .add_systems(Update, (fly, bounce, turn).chain());
     }
 }
@@ -261,6 +263,13 @@ fn turn(time: Res<Time>, mut all: Query<&mut Transform, With<Turns>>) {
     all.iter_mut().for_each(|mut t| t.rotate_y(time.delta_secs() * 1.1));
 }
 
+/// Whatever flies is at its start from the first picture on, or it would flash once where it ends.
+fn set_out(on: On<Insert<Flies>>, mut all: Query<(&Flies, &mut Transform)>) {
+    if let Ok((f, mut place)) = all.get_mut(on.event_target()) {
+        *place = f.waits().unwrap_or(f.from);
+    }
+}
+
 fn fly(
     mut commands: Commands,
     time: Res<Time>,
@@ -269,9 +278,9 @@ fn fly(
     mut all: Query<(Entity, &mut Flies, &mut Transform)>,
 ) {
     for (e, mut f, mut place) in &mut all {
-        if f.wait > 0.0 {
+        if let Some(hidden) = f.waits() {
             f.wait -= time.delta_secs();
-            *place = Transform { scale: Vec3::splat(0.001), ..f.from };
+            place.set_if_neq(hidden);
             continue;
         }
         f.t += time.delta_secs();
@@ -328,6 +337,18 @@ pub fn are_there() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_is_seen_at_its_end_before_it_has_flown() {
+        let mut world = World::new();
+        world.add_observer(set_out);
+        let to = Transform::from_xyz(1.0, 2.0, 3.0);
+        for wait in [0.0, 0.5] {
+            let e = world.spawn((to, Flies::down(to, wait))).id();
+            let at = world.get::<Transform>(e).unwrap();
+            assert!(at.translation.y > 2.1 && (wait == 0.0 || at.scale.x < 0.01), "{at:?}");
+        }
+    }
 
     #[test]
     fn what_flies_arrives_where_it_should() {
