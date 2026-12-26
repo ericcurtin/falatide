@@ -291,6 +291,12 @@ impl Shot {
 /// The part of the screen that is free of buttons and leaves room for a speech bubble, from -1 to 1.
 pub const FREE: Rect = Rect { min: Vec2::new(-0.90, -0.64), max: Vec2::new(0.90, 0.72) };
 
+/// The same for a shape of the screen. On a low, wide one a bubble takes more of the height, and the buttons are in
+/// the corner.
+fn free(shape: f32) -> Rect {
+    if shape > 1.2 { Rect::new(-0.90, -0.90, 0.90, 0.56) } else { FREE }
+}
+
 impl Shot {
     /// Looks the same way, with a place at a spot of the screen, from -1 to 1, and this far away.
     pub fn put(&self, at: Vec3, spot: Vec2, deep: f32, shape: f32) -> Shot {
@@ -307,9 +313,7 @@ impl Shot {
 
     /// Comes as near as it can with all of these in the free part of the screen, looking the same way.
     pub fn fit(&self, all: &[Vec3], shape: f32) -> Shot {
-        // On a low, wide screen a bubble takes more of the height.
-        let free = if shape > 1.2 { Rect { max: Vec2::new(0.90, 0.56), ..FREE } } else { FREE };
-        self.fit_in(all, shape, free)
+        self.fit_in(all, shape, free(shape))
     }
 
     /// The same for another part of the screen.
@@ -386,7 +390,7 @@ mod tests {
         for shape in [0.44, 1.6] {
             let shot = Shot::new(Vec3::ZERO, 9.0, 0.2, 0.45).fit(&all, shape);
             let seen: Vec<Vec2> = all.iter().map(|p| shot.sees(*p, shape).unwrap()).collect();
-            assert!(seen.iter().all(|s| FREE.inflate(0.01).contains(*s)), "{shape}: {seen:?}");
+            assert!(seen.iter().all(|s| free(shape).inflate(0.01).contains(*s)), "{shape}: {seen:?}");
             let most = seen.iter().map(|s| s.x.abs()).fold(0.0, f32::max);
             let high = seen.iter().map(|s| s.y).fold(-1.0, f32::max) - seen.iter().map(|s| s.y).fold(1.0, f32::min);
             assert!(most > 0.85 || high > 1.15, "as near as it can: {seen:?}");

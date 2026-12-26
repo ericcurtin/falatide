@@ -117,6 +117,8 @@ pub fn shot(here: &Here, people: &[(bool, Who)], shape: f32, spots: &[Vec3], siz
     let own = here.shot("table")[wide];
     let steep = here.steepest().map_or(own.pitch.max(STEEP[wide]), |most| most.min(STEEP[wide]));
     let steep = if people.iter().any(|p| p.1 == Who::Nuno) { steep.min(NUNO) } else { steep };
+    // The raft is far before the quay. Seen flatly on a wide screen they are closer together, and all of it is larger.
+    let steep = if here.has_water() && wide == 1 { steep.min(0.38) } else { steep };
     [Shot { pitch: steep, yaw: 0.0, ..own }.fit(&all, shape); 2]
 }
 
@@ -166,7 +168,7 @@ mod tests {
             let shot = shot(&here, &[(false, Who::Marta)], shape, &spots, Vec2::new(0.2, 0.3))[0];
             for i in 0..8 {
                 let seen = shot.sees(here.slot(i), shape).unwrap();
-                assert!(seen.x.abs() < 0.9 && seen.y > -0.7, "{shape} {i}: {seen}");
+                assert!(seen.x.abs() < 0.9 && seen.y > if shape > 1.2 { -0.9 } else { -0.7 }, "{shape} {i}: {seen}");
             }
         }
     }
