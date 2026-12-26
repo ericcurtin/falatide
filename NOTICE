@@ -8,6 +8,13 @@ Rust crates
   The program contains open source crates under permissive licences. Every package
   lists them with their licence texts in CRATES.txt. None is under the GPL, AGPL or LGPL.
 
+Font
+  Bricolage Grotesque, copyright the Bricolage Grotesque Project Authors, under the SIL Open Font License 1.1.
+  Two fixed weights cut from the variable font. The licence is in fonts/OFL.txt of every package.
+
+Models, music and sounds
+  Made for this game by the scripts in tools/models and tools/sound.
+
 Voices
   The recorded words and sentences were made with these voice models. The packages contain only the
   sound, not the models or the software that ran them.

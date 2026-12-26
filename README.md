@@ -28,11 +28,13 @@ You need Rust 1.97 or later. On Ubuntu or Debian, first install
 
 ```sh
 cargo test --workspace
+cargo xtask assets fetch   # models, music and font, by checksum
+cargo xtask voices fetch   # recorded voices
 cargo run
 ```
 
-The models are made by the scripts in [`tools/models`](tools/models/README.md) and are not part of the
-repository. Until the first bundle is published, a program you build yourself shows only sky.
+Models and music are made by the scripts in [`tools/models`](tools/models/README.md) and
+[`tools/sound`](tools/sound/README.md), not by hand, and are published as a bundle.
 
 | Folder | What it holds |
 | --- | --- |

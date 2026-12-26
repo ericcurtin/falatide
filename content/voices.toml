@@ -1,6 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-# The voice packs that `cargo xtask voices fetch` downloads, one entry for each language:
-#
-# [en]
-# url = "https://example.org/voices-a1-en.bin"
-# sha256 = "..."
+# The voice packs that `cargo xtask voices fetch` downloads.
+
+[en]
+url = "https://github.com/ericcurtin/falatide/releases/download/assets-1/voices-a1-en.bin"
+sha256 = "56e4df0276065a4d82ec4ec2a973ff2105de8baeacdeddd5cd6b32f93da542f8"
+
+[pt]
+url = "https://github.com/ericcurtin/falatide/releases/download/assets-1/voices-a1-pt.bin"
+sha256 = "5acdb8283cc7d6421417584146db68aec756aedbd08b336bff9a7933f7185a01"
+
+[br]
+url = "https://github.com/ericcurtin/falatide/releases/download/assets-1/voices-a1-br.bin"
+sha256 = "790e72f7f77d52a4810a00f7565f4b4213cc6ea9d1f7765c7cc1da87e6214045"
+
+[es]
+url = "https://github.com/ericcurtin/falatide/releases/download/assets-1/voices-a1-es.bin"
+sha256 = "a58b6c86875c6637634165d7442851bb696c70b9a975a1ef23110eb18ac3b2ef"

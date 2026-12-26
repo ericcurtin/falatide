@@ -39,14 +39,14 @@ pub fn on_android(android: bevy::android::android_activity::AndroidApp) {
     run();
 }
 
-/// `FALATIDE_ASSETS`, then `assets` beside the program, then the folder where the models are made.
+/// `FALATIDE_ASSETS`, then `assets` beside the program or here, then the folder where the models are made.
 fn assets() -> String {
     if cfg!(target_os = "android") {
         return "assets".into();
     }
     let beside = |more: &str| std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join(more)));
     let named = std::env::var_os("FALATIDE_ASSETS").map(std::path::PathBuf::from);
-    let all = [named, beside("assets"), beside("../Resources/assets"), Some("generated".into())];
+    let all = [named, beside("assets"), beside("../Resources/assets"), Some("assets".into()), Some("generated".into())];
     let found = all.into_iter().flatten().find(|p| p.join("models").is_dir()).and_then(|p| p.canonicalize().ok());
     found.map_or_else(|| "assets".into(), |p| p.to_string_lossy().into_owned())
 }
