@@ -84,7 +84,7 @@ fn asked(
     if on.0 != Exercise::Odd {
         return;
     }
-    gaze.want = table::shot(&here, running.speaker, running.shape);
+    gaze.want = table::shot(&here, &running.roles.all(), running.shape);
     let Some((options, _)) = odd(&running) else { return };
     let (spots, way, drawn) = way(&here, options);
     match crabs.iter().next() {

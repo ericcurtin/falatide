@@ -3,7 +3,7 @@
 
 use crate::{
     camera::Eye,
-    stage::{Here, Local, Shadow, person_file, spring},
+    stage::{Here, Local, Shadow, host, person_files, spring},
     voice::Speech,
 };
 use bevy::{
@@ -66,6 +66,8 @@ pub struct Person {
 struct Walk {
     t: f32,
     away: bool,
+    /// Already in the picture, and only goes to another spot.
+    from: Option<Vec3>,
 }
 
 /// How far to the side people come from, and how long that takes.
@@ -81,7 +83,7 @@ impl Person {
             look: None,
             act: None,
             speaks: false,
-            walk: walks.then_some(Walk { t: 0.0, away: false }),
+            walk: walks.then_some(Walk { t: 0.0, away: false, from: None }),
             gltf,
             faces: vec![],
             player: None,
@@ -110,8 +112,23 @@ pub fn tall(who: Who) -> f32 {
 pub struct Cast {
     want: [Option<Who>; 2],
     /// Already there when the player comes.
-    still: bool,
-    files: HashMap<Who, Handle<Gltf>>,
+    still: [bool; 2],
+    files: HashMap<Who, Files>,
+}
+
+/// The model of a person, and the names of others to try if it is not there.
+struct Files {
+    now: Handle<Gltf>,
+    name: String,
+    others: Vec<String>,
+}
+
+impl Files {
+    fn new(server: &AssetServer, who: Who, place: &str) -> Self {
+        let mut others = person_files(who, place);
+        let name = if others.is_empty() { String::new() } else { others.remove(0) };
+        Files { now: server.load(name.clone()), name, others }
+    }
 }
 
 impl Cast {
@@ -120,27 +137,44 @@ impl Cast {
         self.want = [Some(first), second.filter(|w| *w != first)];
     }
 
-    /// Everybody has gone, with their place.
+    /// Everybody goes with their place.
     pub fn clear(&mut self) {
         self.want = [None; 2];
     }
 
-    /// Somebody who is there from the start.
-    pub fn stand(&mut self, who: Who) {
-        (self.want, self.still) = ([Some(who), None], true);
+    /// Those who are there from the start.
+    pub fn stand(&mut self, server: &AssetServer, place: &str) {
+        self.ask(host(place), Some(Who::Lia));
+        self.still = [true; 2];
+        self.fetch(server, [], place);
     }
 
-    /// Holds these people ready, and nobody else.
-    pub fn fetch(&mut self, server: &AssetServer, all: impl IntoIterator<Item = Who>) {
-        let all: Vec<Who> = all.into_iter().chain(self.want.into_iter().flatten()).collect();
+    /// Holds these people ready, dressed for a place, and nobody else.
+    pub fn fetch(&mut self, server: &AssetServer, all: impl IntoIterator<Item = Who>, place: &str) {
+        let all: Vec<Who> = all.into_iter().chain([host(place), Who::Lia]).chain(self.want.into_iter().flatten()).collect();
         self.files.retain(|w, _| all.contains(w));
         for who in all {
-            self.files.entry(who).or_insert_with(|| server.load(person_file(who)));
+            let best = person_files(who, place).into_iter().next().unwrap_or_default();
+            if self.files.get(&who).is_none_or(|f| f.name != best) {
+                self.files.insert(who, Files::new(server, who, place));
+            }
         }
     }
 
     pub fn ready(&self, server: &AssetServer) -> bool {
-        self.files.values().all(|h| server.is_loaded_with_dependencies(h) || server.load_state(h).is_failed())
+        let done = |f: &Files| {
+            server.is_loaded_with_dependencies(&f.now) || f.others.is_empty() && server.load_state(&f.now).is_failed()
+        };
+        self.files.values().all(done)
+    }
+}
+
+/// Takes the next file of a person when one is not there.
+fn mend(server: Res<AssetServer>, mut cast: ResMut<Cast>) {
+    for f in cast.bypass_change_detection().files.values_mut() {
+        if !f.others.is_empty() && server.load_state(&f.now).is_failed() {
+            f.now = server.load(f.others.remove(0));
+        }
     }
 }
 
@@ -151,7 +185,7 @@ impl Plugin for PersonPlugin {
         app.init_resource::<Cast>()
             .init_resource::<Shadow>()
             .add_observer(ready)
-            .add_systems(Update, (change, walk, act, face).chain());
+            .add_systems(Update, (mend, change, walk, act, face).chain());
     }
 }
 
@@ -173,25 +207,23 @@ fn change(
             if Some(p.who) == want && !going {
                 free = false;
             } else if !going {
-                p.walk = Some(Walk { t: 0.0, away: true });
+                p.walk = Some(Walk { t: 0.0, away: true, from: None });
             }
             // The next one waits until the first has made room.
             free &= p.walk.is_none_or(|w| w.away && w.t > STEPS * 0.4);
         }
         let Some(who) = want.filter(|_| free) else { continue };
-        let file = cast.files.entry(who).or_insert_with(|| server.load(person_file(who))).clone();
+        let file = cast.files.entry(who).or_insert_with(|| Files::new(&server, who, here.place)).now.clone();
         if !server.is_loaded_with_dependencies(&file) {
             continue;
         }
         let Some(scene) = gltfs.get(&file).and_then(|g| g.default_scene.clone()) else { continue };
-        let walks = !cast.still;
+        let walks = !cast.still[i];
         let at = if walks { here.spot(second).with_scale(Vec3::splat(0.001)) } else { here.spot(second) };
         commands
             .spawn((Local, Person::new(who, second, file, walks), WorldAssetRoot(scene), at, Visibility::default()))
             .with_child(shadow.under(0.62, 0.46));
-        if !second {
-            cast.still = false;
-        }
+        cast.still[i] = false;
     }
 }
 
@@ -205,8 +237,11 @@ fn walk(
     let dt = time.delta_secs();
     for (e, mut p, mut place) in &mut people {
         let home = here.spot(p.second);
-        // Each comes from their own side.
-        let side = if home.translation.x > 0.05 || p.second { 1.0 } else { -1.0 };
+        // Each comes from their own side, away from the other one.
+        let side = (home.translation.x - here.spot(!p.second).translation.x).signum();
+        if p.walk.is_none() && place.translation.distance(home.translation) > 0.05 {
+            p.walk = Some(Walk { t: 0.0, away: false, from: Some(place.translation) });
+        }
         let Some(mut w) = p.walk else {
             let turn = p.look.map_or(0.0, |to| {
                 let to = home.rotation.inverse() * (to - home.translation);
@@ -222,6 +257,16 @@ fn walk(
         p.walk = Some(w);
         let k = (w.t / STEPS).min(1.0);
         let far = if w.away { k } else { 1.0 - k };
+        if let Some(from) = w.from {
+            place.translation = home.translation.lerp(from, far);
+            let way = home.translation - from;
+            let ahead = Quat::from_rotation_y(way.x.atan2(way.z));
+            place.rotation = ahead.slerp(home.rotation, ((0.3 - far) / 0.3).clamp(0.0, 1.0));
+            if k >= 1.0 {
+                p.walk = None;
+            }
+            continue;
+        }
         place.translation = home.translation + Vec3::X * side * ASIDE * far;
         let ahead = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2 * if w.away { side } else { -side });
         // The last steps turn to the player.
@@ -286,6 +331,8 @@ fn act(
             None => "idle",
         };
         let once = p.act.take();
+        // Older models do not have all clips.
+        let once = once.map(|name| if p.clips.contains_key(name) { name } else { instead(name) });
         let want = match once {
             Some(name) => name,
             None if p.left > 0.0 && p.walk.is_none() => continue,
@@ -303,6 +350,18 @@ fn act(
         let length = gltf.named_animations.get(want).and_then(|c| clips.get(c)).map_or(1.0, |c| c.duration());
         p.left = if once.is_some() { (length - 0.28).max(0.2) } else { 0.0 };
         p.playing = want.to_string();
+    }
+}
+
+/// The clip that comes closest to one that is missing.
+fn instead(name: &'static str) -> &'static str {
+    match name {
+        "take" => "give",
+        "laugh" => "cheer",
+        "sorry" => "sad",
+        "nod" => "listen",
+        "shake-head" => "think",
+        name => name,
     }
 }
 

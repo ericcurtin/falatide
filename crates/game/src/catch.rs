@@ -148,7 +148,7 @@ fn bottles(
     let clock = time.elapsed_secs();
     // Bottles bob while the question is asked, and drift from then on.
     let t = if game.step == Step::Open { game.t + game.comes } else { game.t };
-    let home = here.spot(false).translation;
+    let hands = here.hands(false, game.roles.first);
     let right = pick(game.question.as_ref()).map(|p| p.1);
     for (mut b, mut place) in &mut all {
         // They lie across, so that each looks like a bottle and leaves room for its label.
@@ -164,7 +164,7 @@ fn bottles(
                 if right {
                     // Out of the water in an arc, into Lia's hands.
                     let k = (t / 0.75).clamp(0.0, 1.0);
-                    let to = home + Vec3::new(0.24, 0.62, 0.22);
+                    let to = hands + Vec3::new(0.18, 0.18, -0.12);
                     place.translation = from.lerp(to, k * k * (3.0 - 2.0 * k)) + Vec3::Y * (k * PI).sin() * 0.85;
                     place.rotation = Quat::from_rotation_z(k * PI * 2.0 + 0.2) * Quat::from_rotation_y(b.own);
                     place.scale = Vec3::splat(BOTTLE - (k - 0.8).max(0.0) * 1.2);

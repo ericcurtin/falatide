@@ -56,7 +56,7 @@ fn asked(
     if on.0 != Exercise::Cards {
         return;
     }
-    gaze.want = table::shot(&here, running.speaker, running.shape);
+    gaze.want = table::shot(&here, &running.roles.all(), running.shape);
     let Some((options, _, target)) = pick(&running) else { return };
     let lang = if target { book.to() } else { book.from() };
     let spots = table::four(&here);
@@ -107,9 +107,8 @@ fn came(
                 commands.entity(e).insert(Bounce::new(at.scale, -0.35));
             } else {
                 tags.iter().filter(|t| t.1.on == e).for_each(|t| commands.entity(t.0).despawn());
-                let hands = here.spot(false);
-                let to = Transform::from_translation(hands.translation + hands.rotation * Vec3::new(0.0, 0.62, 0.38))
-                    .with_scale(Vec3::splat(1.0));
+                let (second, who) = running.roles.taker();
+                let to = Transform::from_translation(here.hands(second, who));
                 commands.entity(e).insert(Flies { long: 0.6, high: 0.6, turns: 1.0, ..Flies::new(*at, to) });
             }
         } else if c.0 == chosen {

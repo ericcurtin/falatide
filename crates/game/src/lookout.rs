@@ -89,7 +89,8 @@ fn asked(
         finds.extend(places(&here, 8).into_iter().map(|p| (p, 1.0)));
     }
     let shape = running.shape;
-    let head = here.spot(false).translation + Vec3::Y * tall(running.speaker);
+    let (second, who) = running.roles.taker();
+    let head = here.spot(second).translation + Vec3::Y * tall(who);
     let (shot, finds) = frame(here.shot("wide")[usize::from(shape > 1.2)], &finds, head, among.len(), shape);
     gaze.want = [shot; 2];
     let eye = shot.eye();
@@ -142,9 +143,8 @@ fn came(
                 commands.entity(e).insert(Bounce::new(at.scale, -0.45));
             } else {
                 // Into the hands of whoever asked for it.
-                let hands = here.spot(false);
-                let to = Transform::from_translation(hands.translation + hands.rotation * Vec3::new(0.0, 0.62, 0.38))
-                    .with_scale(Vec3::splat(1.0));
+                let (second, who) = running.roles.taker();
+                let to = Transform::from_translation(here.hands(second, who));
                 commands.entity(e).insert(Flies { long: 0.7, high: 0.75, turns: 1.0, ..Flies::new(*at, to) });
             }
         } else if chosen == Some(t.0) {

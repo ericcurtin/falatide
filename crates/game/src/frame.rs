@@ -193,8 +193,9 @@ pub struct Running {
     pub stays: f32,
     /// Which task of the round it is.
     pub at: usize,
-    /// Who asks, and the shape of the screen, width by height.
-    pub speaker: Who,
+    /// Who is there, and whose voice is heard. Nobody moves the mouth for the player.
+    pub roles: Roles,
+    /// The shape of the screen, width by height.
     pub shape: f32,
     /// Words met in this round.
     pub met: Vec<&'static Word>,
@@ -216,7 +217,7 @@ impl Default for Running {
             comes: 1.2,
             stays: 1.9,
             at: 0,
-            speaker: Who::Lia,
+            roles: Roles::of(None, Who::Lia),
             shape: 0.44,
             met: vec![],
             last: None,
@@ -360,14 +361,43 @@ pub fn life(journey: Option<&Journey>, place: &str) -> f32 {
     done as f32 / (units.len().max(1) * STAGES) as f32
 }
 
-/// Who asks in a task.
-fn asker(task: Option<&Task>, home: Who) -> Who {
-    let who = match task {
-        Some(Task::Serve { order, .. }) => Some(order.who),
-        Some(Task::Build { line, .. } | Task::Say { line }) => line.who,
-        _ => None,
-    };
-    who.filter(|w| *w != Who::You).unwrap_or(home)
+/// Who stands at the two spots, and who of them speaks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Roles {
+    pub first: Who,
+    pub second: Option<Who>,
+    pub voice: Option<Who>,
+}
+
+impl Roles {
+    /// Single words have the voice of Lia, who comes along everywhere. Everything else has the voice of the one
+    /// who says it in the course, and nobody lends a voice to somebody who is not there.
+    fn of(task: Option<&Task>, home: Who) -> Self {
+        let voice = match task {
+            Some(Task::Serve { order, .. }) => Some(order.who),
+            Some(Task::Build { line, .. } | Task::Say { line }) => line.who,
+            Some(Task::Notice { .. }) => None,
+            _ => Some(Who::Lia),
+        };
+        let voice = voice.filter(|w| *w != Who::You);
+        let guest = voice.filter(|w| *w != home);
+        let lia = Some(Who::Lia).filter(|w| *w != home);
+        // At the counter she makes room for the customer.
+        let second = if matches!(task, Some(Task::Serve { .. })) { guest } else { guest.or(lia) };
+        Roles { first: home, second, voice }
+    }
+
+    /// Who receives what the player has found: the one who asked for it, and whether at the second spot.
+    pub fn taker(&self) -> (bool, Who) {
+        match self.second {
+            Some(who) if self.voice == Some(who) => (true, who),
+            _ => (false, self.first),
+        }
+    }
+
+    pub fn all(&self) -> Vec<(bool, Who)> {
+        [Some((false, self.first)), self.second.map(|w| (true, w))].into_iter().flatten().collect()
+    }
 }
 
 /// A new round without the tasks that have no scene yet.
@@ -417,7 +447,7 @@ fn begin(
     mut trip: ResMut<Trip>,
     mut things: ResMut<Things>,
     mut cast: ResMut<Cast>,
-    here: Res<Here>,
+    mut here: ResMut<Here>,
     args: Res<Args>,
     server: Res<AssetServer>,
 ) {
@@ -442,11 +472,16 @@ fn begin(
     };
     let to = place(play.round().game);
     things.fetch(&server, needs(play.round()));
-    cast.fetch(&server, play.round().tasks.iter().map(|t| asker(Some(t), host(to))).chain([host(to)]));
+    let guests = play.round().tasks.iter().filter_map(|t| Roles::of(Some(t), host(to)).second);
+    cast.fetch(&server, guests, to);
     let life = if args.place.is_some() { running.life } else { life(book.save.journey(), to) };
     let last = Some(play.round().game);
     *running = Running { play: Some(play), life, last, ..default() };
     trip.go(&here, to, Scene::Round);
+    trip.behind = running.play.as_ref().is_none_or(|p| p.round().game != path::Game::Talk);
+    if here.place == to {
+        here.behind = trip.behind;
+    }
 }
 
 /// The longest texts of the course on all labels, to see whether they fit.
@@ -772,7 +807,7 @@ fn run(
                     meaning: text.get(book.from()).into(),
                     ..default()
                 });
-                people.iter_mut().for_each(|mut p| (p.mood, p.speaks) = (Mood::Glad, true));
+                speaks(&mut people, &here, r.roles, Mood::Glad);
             }
         }
         Step::Meet if r.t > 3.0 => {
@@ -788,7 +823,7 @@ fn run(
         }
         Step::Coming if r.t > r.comes - 0.5 && !r.said => {
             r.said = true;
-            ask(&mut commands, r, &book, &mut say, &mut people);
+            ask(&mut commands, r, &book, &here, &mut say, &mut people);
         }
         Step::Coming if r.t > r.comes => (r.step, r.t) = (Step::Open, 0.0),
         Step::Open if r.left().is_some_and(|l| l <= 0.0) => commands.trigger(Give(Answer::TimeOut)),
@@ -808,9 +843,9 @@ fn run(
         return;
     }
     exercise.set(r.exercise);
-    r.speaker = asker(r.task(), host(here.place));
+    r.roles = Roles::of(r.task(), host(here.place));
     r.shape = windows.single().map_or(0.44, |w| w.width() / w.height().max(1.0));
-    cast.ask(r.speaker, None);
+    cast.ask(r.roles.first, r.roles.second);
     people.iter_mut().for_each(|mut p| (p.look, p.mood) = (None, Mood::Calm));
     if r.step == Step::Tip
         && let Some(Moment::Meet(Meet::Tip(point))) = r.play.as_ref().map(Play::now)
@@ -824,7 +859,7 @@ fn run(
     if r.exercise != Exercise::None {
         commands.trigger(Asked(r.exercise));
     } else {
-        gaze.want = here.shot("talk");
+        gaze.want = here.talk(&r.roles.all(), r.shape);
         if let Some(Moment::Meet(Meet::Word { word, .. })) = r.play.as_ref().map(Play::now) {
             commands.trigger(Met(word));
         }
@@ -838,6 +873,7 @@ fn ask(
     commands: &mut Commands,
     r: &Running,
     book: &Book,
+    here: &Here,
     say: &mut MessageWriter<Say>,
     people: &mut Query<&mut Person>,
 ) {
@@ -854,7 +890,21 @@ fn ask(
     } else if let Task::Odd { .. } = q.task {
         commands.trigger(Speak { text: tr(book, "how.odd").into(), small: true, ..default() });
     }
-    people.iter_mut().for_each(|mut p| (p.mood, p.speaks) = (Mood::Calm, true));
+    speaks(people, here, r.roles, Mood::Calm);
+}
+
+/// One speaks to the player, and the other one looks at who speaks.
+fn speaks(people: &mut Query<&mut Person>, here: &Here, roles: Roles, mood: Mood) {
+    let (second, who) = roles.taker();
+    let face = here.spot(second).translation + Vec3::Y * tall(who) * 0.75;
+    for mut p in people.iter_mut() {
+        p.speaks = roles.voice == Some(p.who);
+        p.look = (roles.voice.is_some() && !p.speaks).then_some(face);
+        if p.look.is_some() {
+            p.act = Some("listen");
+        }
+        p.mood = mood;
+    }
 }
 
 /// The text of the clip that a task plays.
@@ -874,10 +924,11 @@ fn tip(commands: &mut Commands, fonts: &Fonts, book: &Book, point: &str) -> bool
     let all = Node {
         width: percent(100),
         height: percent(100),
+        // Below the face of the one who tells it.
         align_items: AlignItems::Center,
-        justify_content: JustifyContent::Center,
+        justify_content: JustifyContent::End,
         flex_direction: FlexDirection::Column,
-        row_gap: px(16),
+        row_gap: px(14),
         ..default()
     };
     commands.spawn((OfTask, Free, all, GlobalZIndex(4), Pickable::IGNORE)).with_children(|p| {
@@ -900,6 +951,8 @@ fn tip(commands: &mut Commands, fonts: &Fonts, book: &Book, point: &str) -> bool
             p.spawn(label(note.text.clone(), &fonts.text, 17.0, INK));
         });
         big_button(p, fonts, tr(book, "go-on"), 0.9);
+        // Room for the dots.
+        p.spawn(Node { height: px(34), ..default() });
     });
     true
 }
@@ -952,8 +1005,16 @@ fn give(
             Feel::Calm => Mood::Calm,
             Feel::Sorry => Mood::Sorry,
         };
-        p.act = Some(if right { "cheer" } else { "think" });
-        p.speaks = true;
+        // The one who asked is the happiest about it, and the other one shares it.
+        let own = p.second == r.roles.taker().0;
+        p.act = Some(match (right, near) {
+            (true, _) if own => "cheer",
+            (true, _) => "nod",
+            (_, true) => "shake-head",
+            _ if own => "think",
+            _ => "sorry",
+        });
+        p.speaks = r.roles.voice == Some(p.who);
     }
     if let Some(id) = outcome.say.clone() {
         say.write(Say { lang: book.to(), id, slow: false });
@@ -1015,18 +1076,24 @@ pub struct Speak {
     pub meaning: String,
     /// A line at the end, in the colour of notes.
     pub more: Option<String>,
-    /// Said by the person at the second spot.
-    pub second: bool,
+    /// Who says it, if not the one whose voice is heard in this task.
+    pub who: Option<Who>,
     /// For whole sentences of the interface.
     pub small: bool,
 }
 
 #[derive(Component)]
 pub struct Bubble {
-    second: bool,
+    who: Option<Who>,
 }
 
-fn speak(on: On<Speak>, mut commands: Commands, fonts: Res<Fonts>, old: Query<Entity, With<Bubble>>) {
+fn speak(
+    on: On<Speak>,
+    mut commands: Commands,
+    fonts: Res<Fonts>,
+    running: Res<Running>,
+    old: Query<Entity, With<Bubble>>,
+) {
     old.iter().for_each(|e| commands.entity(e).try_despawn());
     if on.text.is_empty() {
         return;
@@ -1035,7 +1102,7 @@ fn speak(on: On<Speak>, mut commands: Commands, fonts: Res<Fonts>, old: Query<En
     commands
         .spawn((
             Only(Scene::Round),
-            Bubble { second: on.second },
+            Bubble { who: on.who.or(running.roles.voice) },
             Moves::up(0.15),
             ui::unseen(),
             place,
@@ -1085,8 +1152,9 @@ fn bubble(
 ) {
     let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
     for (b, mut n, size) in &mut all {
-        let high = people.iter().filter(|p| p.second == b.second).map(|p| tall(p.who)).fold(0.0, f32::max).max(1.2);
-        let at = here.spot(b.second).translation;
+        let who = people.iter().find(|p| Some(p.who) == b.who).or_else(|| people.iter().find(|p| !p.second));
+        let high = who.map_or(1.2, |p| tall(p.who));
+        let at = here.spot(who.is_some_and(|p| p.second)).translation;
         let side = eye.1.right().as_vec3();
         let Some(beside) = on_screen(at + side * 0.36 + Vec3::Y * (high - 0.09), eye, w.size()) else { continue };
         let Some(over) = on_screen(at - side * 0.1 + Vec3::Y * (high + 0.21), eye, w.size()) else { continue };
@@ -1126,6 +1194,24 @@ mod tests {
         assert_eq!(named(&args("", Some("u05"), Some(2)), "harbour"), Some(Goal::Stage("u05", 1)));
         assert_eq!(named(&args("exam", None, None), "harbour"), Some(Goal::Exam));
         assert_eq!(named(&args("counter", Some("u01"), None), "harbour"), None);
+    }
+
+    #[test]
+    fn everybody_speaks_with_their_own_voice() {
+        use Who::*;
+        let unit = a1().unit("u05").unwrap();
+        let order = |who| Task::Serve { order: unit.orders.iter().find(|o| o.who == who).unwrap(), shelf: vec![] };
+        let roles = |t: &Task, home| Roles::of(Some(t), home);
+        let word = Task::Write { word: &unit.words[0] };
+        assert_eq!(roles(&word, Bruno), Roles { first: Bruno, second: Some(Lia), voice: Some(Lia) });
+        assert_eq!(roles(&word, Lia), Roles { first: Lia, second: None, voice: Some(Lia) });
+        assert_eq!(roles(&order(Nuno), Bruno), Roles { first: Bruno, second: Some(Nuno), voice: Some(Nuno) });
+        assert_eq!(roles(&order(Lia), Bruno).taker(), (true, Lia));
+        let own = roles(&order(Rosa), Rosa);
+        assert_eq!((own.second, own.taker()), (None, (false, Rosa)), "she asks for herself, and Lia stands aside");
+        let say = |who| Task::Say { line: a1().lines().find(|l| l.who == Some(who)).unwrap() };
+        assert_eq!(roles(&say(Marta), Lia), Roles { first: Lia, second: Some(Marta), voice: Some(Marta) });
+        assert_eq!(roles(&say(You), Bruno).voice, None, "the player speaks");
     }
 
     #[test]

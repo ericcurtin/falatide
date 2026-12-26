@@ -91,7 +91,7 @@ fn asked(
     if on.0 != Exercise::Counter {
         return;
     }
-    gaze.want = table::shot(&here, running.speaker, running.shape);
+    gaze.want = table::shot(&here, &running.roles.all(), running.shape);
     running.comes = 1.5;
     let Some((_, shelf)) = serve(&running) else { return };
     let spots = places(&here, shelf.len());
@@ -230,8 +230,8 @@ fn came(
             }
         }
     }
-    let home = here.spot(false);
-    let hands = home.translation + home.rotation * Vec3::new(0.0, 0.62, 0.42);
+    let (second, who) = running.roles.taker();
+    let hands = here.hands(second, who);
     match out.mark {
         Mark::Right | Mark::Noted => {
             // Tray and all go to the one who asked.

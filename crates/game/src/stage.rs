@@ -7,7 +7,7 @@ use crate::{
     camera::{Eye, PHONE, Shot},
     frame::Scene,
     paint::{self, Colour, Glass, Paint, Paints, Shade, Sky, Water},
-    person::Cast,
+    person::{Cast, tall},
     things::Things,
     warm::Shaders,
 };
@@ -28,13 +28,14 @@ pub fn chapter(unit: &str) -> usize {
     (n / 3).min(PLACES.len() - 1)
 }
 
-/// Who is at home in a place.
+/// Who is at home in a place. Lia comes along to all of them.
 pub fn host(place: &str) -> Who {
     match place {
         "cafe" => Who::Bruno,
         "market" => Who::Teo,
         "house" => Who::Rosa,
         "station" => Who::Nuno,
+        "school" => Who::Teo,
         "townhall" | "island" => Who::Marta,
         _ => Who::Lia,
     }
@@ -101,13 +102,15 @@ pub struct Here {
     pub place: &'static str,
     /// The one that is seen: the harbour stands in for a place whose files are missing.
     pub shown: &'static str,
+    /// People stand behind the table, where they see what is done there. In a talk they stand beside it.
+    pub behind: bool,
     marks: HashMap<String, Transform>,
     shots: HashMap<String, [Shot; 2]>,
 }
 
 impl Here {
     pub fn at(place: &'static str) -> Self {
-        let mut here = Here { place, shown: place, marks: HashMap::new(), shots: HashMap::new() };
+        let mut here = Here { place, shown: place, behind: true, marks: HashMap::new(), shots: HashMap::new() };
         if place == "harbour" {
             here.harbour();
         }
@@ -175,10 +178,45 @@ impl Here {
         self.marks.get(name).copied()
     }
 
+    /// The hands of somebody at a spot, held out to the player.
+    pub fn hands(&self, second: bool, who: Who) -> Vec3 {
+        let at = self.spot(second);
+        at.translation + at.rotation * Vec3::new(0.0, tall(who) * 0.36, 0.38)
+    }
+
+    /// How people are seen when they talk: near, with their heads and hands.
+    pub fn talk(&self, people: &[(bool, Who)], shape: f32) -> [Shot; 2] {
+        let shot = self.shot("talk")[usize::from(shape > 1.2)];
+        if people.len() < 2 {
+            return [shot; 2];
+        }
+        let parts = people.iter().flat_map(|(second, who)| {
+            let at = self.spot(*second).translation;
+            [(-0.36, 1.0), (0.36, 1.0), (0.0, 0.35)].map(|(x, y)| at + Vec3::new(x, tall(*who) * y, 0.0))
+        });
+        [shot.fit(&parts.collect::<Vec<_>>(), shape); 2]
+    }
+
     /// Where a person stands: the first or the second. People look along their own Z, marks against it.
     pub fn spot(&self, second: bool) -> Transform {
-        let at = self.mark(if second { "spot-b" } else { "spot-a" }).unwrap_or_default();
-        at.with_rotation(at.rotation * Quat::from_rotation_y(PI)).with_scale(Vec3::ONE)
+        let at = |second| self.mark(if second { "spot-b" } else { "spot-a" }).unwrap_or_default();
+        let own = at(second);
+        if self.behind && !self.has_water() {
+            let (from, to) = (self.slot(0), self.slot(3));
+            let is_behind = |p: Vec3| p.z < from.z - 0.25 && (from.x - 0.5..to.x + 0.5).contains(&p.x);
+            if !is_behind(own.translation) {
+                let first = at(false).translation;
+                let middle = (from.x + to.x) / 2.0;
+                let place = if is_behind(first) {
+                    // Beside the one who is there already.
+                    first + Vec3::new(if first.x > middle - 0.1 { -0.76 } else { 0.76 }, 0.0, 0.0)
+                } else {
+                    Vec3::new(middle + if second { -0.42 } else { 0.40 }, own.translation.y, from.z - 0.62)
+                };
+                return Transform::from_translation(place);
+            }
+        }
+        own.with_rotation(own.rotation * Quat::from_rotation_y(PI)).with_scale(Vec3::ONE)
     }
 
     /// Places on the table, from 0. There are eight.
@@ -240,6 +278,8 @@ pub struct Trip {
     covered: bool,
     /// Files are missing, and the harbour stands in.
     stand_in: bool,
+    /// Where people stand there, see [`Here::behind`].
+    pub behind: bool,
     /// Shaders as they were in the picture before, and seconds spent waiting for them.
     shaders: usize,
     waited: f32,
@@ -265,7 +305,7 @@ const LONGEST: f32 = 3.0;
 
 impl Trip {
     fn new(to: &'static str) -> Self {
-        Trip { leg: Leg::Fetch, then: None, to, t: 0.0, covered: false, stand_in: false, shaders: 0, waited: 0.0 }
+        Trip { leg: Leg::Fetch, then: None, to, t: 0.0, covered: false, stand_in: false, behind: true, shaders: 0, waited: 0.0 }
     }
 
     /// Goes to a place, and then to a scene. There is no curtain where the player already is.
@@ -421,9 +461,9 @@ fn travel(
             }
             if new {
                 *here = Here::at(if trip.stand_in { "harbour" } else { trip.to });
-                here.place = trip.to;
+                (here.place, here.behind) = (trip.to, trip.behind);
                 build(&mut commands, &mut here, &models, &paints, &gltfs, &nodes, &meshes);
-                cast.stand(host(trip.to));
+                cast.stand(&server, trip.to);
                 (trip.leg, trip.t) = (Leg::Settle, 0.0);
             } else {
                 trip.leg = Leg::Stay;
@@ -602,14 +642,25 @@ fn follow(eye: Query<&Transform, (With<Eye>, Without<Dome>)>, mut dome: Query<&m
     }
 }
 
-/// The file of a person. Computers take the finer one when it is there.
-pub fn person_file(who: Who) -> String {
+/// The files of a person, the best one first: dressed for the place, and finer on computers.
+pub fn person_files(who: Who, place: &str) -> Vec<String> {
     let name = format!("{who:?}").to_lowercase();
-    let fine = format!("models/{name}-fine.glb");
-    if !PHONE && std::path::Path::new(&crate::assets()).join(&fine).is_file() {
-        return fine;
+    let dress = match (who, place) {
+        (Who::Rosa, "house" | "townhall") | (Who::Marta, "house") => Some("home"),
+        (Who::Lia, "school") => Some("school"),
+        (Who::Teo, "school") => Some("stage"),
+        _ => None,
+    };
+    let mut out = Vec::new();
+    for name in dress.map(|d| format!("{name}-{d}")).into_iter().chain([name]) {
+        if !PHONE {
+            out.push(format!("models/{name}-fine.glb"));
+        }
+        out.push(format!("models/{name}.glb"));
     }
-    format!("models/{name}.glb")
+    // Phones cannot look into their package, so there the next one is tried when one fails.
+    out.retain(|f| cfg!(target_os = "android") || std::path::Path::new(&crate::assets()).join(f).is_file());
+    out
 }
 
 #[cfg(test)]
@@ -621,6 +672,11 @@ mod tests {
         assert!(spring(0.0).abs() < 1e-6 && spring(1.0) == 1.0);
         let most = (0..100).map(|i| spring(i as f32 / 100.0)).fold(0.0, f32::max);
         assert!((1.02..1.4).contains(&most), "{most}");
+    }
+
+    #[test]
+    fn nobody_is_at_home_where_lia_already_is() {
+        assert_eq!(PLACES.iter().filter(|p| host(p) == Who::Lia).count(), 1, "only at the harbour is she alone");
     }
 
     #[test]
@@ -655,6 +711,26 @@ mod tests {
         assert_eq!(here.shot("table").map(|s| s.away), [5.0, 7.5]);
         assert_eq!(here.shot("wide").map(|s| s.away), [9.0, 11.0]);
         assert_eq!(here.shot("end").map(|s| s.away), [9.0, 11.0], "others look from far away");
+    }
+
+    #[test]
+    fn people_stand_behind_the_table_and_apart() {
+        let mut here = Here::at("market");
+        let mut mark = |name: &str, x: f32, y: f32, z: f32| {
+            here.marks.insert(name.into(), Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(PI)));
+        };
+        mark("slot-1", -1.05, 1.23, 1.03);
+        mark("slot-4", 0.21, 1.23, 1.03);
+        mark("spot-a", 0.5, 0.5, 0.35);
+        mark("spot-b", 1.32, 0.5, -0.05);
+        let two = |here: &Here| [false, true].map(|s| here.spot(s).translation);
+        let [a, b] = two(&here);
+        assert!(a.z < 0.8 && b.z < 0.8 && a.distance(b) > 0.7 && b.x > -1.1, "{a} {b}");
+        here.marks.insert("spot-b".into(), Transform::from_xyz(-0.6, 0.5, 2.5));
+        let [a, b] = two(&here);
+        assert!(a.x == 0.5 && b.z == a.z && a.distance(b) > 0.7, "{a} {b}");
+        here.behind = false;
+        assert_eq!(two(&here)[1].z, 2.5);
     }
 
     #[test]

@@ -272,7 +272,7 @@ impl Maker<'_> {
             self.rng.shuffle(&mut words);
             for word in words {
                 // First hear it and find its meaning, then hear it and find its spelling.
-                let options = self.options(word, at, 4);
+                let options = self.options(word, at, 4, false);
                 let right = options.iter().position(|w| w.id == word.id).unwrap_or(0);
                 tasks.push(Task::Pick { word, cue: Cue::Hear(word.id.clone()), options, right, target: pass == 1 });
             }
@@ -321,8 +321,14 @@ impl Maker<'_> {
                     })
                     .collect()
             };
-            let (mut same, other) = (of(true), of(false));
+            let (mut same, mut other) = (of(true), of(false));
             self.rng.shuffle(&mut same);
+            // Four things to handle are better than four words, where there are enough of them.
+            let things = |all: &[&Word]| all.iter().filter(|w| w.drawn).count();
+            if things(&same) >= 3 && things(&other) > 0 && self.rng.below(4) > 0 {
+                same.retain(|w| w.drawn);
+                other.retain(|w| w.drawn);
+            }
             same.truncate(3);
             let Some(odd) = self.rng.pick(&other).copied() else { continue };
             let mut options = same;
@@ -465,7 +471,8 @@ impl Maker<'_> {
 
     /// Choose the meaning of a word, or the word for a meaning.
     fn pick(&mut self, word: &'static Word, at: usize, understand: bool) -> Task {
-        let options = self.options(word, at, 4);
+        // Things are taken in the hand, so they come among things.
+        let options = self.options(word, at, 4, word.drawn);
         let right = options.iter().position(|w| w.id == word.id).unwrap_or(0);
         let cue = if understand { Cue::Hear(word.id.clone()) } else { Cue::Read(word.text().get(self.from()).into()) };
         Task::Pick { word, cue, options, right, target: !understand }
@@ -512,14 +519,15 @@ impl Maker<'_> {
         Task::Build { line, pieces: own }
     }
 
-    /// `n` words to choose from, `word` among them. The rest are close in kind but never also right.
-    fn options(&mut self, word: &'static Word, at: usize, n: usize) -> Vec<&'static Word> {
+    /// `n` words to choose from, `word` among them. The rest are close in kind but never also right, and `things`
+    /// asks for those that can be drawn.
+    fn options(&mut self, word: &'static Word, at: usize, n: usize, things: bool) -> Vec<&'static Word> {
         let mut pool: Vec<&'static Word> = self.stops[..=at].iter().flat_map(|s| s.words.iter().copied()).collect();
         if pool.len() < 12 {
             pool = self.course.words().take(30).collect();
         }
         self.rng.shuffle(&mut pool);
-        let near = |w: &Word| (w.group.is_none() || w.group != word.group, w.kind != word.kind);
+        let near = |w: &Word| (things && !w.drawn, w.group.is_none() || w.group != word.group, w.kind != word.kind);
         pool.sort_by_key(|w| near(w));
         let mut out: Vec<&'static Word> = vec![word];
         for other in pool {
@@ -842,6 +850,22 @@ mod tests {
             }
             Task::Fill { answers, .. } => assert!(!answers.is_empty(), "{at}"),
             Task::Write { .. } | Task::Say { .. } => {}
+        }
+    }
+
+    #[test]
+    fn things_come_among_things() {
+        let direction = Direction::DEFAULT;
+        for at in [3, 4, 6, 9, 14] {
+            let journey = Journey::default();
+            let tasks: Vec<Task> =
+                (0..4).flat_map(|stage| with_maker(direction, &journey, 2, |m| m.stage(at, stage)).tasks).collect();
+            let picks = tasks.iter().filter_map(|t| match t {
+                Task::Pick { word, options, .. } if word.drawn => Some(options.iter().all(|w| w.drawn)),
+                _ => None,
+            });
+            let picks: Vec<bool> = picks.collect();
+            assert!(picks.iter().filter(|all| **all).count() * 2 >= picks.len(), "stop {at}: {picks:?}");
         }
     }
 

@@ -68,15 +68,17 @@ pub fn places(here: &Here, count: usize) -> Vec<Vec3> {
 }
 
 /// Everything on the table and the one behind it, as large as the screen allows.
-pub fn shot(here: &Here, who: Who, shape: f32) -> [Shot; 2] {
+pub fn shot(here: &Here, people: &[(bool, Who)], shape: f32) -> [Shot; 2] {
     let mut all = Vec::new();
     for i in [0, 3, 4, 7] {
         let aside = Vec3::X * if i % 4 == 0 { -0.24 } else { 0.24 };
         all.extend([here.slot(i) + aside, here.slot(i) + aside + Vec3::Y * 0.34]);
     }
     all.extend([here.tray() + Vec3::new(-0.38, 0.0, 0.26), here.tray() + Vec3::new(0.62, 0.0, 0.26)]);
-    let head = here.spot(false).translation + Vec3::Y * (tall(who) + 0.04);
-    all.extend([head - Vec3::X * 0.34, head + Vec3::X * 0.34]);
+    for (second, who) in people {
+        let head = here.spot(*second).translation + Vec3::Y * (tall(*who) + 0.04);
+        all.extend([head - Vec3::X * 0.34, head + Vec3::X * 0.34]);
+    }
     [here.shot("table")[usize::from(shape > 1.2)].fit(&all, shape); 2]
 }
 
@@ -121,7 +123,7 @@ mod tests {
     fn the_whole_table_is_seen() {
         let here = Here::at("harbour");
         for shape in [0.44, 0.46, 1.6] {
-            let shot = shot(&here, Who::Marta, shape)[0];
+            let shot = shot(&here, &[(false, Who::Marta)], shape)[0];
             for i in 0..8 {
                 let seen = shot.sees(here.slot(i), shape).unwrap();
                 assert!(seen.x.abs() < 0.9 && seen.y > -0.7, "{shape} {i}: {seen}");

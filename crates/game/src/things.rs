@@ -15,7 +15,7 @@ use bevy::{
     gltf::{Gltf, GltfMesh, GltfNode},
     prelude::*,
 };
-use falatide_core::content::a1;
+use falatide_core::content::{Who, a1};
 use std::collections::HashMap;
 
 #[derive(Resource, Default)]
@@ -234,8 +234,12 @@ fn met(on: On<Met>, mut commands: Commands, here: Res<Here>, toys: Toys) {
     if !on.0.drawn {
         return;
     }
-    let home = here.spot(false);
-    let at = home.translation + home.rotation * Vec3::new(-0.46, tall(host(here.place)) * 0.60, 0.42);
+    // Beside Lia, on the side where nobody else stands.
+    let second = host(here.place) != Who::Lia;
+    let home = here.spot(second);
+    let away = (home.translation.x - here.spot(!second).translation.x).signum();
+    let side = if second { away } else { -1.0 };
+    let at = home.translation + Vec3::new(side * 0.44, tall(Who::Lia) * 0.60, 0.40);
     let to = Transform::from_translation(at).with_scale(Vec3::splat(1.35));
     let from = to.with_translation(at - Vec3::Y * 0.3).with_scale(Vec3::splat(0.01));
     let flight = Flies { wait: 0.35, long: 0.3, high: 0.3, ..Flies::new(from, to) };
