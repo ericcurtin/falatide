@@ -339,16 +339,7 @@ pub fn are_there() -> bool {
         return true;
     }
     static THERE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *THERE.get_or_init(|| {
-        const FILE: &str = "models/things-1.glb";
-        #[cfg(target_os = "android")]
-        {
-            let name = std::ffi::CString::new(FILE).unwrap_or_default();
-            bevy::android::ANDROID_APP.get().is_some_and(|app| app.asset_manager().open(&name).is_some())
-        }
-        #[cfg(not(target_os = "android"))]
-        std::path::Path::new(&crate::assets()).join(FILE).is_file()
-    })
+    *THERE.get_or_init(|| crate::small::there("models/things-1.glb"))
 }
 
 #[cfg(test)]

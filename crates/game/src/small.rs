@@ -25,6 +25,17 @@ pub fn maps() -> bool {
     cfg!(any(target_os = "android", target_os = "ios")) || *MAPS
 }
 
+/// Whether an asset is in the package.
+pub fn there(path: &str) -> bool {
+    #[cfg(target_os = "android")]
+    {
+        let name = std::ffi::CString::new(path).unwrap_or_default();
+        bevy::android::ANDROID_APP.get().is_some_and(|app| app.asset_manager().open(&name).is_some())
+    }
+    #[cfg(not(target_os = "android"))]
+    Path::new(&crate::assets()).join(path).is_file()
+}
+
 /// Reads the assets in `folder`.
 pub fn source(folder: String) -> AssetSourceBuilder {
     let mut usual = AssetSource::get_default_reader(folder);

@@ -40,7 +40,7 @@ impl Plugin for MusicPlugin {
 
 /// Whether the bundle has a sound.
 pub fn there(name: &str) -> bool {
-    cfg!(target_os = "android") || std::path::Path::new(&crate::assets()).join(format!("sound/{name}.ogg")).is_file()
+    crate::small::there(&format!("sound/{name}.ogg"))
 }
 
 fn load(mut commands: Commands, server: Res<AssetServer>) {
@@ -99,6 +99,18 @@ fn follow(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Effects without a recording are made by the game, see `voice.rs`, but music has to be in the bundle. Where nobody
+    /// has fetched it, there is nothing to compare.
+    #[test]
+    fn all_music_is_in_the_bundle() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for sound in ["assets/sound", "generated/sound"].map(|d| dir.join(d)).into_iter().filter(|d| d.is_dir()) {
+            for (name, ..) in LAYERS {
+                assert!(sound.join(format!("{name}.ogg")).is_file(), "{name} is not in {}", sound.display());
+            }
+        }
+    }
 
     #[test]
     fn the_band_joins_in_one_by_one() {

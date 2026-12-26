@@ -4,9 +4,12 @@
 use crate::book::Book;
 use bevy::{audio::Volume, prelude::*, tasks::AsyncComputeTaskPool};
 use falatide_core::{Lang, progress::Save, voice};
-use std::sync::{
-    Mutex,
-    mpsc::{Receiver, Sender, channel},
+use std::{
+    iter::successors,
+    sync::{
+        Mutex,
+        mpsc::{Receiver, Sender, channel},
+    },
 };
 
 const RATE: u32 = 24_000;
@@ -238,29 +241,36 @@ pub fn file(e: Effect) -> &'static str {
     }
 }
 
+/// The next effect in the list of all. A new one does not compile until it has its place here.
+fn after(e: &Effect) -> Option<Effect> {
+    Some(match *e {
+        Effect::Tap => Effect::Right(0),
+        Effect::Right(n) if n < 7 => Effect::Right(n + 1),
+        Effect::Right(_) => Effect::Wrong,
+        Effect::Wrong => Effect::Near,
+        Effect::Near => Effect::Land,
+        Effect::Land => Effect::Bell,
+        Effect::Bell => Effect::Splash,
+        Effect::Splash => Effect::Pop,
+        Effect::Pop => Effect::Bloom,
+        Effect::Bloom => Effect::Win,
+        Effect::Win => return None,
+    })
+}
+
 /// Recordings where there are some, otherwise sounds made here.
 fn prepare(mut commands: Commands, mut sources: ResMut<Assets<AudioSource>>, server: Res<AssetServer>) {
-    let rising = (0..8).map(Effect::Right);
-    let rest = [
-        Effect::Tap,
-        Effect::Wrong,
-        Effect::Near,
-        Effect::Land,
-        Effect::Bell,
-        Effect::Splash,
-        Effect::Pop,
-        Effect::Bloom,
-        Effect::Win,
-    ];
-    commands.insert_resource(Effects(
-        rising
-            .chain(rest)
-            .map(|e| {
-                let ready = crate::music::there(file(e));
-                (e, if ready { server.load(format!("sound/{}.ogg", file(e))) } else { sources.add(wav(&sound(e))) })
-            })
-            .collect(),
-    ));
+    let mut made = Vec::new();
+    let all = successors(Some(Effect::Tap), after).map(|e| {
+        let name = file(e);
+        if crate::music::there(name) {
+            return (e, server.load(format!("sound/{name}.ogg")));
+        }
+        made.push(name);
+        (e, sources.add(wav(&sound(e))))
+    });
+    commands.insert_resource(Effects(all.collect()));
+    info!("sounds without a recording, made here: {made:?}");
 }
 
 fn effects(mut commands: Commands, all: Res<Effects>, book: Res<Book>, mut news: MessageReader<Effect>) {
@@ -294,19 +304,9 @@ mod tests {
 
     #[test]
     fn effects_are_heard_and_do_not_clip() {
-        for e in [
-            Effect::Tap,
-            Effect::Right(0),
-            Effect::Right(7),
-            Effect::Wrong,
-            Effect::Near,
-            Effect::Land,
-            Effect::Bell,
-            Effect::Splash,
-            Effect::Pop,
-            Effect::Bloom,
-            Effect::Win,
-        ] {
+        let all: Vec<Effect> = successors(Some(Effect::Tap), after).collect();
+        assert_eq!(all.len(), 17);
+        for e in all {
             let s = sound(e);
             let most = s.iter().map(|v| v.unsigned_abs()).max().unwrap();
             assert!((2_000..26_000).contains(&most), "{e:?} {most}");
