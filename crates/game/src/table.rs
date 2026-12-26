@@ -30,13 +30,31 @@ impl Plugin for TablePlugin {
     }
 }
 
+/// How high the raft swims.
+const UP: f32 = RAFT - 0.055;
+
 /// Lays the raft when an exercise first needs a table and there is none.
-fn lay(mut commands: Commands, at: Res<State<Exercise>>, here: Res<Here>, toys: Toys, there: Query<(), With<Raft>>) {
+/// It dives while bottles need the water.
+fn lay(
+    mut commands: Commands,
+    time: Res<Time>,
+    at: Res<State<Exercise>>,
+    here: Res<Here>,
+    toys: Toys,
+    mut there: Query<&mut Rest, With<Raft>>,
+) {
     let needed = matches!(at.get(), Exercise::Take | Exercise::Counter | Exercise::Odd | Exercise::Lookout);
+    for mut raft in &mut there {
+        let want = if *at.get() == Exercise::Catch { -0.6 } else { UP };
+        let left = want - raft.0.translation.y;
+        if left.abs() > 0.001 {
+            raft.0.translation.y += left * (time.delta_secs() * 7.0).min(1.0);
+        }
+    }
     if !needed || !here.has_water() || !there.is_empty() {
         return;
     }
-    let middle = Transform::from_xyz(0.0, RAFT - 0.055, 1.56);
+    let middle = Transform::from_xyz(0.0, UP, 1.56);
     // It rocks a little less than what a thing can bear.
     let raft = (Raft, Visibility::default(), middle, Rest(middle), Sways::Float(0.004, 0.006, 0.9));
     let raft = commands.spawn(raft).id();
