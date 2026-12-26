@@ -40,6 +40,9 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      # Every clip that people get is measured, not only the list of who speaks.
+      - run: cargo xtask voices fetch
+      - run: cargo xtask voices check generated
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny
