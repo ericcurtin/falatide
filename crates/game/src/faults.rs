@@ -78,6 +78,7 @@ fn look(
     names: Query<(&Nametag, &ComputedNode, &UiTransform, &Visibility)>,
     bubbles: Query<(&Node, &ComputedNode), With<Bubble>>,
     mut seen: Local<(usize, usize, usize)>,
+    mut bad: Local<usize>,
 ) {
     let settled = running.is_open() && running.t > 0.9 || running.step == Step::Told && running.t > 0.9;
     if !args.long || !settled {
@@ -92,8 +93,9 @@ fn look(
         covers(face, Vec2::new(0.19, 0.20), eye, w.size(), ui.0).into_iter().for_each(|r| add("face", None, r));
     }
     for (e, t, at) in &things {
-        let half = t.half * 0.82;
-        covers(at.translation() + Vec3::Y * t.up, half, eye, w.size(), ui.0)
+        // Few things fill the whole of their room.
+        Touchable { half: t.half * 0.82, ..*t }
+            .covers(at, eye, w.size(), ui.0)
             .into_iter()
             .for_each(|r| add("thing", Some(e), r));
     }
@@ -116,8 +118,13 @@ fn look(
     seen.0 += 1;
     seen.1 += usize::from(!found.is_empty());
     let key = running.at * 2 + usize::from(running.step == Step::Told) + 1;
-    if seen.2 != key {
+    // The first picture of each task and of each outcome, and the first one with a fault.
+    let news = !found.is_empty() && *bad != key;
+    if seen.2 != key || news {
         seen.2 = key;
+        if news {
+            *bad = key;
+        }
         let dir = args.out.as_deref().unwrap_or("shots");
         let mark = if found.is_empty() { "ok" } else { "bad" };
         let out = format!("{dir}/see-{key:03}-{mark}.png");

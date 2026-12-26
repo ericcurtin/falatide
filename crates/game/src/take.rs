@@ -13,7 +13,7 @@ use crate::{
     table::{self, Prop},
     things::{Bounce, Flies, Toys},
     touch::{Hangs, Nametag, Touchable, Touched, name},
-    ui::{CORAL, Fonts, INK, PAPER, SEA},
+    ui::{CORAL, Fonts, PAPER, SEA},
 };
 use bevy::prelude::*;
 use falatide_core::{
@@ -72,13 +72,16 @@ fn asked(
     let spots = if things { table::four(&here) } else { boards::spots(&here) };
     let size = if things { Vec2::new(0.26, 0.42) } else { boards::REACH };
     gaze.want = table::shot(&here, &running.roles.all(), running.shape, &spots, size);
+    if things {
+        table::step(&mut commands, &toys, &here);
+    }
     for (n, option) in options.iter().enumerate() {
         let wait = 0.1 + n as f32 * 0.1;
         if things {
             let to = Transform::from_translation(spots[n])
                 .with_rotation(Quat::from_rotation_y((n as f32 * 2.1).sin() * 0.3))
                 .with_scale(Vec3::splat(table::LARGE));
-            let touch = Touchable { row: n / 2, ..Touchable::new(n, 0.15 * table::LARGE) };
+            let touch = Touchable { row: n / 2, scale: table::LARGE, ..Touchable::new(n, 0.15 * table::LARGE) };
             let flight = Flies::down(to, wait);
             toys.word(&mut commands, &option.id, to).with_child(toys.shadow()).insert((
                 OfTask,
@@ -128,7 +131,9 @@ fn came(
     let (second, who) = running.roles.taker();
     for (e, o, at, touch) in &all {
         let text = options[o.0].text();
-        let both = format!("{}\n{}", text.get(book.to()), text.get(book.from()));
+        let own = text.get(book.to());
+        // A thing gets its name, and a board turns round and shows the other language.
+        let other = if things || !target { own } else { text.get(book.from()) };
         let tag = Nametag::on(e, touch, if things { Hangs::Below } else { Hangs::Inside });
         let clear = |commands: &mut Commands| {
             tags.iter().filter(|t| t.1.on == e).for_each(|t| commands.entity(t.0).despawn());
@@ -139,19 +144,28 @@ fn came(
             let scale = if things { 1.0 } else { 0.45 };
             let to = Transform::from_translation(here.hands(second, who)).with_scale(Vec3::splat(scale));
             commands.entity(e).insert(Flies { long: 0.6, high: 0.6, turns: 1.0, ..Flies::new(*at, to) });
+        } else if o.0 == right && things {
+            // To the front, where there is room for its name.
+            let front = (table::four(&here)[2] + table::four(&here)[3]) / 2.0;
+            let to = Transform { translation: front, ..*at };
+            name(&mut commands, &fonts, tag, other, SEA, PAPER);
+            commands.entity(e).insert(Flies { long: 0.45, high: 0.5, turns: 1.0, ..Flies::new(*at, to) });
         } else if o.0 == right {
-            clear(&mut commands);
-            let (back, ink) = if things { (SEA, PAPER) } else { (PAPER, PAPER) };
-            name(&mut commands, &fonts, tag, &both, back, ink);
+            // The bubble says what it means.
             commands.entity(e).insert(Bounce::new(at.scale, -0.35));
         } else if o.0 == chosen {
             clear(&mut commands);
             let (back, ink) = if things { (CORAL, PAPER) } else { (PAPER, PAPER) };
-            name(&mut commands, &fonts, tag, &both, back, ink);
-            commands.entity(e).insert(Bounce::new(at.scale, 0.4));
+            name(&mut commands, &fonts, tag, other, back, ink);
+            if things {
+                commands.entity(e).insert(Bounce::new(at.scale, 0.4));
+            } else {
+                commands.entity(e).insert(boards::turns_round(*at));
+            }
         } else if things {
-            // The others say what they are, for whoever is curious.
-            name(&mut commands, &fonts, tag, text.get(book.to()), PAPER, INK);
+            // The others make room.
+            let to = Transform { scale: Vec3::splat(0.001), ..*at };
+            commands.entity(e).insert(Flies { long: 0.3, high: 0.2, gone: true, ..Flies::new(*at, to) });
         } else {
             clear(&mut commands);
             commands.entity(e).insert(boards::falls(*at));

@@ -18,6 +18,8 @@ pub struct Touchable {
     /// Half its width and height, and how far its middle is above its origin.
     pub half: Vec2,
     pub up: f32,
+    /// The scale that these are measured at.
+    pub scale: f32,
     /// Keys go from thing to thing in this order: row, then across.
     pub row: usize,
 }
@@ -25,7 +27,21 @@ pub struct Touchable {
 impl Touchable {
     /// Something that stands on its origin.
     pub fn new(n: usize, half: f32) -> Self {
-        Touchable { n, half: Vec2::splat(half), up: half, row: 0 }
+        Touchable { n, half: Vec2::splat(half), up: half, scale: 1.0, row: 0 }
+    }
+}
+
+impl Touchable {
+    /// What it covers at this moment, on the way or in somebody's hands too.
+    pub fn covers(
+        &self,
+        at: &GlobalTransform,
+        eye: (&Camera, &GlobalTransform),
+        screen: Vec2,
+        unit: f32,
+    ) -> Option<Rect> {
+        let k = at.scale().x / self.scale;
+        covers(at.translation() + Vec3::Y * self.up * k, self.half * k, eye, screen, unit)
     }
 }
 
@@ -121,9 +137,7 @@ fn touch(
         let places: Vec<_> = order
             .iter()
             .enumerate()
-            .filter_map(|(i, (_, t, at, _))| {
-                Some((i, covers(at.translation() + Vec3::Y * t.up, t.half, eye, w.size(), ui.0)?))
-            })
+            .filter_map(|(i, (_, t, at, _))| Some((i, t.covers(at, eye, w.size(), ui.0)?)))
             .collect();
         hit = meant(&places, p, 16.0);
     }

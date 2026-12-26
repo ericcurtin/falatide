@@ -91,7 +91,9 @@ fn asked(
     let things = are_things(&options);
     let spots = spots(&here, things);
     let size = if things { Vec2::new(0.26, 0.42) } else { boards::REACH };
-    gaze.want = table::shot(&here, &running.roles.all(), running.shape, &spots, size);
+    // The crab waits in front.
+    let all: Vec<Vec3> = spots.iter().copied().chain([here.tray()]).collect();
+    gaze.want = table::shot(&here, &running.roles.all(), running.shape, &all, size);
     match crabs.iter().next() {
         Some((e, rest, false)) => _ = commands.entity(e).insert(Away { home: rest.0, guest: false }),
         Some(_) => {}
@@ -106,6 +108,9 @@ fn asked(
             ));
         }
     }
+    if things {
+        table::step(&mut commands, &toys, &here);
+    }
     for (turn, n) in WAY.into_iter().enumerate().filter(|(_, n)| *n < options.len()) {
         let (word, spot) = (options[n], spots[n]);
         let text = word.text();
@@ -115,7 +120,7 @@ fn asked(
         let from = Transform::from_translation(spot + ASIDE + Vec3::Y * 0.26).with_scale(Vec3::splat(0.4));
         let flight = Flies { wait: COMES + turn as f32 * EACH, long: 0.30, high: 0.22, ..Flies::new(from, to) };
         if things {
-            let touch = Touchable { row: n / 2, ..Touchable::new(n, 0.15 * scale) };
+            let touch = Touchable { row: n / 2, scale, ..Touchable::new(n, 0.15 * scale) };
             let mut e = toys.word(&mut commands, &word.id, from);
             let e = e.with_child(toys.shadow()).insert((OfTask, Prop, Thing(n), touch, flight)).id();
             name(&mut commands, &fonts, Nametag::on(e, &touch, Hangs::Below), text.get(book.to()), PAPER, INK);
@@ -186,7 +191,9 @@ fn came(
     let chosen = if let Answer::Choose(n) = on.answer { n } else { usize::MAX };
     for (e, t, at, touch) in &things {
         let text = options[t.0].text();
-        let both = format!("{}\n{}", text.get(book.to()), text.get(book.from()));
+        // A thing is its own meaning. A board turns round and shows what its word means.
+        let own = text.get(book.to());
+        let other = if solid { own } else { text.get(book.from()) };
         // Now everybody may know what they all mean.
         tags.iter().filter(|x| x.1.on == e).for_each(|x| commands.entity(x.0).despawn());
         let tag = Nametag::on(e, touch, if solid { Hangs::Below } else { Hangs::Inside });
@@ -199,13 +206,15 @@ fn came(
                 () if wrong => (CORAL, PAPER),
                 () => (PAPER, INK),
             };
-            name(&mut commands, &fonts, tag, &both, back, ink);
+            name(&mut commands, &fonts, tag, other, back, ink);
         }
         if let (true, Some(crab)) = (taken, crabs.iter().next()) {
             // She takes it back, a little ashamed.
             let to = Transform::from_translation(crab.0.translation + Vec3::new(0.0, 0.24, 0.0))
                 .with_scale(at.scale * if solid { 0.7 } else { 0.5 });
             commands.entity(e).insert(Flies { long: 0.6, high: 0.5, turns: 1.0, ..Flies::new(*at, to) });
+        } else if !solid {
+            commands.entity(e).insert(boards::turns_round(*at));
         } else {
             let strength = if right {
                 -0.5

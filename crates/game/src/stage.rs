@@ -178,23 +178,51 @@ impl Here {
         self.marks.get(name).copied()
     }
 
-    /// The hands of somebody at a spot, held out to the player.
-    pub fn hands(&self, second: bool, who: Who) -> Vec3 {
-        let at = self.spot(second);
-        at.translation + at.rotation * Vec3::new(0.0, tall(who) * 0.36, 0.38)
+    /// How high a crate somebody needs, so that the table and what lies on it leave the face free.
+    pub fn crate_for(&self, second: bool, who: Who) -> f32 {
+        if !self.behind || self.has_water() {
+            return 0.0;
+        }
+        // Boards are the highest. From a low eye they cover more of who stands behind them.
+        const BOARD: f32 = 0.70;
+        let at = self.spot(second).translation;
+        let down = self.steepest().unwrap_or(0.7).tan() * (self.slot(0).z - at.z);
+        let lift = self.slot(0).y + (BOARD - down).max(0.44) - (at.y + tall(who) - 0.56);
+        if lift > 0.05 { lift } else { 0.0 }
     }
 
-    /// How people are seen when they talk: near, with their heads and hands.
-    pub fn talk(&self, people: &[(bool, Who)], shape: f32) -> [Shot; 2] {
+    /// Where the feet of somebody are.
+    pub fn stand(&self, second: bool, who: Who) -> Transform {
+        let at = self.spot(second);
+        at.with_translation(at.translation + Vec3::Y * self.crate_for(second, who))
+    }
+
+    /// The hands of somebody at a spot, held out to the player.
+    pub fn hands(&self, second: bool, who: Who) -> Vec3 {
+        let at = self.stand(second, who);
+        at.translation + at.rotation * Vec3::new(0.0, tall(who) * 0.29, 0.40)
+    }
+
+    /// Where a new thing is shown: beside Lia, on the side where nobody else stands.
+    pub fn show(&self) -> Vec3 {
+        let second = host(self.place) != Who::Lia;
+        let home = self.stand(second, Who::Lia).translation;
+        let away = if second { (home.x - self.spot(!second).translation.x).signum() } else { 1.0 };
+        home + Vec3::new(away * 0.44, tall(Who::Lia) * 0.60, 0.40)
+    }
+
+    /// How people are seen when they talk: near, with their heads and hands, and with what they show.
+    pub fn talk(&self, people: &[(bool, Who)], shown: Option<Vec3>, shape: f32) -> [Shot; 2] {
         let shot = self.shot("talk")[usize::from(shape > 1.2)];
         if people.len() < 2 {
             return [shot; 2];
         }
         let parts = people.iter().flat_map(|(second, who)| {
-            let at = self.spot(*second).translation;
+            let at = self.stand(*second, *who).translation;
             [(-0.36, 1.0), (0.36, 1.0), (0.0, 0.35)].map(|(x, y)| at + Vec3::new(x, tall(*who) * y, 0.0))
         });
-        [shot.fit(&parts.collect::<Vec<_>>(), shape); 2]
+        let thing = shown.into_iter().flat_map(|p| [p - Vec3::X * 0.24, p + Vec3::X * 0.24]);
+        [shot.fit(&parts.chain(thing).collect::<Vec<_>>(), shape); 2]
     }
 
     /// Where a person stands: the first or the second. People look along their own Z, marks against it.
@@ -241,9 +269,14 @@ impl Here {
         self.shots.get(name).or_else(other).copied().unwrap_or([Shot::new(Vec3::Y, 7.0, 0.0, 0.2); 2])
     }
 
-    /// The table is inside, with an awning or a ceiling over it.
-    pub fn is_roofed(&self) -> bool {
-        matches!(self.shown, "cafe" | "house" | "townhall")
+    /// How steeply the eye may look down on the table where an awning or a ceiling hangs over it.
+    pub fn steepest(&self) -> Option<f32> {
+        match self.shown {
+            "cafe" => Some(0.33),
+            "townhall" => Some(0.24),
+            "house" => Some(0.45),
+            _ => None,
+        }
     }
 
     /// Bottles need water to float in.
@@ -746,8 +779,10 @@ mod tests {
         here.marks.insert("spot-b".into(), Transform::from_xyz(-0.6, 0.5, 2.5));
         let [a, b] = two(&here);
         assert!(b.z == a.z && a.distance(b) > 0.7, "{a} {b}");
+        let chin = here.stand(true, Who::Lia).translation.y + tall(Who::Lia) - 0.56;
+        assert!(chin > 1.23 + 0.4 && here.crate_for(false, Who::Nuno) < here.crate_for(true, Who::Lia));
         here.behind = false;
-        assert_eq!(two(&here)[1].z, 2.5);
+        assert_eq!((two(&here)[1].z, here.crate_for(true, Who::Lia)), (2.5, 0.0));
     }
 
     #[test]

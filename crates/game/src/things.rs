@@ -5,8 +5,7 @@
 use crate::{
     frame::{Met, OfTask, Scene},
     paint::{Paint, Paints},
-    person::tall,
-    stage::{Here, Kind, Local, Models, Shadow, chapter, host, spring, tree},
+    stage::{Here, Kind, Local, Models, Shadow, chapter, spring, tree},
     ui::{CORAL, PAPER, SEA, SUN},
     voice::Effect,
 };
@@ -15,7 +14,7 @@ use bevy::{
     gltf::{Gltf, GltfMesh, GltfNode},
     prelude::*,
 };
-use falatide_core::content::{Who, a1};
+use falatide_core::content::a1;
 use std::collections::HashMap;
 
 #[derive(Resource, Default)]
@@ -58,6 +57,8 @@ pub struct Blocks {
     card: Handle<Mesh>,
     plank: Handle<Mesh>,
     bell: Handle<Mesh>,
+    /// One high, to stand on.
+    pub stool: Handle<Mesh>,
 }
 
 /// A mesh in one colour, as our material wants it.
@@ -81,9 +82,18 @@ impl FromWorld for Blocks {
             tray: add(0.72, 0.035, 0.46, wood),
             card: add(0.30, 0.02, 0.20, PAPER),
             plank: add(0.62, 0.04, 0.20, wood),
+            stool: add(0.56, 1.0, 0.44, wood),
             bell: {
-                let dome = Sphere::new(0.085).mesh().uv(20, 12).translated_by(Vec3::Y * 0.03);
-                meshes.add(painted(dome, SUN))
+                // Half a ball on a plate, with a button to press.
+                let mut whole = painted(Sphere::new(0.085).mesh().uv(20, 12).translated_by(Vec3::Y * 0.014), SUN);
+                let plate = Cylinder::new(0.10, 0.018).mesh().resolution(20).build().translated_by(Vec3::Y * 0.009);
+                let button = Sphere::new(0.018).mesh().uv(10, 6).translated_by(Vec3::Y * 0.104);
+                for part in [painted(plate, wood), painted(button, PAPER)] {
+                    if let Err(e) = whole.merge(&part) {
+                        warn!("the bell is not whole: {e}");
+                    }
+                }
+                meshes.add(whole)
             },
         }
     }
@@ -145,6 +155,7 @@ impl Toys<'_> {
                 "tray" => &b.tray,
                 "card" => &b.card,
                 "plank" => &b.plank,
+                "stool" => &b.stool,
                 "bell" => &b.bell,
                 _ => &b.boxes[name.bytes().map(usize::from).sum::<usize>() % b.boxes.len()],
             };
@@ -239,12 +250,7 @@ fn met(on: On<Met>, mut commands: Commands, here: Res<Here>, toys: Toys) {
     if !on.0.drawn {
         return;
     }
-    // Beside Lia, on the side where nobody else stands.
-    let second = host(here.place) != Who::Lia;
-    let home = here.spot(second);
-    let away = (home.translation.x - here.spot(!second).translation.x).signum();
-    let side = if second { away } else { -1.0 };
-    let at = home.translation + Vec3::new(side * 0.44, tall(Who::Lia) * 0.60, 0.40);
+    let at = here.show();
     let to = Transform::from_translation(at).with_scale(Vec3::splat(1.35));
     let from = to.with_translation(at - Vec3::Y * 0.3).with_scale(Vec3::splat(0.01));
     let flight = Flies { wait: 0.35, long: 0.3, high: 0.3, ..Flies::new(from, to) };

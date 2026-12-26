@@ -275,7 +275,6 @@ impl Shot {
     }
 
     /// Where a place will be on a screen of a shape, width by height: from -1 to 1 to the right and up.
-    #[cfg(test)]
     pub fn sees(&self, at: Vec3, shape: f32) -> Option<Vec2> {
         let own = self.turn().inverse() * (at - self.eye());
         let up = (angle(shape) / 2.0).tan();
@@ -289,14 +288,16 @@ pub const FREE: Rect = Rect { min: Vec2::new(-0.90, -0.64), max: Vec2::new(0.90,
 impl Shot {
     /// Comes as near as it can with all of these in the free part of the screen, looking the same way.
     pub fn fit(&self, all: &[Vec3], shape: f32) -> Shot {
+        // On a low, wide screen a bubble takes more of the height.
+        let free = if shape > 1.2 { Rect { max: Vec2::new(0.90, 0.56), ..FREE } } else { FREE };
         let back = self.turn().inverse();
         let own: Vec<Vec3> = all.iter().map(|p| back * *p).collect();
         let up = (angle(shape) / 2.0).tan();
         let wide = Vec2::new(up * shape, up);
         // Where the eye may be at a distance: above the most of the lower limits and below the least of the upper.
         let room = |z: f32| {
-            let low = own.iter().map(|q| q.xy() - FREE.max * wide * (z - q.z)).fold(Vec2::MIN, Vec2::max);
-            let high = own.iter().map(|q| q.xy() - FREE.min * wide * (z - q.z)).fold(Vec2::MAX, Vec2::min);
+            let low = own.iter().map(|q| q.xy() - free.max * wide * (z - q.z)).fold(Vec2::MIN, Vec2::max);
+            let high = own.iter().map(|q| q.xy() - free.min * wide * (z - q.z)).fold(Vec2::MAX, Vec2::min);
             (low, high)
         };
         let near = own.iter().map(|q| q.z).fold(f32::MIN, f32::max);
@@ -308,7 +309,9 @@ impl Shot {
         }
         let (low, high) = room(b);
         let away = b - own.iter().map(|q| q.z).sum::<f32>() / own.len().max(1) as f32;
-        Shot { at: self.turn() * ((low + high) / 2.0).extend(b - away), away, ..*self }
+        // What is left of the height goes to the top, for bubbles, and hands are nearer to the thumb.
+        let middle = low.lerp(high, 0.5).with_y(low.y + (high.y - low.y) * 0.8);
+        Shot { at: self.turn() * middle.extend(b - away), away, ..*self }
     }
 }
 
@@ -362,7 +365,7 @@ mod tests {
             assert!(seen.iter().all(|s| FREE.inflate(0.01).contains(*s)), "{shape}: {seen:?}");
             let most = seen.iter().map(|s| s.x.abs()).fold(0.0, f32::max);
             let high = seen.iter().map(|s| s.y).fold(-1.0, f32::max) - seen.iter().map(|s| s.y).fold(1.0, f32::min);
-            assert!(most > 0.85 || high > 1.3, "as near as it can: {seen:?}");
+            assert!(most > 0.85 || high > 1.15, "as near as it can: {seen:?}");
         }
     }
 

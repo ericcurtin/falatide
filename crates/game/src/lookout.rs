@@ -15,7 +15,7 @@ use crate::{
 };
 use bevy::prelude::*;
 use falatide_core::{
-    content::Word,
+    content::{Who, Word},
     play::{Answer, Mark, Note},
     rng::Rng,
     round::Task,
@@ -56,17 +56,28 @@ fn spots(count: usize, all: usize, seed: usize) -> Vec<usize> {
 }
 
 /// The spots that are nearest to each other, as many as are needed, and how they are seen from as near as possible.
-fn frame(shot: Shot, finds: &[(Vec3, f32)], head: Vec3, count: usize, shape: f32) -> (Shot, Vec<(Vec3, f32)>) {
+/// Nothing may stand before a face or behind another thing.
+fn frame(shot: Shot, finds: &[(Vec3, f32)], faces: &[Vec3], count: usize, shape: f32) -> (Shot, Vec<(Vec3, f32)>) {
     let fit = |all: &[(Vec3, f32)]| {
-        let aside = shot.turn() * Vec3::X * 0.22;
-        let edges = all.iter().flat_map(|p| [p.0 - aside, p.0 + aside, p.0 + Vec3::Y * 0.4]).chain([head]);
-        shot.fit(&edges.collect::<Vec<_>>(), shape)
+        let aside = shot.turn() * Vec3::X * 0.24;
+        let edges = all.iter().flat_map(|p| [p.0 - aside, p.0 + aside, p.0 + Vec3::Y * 0.45]);
+        shot.fit(&edges.chain(faces.iter().map(|f| *f + Vec3::Y * 0.36)).collect::<Vec<_>>(), shape)
+    };
+    let cost = |all: &[(Vec3, f32)]| {
+        let shot = fit(all);
+        let seen = |p: Vec3| shot.sees(p, shape).unwrap_or(Vec2::splat(9.0)) * Vec2::new(shape, 1.0);
+        let near = |a: Vec3, b: Vec3, room: f32| ((seen(a) - seen(b)).abs() * shot.away * 0.45).max_element() < room;
+        let middle = |p: &(Vec3, f32)| p.0 + Vec3::Y * 0.2;
+        let hidden = all.iter().enumerate().map(|(i, p)| {
+            let faces = faces.iter().filter(|f| near(middle(p), **f, 0.42)).count();
+            faces + all[..i].iter().filter(|o| near(middle(p), middle(o), 0.34)).count()
+        });
+        hidden.sum::<usize>() as f32 * 100.0 + shot.away
     };
     let mut all = finds.to_vec();
     while all.len() > count {
-        // Without which one can the eye come closest?
         let without = |i: usize| all.iter().enumerate().filter(|(k, _)| *k != i).map(|p| *p.1).collect::<Vec<_>>();
-        let best = (0..all.len()).map(without).min_by(|a, b| fit(a).away.total_cmp(&fit(b).away));
+        let best = (0..all.len()).map(without).min_by(|a, b| cost(a).total_cmp(&cost(b)));
         all = best.unwrap_or_default();
     }
     (fit(&all), all)
@@ -89,9 +100,9 @@ fn asked(
         finds.extend(places(&here, 8).into_iter().map(|p| (p, 1.0)));
     }
     let shape = running.shape;
-    let (second, who) = running.roles.taker();
-    let head = here.spot(second).translation + Vec3::Y * tall(who);
-    let (shot, finds) = frame(here.shot("wide")[usize::from(shape > 1.2)], &finds, head, among.len(), shape);
+    let face = |(second, who): (bool, Who)| here.stand(second, who).translation + Vec3::Y * (tall(who) - 0.34);
+    let faces: Vec<Vec3> = running.roles.all().into_iter().map(face).collect();
+    let (shot, finds) = frame(here.shot("wide")[usize::from(shape > 1.2)], &finds, &faces, among.len(), shape);
     gaze.want = [shot; 2];
     let eye = shot.eye();
     let near = finds.iter().map(|p| p.0.distance(eye)).fold(f32::MAX, f32::min);
@@ -108,7 +119,7 @@ fn asked(
             OfTask,
             Prop,
             Thing(n),
-            Touchable { row: usize::from(at.z > 0.0), ..Touchable::new(n, 0.15 * size) },
+            Touchable { row: usize::from(at.z > 0.0), scale: size, ..Touchable::new(n, 0.15 * size) },
             Flies::down(to, 0.1 + n as f32 * 0.09),
         ));
     }
@@ -189,7 +200,7 @@ mod tests {
         let here = Here::at("harbour");
         for shape in [0.44, 0.46, 1.6] {
             let shot = here.shot("wide")[usize::from(shape > 1.2)];
-            let (near, seen) = frame(shot, &here.finds(), Vec3::Y, 8, shape);
+            let (near, seen) = frame(shot, &here.finds(), &[Vec3::Y], 8, shape);
             assert_eq!(seen.len(), 8);
             assert!(seen.iter().all(|p| near.sees(p.0, shape).is_some_and(|s| s.x.abs() < 0.9)), "{shape}: {near:?}");
         }

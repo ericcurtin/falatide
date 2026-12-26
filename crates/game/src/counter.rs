@@ -99,11 +99,15 @@ fn asked(
     let edge = [here.tray() + Vec3::new(0.40, 0.0, 0.22), here.tray() + Vec3::new(-0.20, 0.0, 0.22)];
     let all: Vec<Vec3> = spots.iter().chain(&edge).copied().collect();
     gaze.want = table::shot(&here, &running.roles.all(), running.shape, &all, Vec2::new(0.24, 0.40));
+    if shelf.len() > 4 {
+        table::step(&mut commands, &toys, &here);
+    }
     for (n, (word, at)) in shelf.iter().zip(&spots).enumerate() {
         let to = Transform::from_translation(*at)
             .with_rotation(Quat::from_rotation_y((n as f32 * 2.4).sin() * 0.3))
             .with_scale(Vec3::splat(LARGE));
-        let touch = Touchable { row: usize::from(n >= shelf.len() / 2), ..Touchable::new(n, 0.15 * LARGE) };
+        let touch =
+            Touchable { row: usize::from(n >= shelf.len() / 2), scale: LARGE, ..Touchable::new(n, 0.15 * LARGE) };
         let e = toys
             .word(&mut commands, &word.id, to)
             .with_child(toys.shadow())

@@ -63,7 +63,10 @@ pub fn places(here: &Here, count: usize) -> Vec<Vec3> {
     let count = count.min(8);
     match count {
         0..=4 => row(false, count),
-        _ => [row(true, count / 2), row(false, count - count / 2)].concat(),
+        _ => {
+            let behind = row(true, count / 2).into_iter().map(|p| p + Vec3::Y * STEP);
+            behind.chain(row(false, count - count / 2)).collect()
+        }
     }
 }
 
@@ -76,15 +79,15 @@ pub fn shot(here: &Here, people: &[(bool, Who)], shape: f32, spots: &[Vec3], siz
     let wide = usize::from(shape > 1.2);
     let mut all: Vec<Vec3> = spots
         .iter()
-        .flat_map(|s| [Vec3::X * -size.x, Vec3::X * size.x, Vec3::Y * size.y].map(|aside| *s + aside))
+        .flat_map(|s| // To the sides, up, and to the front, where its name is.
+            [Vec3::X * -size.x, Vec3::X * size.x, Vec3::Y * size.y, Vec3::Z * 0.24].map(|aside| *s + aside))
         .collect();
     for (second, who) in people {
-        let head = here.spot(*second).translation + Vec3::Y * (tall(*who) + 0.04);
+        let head = here.stand(*second, *who).translation + Vec3::Y * (tall(*who) + 0.04);
         all.extend([head - Vec3::X * 0.30, head + Vec3::X * 0.30]);
     }
     let own = here.shot("table")[wide];
-    // Under a roof only the place itself knows from how high the faces can be seen.
-    let steep = if here.is_roofed() { own.pitch } else { own.pitch.max(STEEP[wide]) };
+    let steep = here.steepest().map_or(own.pitch.max(STEEP[wide]), |most| most.min(STEEP[wide]));
     [Shot { pitch: steep, yaw: 0.0, ..own }.fit(&all, shape); 2]
 }
 
@@ -93,8 +96,22 @@ pub const LARGE: f32 = 1.45;
 
 /// Four larger places in two rows of two.
 pub fn four(here: &Here) -> [Vec3; 4] {
-    [(0, 3, 0.18, -0.10), (0, 3, 0.82, -0.10), (4, 7, 0.18, 0.22), (4, 7, 0.82, 0.22)]
-        .map(|(a, b, k, deep)| here.slot(a).lerp(here.slot(b), k) + Vec3::Z * deep)
+    [(0, 3, 0.18, STEP, -0.02), (0, 3, 0.82, STEP, -0.02), (4, 7, 0.18, 0.0, 0.18), (4, 7, 0.82, 0.0, 0.18)]
+        .map(|(a, b, k, up, deep)| here.slot(a).lerp(here.slot(b), k) + Vec3::new(0.0, up, deep))
+}
+
+/// How much higher the row behind stands.
+const STEP: f32 = 0.25;
+
+/// A step for the row behind, so that nothing hides behind something else.
+pub fn step(commands: &mut Commands, toys: &Toys, here: &Here) {
+    let (a, b) = (here.slot(0), here.slot(3));
+    for i in 0..3 {
+        let at = a.lerp(b, i as f32 / 2.0 * 0.96 + 0.02) + Vec3::Z * (i as f32 * 1.7).sin() * 0.008;
+        // A plank that is as thick as a box.
+        let to = Transform::from_translation(at).with_scale(Vec3::new(1.01, STEP / 0.04, 1.75));
+        toys.piece(commands, "plank", to).insert((OfTask, Prop, Flies::down(to, 0.0)));
+    }
 }
 
 /// Once the outcome has been seen the things go, before the next ones come.

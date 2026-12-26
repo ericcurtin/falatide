@@ -169,6 +169,11 @@ pub fn spots(here: &Here) -> [Vec3; 4] {
     [behind - aside, behind + aside, front - aside, front + aside]
 }
 
+/// Turns once round where it stands.
+pub fn turns_round(at: Transform) -> Flies {
+    Flies { long: 0.45, high: 0.10, turns: 1.0, ..Flies::new(at, at) }
+}
+
 /// Falls on its back, foot first.
 pub fn falls(at: Transform) -> Flies {
     let to = at.with_rotation(Quat::from_rotation_x(-1.45));

@@ -893,10 +893,12 @@ fn run(
     if r.exercise != Exercise::None {
         commands.trigger(Asked(r.exercise));
     } else {
-        gaze.want = here.talk(&r.roles.all(), r.shape);
+        let mut shown = None;
         if let Some(Moment::Meet(Meet::Word { word, .. })) = r.play.as_ref().map(Play::now) {
+            shown = word.drawn.then(|| here.show());
             commands.trigger(Met(word));
         }
+        gaze.want = here.talk(&r.roles.all(), shown, r.shape);
     }
     // The game may be closed at any time.
     book.save.round = r.play.clone();
@@ -930,7 +932,7 @@ fn ask(
 /// One speaks to the player, and the other one looks at who speaks.
 fn speaks(people: &mut Query<&mut Person>, here: &Here, roles: Roles, mood: Mood) {
     let (second, who) = roles.taker();
-    let face = here.spot(second).translation + Vec3::Y * tall(who) * 0.75;
+    let face = here.stand(second, who).translation + Vec3::Y * tall(who) * 0.75;
     for mut p in people.iter_mut() {
         p.speaks = roles.voice == Some(p.who);
         p.look = (roles.voice.is_some() && !p.speaks).then_some(face);
@@ -1189,7 +1191,7 @@ fn bubble(
     let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
     // Heads with their hats, which nothing may cover.
     let head = |p: &Person| {
-        let at = here.spot(p.second).translation + Vec3::Y * (tall(p.who) - 0.26);
+        let at = here.stand(p.second, p.who).translation + Vec3::Y * (tall(p.who) - 0.26);
         covers(at, Vec2::new(0.24, 0.29), eye, w.size(), ui.0)
     };
     let heads: Vec<Rect> = people.iter().filter_map(head).collect();

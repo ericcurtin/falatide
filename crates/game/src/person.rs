@@ -3,7 +3,9 @@
 
 use crate::{
     camera::Eye,
+    paint::Paints,
     stage::{Here, Local, Shadow, host, person_files, spring},
+    things::Blocks,
     voice::Speech,
 };
 use bevy::{
@@ -197,9 +199,10 @@ fn change(
     here: Res<Here>,
     gltfs: Res<Assets<Gltf>>,
     server: Res<AssetServer>,
-    shadow: Res<Shadow>,
+    (shadow, blocks, paints): (Res<Shadow>, Res<Blocks>, Option<Res<Paints>>),
     mut people: Query<&mut Person>,
 ) {
+    let Some(paints) = paints else { return };
     for (i, want) in cast.want.into_iter().enumerate() {
         let second = i == 1;
         let mut free = true;
@@ -211,7 +214,7 @@ fn change(
                 p.walk = Some(Walk { t: 0.0, away: true, from: None });
             }
             // The next one waits until the first has made room.
-            free &= p.walk.is_none_or(|w| w.away && w.t > STEPS * 0.4);
+            free &= p.walk.is_none_or(|w| w.away && w.t > STEPS * 0.8);
         }
         let Some(who) = want.filter(|_| free) else { continue };
         let file = cast.files.entry(who).or_insert_with(|| Files::new(&server, who, here.place)).now.clone();
@@ -220,10 +223,18 @@ fn change(
         }
         let Some(scene) = gltfs.get(&file).and_then(|g| g.default_scene.clone()) else { continue };
         let walks = !cast.still[i];
-        let at = if walks { here.spot(second).with_scale(Vec3::splat(0.001)) } else { here.spot(second) };
+        let at = here.stand(second, who);
+        let at = if walks { at.with_scale(Vec3::splat(0.001)) } else { at };
         commands
             .spawn((Local, Person::new(who, second, file, walks), WorldAssetRoot(scene), at, Visibility::default()))
-            .with_child(shadow.under(0.62, 0.46));
+            .with_child(shadow.under(0.62, 0.46))
+            .with_children(|p| {
+                let high = here.crate_for(second, who);
+                if high > 0.0 {
+                    let stool = Transform::from_xyz(0.0, -high, 0.0).with_scale(Vec3::new(1.0, high, 1.0));
+                    p.spawn((Mesh3d(blocks.stool.clone()), MeshMaterial3d(paints.alive.clone()), stool));
+                }
+            });
         cast.still[i] = false;
     }
 }
@@ -237,7 +248,7 @@ fn walk(
 ) {
     let dt = time.delta_secs();
     for (e, mut p, mut place) in &mut people {
-        let home = here.spot(p.second);
+        let home = here.stand(p.second, p.who);
         // Each comes from their own side, away from the other one.
         let side = (home.translation.x - here.spot(!p.second).translation.x).signum();
         if p.walk.is_none() && place.translation.distance(home.translation) > 0.05 {
