@@ -11,10 +11,10 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-opus-decoder = "0.1.1"
 serde.workspace = true
 serde_json.workspace = true
 postcard.workspace = true
+ropus = "0.14"
 
 [build-dependencies]
 postcard.workspace = true

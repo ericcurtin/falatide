@@ -65,8 +65,12 @@ pub fn pack(dir: &Path) -> Result {
         let minutes = clips.values().map(|c| f64::from(c.samples)).sum::<f64>() / f64::from(RATE) / 60.0;
         let size = bytes.len();
         println!("{}: {} clips, {minutes:.1} minutes, {size} bytes", lang.key(), clips.len());
-        if !missing.is_empty() {
-            println!("{}: {} not recorded: {}", lang.key(), missing.len(), missing.join(" "));
+        let list = file(lang).with_extension("missing.txt");
+        if missing.is_empty() {
+            let _ = std::fs::remove_file(&list);
+        } else {
+            println!("{}: {} clips not recorded, see {}", lang.key(), missing.len(), list.display());
+            write(&list, (missing.join("\n") + "\n").as_bytes())?;
         }
         write(&file(lang), &bytes)?;
         let voices = Voices::open(bytes.leak()).ok_or("the new pack does not open")?;

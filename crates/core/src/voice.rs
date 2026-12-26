@@ -6,7 +6,7 @@
 //! and u16 pre-skip, both at 24 kHz. A clip is Opus packets, each led by its u16 length. Numbers are little-endian.
 
 use crate::Lang;
-use opus_decoder::OpusDecoder;
+use ropus::{Channels, DecodeMode, Decoder};
 use std::{collections::HashMap, sync::OnceLock};
 
 /// Samples a second in every decoded clip.
@@ -60,7 +60,7 @@ impl Voices {
     /// The clip as 24 kHz mono, or `None` when there is none or it is damaged.
     pub fn clip(&self, id: &str, slow: bool) -> Option<Vec<i16>> {
         let clip = if slow { self.clips.get(format!("{id}~").as_str()) } else { self.clips.get(id) }?;
-        let mut decoder = OpusDecoder::new(RATE, 1).ok()?;
+        let mut decoder = Decoder::new(RATE, Channels::Mono).ok()?;
         let mut pcm = Vec::new();
         let mut frame = [0; LONGEST];
         let mut rest = clip.packets;
@@ -72,7 +72,7 @@ impl Voices {
             if packet.is_empty() {
                 return None;
             }
-            let samples = decoder.decode(packet, &mut frame, false).ok()?;
+            let samples = decoder.decode(packet, &mut frame, DecodeMode::Normal).ok()?;
             pcm.extend_from_slice(frame.get(..samples)?);
         }
         let end = clip.skip.checked_add(clip.samples)?;
@@ -84,4 +84,79 @@ fn take<const N: usize>(from: &mut &[u8]) -> Option<[u8; N]> {
     let (head, rest) = from.split_first_chunk()?;
     *from = rest;
     Some(*head)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A 500 Hz tone of 120 ms: three packets, 156 samples of pre-skip.
+    const TONE: [&[u8]; 3] = [
+        &[
+            24, 225, 39, 107, 147, 234, 152, 96, 95, 230, 44, 99, 249, 114, 106, 47, 173, 132, 136, 161, 220, 194, 150,
+            31, 40, 248, 159, 227, 87, 101, 2, 220, 224, 44, 63, 43, 77, 18, 218, 42, 0, 207, 106, 148, 224, 199, 45,
+            15, 221, 107, 5, 59, 214, 44, 30, 36, 141, 200, 93, 56, 57, 185, 201, 6,
+        ],
+        &[
+            24, 233, 242, 30, 66, 29, 62, 200, 164, 182, 28, 220, 35, 248, 153, 49, 144, 196, 202, 56, 224, 160, 131,
+            243, 54, 71, 90, 196, 154, 197, 151, 230, 170, 9, 67, 145, 128, 23, 192, 4, 33, 243, 206, 187, 152, 29,
+            213, 132, 165, 203, 223, 116, 10, 32,
+        ],
+        &[
+            8, 167, 115, 10, 249, 238, 153, 200, 25, 163, 43, 221, 30, 240, 195, 106, 115, 246, 95, 129, 243, 219, 111,
+            48, 255, 144, 46, 144, 251, 217, 33, 104, 14, 67, 234, 71, 162, 130, 200,
+        ],
+    ];
+
+    fn tiny_pack() -> Vec<u8> {
+        let tone: Vec<u8> = TONE.iter().flat_map(|p| [&(p.len() as u16).to_le_bytes()[..], p].concat()).collect();
+        let mut out = MAGIC.to_vec();
+        out.extend(2u32.to_le_bytes());
+        for (key, samples) in [("tone", 2_880u32), ("tone~", 1_000)] {
+            out.push(key.len() as u8);
+            out.extend(key.as_bytes());
+            out.extend([0, tone.len() as u32, samples].map(u32::to_le_bytes).concat());
+            out.extend(156u16.to_le_bytes());
+        }
+        out.extend(tone);
+        out
+    }
+
+    #[test]
+    fn a_clip_decodes_to_its_sound() {
+        let voices = Voices::open(tiny_pack().leak()).unwrap();
+        let tone = voices.clip("tone", false).unwrap();
+        assert_eq!(tone.len(), 2_880);
+        assert_eq!(voices.clip("tone", true).unwrap(), tone[..1_000]);
+        let middle = &tone[480..2_400];
+        let rises = middle.windows(2).filter(|w| w[0] < 0 && w[1] >= 0).count();
+        assert!((38..=42).contains(&rises), "{rises} waves in 80 ms of 500 Hz");
+        assert!(middle.iter().any(|s| *s > 12_000));
+        assert!(voices.has("tone") && !voices.has("bell") && voices.clip("bell", false).is_none());
+    }
+
+    #[test]
+    fn a_damaged_pack_never_panics() {
+        let pack = tiny_pack();
+        for n in 0..pack.len() {
+            assert!(Voices::open(pack[..n].to_vec().leak()).is_none(), "cut at {n}");
+        }
+        for at in 0..pack.len() {
+            for value in [0, 1, 127, 128, 255] {
+                let mut bad = pack.clone();
+                bad[at] = value;
+                if let Some(voices) = Voices::open(bad.leak()) {
+                    voices.clip("tone", false);
+                    voices.clip("tone", true);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn packs_in_the_program_open() {
+        for lang in Lang::ALL {
+            assert_eq!(pack(lang).is_some(), embedded(lang).is_some(), "{}", lang.key());
+        }
+    }
 }
