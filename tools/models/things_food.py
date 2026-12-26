@@ -43,10 +43,33 @@ def tea(g):
 
 @thing("water")
 def water(g):
-    g.lathe([(0.0, 0.0), (0.40, 0.0), (0.42, 0.03), (0.34, 0.055), (0.30, 0.035), (0, 0.04)], WATER, n=18, caps=False, kind=GLASS)
-    g.lathe([(0, 0.03), (0.16, 0.06), (0.27, 0.17), (0.30, 0.30), (0.25, 0.46), (0.15, 0.64), (0.06, 0.80), (0, 0.92)], "#58B6E0", n=18, caps=False, kind=GLASS)
-    g.ball(0.36, -0.10, 0.09, 0.055, "#58B6E0", kind=GLASS, n=8, rings=5, rough=0)
-    g.ball(-0.36, 0.05, 0.075, 0.04, "#58B6E0", kind=GLASS, n=7, rings=4, rough=0)
+    """A glass jug, full. The glass of water is another word."""
+    side = [(0.21, 0), (0.27, 0.025), (0.325, 0.14), (0.335, 0.27), (0.30, 0.42), (0.255, 0.545), (0.250, 0.56), (0.232, 0.66), (0.24, 0.75), (0.285, 0.87)]
+    first = len(g.v)
+    with g.firm():
+        g.lathe(side + [(0.262, 0.878), (0.215, 0.75), (0.21, 0.665)], ICE, n=24, caps=False, whole=True, kind=GLASS)
+        g.lathe([(0.225, 0.660), (0.10, 0.668), (0, 0.668)], "#8FD8F2", n=18, caps=False, kind=GLASS)
+    deep, light, pale = lin("#1F7FC4"), lin("#58C0EC"), lin("#BFE3EA")
+
+    def paint(v, c):
+        up = v[:, 2:3]
+        full = deep + (light - deep) * np.clip((up - 0.02) / 0.50, 0, 1) ** 1.2
+        # Light that comes through the water gathers on the side away from the sun.
+        full = full + (lin("#7FE0F0") - full) * np.clip(v[:, 0:1] / 0.33 - 0.25, 0, 1) * 0.8 * np.clip(1 - np.abs(up - 0.22) / 0.25, 0, 1)
+        return np.where(up < 0.025, pale * 0.75, np.where(up < 0.553, full, pale))
+    g.shaded(first, lambda v, c: paint(v, c) if len(v) > 100 else c)
+    # The lip is drawn out to the left.
+    v = g.v[first]
+    left = np.clip(-v[:, 0] / np.maximum(np.hypot(v[:, 0], v[:, 1]), 1e-6), 0, 1) ** 10 * np.clip((v[:, 2] - 0.70) / 0.17, 0, 1)
+    v[:, 0] -= 0.14 * left
+    v[:, 2] += 0.035 * left
+    g.rod(smooth([(0.25, 0, 0.77), (0.40, 0, 0.80), (0.50, 0, 0.66), (0.46, 0, 0.44), (0.31, 0, 0.28)], 11), 0.036, "#C3E4EA", n=7, kind=GLASS)
+    g.gleam(side, -38, 17, 0.09, 0.53)
+    g.gleam(side, -20, 6, 0.20, 0.46)
+    g.gleam(side, 42, 7, 0.10, 0.34, "#C9F2FA")
+    for x, y, r in ((-0.33, -0.27, 0.060), (-0.20, -0.37, 0.038)):
+        g.ball(x, y, r * 0.45, (r, r, r * 0.62), "#4DB4E4", kind=GLASS, n=9, rings=5, rough=0)
+        g.ball(x - r * 0.3, y - r * 0.35, r * 0.93, (r * 0.26, r * 0.2, r * 0.13), WHITE, n=5, rings=3, rough=0)
 
 
 @thing("milk")
@@ -215,13 +238,20 @@ def cup(g):
 def glass(g):
     """A fluted tumbler, as every bar has it."""
     first = len(g.c)
+    side = [(0.225, 0), (0.248, 0.02), (0.258, 0.09), (0.30, 0.60), (0.312, 0.74)]
     with g.firm():
-        tumbler(g, 0.31, 0.74)
-    # Light and shade from flute to flute on the lower part.
-    v, c = g.v[first], g.c[first]
-    turn = np.round(np.arctan2(v[:, 1], v[:, 0]) / (2 * PI) * 24).astype(int) % 2
-    low = np.clip((0.66 - v[:, 2]) / 0.05, 0, 1) * (v[:, 2] > 0.01)
-    g.c[first] = c * (1 - (0.42 * turn * low)[:, None] * (1 - lin("#8FC4CC")))
+        g.lathe([(0.225, 0), (0.248, 0.02), (0.255, 0.085), (0.262, 0.115), (0.296, 0.56), (0.302, 0.60), (0.312, 0.74)], ICE, n=24, caps=False, whole=True, kind=GLASS)
+        g.lathe([(0.312, 0.74), (0.302, 0.752), (0.288, 0.744)], WHITE, n=24, caps=False, whole=True, kind=GLASS)
+        g.lathe([(0.288, 0.744), (0.245, 0.16), (0, 0.15)], "#8CC3CC", n=24, caps=False, whole=True, kind=GLASS)
+    # Thick, dark glass at the foot, clear glass above, and light and shade from flute to flute.
+    v = g.v[first]
+    up, turn = v[:, 2:3], np.round(np.arctan2(v[:, 1], v[:, 0]) / (2 * PI) * 24).astype(int)[:, None] % 2
+    c = np.where(up < 0.10, lin("#5FAFBC"), lin("#A9DAE0") + (lin("#C3E6EA") - lin("#A9DAE0")) * np.clip((up - 0.1) / 0.6, 0, 1))
+    g.c[first] = np.where((turn == 1) & (up > 0.03) & (up < 0.58), c * lin("#A6D3DA") ** 0.8, c)
+    g.gleam(side, -40, 15, 0.13, 0.69)
+    g.gleam(side, -21, 5, 0.22, 0.60)
+    g.gleam(side, 46, 7, 0.14, 0.52)
+    g.gleam(side, 5, 40, 0.025, 0.075, "#C6EDF2")
 
 
 @thing("glass-of-water")
@@ -408,13 +438,21 @@ def salad(g):
 
 @thing("potato")
 def potato(g):
-    with g.at(-0.02, 0.05, 0.24, ry=0.12, rz=0.2):
-        g.blob((0.44, 0.28, 0.25), "#BE8C54", rings=9, n=15, rough=0.13)
-    for x, z in ((-0.22, 0.32), (0.02, 0.22), (0.20, 0.36), (-0.10, 0.12), (0.26, 0.18)):
-        g.ball(x, -0.21 + 0.18 * x * x, z, (0.032, 0.02, 0.018), "#7A5230", n=6, rings=3, rough=0)
-    with g.at(0.24, -0.27, 0.13, rx=0.35, rz=-0.35):
-        g.blob((0.24, 0.17, 0.13), "#BE8C54", rings=6, n=12, rough=0.05)
-        g.plate(circle(0.205, 14, 0, 0.0, ry=0.115), -0.165, -0.10, "#FFE59A", bev=0.02, hidden=True)
+    first = len(g.v)
+    with g.firm(), g.at(-0.06, 0.07, 0.25, ry=0.14, rz=0.2):
+        g.blob((0.42, 0.28, 0.26), "#B07A3E", rings=9, n=16, rough=0.10)
+    with g.firm(), g.at(0.25, -0.25, 0.165, rz=-0.30):
+        g.blob((0.25, 0.15, 0.165), "#B07A3E", rings=8, n=16, rough=0.03)
+        g.shaded(first, lambda v, c: c + (lin("#D9A862") - c) * np.clip(v[:, 2:3] / 0.5, 0, 1) * 0.55 - 0.10 * c * (np.sin(v[:, 0:1] * 31 + v[:, 2:3] * 23) > 0.55))
+        with g.at(rx=-0.30):
+            g.plate(circle(0.222, 18, 0, 0.0, ry=0.145), -0.165, -0.06, "#FFE07A", bev=0.018)
+            g.plate(circle(0.165, 14, 0, 0.0, ry=0.098), -0.170, -0.16, "#FFF0B0", bev=0.004, hidden=True)
+    # The eyes lie on the skin, wherever that is.
+    v = np.concatenate(g.v[first:first + 1])
+    for x, z in ((-0.32, 0.32), (-0.14, 0.26), (0.04, 0.38), (-0.24, 0.15), (-0.10, 0.42), (0.20, 0.36)):
+        near = v[np.argsort((v[:, 0] - x) ** 2 + (v[:, 2] - z) ** 2 + 9.0 * (v[:, 1] > 0.07))[:4]]
+        px, py, pz = near.mean(0)
+        g.ball(px, py + 0.002, pz, (0.034, 0.024, 0.017), "#6B4420", n=7, rings=4, rough=0)
 
 
 @thing("tomato")
@@ -449,15 +487,31 @@ def ribs(g, x, y, z, r, h, color, k, n=24, deep=0.05, kind=GLAZE, rings=8):
 
 @thing("onion")
 def onion(g):
-    g.lathe([(0, 0.05), (0.12, 0.05), (0.28, 0.14), (0.37, 0.30), (0.34, 0.45), (0.20, 0.57), (0.09, 0.67), (0.06, 0.80), (0.075, 0.90), (0, 0.88)], "#C97F33", n=22, caps=False, kind=GLAZE)
-    for i in range(9):
-        a = 2 * PI * i / 9 + 0.17
-        g.rod([(r * math.cos(a), r * math.sin(a), z) for r, z in ((0.125, 0.05), (0.283, 0.14), (0.372, 0.30), (0.342, 0.45), (0.203, 0.57), (0.092, 0.67))], [0.004, 0.009, 0.011, 0.010, 0.008, 0.004], "#8E4F1C", n=3, caps=False)
-    for i in range(7):
-        a = 2 * PI * i / 7
-        g.rod([(0.05 * math.cos(a), 0.05 * math.sin(a), 0.07), (0.12 * math.cos(a), 0.12 * math.sin(a), 0.0)], [0.014, 0.006], CREAM, n=4)
+    """A whole one and a half, for its rings tell it from every other bulb."""
+    skin, dark, light = lin("#C9752B"), lin("#8A4616"), lin("#EDB062")
+    first = len(g.v)
+    with g.firm(), g.at(-0.10, 0.06, 0):
+        g.lathe([(0, 0.05), (0.12, 0.05), (0.28, 0.13), (0.37, 0.29), (0.35, 0.43), (0.22, 0.56), (0.09, 0.67), (0.055, 0.80), (0.075, 0.91), (0, 0.88)], "#C9752B", n=24, caps=False, whole=True, kind=GLAZE)
+
+    def paint(v, c):
+        turn = np.round(np.arctan2(v[:, 1] - 0.06, v[:, 0] + 0.10) / (2 * PI) * 24).astype(int)
+        k = np.array([0.0, 0.55, 0.12, 0.8, 0.05, 0.4])[turn % 6][:, None]
+        c = skin + (dark - skin) * k
+        c = c + (light - c) * np.clip(1 - np.abs(v[:, 2:3] - 0.36) / 0.16, 0, 1) * 0.35
+        return c + (dark - c) * np.clip((v[:, 2:3] - 0.60) / 0.25, 0, 0.6)
+    g.shaded(first, paint)
+    for i in range(6):
+        a = 2 * PI * i / 6 + 0.2
+        g.rod([(-0.10 + 0.05 * math.cos(a), 0.06 + 0.05 * math.sin(a), 0.07), (-0.10 + 0.12 * math.cos(a), 0.06 + 0.12 * math.sin(a), 0.0)], [0.014, 0.006], CREAM, n=4)
     for i in range(3):
-        g.leaf(0, 0, 0.82, 0.18, 0.07, "#D99A4E", rx=0.35, rz=2.1 * i)
+        g.leaf(-0.10, 0.06, 0.82, 0.18, 0.07, "#D99A4E", rx=0.35, rz=2.1 * i)
+    with g.at(0.27, -0.27, 0.215, rz=0.25):
+        with g.at(rx=PI / 2 - 0.42):
+            r = 0.215
+            g.lathe([(0, -0.17), (0.11, -0.145), (0.185, -0.075), (r, 0.0), (r * 0.965, 0.012)], "#C9752B", n=20, caps=False, kind=GLAZE)
+            rings = [0.965, 0.86, 0.80, 0.66, 0.60, 0.45, 0.39, 0.22, 0.16, 0.0]
+            for i, (a, b) in enumerate(zip(rings, rings[1:])):
+                g.lathe([(r * a, 0.012), (r * b, 0.012)], "#FFF4DC" if i % 2 == 0 else "#A868A4", n=20, caps=False, kind=GLAZE)
 
 
 @thing("apple")

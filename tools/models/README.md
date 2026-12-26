@@ -17,6 +17,7 @@ write to `generated/models`, which is not part of the repository.
 | `puppet.py` | The same for people |
 | `things.py` | `things-1.glb` to `things-8.glb`: every word that can be picked up, one file for a chapter, one node for a word. `pieces.glb`: what the exercises need beside them |
 | `things_*.py` | Used by `things.py`: the shapes they have in common, the things by theme, and `things_thin.py`, which takes away triangles nobody would miss |
+| `lean.py` | Used by `harbour.py` and `people.py`: merges points where place, paint and light map stay the same to the eye, and joins what always moves together. The light maps still fit |
 | `look.py` | Bakes the light and draws previews |
 
 Shapes and colours come from fixed random seeds, so the same scripts give the same models.
@@ -86,7 +87,8 @@ The day map has the sun and the sky, the lamp map only the lamps, in their warm 
 grain, cobbles and finger marks is not in the meshes but in this light.
 
 The sun stands at `(-0.55, 0.62, 0.56)`, the same for every place. A node of `harbour-parts.glb` has its origin
-where the thing turns or stands. The bottle is an empty node with glass, cork, letter and tag below it.
+where the thing turns or stands. The bottle has cork, letter and tag in one mesh and its glass in a node
+below it. A word called water has its shape in a node inside, because every node of that name is painted as the sea.
 
 Faces that none of the points in `EYES` in `harbour.py` can see still throw shadows but are left out of the
 file. Add points there before a camera goes somewhere new, then bake again.

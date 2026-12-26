@@ -4,9 +4,11 @@
     blender -b --factory-startup -P tools/models/harbour.py -- [out=DIR] [samples=N] [size=N] [view=NAME ...]
 """
 import math
+import multiprocessing
 import os
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: E402
@@ -15,9 +17,12 @@ from mathutils import Vector  # noqa: E402
 
 import kit  # noqa: E402
 from kit import BLUE, CHALK, CLAY, CORAL, DEEP, GLASS, GLAZE, LEAF, METAL, NAVY, PLUM, SAND, SEA, SUNNY, TERRA, TIMBER, WOOD, Geo, Mesh, lin, mix  # noqa: E402
+from lean import joined, lean, side  # noqa: E402
 from town import *  # noqa: E402,F403
 
 ZONES = ["quay", "street", "house-a", "house-b", "house-c", "house-d", "huts", "hill", "lighthouse", "props"]
+# What is drawn at once: the same places, but for the lighthouse, which stands on the hill far behind.
+TOGETHER = {**{z: (z,) for z in ZONES if z not in ("hill", "lighthouse")}, "hill": ("hill", "lighthouse")}
 QUAY = 0.5
 BOLLARDS = [(-2.25, 0.2), (1.38, 0.2), (3.2, 0.2), (4.55, -1.9)]
 # Where the camera can go; what never faces it is left out of the file.
@@ -489,6 +494,23 @@ def build_static():
 
 # ---- running -----------------------------------------------------------------------------------
 
+JOBS = []
+
+
+def _lean(k):
+    return lean(*JOBS[k])
+
+
+def moving(parts):
+    """The parts as the game draws them: (name, its meshes, whether it turns). Nothing here needs a limb of its own."""
+    solid = {n: m for n, m, _ in parts if isinstance(m, Mesh)}
+    one = lambda start: [m for n, m in solid.items() if n.startswith(start)]
+    out = [("boat", one("boat"), False), ("tram", one("tram") + one("lamp-"), False), ("bottle", [solid[n] for n in ("bottle-letter", "bottle-cork", "bottle-tag")], True),
+           ("bottle-glass", one("bottle-glass"), True), ("crab", one("crab"), True)]
+    out += [(n, one(n), False) for n in ("gull-1", "gull-2", "sign-1", "sign-2", "sign-3", "flag", "awning", "bunting", "laundry", "smoke", "buoy")]
+    return out
+
+
 def main():
     args = dict(a.split("=", 1) for a in sys.argv[sys.argv.index("--") + 1:]) if "--" in sys.argv else {}
     out = os.path.abspath(args.get("out", "generated/models"))
@@ -515,12 +537,27 @@ def main():
                         still=[m for n, m, _ in solid if n.startswith("lamp-") or n == "tram"])
         lap("light")
     nodes = []
-    for i, name in enumerate(ZONES):
-        faces = [k for k, z in enumerate(static.geo.group) if z == i and static.seen[k]]
+    for name, zones in TOGETHER.items():
+        faces = [k for k, z in enumerate(static.geo.group) if ZONES[z] in zones and static.seen[k]]
         if faces:
-            nodes.append((name, static, faces, None))
-    kit.write_glb(f"{out}/harbour.glb", nodes + [("water", water, None, None)])
-    kit.write_glb(f"{out}/harbour-parts.glb", [(n, m, None, p) for n, m, p in parts])
+            nodes.append((name, static, faces))
+    nodes.append(("water", water, None))
+    todo = [(m, faces, EYES, size) for _, m, faces in nodes]
+    # What moves is lean too, and what always moves together is one part.
+    groups, single = [], []
+    for name, own, turns in moving(parts):
+        groups.append((name, len(own), next(m for n, m, _ in parts if n == "bottle") if name == "bottle" else own[0].pivot))
+        single += [(m, side(m, EYES, turns), EYES, size) for m in own]
+    JOBS.extend(todo + single)
+    with ProcessPoolExecutor(int(args.get("jobs", 6)), multiprocessing.get_context("fork")) as pool:
+        done = list(pool.map(_lean, range(len(JOBS))))
+    print("lean:", ", ".join(f"{m.name if k >= len(nodes) else nodes[k][0]} {n} to {len(m.faces)}" for k, (m, n) in enumerate(done)))
+    kit.write_glb(f"{out}/harbour.glb", [(name, m, None, None) for (name, *_), (m, _) in zip(nodes, done)])
+    rest, whole = [m for m, _ in done[len(nodes):]], []
+    for name, many, pivot in groups:
+        whole.append((name, joined(name, rest[:many], pivot), None, "bottle" if name == "bottle-glass" else None))
+        rest = rest[many:]
+    kit.write_glb(f"{out}/harbour-parts.glb", whole)
     lap("written")
     for view in args.get("view", "").split(","):
         if view:

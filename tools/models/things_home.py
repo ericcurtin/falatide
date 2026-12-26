@@ -79,14 +79,26 @@ def lamp(g):
 def light(g):
     """A bulb: light itself, not the lamp."""
     g.base(0.24, 0.06)
+    side = [(0.115, 0.185), (0.14, 0.27), (0.24, 0.42), (0.285, 0.58), (0.24, 0.74), (0.13, 0.84), (0, 0.87)]
     with g.at(0, 0, 0.05):
         g.lathe([(0.10, 0.0), (0.125, 0.02), (0.11, 0.05), (0.13, 0.075), (0.115, 0.105), (0.13, 0.13), (0.115, 0.16), (0.12, 0.19)], STEEL, n=14, caps=False, kind=METAL)
-        g.lathe([(0.115, 0.185), (0.14, 0.27), (0.24, 0.42), (0.285, 0.58), (0.24, 0.74), (0.13, 0.84), (0, 0.87)], "#FFE27A", n=18, caps=False, kind=GLASS, glow=1.0)
-        g.ball(-0.12, -0.215, 0.66, (0.04, 0.02, 0.075), WHITE, n=7, rings=4, rough=0, ry=0.4, glow=1.0)
+        first = len(g.v)
+        with g.firm():
+            g.lathe(side, "#FFE27A", n=20, caps=False, whole=True, kind=GLASS, glow=1.0)
+        # Brightest round the wire, amber towards the edge.
+        v = g.v[first]
+        near = np.exp(-(np.hypot(v[:, 0], v[:, 2] - 0.05 - 0.55) / 0.20) ** 2)[:, None] * (v[:, 1:2] < 0.05)
+        g.c[first] = lin("#F5A623") + (lin("#FFF6C0") - lin("#F5A623")) * near
+        z = [0.20, 0.36, 0.50, 0.60, 0.50, 0.60, 0.50, 0.60, 0.50, 0.36, 0.20]
+        x = [-0.045, -0.07, -0.105, -0.07, -0.035, 0.0, 0.035, 0.07, 0.105, 0.07, 0.045]
+        r = np.interp(z, [q[1] for q in side], [q[0] for q in side])
+        with g.firm():
+            g.rod([(a, -math.sqrt(q * q - a * a) - 0.002, b) for a, b, q in zip(x, z, r)], 0.012, "#D9541E", n=4, glow=1.0)
+        g.gleam(side, -42, 20, 0.46, 0.76, glow=0.6)
         for i in range(7):
             a = PI * i / 6
-            r0, r1 = 0.36, 0.47
-            g.rod([(r0 * math.cos(a), 0, 0.58 + r0 * math.sin(a)), (r1 * math.cos(a), 0, 0.58 + r1 * math.sin(a))], [0.020, 0.030], SUNNY, n=6, glow=1.0)
+            r0, r1 = 0.36, 0.49
+            g.rod([(r0 * math.cos(a), 0, 0.58 + r0 * math.sin(a)), (r1 * math.cos(a), 0, 0.58 + r1 * math.sin(a))], [0.022, 0.034], SUNNY, n=6, glow=1.0)
 
 
 @thing("candle")
@@ -103,22 +115,31 @@ def candle(g):
 
 @thing("lantern")
 def lantern(g):
-    """A festival lantern of paper, on its string."""
+    """A festival lantern of paper, on its string, with its light on."""
     g.base(0.24, 0.05)
-    g.rod(smooth([(0.22, 0.05, 0.04), (0.33, 0.06, 0.45), (0.26, 0.03, 0.90), (0.05, 0, 0.99), (0, 0, 0.95)], 11), 0.022, TIMBER, n=6)
-    g.rod([(0, 0, 0.96), (0, 0, 0.84)], 0.009, INK, n=4)
-    k = 9
-    prof = []
-    for i in range(k * 2 + 1):
-        t = i / (k * 2)
-        r = 0.10 + 0.19 * math.sin(PI * (0.06 + 0.88 * t)) ** 0.7
-        prof.append((r - (0.016 if i % 2 else 0), 0.28 + 0.52 * t))
-    g.lathe(prof, CORAL, n=18, caps=False, glow=0.8)
-    for z in (0.255, 0.79):
-        g.lathe([(0.11, z), (0.125, z + 0.01), (0.125, z + 0.04), (0.10, z + 0.05), (0, z + 0.05)], SUNNY, n=12, caps=False)
-    g.deck(circle(0.11, 12), 0.25, 0.262, SUNNY)
-    g.rod([(0, 0, 0.255), (0, 0, 0.19)], 0.012, SUNNY, n=5)
-    g.cone(0, 0, 0.09, 0.040, 0.11, SUNNY, n=8, tip=0.018)
+    g.rod(smooth([(0.22, 0.05, 0.04), (0.35, 0.06, 0.45), (0.27, 0.03, 0.92), (0.05, 0, 1.01), (0, 0, 0.97)], 11), 0.022, TIMBER, n=6)
+    g.rod([(0, 0, 0.98), (0, 0, 0.86)], 0.009, INK, n=4)
+    first = len(g.v)
+    with g.firm():
+        k = 7
+        for i in range(k):
+            # Paper between two hoops, each a little full.
+            z = [0.28 + 0.54 * (i + t) / k for t in (0, 0.5, 1)]
+            r = [0.11 + 0.20 * math.sin(PI * (0.05 + 0.90 * (i + t) / k)) ** 0.7 for t in (0, 0.5, 1)]
+            g.lathe([(r[0] - 0.010, z[0]), (r[1] + 0.010, z[1]), (r[2] - 0.010, z[2])], CORAL, n=18, caps=False, whole=True, glow=0.8)
+    mid, low = lin("#FF9A4A"), lin("#E2432F")
+
+    def paint(v, c):
+        k = np.exp(-((v[:, 2:3] - 0.55) / 0.13) ** 2)
+        c = low + (mid - low) * k
+        rib = np.abs((v[:, 2:3] - 0.28) / 0.54 * 7 % 1 - 0.5) > 0.4
+        return np.where(rib, c * lin("#E8A890"), c)
+    g.shaded(first, paint)
+    for z in (0.245, 0.80):
+        g.lathe([(0.115, z), (0.135, z + 0.01), (0.135, z + 0.045), (0.10, z + 0.055), (0, z + 0.055)], INK, n=14, caps=False)
+    g.deck(circle(0.12, 12), 0.24, 0.252, INK)
+    g.ball(0, 0, 0.215, 0.030, SUNNY, n=7, rings=4, rough=0)
+    g.cone(0, 0, 0.075, 0.048, 0.125, CORAL, n=8, tip=0.018)
 
 
 @thing("matches")
@@ -264,10 +285,16 @@ def mirror(g):
         with g.facing(0, 0, 0.40):
             with g.at(s=(0.78, 1, 1)):
                 g.lathe([(0.36, -0.03), (0.40, -0.01), (0.40, 0.03), (0.36, 0.055), (0.325, 0.03)], SUNNY, n=24, caps=False, kind=METAL)
-                g.lathe([(0.33, 0.022), (0, 0.022)], "#A7D4E0", n=24, caps=False, kind=GLASS)
+                first = len(g.v)
+                with g.firm():
+                    g.lathe([(0.33, 0.022), (0.22, 0.022), (0.11, 0.022), (0, 0.022)], "#A7D4E0", n=24, caps=False, whole=True, kind=GLASS)
+                # The sky above and the room below, as a mirror has them.
+                v = g.v[first]
+                k = np.clip((v[:, 2:3] - v[:, 2].min()) / np.ptp(v[:, 2]) + 0.35 * v[:, 0:1], 0, 1)
+                g.c[first] = lin("#3F86B8") + (lin("#C6EEF6") - lin("#3F86B8")) * k ** 1.3
                 g.lathe([(0.37, -0.03), (0, -0.03)], TIMBER, n=16, caps=False)
-        for x, z, h in ((-0.09, 0.44, 0.20), (0.0, 0.38, 0.30)):
-            g.plate([(x - 0.075, z - h / 2), (x - 0.03, z - h / 2), (x + 0.095, z + h / 2), (x + 0.05, z + h / 2)], -0.032, -0.02, WHITE, bev=0.003, hidden=True, kind=GLASS)
+        for x, z, h in ((-0.115, 0.46, 0.20), (0.0, 0.40, 0.40)):
+            g.plate([(x - h * 0.33, z - h / 2), (x - h * 0.33 + (0.035 if h < 0.3 else 0.085), z - h / 2), (x + h * 0.33 + (0.035 if h < 0.3 else 0.085), z + h / 2), (x + h * 0.33, z + h / 2)], -0.032, -0.02, WHITE, bev=0.003, hidden=True, kind=GLASS)
         g.ball(0, 0, 0.83, (0.06, 0.03, 0.05), SUNNY, n=8, rings=5, rough=0, kind=METAL)
         for s in (-1, 1):
             g.ball(s * 0.08, 0, 0.80, (0.055, 0.025, 0.035), SUNNY, n=8, rings=4, rough=0, kind=METAL)
@@ -439,7 +466,7 @@ def ladder(g):
 def rope(g):
     """A coil of two twisted strands, tied, with its end in front."""
     def strand(points, r, n=6, closed=False):
-        """A tube whose two colours wind round it."""
+        """Two strands wound round each other: the points turn on from ring to ring, and every third lies in the groove."""
         p = np.array(points)
         m = len(p)
         ahead = np.roll(p, -1, 0) - np.roll(p, 1, 0)
@@ -449,21 +476,21 @@ def rope(g):
         side = np.cross(ahead, (0, 0, 1.0))
         side /= np.maximum(np.linalg.norm(side, axis=1), 1e-6)[:, None]
         over = np.cross(side, ahead)
-        v = []
+        v, c = [], []
         for i in range(m):
             for j in range(n):
-                a = 2 * PI * (j + 0.5 * (i % 2)) / n
-                v.append(p[i] + r * (side[i] * math.cos(a) + over[i] * math.sin(a)))
-        for k, c in enumerate(("#DDB274", "#B98645")):
-            f = []
-            for i in range(m if closed else m - 1):
-                for j in range(n):
-                    if (j - (i + 1) // 2) % 3 // 2 != k:
-                        continue
-                    o, q = i * n, (i + 1) % m * n
-                    a, b = j, (j + 1) % n
-                    f += [[o + a, q + a, o + b], [o + b, q + a, q + b]] if i % 2 == 0 else [[o + a, q + b, o + b], [o + a, q + a, q + b]]
-            g.add(v, f, c)
+                a = 2 * PI * (j + 0.5 * i) / n
+                groove = j % 3 == 0
+                v.append(p[i] + r * (0.80 if groove else 1.10) * (side[i] * math.cos(a) + over[i] * math.sin(a)))
+                c.append(lin("#8A5A28" if groove else "#E9C383"))
+        f = []
+        for i in range(m if closed else m - 1):
+            # Round a closed loop the points have turned by half of its rings.
+            o, q, on = i * n, (i + 1) % m * n, m // 2 if closed and i == m - 1 else 0
+            for j in range(n):
+                a, b, d, e = o + j, o + (j + 1) % n, q + (j + on) % n, q + (j + 1 + on) % n
+                f += [[a, d, b], [b, d, e]]
+        g.add(v, f, np.array(c))
     with g.firm():
         for i, (z, r) in enumerate(((0.065, 0.42), (0.180, 0.40), (0.295, 0.415))):
             strand([(r * math.cos(a), r * math.sin(a) * 0.92, z) for a in np.linspace(0.3 * i, 2 * PI + 0.3 * i, 19)[:-1]], 0.066, closed=True)

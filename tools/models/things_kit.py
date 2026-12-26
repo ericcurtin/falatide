@@ -185,6 +185,31 @@ class Thing(Geo):
         with self.at(x, y, z):
             self.lathe([(r, 0), (tip, h)], color, n=n, **kw)
 
+    # Paint and light
+
+    def shaded(self, first, paint):
+        """Paints all points drawn since `first` anew: paint(points, colours) gives the colours."""
+        for i in range(first, len(self.v)):
+            self.c[i] = np.clip(paint(self.v[i], self.c[i]), 0, 1)
+
+    def gleam(self, profile, turn, wide, low, high, color=WHITE, out=0.009, glow=0.0):
+        """Light on the side of something turned, as a painter puts it: a stroke that is thin at both ends.
+        turn: degrees, 0 is the front, less is further left."""
+        r, z = (np.array(q, float) for q in zip(*profile))
+        up = np.linspace(0, 1, 7)
+        v = []
+        for t in up:
+            h = low + (high - low) * t
+            half = math.radians(wide) / 2 * math.sin(PI * (0.06 + 0.88 * t)) ** 0.6
+            for a in (-half, 0, half):
+                q = math.radians(turn - 90) + a
+                d = float(np.interp(h, z, r)) + out
+                v.append((d * math.cos(q), d * math.sin(q), h))
+        f = [[i * 3 + j, i * 3 + j + 1, i * 3 + j + 4, i * 3 + j + 3] for i in range(6) for j in range(2)]
+        a = math.radians(turn)
+        with self.firm():
+            self.add(v, f, color, kind=GLASS, glow=glow, face=(math.sin(a), -math.cos(a), 0))
+
     # Pieces that come back
 
     def leaf(self, x, y, z, long, wide, color=GREEN, rx=0, ry=0, rz=0, **kw):

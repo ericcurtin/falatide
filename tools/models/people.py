@@ -15,6 +15,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from acting import *  # noqa: E402,F403
+from lean import shrink  # noqa: E402
 from parts import *  # noqa: E402,F403
 from puppet import *  # noqa: E402,F403
 from wardrobe import *  # noqa: E402,F403
@@ -543,6 +544,33 @@ def worn(mesh):
     return mesh
 
 
+# Triangles of a person on a phone.
+MOST = 4000
+
+
+def slim(mesh, most=MOST):
+    """Takes away the few triangles above `most` where nobody misses them: every bend and every face stays as it is."""
+    pos, tri = mesh['pos'], mesh['tri']
+    _, spot = np.unique(np.round(pos, 5), axis=0, return_inverse=True)
+    spot = spot.ravel()
+    place = np.zeros((spot.max() + 1, 3))
+    place[spot] = pos
+    held = np.zeros((len(pos), mesh['joints'].max() + 1))
+    np.add.at(held, (np.arange(len(pos))[:, None], mesh['joints']), mesh['weights'])
+    moved = np.concatenate([d for d, _ in mesh['morph'].values()], 1)
+    said = np.column_stack([mesh['col'], mesh['ao'], mesh['kind'], mesh['glow'], mesh['nor'], held, moved])
+    far = np.array([0.03] * 3 + [0.08, 0.05, 0.04] + [0.25] * 3 + [0.08] * held.shape[1] + [0.0008] * moved.shape[1])
+    corners = {i: tuple(t) for i, t in enumerate(tri.tolist())}
+    faces = {i: tuple(int(spot[c]) for c in t) for i, t in corners.items()}
+    whole = {i for i, q in faces.items() if len(set(q)) == 3}
+    faces, corners = {i: faces[i] for i in whole}, {i: corners[i] for i in whole}
+    left = shrink(place, faces, corners, said, np.full(len(place), 0.0016), far, most)
+    tri = np.array([left[i] for i in sorted(left)])
+    used, new = np.unique(tri, return_inverse=True)
+    out = {k: v[used] for k, v in mesh.items() if k not in ('tri', 'morph')}
+    return dict(out, tri=new.reshape(-1, 3), morph={k: (a[used], b[used]) for k, (a, b) in mesh['morph'].items()})
+
+
 def main():
     names = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
     draft = '--draft' in names
@@ -560,6 +588,10 @@ def main():
             poses.append(rig.shape(*frames[len(frames) * 2 // 5]))
         wrists = [(np.array(at), 0.052 * person.hand) for bone, _, at in person.bones(loose) if bone.startswith('hand')]
         mesh = worn(clay.finish(rig.names, poses[1], () if draft else poses, joints=wrists))
+        full = len(mesh['tri'])
+        if not fine and full > MOST:
+            mesh = slim(mesh)
+            print('    %d triangles before' % full)
         path = os.path.normpath(os.path.join(out, name + ('-fine' if fine else '') + '.glb'))
         write_glb(path, name, mesh, rig, films, FPS)
         print('%s: %d triangles, %d points, %d bones, %d morphs, clips %s, %d kB' % (

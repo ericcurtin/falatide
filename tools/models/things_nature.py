@@ -313,14 +313,27 @@ def path(g):
 
 @thing("stone")
 def stone(g):
-    with g.at(-0.03, 0, 0.0):
-        g.blob((0.44, 0.33, 0.46), "#A9A4B4", rings=6, n=9, rough=0.22, flat=0.0)
-    with g.at(0.34, -0.20, 0.0):
-        g.blob((0.17, 0.14, 0.15), "#8F8A9E", rings=5, n=8, rough=0.2, flat=0.0)
-    with g.at(-0.36, -0.22, 0.0):
-        g.blob((0.11, 0.09, 0.09), "#BDB8C6", rings=4, n=7, rough=0.2, flat=0.0)
-    g.ball(-0.14, -0.12, 0.40, (0.17, 0.11, 0.05), "#8FAE6A", n=10, rings=5, rough=0.2, relief="leaf")
-    g.ball(0.15, -0.24, 0.10, (0.08, 0.03, 0.05), "#8FAE6A", n=7, rings=4, rough=0.2)
+    """A weathered rock with a pale vein and moss on its back, and two pebbles."""
+    first = len(g.v)
+    with g.firm():
+        with g.at(-0.04, 0.03, 0.0, rz=0.4):
+            g.blob((0.42, 0.33, 0.52), "#8B8580", rings=9, n=18, rough=0.20, seed=4, flat=0.0)
+        with g.at(0.30, -0.24, 0.0):
+            g.blob((0.17, 0.14, 0.17), "#75707A", rings=5, n=10, rough=0.12, seed=2, flat=0.0)
+        with g.at(-0.31, -0.27, 0.0):
+            g.blob((0.11, 0.09, 0.10), "#A79C90", rings=4, n=8, rough=0.12, seed=3, flat=0.0)
+
+    def paint(v, c):
+        x, y, z = v.T
+        # Dark below, light on top, in flat layers.
+        c = c * (0.62 + 0.75 * np.clip(z / 0.5, 0, 1) + 0.14 * np.sin(z * 34 + x * 9 + 2 * np.sin(y * 7)))[:, None]
+        if len(v) < 150:
+            return c
+        vein = np.exp(-((x * 0.62 + z - 0.27 + 0.02 * np.sin(x * 14)) / 0.030) ** 2)[:, None]
+        c = c + (lin("#EFE6D6") - c) * vein * 0.9
+        moss = np.clip((z - 0.36 + 0.10 * x + 0.05 * np.sin(x * 19) + 0.04 * np.sin(y * 23)) / 0.05, 0, 1)[:, None]
+        return c + (lin("#6F9A45") * (0.9 + 0.25 * np.sin(x * 41 + y * 37))[:, None] - c) * moss
+    g.shaded(first, paint)
 
 
 @thing("village")

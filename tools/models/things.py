@@ -141,7 +141,13 @@ def main():
     if faults:
         raise SystemExit("\n".join(faults))
     for file, names in files.items():
-        kit.write_glb(f"{out}/{file}.glb", [(n.split(":")[-1], made[n], None, None) for n in names])
+        nodes = []
+        for n in names:
+            word = n.split(":")[-1]
+            # Whatever is called water is painted as the sea, so a word of that name holds its shape in a node inside.
+            sea = word.startswith("water")
+            nodes += [(word, (0, 0, 0), None, None), ("thing-" + word, made[n], None, word)] if sea else [(word, made[n], None, None)]
+        kit.write_glb(f"{out}/{file}.glb", nodes)
     print(f"{len(todo)} things in {time.time() - began:.0f} s")
 
 
