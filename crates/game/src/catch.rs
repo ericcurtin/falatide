@@ -164,9 +164,9 @@ const DRIFT: f32 = 11.0;
 // Two columns of two. With these places and the view of a round every label finds room, also the longest
 // ones on the narrowest phone; `--long` checks it.
 const LANES: [Vec2; 4] =
-    [Vec2::new(-0.53, -1.40), Vec2::new(0.53, -1.37), Vec2::new(-0.51, 0.42), Vec2::new(0.49, 0.37)];
+    [Vec2::new(-0.569, -1.467), Vec2::new(0.569, -1.514), Vec2::new(-0.549, 0.629), Vec2::new(0.529, 0.564)];
 /// How large a bottle is beside its model.
-const BOTTLE: f32 = 0.89;
+const BOTTLE: f32 = 1.2;
 const POOL: Vec3 = Vec3::new(0.0, 0.0, 1.75);
 
 pub struct CatchPlugin;
@@ -268,7 +268,7 @@ fn round(
     mut gaze: ResMut<Gaze>,
 ) {
     gaze.want = [
-        Shot::new(Vec3::new(0.0, 0.865, 1.233), 6.17, 0.0, 0.573),
+        Shot::new(Vec3::new(0.0, 0.374, 0.913), 5.587, 0.0, 0.40),
         Shot::new(Vec3::new(0.0, 0.74, 0.75), 7.6, 0.0, 0.37),
     ];
     // One that was cut off goes on where it was.
@@ -443,7 +443,7 @@ fn longest(round: &mut Round, book: &Book) {
 /// Where a bottle floats at a moment: it comes up, then drifts towards the open sea.
 fn floats(lane: usize, own: f32, t: f32, clock: f32) -> Vec3 {
     let up = spring((t / 0.9 - lane as f32 * 0.12).clamp(0.0, 1.0));
-    let drift = (t / DRIFT).powi(2) * 0.25;
+    let drift = (t / DRIFT).powi(2) * 0.15;
     let l = LANES[lane];
     let bob = (clock * 1.5 + own).sin() * 0.035;
     POOL + Vec3::new(l.x + (clock * 0.5 + own).sin() * 0.05 + drift * 0.10, -0.7 + up * 0.76 + bob, l.y + drift)
