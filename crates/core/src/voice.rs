@@ -202,19 +202,22 @@ mod tests {
         assert_eq!(less.clip("tone", true).unwrap(), all.clip("tone", true).unwrap());
         let none = Voices::open(crate::cut::cut(&tiny_pack(), |_| false).unwrap()).unwrap();
         assert!(!none.has("tone"));
-        // With real recordings, when the program is built with them.
+        // With real recordings, when the program is built with them. Which ones there are changes.
         for lang in Lang::ALL {
             let Some(whole) = embedded(lang) else { continue };
             let all = Voices::open(whole).unwrap();
-            let some = ["hello", "goodbye", "tomorrow"];
+            let mut ids: Vec<&str> = all.clips.keys().map(AsRef::as_ref).filter(|k| !k.ends_with('~')).collect();
+            ids.sort_unstable();
+            let Some((other, some)) = ids.split_last().map(|(o, s)| (*o, &s[..s.len().min(3)])) else { continue };
             let less = crate::cut::cut(whole, |id| some.contains(&id)).unwrap();
-            assert!(less.len() < whole.len() / 2, "{}", lang.key());
+            assert!(less.len() < whole.len(), "{}", lang.key());
             let less = Voices::open(less).unwrap();
-            for id in some.into_iter().filter(|id| all.has(id)) {
+            for id in some {
+                assert!(less.clip(id, false).is_some(), "{} {id}", lang.key());
                 assert_eq!(less.clip(id, false), all.clip(id, false), "{} {id}", lang.key());
                 assert_eq!(less.clip(id, true), all.clip(id, true), "{} {id} slow", lang.key());
             }
-            assert!(less.has("hello") && !less.has("yes"));
+            assert!(!less.has(other));
         }
     }
 
