@@ -16,7 +16,7 @@ use crate::{
     stage::{Here, Rest},
     table,
     things::{Flies, Toys},
-    ui::{self, CORAL, Fonts, INK, SEA, SUN, Tap, label},
+    ui::{self, CORAL, Fonts, INK, PAPER, SEA, SUN, Tap, label},
     voice::Effect,
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
@@ -41,6 +41,8 @@ struct Way {
     late: Option<(usize, Vec<usize>, f32)>,
     /// Asked for with help.
     hint: Option<usize>,
+    /// Stones in the water, and not planks on a table.
+    water: bool,
     /// The middle of the raft on this side.
     raft: Option<Vec3>,
     /// It is right, and somebody walks on it. Seconds since then.
@@ -92,6 +94,8 @@ const PLANK: Vec2 = Vec2::new(0.62, 0.20);
 /// How the water is seen, on an upright and on a wide screen.
 const SHOTS: [Shot; 2] =
     [Shot::new(Vec3::new(0.0, 0.374, 1.05), 5.75, 0.0, 0.42), Shot::new(Vec3::new(0.0, 0.66, 1.05), 6.7, 0.0, 0.40)];
+/// How high a word lies above the foot of its stone or plank.
+const TOP: [f32; 2] = [0.11, 0.045];
 /// Metres of free water: for the way, and for the raft further out.
 const WATER: Vec2 = Vec2::new(1.71, 1.62);
 /// Metres that the tide rises while time goes by.
@@ -290,12 +294,13 @@ fn asked(
                     border_radius: BorderRadius::all(px(12)),
                     ..default()
                 },
+                BackgroundColor(Color::NONE),
                 Visibility::Hidden,
             ))
             .with_child((label(text.clone(), &fonts.bold, LETTERS[0], INK), TextLayout::no_wrap()));
     }
     let count = all.len();
-    *way = Way { shot: Some(shot), letters: LETTERS[0], words: vec![0.0; count], ..default() };
+    *way = Way { shot: Some(shot), letters: LETTERS[0], words: vec![0.0; count], water: here.has_water(), ..default() };
     running.comes = 1.3 + count as f32 * 0.05;
     let place = Node {
         position_type: PositionType::Absolute,
@@ -515,7 +520,7 @@ fn move_all(
                 height -= 0.065;
             }
         }
-        let (mut to, unit) = room.ground(&shot, spot.center(), height + 0.10);
+        let (mut to, unit) = room.ground(&shot, spot.center(), height + TOP[usize::from(!water)]);
         to.y = height;
         // Something new to do: it goes there from where it is.
         if (to - p.to).xz().length() > 0.02 {
@@ -567,7 +572,10 @@ fn words(
     windows: Query<&Window, With<PrimaryWindow>>,
     eye: Query<(&Camera, &GlobalTransform), With<Eye>>,
     stones: Query<(&Piece, &GlobalTransform)>,
-    mut all: Query<(&Word, &mut Node, &mut UiTransform, &mut Visibility, &Children), Without<Cross>>,
+    mut all: Query<
+        (&Word, &mut Node, &mut UiTransform, &mut Visibility, &mut BackgroundColor, &Children),
+        Without<Cross>,
+    >,
     mut texts: Query<&mut TextColor>,
     mut cross: Query<&mut UiTransform, With<Cross>>,
     people: Query<(&Person, &GlobalTransform)>,
@@ -585,9 +593,10 @@ fn words(
         let wide = (feet.y - head.y) * 0.24;
         Some(Rect::from_corners(Vec2::new(head.x - wide, head.y), Vec2::new(head.x + wide, feet.y)))
     });
-    for (word, mut node, mut place, mut seen, children) in &mut all {
+    for (word, mut node, mut place, mut seen, mut back, children) in &mut all {
         let Some((p, at)) = stones.iter().find(|s| s.0.n == word.0) else { continue };
-        let top = at.translation() + Vec3::Y * 0.11;
+        // A plank is flatter than a stone, and its word lies on it just as well.
+        let top = at.translation() + Vec3::Y * TOP[usize::from(!way.water)];
         let Some(spot) = on_screen(top, eye, w.size()).map(|s| s / ui.0) else { continue };
         let size = way.home[word.0].size();
         let own = Rect::from_center_size(spot, (size - 18.0).max(Vec2::ONE));
@@ -603,6 +612,10 @@ fn words(
             () if way.shown && way.laid.contains(&word.0) || way.hint == Some(word.0) => SEA,
             () => INK,
         };
+        // Coloured letters are hard to read on wood, so there the plank itself is painted.
+        let plain = way.water || colour == INK;
+        back.set_if_neq(BackgroundColor(if plain { Color::NONE } else { colour }));
+        let colour = if plain { colour } else { PAPER };
         for c in children {
             if let Ok(mut t) = texts.get_mut(*c) {
                 t.set_if_neq(TextColor(colour));
@@ -680,7 +693,7 @@ fn walk(
         return;
     }
     let Some(mut who) = people.iter_mut().find(|p| p.second == second) else { return };
-    let top = |n: usize| stones.iter().find(|s| s.n == n).map(|s| s.to + Vec3::Y * 0.115);
+    let top = |n: usize| stones.iter().find(|s| s.n == n).map(|s| s.to + Vec3::Y * TOP[0]);
     let mut path = vec![here.stand(second, who.who).translation];
     path.extend(way.laid.iter().filter_map(|n| top(*n)));
     // Over to the player at the end.
