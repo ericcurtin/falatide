@@ -3,9 +3,9 @@
 # in this order. `cargo xtask assets pack DIR NUMBER` makes one and prints its entry:
 
 [[archive]]
-url = "https://github.com/ericcurtin/falatide/releases/download/assets-1/falatide-assets-1.tar.gz"
-sha256 = "87e0b1ff63bf2b4213a6ec955fdee77325e02734419f56eca904bce63d81ddfa"
+url = "https://github.com/ericcurtin/falatide/releases/download/assets-7/falatide-assets-7.tar.gz"
+sha256 = "d77285e806b33e497d56ddd2a189d3f7b17eddb105a0a66b25ca8eee8cf9d909"
 
 [[archive]]
-url = "https://github.com/ericcurtin/falatide/releases/download/assets-2/falatide-assets-2.tar.gz"
-sha256 = "27d4b98edaab15bedb401d0bd4374b966d9edf725330cfa0a255b175449528fc"
+url = "https://github.com/ericcurtin/falatide/releases/download/assets-8/falatide-assets-8.tar.gz"
+sha256 = "d511baefc778a001381eb64f8db39478f23ab7e627b2ef43ecb7bfc4ce7a6426"
