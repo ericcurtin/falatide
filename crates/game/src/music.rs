@@ -2,7 +2,7 @@
 //! A grey town is silent but for wind and water. Its sounds come back with its colour, and the
 //! players of the harbour band join in one after the other.
 
-use crate::{catch::Scene, paint::Colour, voice::Speech};
+use crate::{book::Book, catch::Scene, paint::Colour, voice::Speech};
 use bevy::{
     audio::{PlaybackMode, Volume},
     prelude::*,
@@ -76,10 +76,15 @@ fn follow(
     colour: Res<Colour>,
     speech: Res<Speech>,
     scene: Res<State<Scene>>,
+    book: Res<Book>,
     mut all: Query<(&mut Layer, &mut AudioSink)>,
 ) {
     // During a round the words matter most.
-    let calm = if *scene.get() == Scene::Round { 0.6 } else { 1.0 };
+    let calm = match scene.get() {
+        _ if !book.save.settings.effects => 0.0,
+        Scene::Round => 0.6,
+        _ => 1.0,
+    };
     for (mut l, mut sink) in &mut all {
         let want = wanted(l.from, l.full, colour.share(), speech.busy()) * calm;
         let pace = if want < l.now { 4.0 } else { 0.9 };

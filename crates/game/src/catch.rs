@@ -375,6 +375,7 @@ fn bottles(
     time: Res<Time>,
     mut game: ResMut<Game>,
     mut colour: ResMut<Colour>,
+    book: Res<Book>,
     mut all: Query<(&mut Bottle, &mut Transform)>,
 ) {
     game.t += time.delta_secs();
@@ -410,7 +411,9 @@ fn bottles(
             _ => {
                 b.taken_from = None;
                 place.scale = Vec3::ONE;
-                place.translation = floats(b.lane, b.own, t, clock);
+                // Without time limits they stay near.
+                let far = if book.save.settings.calm { t.min(DRIFT * 0.4) } else { t };
+                place.translation = floats(b.lane, b.own, far, clock);
                 place.rotation = tilt;
                 // A ring as it breaks the surface.
                 let rise = 0.25 + b.lane as f32 * 0.108;
@@ -679,9 +682,9 @@ fn play(
             if g.t > 0.7 && *said != Some((g.at, false)) {
                 *said = Some((g.at, false));
                 g.tally.heard += 1;
-                say.write(Say { lang: book.to(), id: f.word.id.clone(), slow: false });
+                say.write(Say { lang: book.to(), id: f.word.id.clone(), slow: book.save.settings.slow });
                 // A word that cannot be heard is shown.
-                if !voice::heard(book.to()) {
+                if !(book.save.settings.voices && voice::heard(book.to(), &f.word.id)) {
                     speech_bubble(&mut commands, &fonts, f.word.text().get(book.to()), "", Scene::Round);
                 }
                 people.iter_mut().for_each(|mut p| {
@@ -693,7 +696,7 @@ fn play(
                 g.step = Step::Open;
             }
         }
-        Step::Open if g.t > DRIFT => {
+        Step::Open if g.t > DRIFT && !book.save.settings.calm => {
             (g.step, g.t, g.combo) = (Step::Gone, 0.0, 0);
             g.tally.wrong += 1;
             let id = f.word.id.clone();
@@ -869,6 +872,7 @@ fn back(
         }
         Scene::Festival => next.set(Scene::Arrival),
         // Out of a question first.
+        _ if *asking == Asking::Settings => *asking = Asking::Nothing,
         _ if *asking == Asking::Learns => *asking = Asking::Speaks,
         _ if *asking == Asking::Speaks && book.save.started => *asking = Asking::Nothing,
         _ => _ = exit.write(AppExit::Success),

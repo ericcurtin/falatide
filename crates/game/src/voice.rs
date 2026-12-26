@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Voices and effects. Effects are made of a few waves, so there are no files for them.
 
+use crate::book::Book;
 use bevy::{audio::Volume, prelude::*, tasks::AsyncComputeTaskPool};
 use falatide_core::{Lang, voice};
 use std::sync::{
@@ -112,9 +113,12 @@ fn loudness(samples: &[i16]) -> Vec<f32> {
     all.iter().map(|v| (v / most).powf(0.7)).collect()
 }
 
-fn ask(mut news: MessageReader<Say>, line: Res<Line>) {
+fn ask(mut news: MessageReader<Say>, line: Res<Line>, book: Res<Book>) {
     // Only the last wish counts.
     let Some(s) = news.read().last().cloned() else { return };
+    if !book.save.settings.voices {
+        return;
+    }
     let send = line.send.clone();
     AsyncComputeTaskPool::get()
         .spawn(async move {
@@ -142,9 +146,9 @@ fn play(
     }
 }
 
-/// Whether the player hears words, so that they need not be shown.
-pub fn heard(lang: Lang) -> bool {
-    voice::pack(lang).is_some()
+/// Whether there is a recording, so that the word need not be shown.
+pub fn heard(lang: Lang, id: &str) -> bool {
+    voice::pack(lang).is_some_and(|p| p.has(id))
 }
 
 /// One tone: start, length, pitch from and to, loudness.
@@ -232,7 +236,11 @@ fn prepare(mut commands: Commands, mut sources: ResMut<Assets<AudioSource>>, ser
     ));
 }
 
-fn effects(mut commands: Commands, all: Res<Effects>, mut news: MessageReader<Effect>) {
+fn effects(mut commands: Commands, all: Res<Effects>, book: Res<Book>, mut news: MessageReader<Effect>) {
+    if !book.save.settings.effects {
+        news.clear();
+        return;
+    }
     for e in news.read() {
         let e = if let Effect::Right(n) = e { Effect::Right((*n).min(7)) } else { *e };
         if let Some((_, h)) = all.0.iter().find(|(k, _)| *k == e) {
