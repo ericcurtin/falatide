@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Where the labels of the bottles go: above their bottle, never on it, and never on another one.
+
+use crate::camera::on_screen;
+use bevy::prelude::*;
+
+/// The most a label is wide, so that two fit side by side on a narrow phone.
+pub const WIDEST: f32 = 176.0;
+const GAP: f32 = 4.0;
+const EDGE: f32 = 8.0;
+
+/// Balls that fill the model of the bottle, from its base to its cork: where on the axis, and how big.
+const BALLS: [(f32, f32); 4] = [(-0.18, 0.125), (0.0, 0.13), (0.17, 0.09), (0.35, 0.05)];
+const AXIS: Vec3 = Vec3::new(0.512, 0.199, 0.836);
+
+/// What a bottle covers of the screen, in pixels of the interface.
+pub fn covers(place: &Transform, eye: (&Camera, &GlobalTransform), screen: Vec2, unit: f32) -> Option<Rect> {
+    let side = eye.1.right().as_vec3();
+    let mut all: Option<Rect> = None;
+    for (along, big) in BALLS {
+        let at = place.transform_point(AXIS * along);
+        let middle = on_screen(at, eye, screen)?;
+        let r = (on_screen(at + side * big * place.scale.x, eye, screen)? - middle).length();
+        let ball = Rect::from_center_half_size(middle / unit, Vec2::splat(r / unit));
+        all = Some(all.map_or(ball, |a| a.union(ball)));
+    }
+    all
+}
+
+/// The buttons at the bottom of a round, which stay free.
+pub fn buttons(screen: Vec2, below: f32) -> Rect {
+    let half = Vec2::new(104.0, 61.0);
+    Rect::from_center_half_size(Vec2::new(screen.x / 2.0, screen.y - below - 61.0), half)
+}
+
+/// Puts each label above its bottle. One that would reach into something above it goes below its bottle instead.
+/// `bottles` and `sizes` belong together; the result has the same order. On a narrow screen each half is a column.
+pub fn above(bottles: &[Rect], sizes: &[Vec2], keep: Rect, screen: Vec2) -> Vec<Rect> {
+    let mut out: Vec<Rect> = Vec::new();
+    let across = |b: &Rect, size: Vec2| {
+        let half = size.x / 2.0;
+        let middle = screen.x / 2.0;
+        let (from, to) = match (screen.x < 2.6 * WIDEST, b.center().x < middle) {
+            (true, true) => (EDGE, middle - GAP),
+            (true, false) => (middle + GAP, screen.x - EDGE),
+            _ => (EDGE, screen.x - EDGE),
+        };
+        b.center().x.clamp(from + half, (to - half).max(from + half)) - half
+    };
+    // From the back to the front: what is there already stays.
+    let mut order: Vec<usize> = (0..bottles.len()).collect();
+    order.sort_by(|a, b| bottles[*a].min.y.total_cmp(&bottles[*b].min.y));
+    out.resize(bottles.len(), Rect::EMPTY);
+    for (n, &i) in order.iter().enumerate() {
+        let (b, size) = (&bottles[i], sizes[i]);
+        let at = |top: f32| Rect::from_corners(Vec2::new(across(b, size), top), Vec2::new(across(b, size), top) + size);
+        let free = |r: &Rect| {
+            let hits = |o: &Rect| !r.inflate(1.0).intersect(*o).is_empty();
+            !(hits(&keep)
+                || bottles.iter().enumerate().any(|(k, o)| k != i && hits(o))
+                || order[..n].iter().any(|k| hits(&out[*k])))
+        };
+        let up = at((b.min.y - GAP - size.y).max(EDGE));
+        let down = at(b.max.y + GAP);
+        out[i] = if free(&up) || !free(&down) { up } else { down };
+    }
+    out
+}
+
+/// What is wrong with a picture: labels on bottles, on each other or beyond the edge, and anything on the buttons.
+pub fn faults(bottles: &[Rect], labels: &[Rect], keep: Rect, screen: Vec2) -> Vec<String> {
+    let mut out = Vec::new();
+    let hits = |a: &Rect, b: &Rect| {
+        let both = a.intersect(*b);
+        !both.is_empty() && both.size().min_element() > 0.5
+    };
+    out.extend(
+        bottles.iter().enumerate().filter(|(_, b)| hits(b, &keep)).map(|(k, _)| format!("bottle {k} on the buttons")),
+    );
+    for (i, l) in labels.iter().enumerate() {
+        if hits(l, &keep) {
+            out.push(format!("label {i} on the buttons"));
+        }
+        out.extend(
+            bottles.iter().enumerate().filter(|(_, b)| hits(l, b)).map(|(k, _)| format!("label {i} on bottle {k}")),
+        );
+        out.extend(
+            labels[..i].iter().enumerate().filter(|(_, o)| hits(l, o)).map(|(k, _)| format!("label {i} on label {k}")),
+        );
+        if l.min.min_element() < 0.0 || l.max.x > screen.x || l.max.y > screen.y {
+            out.push(format!("label {i} leaves the screen"));
+        }
+    }
+    out
+}
+
+/// The size of letters at which the longest word of a text fits into a label.
+pub fn letters(text: &str) -> f32 {
+    let longest = text.split_whitespace().map(|w| w.chars().count()).max().unwrap_or(0);
+    (21.0 * 13.0 / longest.max(1) as f32).clamp(14.0, 21.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SCREEN: Vec2 = Vec2::new(390.0, 845.0);
+
+    fn keep() -> Rect {
+        buttons(SCREEN, 0.0)
+    }
+
+    fn bottle(x: f32, y: f32) -> Rect {
+        Rect::from_center_size(Vec2::new(x, y), Vec2::new(110.0, 60.0))
+    }
+
+    #[test]
+    fn labels_stay_off_every_bottle() {
+        let bottles = [bottle(100.0, 480.0), bottle(290.0, 540.0), bottle(100.0, 620.0), bottle(290.0, 690.0)];
+        for size in [Vec2::new(60.0, 44.0), Vec2::new(WIDEST, 44.0), Vec2::new(WIDEST, 70.0)] {
+            let labels = above(&bottles, &[size; 4], keep(), SCREEN);
+            assert_eq!(faults(&bottles, &labels, keep(), SCREEN), Vec::<String>::new());
+            assert!(labels.iter().zip(&bottles).all(|(l, b)| l.max.y < b.min.y), "all above");
+        }
+    }
+
+    #[test]
+    fn a_label_without_room_above_goes_below() {
+        let bottles = [bottle(100.0, 480.0), bottle(110.0, 560.0)];
+        let labels = above(&bottles, &[Vec2::new(120.0, 44.0); 2], keep(), SCREEN);
+        assert!(labels[1].min.y > bottles[1].max.y);
+        assert!(faults(&bottles, &labels, keep(), SCREEN).is_empty());
+    }
+
+    #[test]
+    fn faults_are_found() {
+        let b = [bottle(100.0, 400.0)];
+        assert_eq!(faults(&b, &b, keep(), SCREEN).len(), 1);
+        assert_eq!(faults(&[], &[Rect::new(-9.0, 0.0, 50.0, 20.0)], keep(), SCREEN).len(), 1);
+    }
+
+    #[test]
+    fn long_words_get_smaller_letters() {
+        assert_eq!(letters("la oficina de correos"), 21.0);
+        assert!(letters("congratulations") < 19.0);
+    }
+}

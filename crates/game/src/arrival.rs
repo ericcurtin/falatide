@@ -10,7 +10,7 @@ use crate::{
     ui::{self, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label},
     voice::Effect,
 };
-use bevy::prelude::*;
+use bevy::{prelude::*, window::PrimaryWindow};
 use falatide_core::{
     Direction, Lang,
     content::interface,
@@ -98,6 +98,7 @@ fn arrival(
     fonts: Res<Fonts>,
     book: Res<Book>,
     args: Res<Args>,
+    windows: Query<&Window, With<PrimaryWindow>>,
     mut asking: ResMut<Asking>,
     mut gaze: ResMut<Gaze>,
     mut people: Query<&mut Person>,
@@ -118,6 +119,7 @@ fn arrival(
         (Some(_), None) => Asking::Learns,
         _ => Asking::Speaks,
     };
+    let wide_now = windows.single().is_ok_and(|w| w.width() > w.height() * 1.2);
     commands.spawn((Only(Scene::Arrival), Free, whole(AlignItems::Stretch), Pickable::IGNORE)).with_children(|p| {
         // In the middle above the town, or beside it.
         let part = Node { flex_direction: FlexDirection::Column, ..default() };
@@ -131,7 +133,8 @@ fn arrival(
         let wide = Node { align_items: AlignItems::Start, margin: UiRect::new(px(44), px(0), px(34), px(0)), ..title };
         p.spawn((tall.clone(), Fits { tall, wide }, Pickable::IGNORE)).with_children(|p| {
             p.spawn((Moves::up(0.3), ui::unseen(), label("Falatide", &fonts.bold, 58.0, INK)));
-            p.spawn((Slogan, Moves::up(0.7), ui::unseen(), label("", &fonts.text, 19.0, INK)));
+            let lines = TextLayout::justify(if wide_now { Justify::Left } else { Justify::Center });
+            p.spawn((Slogan, Moves::up(0.7), ui::unseen(), label("", &fonts.text, 19.0, INK), lines));
         });
         let part = Node { row_gap: px(11), ..part };
         let tall = Node {

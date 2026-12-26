@@ -7,13 +7,21 @@ use crate::{
     arrival::Asking,
     book::{Book, now},
     camera::{Eye, Gaze, Shot, on_screen},
+    insets::Insets,
+    labels,
     paint::{ALL, Colour, Paints},
     person::{Mood, PLACE, Person},
     stage::{Built, Kind, Models, spring, tree},
     ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, font, label, paper, press},
     voice::{self, Effect, Say},
 };
-use bevy::{gltf::Gltf, prelude::*, ui::UiScale, window::PrimaryWindow};
+use bevy::{
+    gltf::Gltf,
+    prelude::*,
+    render::view::screenshot::{Screenshot, save_to_disk},
+    ui::UiScale,
+    window::PrimaryWindow,
+};
 use falatide_core::{
     content::{Word, a1, interface},
     fsrs::Grade,
@@ -82,7 +90,11 @@ struct Bottle {
 
 /// The tag of a bottle, above everything in the world.
 #[derive(Component)]
-struct Tag(usize);
+struct Tag {
+    lane: usize,
+    /// Where it is now.
+    spot: Rect,
+}
 
 /// Belongs to the open scene and goes with it.
 #[derive(Component)]
@@ -109,9 +121,12 @@ struct Confetti {
 
 const DRIFT: f32 = 11.0;
 /// Where bottles come up: across and towards the viewer.
-// One behind the other, so that long words never cover each other.
+// Two columns of two. With these places and the view of a round every label finds room, also the longest
+// ones on the narrowest phone; `--long` checks it.
 const LANES: [Vec2; 4] =
-    [Vec2::new(-0.42, -1.10), Vec2::new(0.46, -0.42), Vec2::new(-0.40, 0.30), Vec2::new(0.40, 1.02)];
+    [Vec2::new(-0.53, -1.40), Vec2::new(0.53, -1.37), Vec2::new(-0.51, 0.42), Vec2::new(0.49, 0.37)];
+/// How large a bottle is beside its model.
+const BOTTLE: f32 = 0.89;
 const POOL: Vec3 = Vec3::new(0.0, 0.0, 1.75);
 
 pub struct CatchPlugin;
@@ -209,10 +224,13 @@ fn round(
     meshes: Res<Assets<bevy::gltf::GltfMesh>>,
     mut game: ResMut<Game>,
     book: Res<Book>,
+    args: Res<Args>,
     mut gaze: ResMut<Gaze>,
 ) {
-    gaze.want =
-        [Shot::new(Vec3::new(0.0, 0.50, 0.95), 5.9, 0.0, 0.50), Shot::new(Vec3::new(0.0, 0.74, 0.75), 7.6, 0.0, 0.37)];
+    gaze.want = [
+        Shot::new(Vec3::new(0.0, 0.865, 1.233), 6.17, 0.0, 0.573),
+        Shot::new(Vec3::new(0.0, 0.74, 0.75), 7.6, 0.0, 0.37),
+    ];
     let all = stops(a1(), book.direction());
     let blank = Default::default();
     let seed = now().secs as u64;
@@ -239,7 +257,10 @@ fn round(
         }
         _ => None,
     });
-    let finds: Vec<Find> = finds.collect();
+    let mut finds: Vec<Find> = finds.collect();
+    if args.long {
+        longest(&mut finds, &book);
+    }
     let count = finds.len();
     let first = begins(&finds, 0);
     (game.finds, game.at, game.combo, game.t, game.step) = (finds, 0, 0, 0.0, first);
@@ -259,18 +280,21 @@ fn round(
         commands
             .spawn((
                 Only(Scene::Round),
-                Tag(lane),
+                Tag { lane, spot: Rect::EMPTY },
                 paper(PAPER),
                 UiTransform::default(),
                 Node {
                     position_type: PositionType::Absolute,
-                    padding: UiRect::axes(px(15), px(9)),
+                    left: px(0),
+                    top: px(0),
+                    max_width: px(labels::WIDEST),
+                    padding: UiRect::axes(px(14), px(8)),
                     border_radius: BorderRadius::all(px(16)),
                     ..default()
                 },
                 Visibility::Hidden,
             ))
-            .with_child(label("", &fonts.bold, 21.0, INK));
+            .with_child((label("", &fonts.bold, 21.0, INK), TextLayout::justify(Justify::Center)));
     }
 
     commands
@@ -280,8 +304,8 @@ fn round(
             Node {
                 width: percent(100),
                 height: percent(100),
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::SpaceBetween,
+                // Below the two buttons, so that nothing covers the town.
+                flex_direction: FlexDirection::ColumnReverse,
                 align_items: AlignItems::Center,
                 ..default()
             },
@@ -293,10 +317,10 @@ fn round(
                 ui::unseen(),
                 paper(PAPER),
                 Node {
-                    margin: UiRect::top(px(14)),
-                    padding: UiRect::axes(px(16), px(11)),
-                    column_gap: px(8),
-                    border_radius: BorderRadius::all(px(20)),
+                    margin: UiRect::bottom(px(12)),
+                    padding: UiRect::axes(px(12), px(7)),
+                    column_gap: px(7),
+                    border_radius: BorderRadius::all(px(13)),
                     ..default()
                 },
             ))
@@ -305,13 +329,13 @@ fn round(
                     p.spawn((
                         Progress(i),
                         BackgroundColor(QUIET.with_alpha(0.22)),
-                        Node { width: px(17), height: px(17), border_radius: BorderRadius::all(px(9)), ..default() },
+                        Node { width: px(12), height: px(12), border_radius: BorderRadius::all(px(6)), ..default() },
                     ));
                 }
             });
             p.spawn((
                 Node {
-                    margin: UiRect::bottom(px(22)),
+                    margin: UiRect::bottom(px(11)),
                     column_gap: px(14),
                     align_items: AlignItems::Center,
                     ..default()
@@ -319,7 +343,7 @@ fn round(
                 Pickable::IGNORE,
             ))
             .with_children(|p| {
-                for (slow, size, colour) in [(false, 78.0, SEA), (true, 56.0, PAPER)] {
+                for (slow, size, colour) in [(false, 72.0, SEA), (true, 54.0, PAPER)] {
                     p.spawn((
                         Again(slow),
                         Tap::default(),
@@ -358,6 +382,20 @@ fn round(
         });
 }
 
+/// The longest texts of the course on all labels, to see whether they fit.
+fn longest(finds: &mut [Find], book: &Book) {
+    for (n, target) in [false, true].into_iter().enumerate() {
+        let lang = if target { book.to() } else { book.from() };
+        let mut all: Vec<&'static Word> = a1().words().collect();
+        all.sort_by_key(|w| std::cmp::Reverse(w.text().get(lang).chars().count()));
+        for (i, f) in finds.iter_mut().skip(n * 5).take(5).enumerate() {
+            f.options = all[i * 4..i * 4 + 4].to_vec();
+            (f.right, f.target) = (i % 4, target);
+            f.word = f.options[f.right];
+        }
+    }
+}
+
 fn begins(finds: &[Find], at: usize) -> Step {
     if finds.get(at).is_some_and(|f| f.new) { Step::Meet } else { Step::Coming }
 }
@@ -365,7 +403,7 @@ fn begins(finds: &[Find], at: usize) -> Step {
 /// Where a bottle floats at a moment: it comes up, then drifts towards the open sea.
 fn floats(lane: usize, own: f32, t: f32, clock: f32) -> Vec3 {
     let up = spring((t / 0.9 - lane as f32 * 0.12).clamp(0.0, 1.0));
-    let drift = (t / DRIFT).powi(2) * 0.75;
+    let drift = (t / DRIFT).powi(2) * 0.25;
     let l = LANES[lane];
     let bob = (clock * 1.5 + own).sin() * 0.035;
     POOL + Vec3::new(l.x + (clock * 0.5 + own).sin() * 0.05 + drift * 0.10, -0.7 + up * 0.76 + bob, l.y + drift)
@@ -383,7 +421,9 @@ fn bottles(
     let clock = time.elapsed_secs();
     let t = game.t;
     for (mut b, mut place) in &mut all {
-        let tilt = Quat::from_rotation_y(b.own + clock * 0.12)
+        // They lie across, so that each looks like a bottle and leaves room for its label.
+        let across = 1.02 + if b.lane % 2 == 0 { 0.0 } else { PI };
+        let tilt = Quat::from_rotation_y(across + (clock * 0.35 + b.own).sin() * 0.38)
             * Quat::from_rotation_z(0.22 + (clock * 1.2 + b.own).cos() * 0.10);
         match game.step {
             Step::Taken(lane, right) if lane == b.lane => {
@@ -394,7 +434,7 @@ fn bottles(
                     let to = PLACE + Vec3::new(0.24, 0.62, 0.22);
                     place.translation = from.lerp(to, k * k * (3.0 - 2.0 * k)) + Vec3::Y * (k * PI).sin() * 0.85;
                     place.rotation = Quat::from_rotation_z(k * PI * 2.0 + 0.2) * Quat::from_rotation_y(b.own);
-                    place.scale = Vec3::splat(1.0 - (k - 0.8).max(0.0) * 1.2);
+                    place.scale = Vec3::splat(BOTTLE - (k - 0.8).max(0.0) * 1.2);
                 } else {
                     place.translation = from - Vec3::Y * (t * 0.55).min(1.2);
                     place.rotation = Quat::from_rotation_z(0.2 + t * 0.9) * Quat::from_rotation_y(b.own);
@@ -410,7 +450,7 @@ fn bottles(
             Step::Meet => place.translation = floats(b.lane, b.own, 0.0, clock) - Vec3::Y,
             _ => {
                 b.taken_from = None;
-                place.scale = Vec3::ONE;
+                place.scale = Vec3::splat(BOTTLE);
                 // Without time limits they stay near.
                 let far = if book.save.settings.calm { t.min(DRIFT * 0.4) } else { t };
                 place.translation = floats(b.lane, b.own, far, clock);
@@ -425,7 +465,7 @@ fn bottles(
     }
 }
 
-/// Tags hang over their bottles and never leave the screen.
+/// Labels hang over their bottles, in full view of both.
 fn tags(
     game: Res<Game>,
     book: Res<Book>,
@@ -433,50 +473,64 @@ fn tags(
     windows: Query<&Window, With<PrimaryWindow>>,
     eye: Query<(&Camera, &GlobalTransform), With<Eye>>,
     bottles: Query<(&Bottle, &Transform)>,
-    mut tags: Query<(
-        &Tag,
-        &mut Node,
-        &mut Visibility,
-        &mut BackgroundColor,
-        &ComputedNode,
-        &mut UiTransform,
-        &Children,
-    )>,
-    mut texts: Query<(&mut Text, &mut TextColor)>,
+    mut tags: Query<(&mut Tag, &mut Visibility, &mut BackgroundColor, &ComputedNode, &mut UiTransform, &Children)>,
+    mut texts: Query<(&mut Text, &mut TextColor, &mut TextFont)>,
+    args: Res<Args>,
+    insets: Res<Insets>,
+    mut looks: Commands,
+    mut looked: Local<(usize, usize)>,
 ) {
     let (Ok(w), Ok(eye), Some(find)) = (windows.single(), eye.single(), game.finds.get(game.at)) else { return };
-    let screen = w.size();
-    let (from, to) = (book.from(), book.to());
-    let lang = if find.target { to } else { from };
-    for (tag, mut node, mut seen, mut back, size, mut move_, children) in &mut tags {
-        let Some((_, place)) = bottles.iter().find(|(b, _)| b.lane == tag.0) else { continue };
-        let answer = tag.0 == find.right;
+    let screen = w.size() / ui.0;
+    let keep = labels::buttons(screen, insets.bottom / w.scale_factor() / ui.0);
+    let lang = if find.target { book.to() } else { book.from() };
+    let (mut places, mut sizes) = ([Rect::EMPTY; LANES.len()], [Vec2::ZERO; LANES.len()]);
+    for (b, place) in &bottles {
+        if let Some(r) = labels::covers(place, eye, w.size(), ui.0) {
+            places[b.lane] = r;
+        }
+    }
+    tags.iter().for_each(|(t, _, _, size, ..)| sizes[t.lane] = size.size() * size.inverse_scale_factor());
+    let spots = labels::above(&places, &sizes, keep, screen);
+    for (mut tag, mut seen, mut back, _, mut move_, children) in &mut tags {
+        let answer = tag.lane == find.right;
         let (show, colour, ink) = match game.step {
             Step::Meet => (false, PAPER, INK),
-            Step::Coming => (game.t > 0.45 + tag.0 as f32 * 0.1, PAPER, INK),
+            Step::Coming => (game.t > 0.45 + tag.lane as f32 * 0.1, PAPER, INK),
             Step::Open => (true, PAPER, INK),
-            Step::Taken(lane, true) => (lane == tag.0 && game.t < 0.12, SUN, INK),
-            Step::Taken(lane, false) if lane == tag.0 => (game.t < 1.2, CORAL, PAPER),
+            Step::Taken(lane, true) => (lane == tag.lane && game.t < 0.12, SUN, INK),
+            Step::Taken(lane, false) if lane == tag.lane => (game.t < 1.2, CORAL, PAPER),
             _ => (answer && game.t < 2.2, SEA, PAPER),
         };
         let want = if show { Visibility::Inherited } else { Visibility::Hidden };
         seen.set_if_neq(want);
         back.set_if_neq(BackgroundColor(colour));
-        let text = find.options.get(tag.0).map_or(String::new(), |o| o.text().get(lang).to_string());
+        let text = find.options.get(tag.lane).map_or(String::new(), |o| o.text().get(lang).to_string());
         for c in children {
-            if let Ok((mut t, mut c)) = texts.get_mut(*c) {
+            if let Ok((mut t, mut c, mut f)) = texts.get_mut(*c) {
                 if t.0 != text {
                     t.0 = text.clone();
+                    f.font_size = FontSize::Px(labels::letters(&text));
                 }
                 c.set_if_neq(TextColor(ink));
             }
         }
-        let Some(at) = on_screen(place.translation + Vec3::Y * 0.13, eye, screen) else { continue };
-        let half = size.size() * size.inverse_scale_factor() * 0.5;
-        let edge = screen / ui.0;
-        let at = (at / ui.0).clamp(half + 8.0, (edge - half - 8.0).max(half + 8.0));
-        (node.left, node.top) = (px(0), px(0));
-        move_.translation = Val2::px(at.x - half.x, at.y - half.y * 2.0);
+        tag.spot = spots[tag.lane];
+        move_.translation = Val2::px(tag.spot.min.x, tag.spot.min.y);
+    }
+    // Watched while the game plays by itself.
+    if args.long && game.step == Step::Open {
+        let faults = labels::faults(&places, &spots, keep, screen);
+        looked.0 += 1;
+        if !faults.is_empty() || (1.92..2.08).contains(&game.t) {
+            let out = format!("{}/long-{:02}-{:04}.png", args.out.as_deref().unwrap_or("shots"), game.at, looked.0);
+            looks.spawn(Screenshot::primary_window()).observe(save_to_disk(out));
+        }
+        looked.1 += usize::from(!faults.is_empty());
+        if !faults.is_empty() || looked.0.is_multiple_of(10) || (1.92..2.08).contains(&game.t) {
+            let texts: Vec<String> = find.options.iter().map(|o| o.text().get(lang).to_string()).collect();
+            info!("labels: {} of {} pictures with faults; {:.1} s {faults:?} {texts:?}", looked.1, looked.0, game.t);
+        }
     }
 }
 
@@ -490,6 +544,8 @@ fn taps(
     touches: Res<Touches>,
     eye: Query<(&Camera, &GlobalTransform), With<Eye>>,
     bottles: Query<(&Bottle, &Transform)>,
+    tags: Query<&Tag>,
+    ui: Res<UiScale>,
     again: Query<(&Tap, &Again)>,
     mut say: MessageWriter<Say>,
     mut out: Commands,
@@ -511,11 +567,10 @@ fn taps(
     let point = press(w, &mouse, &touches);
     let reach = w.width().min(w.height()) * 0.17;
     let by_point = point.and_then(|p| {
-        let far = |b: &Bottle, t: &Transform| {
-            let at = on_screen(t.translation + Vec3::Y * 0.16, eye, w.size())?;
-            // Tags are wide, so sideways counts less.
-            Some((((at - p) * Vec2::new(0.62, 1.0)).length(), b.lane))
-        };
+        if let Some(t) = tags.iter().find(|t| t.spot.contains(p / ui.0)) {
+            return Some(t.lane);
+        }
+        let far = |b: &Bottle, t: &Transform| Some(((on_screen(t.translation, eye, w.size())? - p).length(), b.lane));
         let near = bottles.iter().filter_map(|(b, t)| far(b, t)).min_by(|a, b| a.0.total_cmp(&b.0));
         near.filter(|n| n.0 < reach).map(|n| n.1)
     });
@@ -534,7 +589,7 @@ struct Took {
 
 /// Shows the game to somebody who only watches.
 fn by_itself(args: Res<Args>, mut game: ResMut<Game>, mut out: Commands) {
-    if args.auto && game.step == Step::Open && game.t > 2.3 {
+    if args.auto && game.step == Step::Open && game.t > if args.long { DRIFT - 0.5 } else { 2.3 } {
         let f = &game.finds[game.at];
         // One mistake, so that it is seen too.
         let lane = if game.at == 3 { (f.right + 1) % 4 } else { f.right };
@@ -640,10 +695,13 @@ fn bubble(
     mut all: Query<(&mut Node, &ComputedNode), With<Bubble>>,
 ) {
     let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
-    let Some(at) = on_screen(PLACE + Vec3::new(0.36, 1.12, 0.0), eye, w.size()) else { return };
+    let Some(beside) = on_screen(PLACE + Vec3::new(0.36, 1.12, 0.0), eye, w.size()) else { return };
+    let Some(over) = on_screen(PLACE + Vec3::new(-0.1, 1.42, 0.0), eye, w.size()) else { return };
     for (mut n, size) in &mut all {
         let size = size.size() * size.inverse_scale_factor();
         let edge = w.size() / ui.0 - size - 10.0;
+        // A wide one goes over the head, never in front of the face.
+        let at = if beside.x / ui.0 > edge.x { over } else { beside };
         let at = (at / ui.0 - Vec2::new(0.0, size.y)).clamp(Vec2::splat(10.0), edge.max(Vec2::splat(10.0)));
         (n.left, n.top) = (px(at.x), px(at.y));
     }
@@ -832,6 +890,7 @@ fn go_on(
     mut next: ResMut<NextState<Scene>>,
     mut colour: ResMut<Colour>,
     mut effects: MessageWriter<Effect>,
+    mut exit: MessageWriter<AppExit>,
     mut waited: Local<f32>,
 ) {
     if buttons.is_empty() {
@@ -839,6 +898,9 @@ fn go_on(
         return;
     }
     *waited += time.delta_secs();
+    if args.long && *now.get() == Scene::Festival && *waited > 3.0 {
+        exit.write(AppExit::Success);
+    }
     let auto = args.auto && *waited > if *now.get() == Scene::Arrival { 4.0 } else { 9.0 };
     let yes = keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space) || auto;
     if !yes && !pressed.iter().any(|t| t.hit) {

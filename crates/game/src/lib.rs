@@ -10,6 +10,7 @@ mod camera;
 mod catch;
 mod clock;
 mod insets;
+mod labels;
 mod music;
 mod paint;
 mod passes;
@@ -83,8 +84,10 @@ pub fn run() -> AppExit {
     };
     let film = args.film.is_some();
     let mut app = App::new();
-    if film {
-        app.insert_resource(TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f64(1.0 / 30.0)));
+    if film || args.long {
+        // Time goes by pictures, however long they take. The check of the labels needs few of them.
+        let step = if film { 1.0 / 30.0 } else { 1.0 / 6.0 };
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f64(step)));
     }
     app.set_error_handler(bevy::ecs::error::error)
         .insert_resource(book::Book::open(&args))
