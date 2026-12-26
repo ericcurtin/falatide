@@ -28,6 +28,8 @@ internet for nothing else and sends nothing about you.
 | --- | --- | --- |
 | Android 9 or later, arm64, with Vulkan | [falatide-android-preview-3d.apk](https://github.com/ericcurtin/falatide/releases/download/preview-3d/falatide-android-preview-3d.apk) | Open it on the phone and allow the installation. It does not come from a shop, so Android warns about it. Not yet tested on a real phone. |
 
+[How to install each package](docs/install.md), and what it means that they are not signed.
+
 ## Build it
 
 You need Rust 1.97 or later. On Ubuntu or Debian, first install
