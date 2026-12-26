@@ -28,7 +28,8 @@ pub fn list() -> Result {
 
 /// A clip may be missing: the game then shows the text, which is better than somebody else's voice.
 pub fn pack(dir: &Path) -> Result {
-    let mut sums = BTreeMap::new();
+    let plan = cast::plan()?;
+    let mut packs = BTreeMap::new();
     for lang in Lang::ALL {
         let from = dir.join(lang.key());
         if !from.is_dir() {
@@ -62,19 +63,47 @@ pub fn pack(dir: &Path) -> Result {
             println!("{}: {} clips not recorded, see {}", lang.key(), missing.len(), list.display());
             write(&list, (missing.join("\n") + "\n").as_bytes())?;
         }
-        write(&file(lang), &bytes)?;
-        sums.insert(lang, fetch::sum(&file(lang)).unwrap_or_default());
-        let voices = Voices::open(bytes).ok_or("the new pack does not open")?;
+        let voices = Voices::open(bytes.clone()).ok_or("the new pack does not open")?;
         for key in clips.keys() {
             let (id, slow) = key.strip_suffix('~').map_or((key.as_str(), false), |id| (id, true));
             voices.clip(id, slow).ok_or_else(|| format!("{key} does not decode"))?;
         }
+        let speakers = cast::measure(&voices, &plan).map_err(|e| format!("the {} pack is refused: {e}", lang.key()))?;
+        write(&file(lang), &bytes)?;
+        packs.insert(lang, cast::Measured { sha256: fetch::sum(&file(lang)).unwrap_or_default(), speakers });
     }
-    let made = dir.join("made.tsv");
-    if made.is_file() {
-        cast::record(&made, &sums)?;
+    cast::record(&packs, &plan)
+}
+
+/// Measures packs that are finished: DIR/voices-a1-LANG.bin.
+pub fn check(dir: &Path) -> Result {
+    let plan = cast::plan()?;
+    let mut refused = 0;
+    for lang in Lang::ALL {
+        let path = dir.join(file(lang).file_name().unwrap_or_default());
+        let Ok(bytes) = std::fs::read(&path) else { continue };
+        match cast::measure(&Voices::open(bytes).ok_or_else(|| format!("{}: damaged", path.display()))?, &plan) {
+            Ok(speakers) => {
+                for (who, clips) in speakers {
+                    let (low, high) = (&clips[0], &clips[clips.len() - 1]);
+                    let (n, key) = (clips.len(), lang.key());
+                    println!(
+                        "{key} {who}: {n} clips from {} Hz ({}) to {} Hz ({})",
+                        low.hz, low.clip, high.hz, high.clip
+                    );
+                }
+            }
+            Err(e) => {
+                refused += 1;
+                println!("{}: {e}", lang.key());
+            }
+        }
     }
-    Ok(())
+    if refused > 0 {
+        Err(format!("{refused} packs are refused"))
+    } else {
+        Ok(())
+    }
 }
 
 fn file(lang: Lang) -> PathBuf {
@@ -232,5 +261,38 @@ mod tests {
         let one = join(&BTreeMap::from([("a".to_string(), clip())])).unwrap();
         let two = join(&BTreeMap::from([("a".to_string(), clip()), ("b".to_string(), clip())])).unwrap();
         assert_eq!(two.len(), one.len() + 1 + 1 + 14);
+    }
+
+    /// A clip of a hum, encoded as the recordings are.
+    fn hum(hz: f32) -> Clip {
+        let pcm = crate::pitch::tests::hum(hz, &[1.0, 0.7, 0.5, 0.3, 0.2]);
+        let mut encoder =
+            ropus::Encoder::builder(RATE, ropus::Channels::Mono, ropus::Application::Voip).build().unwrap();
+        let mut packets = Vec::new();
+        let mut packet = [0; 1500];
+        for frame in pcm.as_chunks::<{ RATE as usize / 50 }>().0 {
+            let n = encoder.encode(frame, &mut packet).unwrap();
+            packets.extend((n as u16).to_le_bytes());
+            packets.extend(&packet[..n]);
+        }
+        Clip { packets, samples: pcm.len() as u32 - 1000, skip: 0 }
+    }
+
+    #[test]
+    fn a_pack_with_one_wrong_clip_is_refused() {
+        let plan = cast::plan().unwrap();
+        let unit = &a1().units[0];
+        let nuno: Vec<String> =
+            cast::speakers(unit).into_iter().filter(|(_, w)| cast::name(*w) == "nuno").map(|(id, _)| id).collect();
+        assert!(nuno.len() >= 3);
+        let mut clips: BTreeMap<String, Clip> =
+            nuno.iter().enumerate().map(|(i, id)| (id.clone(), hum(125.0 + 5.0 * i as f32))).collect();
+        let open = |clips: &BTreeMap<String, Clip>| Voices::open(join(clips).unwrap()).unwrap();
+        let speakers = cast::measure(&open(&clips), &plan).unwrap();
+        assert_eq!(speakers["nuno"].len(), nuno.len());
+        clips.insert(format!("{}~", nuno[1]), hum(235.0));
+        let refused = cast::measure(&open(&clips), &plan).unwrap_err();
+        assert!(refused.contains(&format!("nuno {}~: at 235 Hz", nuno[1])), "{refused}");
+        assert!(refused.starts_with("1 clips do not fit"), "{refused}");
     }
 }

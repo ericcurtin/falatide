@@ -8,6 +8,7 @@ pack for each language, and a build without packs simply has no voices.
 | --- | --- |
 | `cargo xtask voices list` | Prints what has to be spoken: id, language, text and speaker, tab-separated |
 | `cargo xtask voices pack DIR` | Packs `DIR/LANG/ID.opus` and `ID.slow.opus` into `generated/voices-a1-LANG.bin` |
+| `cargo xtask voices check DIR` | Measures finished packs `DIR/voices-a1-LANG.bin` and names clips that do not fit their speaker |
 | `cargo xtask voices fetch` | Downloads the packs named in `content/voices.toml` and checks their SHA-256 |
 
 Packs in `generated/` are built into the program. `voices pack` names clips that are not recorded in
@@ -20,8 +21,12 @@ sex of the person and belongs to nobody else in that language. Lia says the sing
 be anybody, and also reads notices that nobody signs. While a person has no fitting voice in a language, the clips stay
 out of the pack and the game shows the text.
 
-`voices pack` counts who speaks what in the finished packs into `content/voices-made.toml`, with the median pitch and the
-checksum of the pack. A test compares that with the cast and with `content/voices.toml`, so publish the three together.
+The right name in a list is not enough, because a single clip can come out far too high. So `voices pack` decodes and
+measures every clip and refuses a pack in which one lies more than 1.35 times above or below the median of its speaker,
+a man's above 170 Hz, a woman's below 150 Hz, or in which one cannot be measured. Such a clip is recorded again or left
+out; no voice is ever lifted or lowered afterwards. What was measured, with the lowest and the highest clip of everybody
+and the checksum of the pack, goes into `content/voices-made.toml`. A test compares that with the cast, the limits and
+`content/voices.toml`, so publish the three together.
 
 ## Clips
 

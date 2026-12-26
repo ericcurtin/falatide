@@ -19,3 +19,6 @@ serde_json.workspace = true
 sha2 = "0.10"
 toml.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+
+[dev-dependencies]
+ropus = "0.14"

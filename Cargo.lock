@@ -6806,6 +6806,7 @@ dependencies = [
  "falatide-core",
  "falatide-press",
  "png",
+ "ropus",
  "serde",
  "serde_json",
  "sha2",

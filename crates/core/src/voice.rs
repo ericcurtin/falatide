@@ -112,6 +112,11 @@ impl Voices {
         Some(Voices { pack, clips })
     }
 
+    /// Every clip: its id, with `~` after it for the slow reading.
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
+        self.clips.keys().map(|key| key.as_ref())
+    }
+
     pub fn has(&self, id: &str) -> bool {
         self.clips.contains_key(id)
     }

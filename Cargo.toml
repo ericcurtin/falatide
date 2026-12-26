@@ -40,6 +40,10 @@ opt-level = 1
 [profile.dev.package.falatide-core]
 opt-level = 1
 
+# It measures thousands of clips.
+[profile.dev.package.xtask]
+opt-level = 2
+
 # Version 30.0.2 with the repair for phones with Mali graphics, where the driver refuses descriptor
 # sets and the picture stops: https://github.com/gfx-rs/wgpu/pull/11397
 [patch.crates-io]

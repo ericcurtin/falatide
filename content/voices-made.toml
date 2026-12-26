@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Who speaks in the voice packs, counted by `cargo xtask voices pack`.
+# Who speaks in the voice packs, measured by `cargo xtask voices pack`.
 
 [br]
 sha256 = "54eaef194aa5beb8844f666b9a4021d3af8c7e1ecc506fba50f77c027c7741ea"
@@ -9,14 +9,30 @@ voice = "cadu"
 sex = "male"
 clips = 214
 needed = 214
-pitch = 131
+pitch = 136.0
+
+[br.cast.bruno.lowest]
+clip = "u20-l25"
+hz = 104.9
+
+[br.cast.bruno.highest]
+clip = "u04-t-g~"
+hz = 164.1
 
 [br.cast.nuno]
 voice = "faber"
 sex = "male"
 clips = 227
 needed = 298
-pitch = 146
+pitch = 149.9
+
+[br.cast.nuno.lowest]
+clip = "u08-l27"
+hz = 124.7
+
+[br.cast.nuno.highest]
+clip = "u02-t-f~"
+hz = 169.4
 
 [en]
 sha256 = "817dd09f934a7da2d3afea34a2b86d411c46e2c69f80b5d5d400cd464b832c4b"
@@ -26,7 +42,15 @@ voice = "ljspeech"
 sex = "female"
 clips = 284
 needed = 292
-pitch = 214
+pitch = 220.35
+
+[en.cast.marta.lowest]
+clip = "u22-l10~"
+hz = 178.3
+
+[en.cast.marta.highest]
+clip = "u22-l03~"
+hz = 285.3
 
 [es]
 sha256 = "5c6a57f95b726d3bba337bd5dae0b07ced99e99bedfb4e17ffc2081b82670880"
@@ -36,7 +60,15 @@ voice = "davefx"
 sex = "male"
 clips = 206
 needed = 214
-pitch = 116
+pitch = 119.05
+
+[es.cast.bruno.lowest]
+clip = "u04-l03"
+hz = 93.2
+
+[es.cast.bruno.highest]
+clip = "u04-t-c~"
+hz = 154.3
 
 [pt]
 sha256 = "16d16804f5876ce9cd744b5dc5665baa7199e58624af768e75cccbf4d1a2a920"
@@ -46,18 +78,42 @@ voice = "Paola"
 sex = "female"
 clips = 1745
 needed = 1788
-pitch = 223
+pitch = 223.8
+
+[pt.cast.lia.lowest]
+clip = "t-shirt"
+hz = 171.1
+
+[pt.cast.lia.highest]
+clip = "to-start~"
+hz = 296.4
 
 [pt.cast.marta]
 voice = "Anna"
 sex = "female"
 clips = 291
 needed = 292
-pitch = 192
+pitch = 191.5
+
+[pt.cast.marta.lowest]
+clip = "u22-o4~"
+hz = 161.5
+
+[pt.cast.marta.highest]
+clip = "u19-l18~"
+hz = 248.6
 
 [pt.cast.nuno]
 voice = "tugão"
 sex = "male"
 clips = 246
 needed = 298
-pitch = 128
+pitch = 129.2
+
+[pt.cast.nuno.lowest]
+clip = "u08-l18"
+hz = 106.0
+
+[pt.cast.nuno.highest]
+clip = "u13-l03~"
+hz = 165.7
