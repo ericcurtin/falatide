@@ -27,8 +27,18 @@ struct Archive {
 /// Names the archives that `assets` was made from.
 const STAMP: &str = "archives.txt";
 
-pub fn folder() -> PathBuf {
+fn fetched() -> PathBuf {
     root().join("assets")
+}
+
+/// A folder of new models to package before they are published. The game reads this variable too.
+fn own() -> Option<PathBuf> {
+    std::env::var_os("FALATIDE_ASSETS").filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+/// Where the files of `shipped` are.
+pub fn folder() -> PathBuf {
+    own().unwrap_or_else(fetched)
 }
 
 fn table() -> Result<Vec<Archive>> {
@@ -44,7 +54,7 @@ pub fn fetch() -> Result {
         return Ok(());
     }
     let stamp: String = archives.iter().map(|a| format!("{}\n", a.sha256.to_lowercase())).collect();
-    if fs::read_to_string(folder().join(STAMP)).is_ok_and(|s| s == stamp) {
+    if fs::read_to_string(fetched().join(STAMP)).is_ok_and(|s| s == stamp) {
         println!("assets: already here");
         return Ok(());
     }
@@ -57,11 +67,11 @@ pub fn fetch() -> Result {
         unpack(&file, &new)?;
     }
     write(&new.join(STAMP), stamp.as_bytes())?;
-    if folder().exists() {
-        fs::remove_dir_all(folder()).map_err(|e| e.to_string())?;
+    if fetched().exists() {
+        fs::remove_dir_all(fetched()).map_err(|e| e.to_string())?;
     }
-    fs::rename(&new, folder()).map_err(|e| format!("assets: {e}"))?;
-    println!("assets: {} files", files(&folder())?.len());
+    fs::rename(&new, fetched()).map_err(|e| format!("assets: {e}"))?;
+    println!("assets: {} files", files(&fetched())?.len());
     Ok(())
 }
 
@@ -138,6 +148,10 @@ pub fn files(dir: &Path) -> Result<Vec<String>> {
 
 /// The files to put in a package: none when the table is empty, an error when they were not fetched.
 pub fn shipped() -> Result<Vec<String>> {
+    if let Some(dir) = own() {
+        // Assets are in folders. The voices beside them are inside the program already.
+        return Ok(files(&dir)?.into_iter().filter(|f| f.contains('/')).collect());
+    }
     if table()?.is_empty() {
         eprintln!("warning: assets.toml names no archives, so this package has no assets");
         return Ok(Vec::new());
