@@ -347,7 +347,8 @@ mod tests {
             let filled = a.chunks(4).filter(|p| p[3] > 128).count() as f32 / (SIZE * SIZE) as f32;
             assert!((0.1..0.9).contains(&filled), "{:?} fills {filled}", ALL[i]);
             // Nothing is cut off at the edge.
-            let edge = |k: usize| k % SIZE == 0 || k % SIZE == SIZE - 1 || k / SIZE == 0 || k / SIZE == SIZE - 1;
+            let edge =
+                |k: usize| k.is_multiple_of(SIZE) || k % SIZE == SIZE - 1 || k / SIZE == 0 || k / SIZE == SIZE - 1;
             assert!(a.chunks(4).enumerate().all(|(k, p)| !edge(k) || p[3] == 0), "{:?} is cut", ALL[i]);
             assert!(all[..i].iter().all(|b| b != a));
         }

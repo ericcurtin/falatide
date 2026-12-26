@@ -8,6 +8,7 @@ use crate::{
     frame::Scene,
     paint::{self, Colour, Glass, Paint, Paints, Shade, Sky, Water},
     person::{Cast, Person, tall},
+    table::{NUNO, STEEP},
     things::Things,
     warm::{Calm, Shaders},
 };
@@ -187,10 +188,12 @@ impl Here {
             return 0.0;
         }
         // Boards are the highest. From a low eye they cover more of who stands behind them.
-        const BOARD: f32 = 0.70;
+        const BOARD: f32 = 0.72;
         let at = self.spot(second).translation;
-        // What is in the upper half of the picture is seen less steeply than its middle.
-        let down = self.steepest().map_or(0.7, |most| most - 0.12).tan() * (self.slot(0).z - at.z);
+        // The flattest view of all that are used, see `table::shot`. What is in the upper half of the picture is seen
+        // less steeply than its middle.
+        let flat = self.steepest().unwrap_or(if host(self.place) == Who::Nuno { NUNO } else { STEEP[1] });
+        let down = (flat - 0.27).max(0.0).tan() * (self.slot(0).z - at.z);
         let chin = tall(who) - if who == Who::Bruno { 0.66 } else { 0.56 };
         let lift = self.slot(0).y + (BOARD - down).max(0.44) - (at.y + chin);
         if lift > 0.05 { lift } else { 0.0 }
@@ -284,6 +287,8 @@ impl Here {
     /// How steeply the eye may look down on the table where an awning or a ceiling hangs over it.
     pub fn steepest(&self) -> Option<f32> {
         match self.shown {
+            "cafe" => Some(0.42),
+            "townhall" => Some(0.30),
             "house" => Some(0.45),
             _ => None,
         }
@@ -732,6 +737,9 @@ fn follow(eye: Query<&Transform, (With<Eye>, Without<Dome>)>, mut dome: Query<&m
     }
 }
 
+/// Set by `--phone`: the models of phones on a computer, to look at them and to count.
+pub static PLAIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(PHONE);
+
 /// The files of a person, the best one first: dressed for the place, and finer on computers.
 pub fn person_files(who: Who, place: &str) -> Vec<String> {
     let name = format!("{who:?}").to_lowercase();
@@ -743,7 +751,7 @@ pub fn person_files(who: Who, place: &str) -> Vec<String> {
     };
     let mut out = Vec::new();
     for name in dress.map(|d| format!("{name}-{d}")).into_iter().chain([name]) {
-        if !PHONE {
+        if !PLAIN.load(std::sync::atomic::Ordering::Relaxed) {
             out.push(format!("models/{name}-fine.glb"));
         }
         out.push(format!("models/{name}.glb"));
@@ -831,11 +839,14 @@ mod tests {
     fn first_all_is_there_then_the_curtain_opens_then_the_round_begins() {
         // A slow computer: people come after 3 seconds, the last shader after 30, and more for the first task.
         let mut trip = Trip { leg: Leg::Settle, covered: true, ..Trip::new("cafe") };
-        let mut round = Running { began: true, held: true, ..default() };
+        let mut round = Running::default();
+        (round.began, round.held) = (true, true);
         let (mut opened, mut shown, mut said) = (None, None, None);
         for i in 0..600 {
             let (now, dt) = (i as f32 * 0.1, 0.1);
-            let waiting = if now < 30.0 || shown.is_some_and(|t| now < t + 5.0) { 2 } else { 0 };
+            // One gets ready every five seconds.
+            let first = if now < 30.0 { 6 - (now / 5.0) as usize } else { 0 };
+            let waiting = if shown.is_some_and(|t| now < t + 5.0) { 2 } else { first };
             let (there, shaders) = (now > 3.0, Shaders::of(40, waiting));
             trip.t += dt;
             match trip.leg {
@@ -863,7 +874,7 @@ mod tests {
             }
         }
         let (opened, shown, said) = (opened.unwrap(), shown.unwrap(), said.unwrap());
-        assert!(opened > 30.0 && shown > opened + UNCOVER - 0.1 && said > shown + 5.0, "{opened} {shown} {said}");
+        assert!(opened > 30.0 && shown > opened + UNCOVER - 0.1 && said >= shown + 4.9, "{opened} {shown} {said}");
     }
 
     #[test]

@@ -224,9 +224,8 @@ mod tests {
         for file in all.map(|f| f.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "rs")) {
             let text = std::fs::read_to_string(&file).unwrap();
             for bad in [["CORAL,", "PAPER)"].join(" "), ["SUN,", "PAPER)"].join(" ")] {
-                for (n, line) in text.lines().enumerate().filter(|l| l.1.contains(&bad)) {
-                    panic!("{file:?} {n}: {line}");
-                }
+                let found = text.lines().find(|l| l.contains(&bad));
+                assert!(found.is_none(), "{file:?}: {found:?}");
             }
         }
     }

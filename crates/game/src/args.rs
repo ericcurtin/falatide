@@ -24,6 +24,7 @@ Usage: falatide [options]
   --unit uNN      Start with a round of this unit.
   --end N         Head for this ending of a talk, from 1, when it plays by itself.
   --stage N       Start with this stage of a unit, 1 to 8.
+  --phone         Use the models that phones get.
   --pace          Print the slowest frames of every scene.
   --version       Print the version.
   --help          Print this help.";
@@ -47,6 +48,7 @@ pub struct Args {
     pub unit: Option<String>,
     pub stage: Option<usize>,
     pub end: Option<usize>,
+    pub phone: bool,
     pub pace: bool,
     pub help: bool,
     pub version: bool,
@@ -106,6 +108,7 @@ impl Args {
                 "--unit" => a.unit = all.next(),
                 "--end" => a.end = all.next().and_then(|n| n.parse().ok()),
                 "--stage" => a.stage = all.next().and_then(|n| n.parse().ok()),
+                "--phone" => a.phone = true,
                 "--pace" => a.pace = true,
                 "--help" | "-h" => a.help = true,
                 "--version" | "-V" => a.version = true,

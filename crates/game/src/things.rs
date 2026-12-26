@@ -126,6 +126,23 @@ impl Toys<'_> {
         self.put(commands, node, name, at)
     }
 
+    /// Many copies of a piece as one mesh, which is drawn at once.
+    pub fn joined(&self, all: &Assets<Mesh>, name: &str, at: impl Iterator<Item = Transform>) -> Option<Mesh> {
+        let own = || {
+            let node = self.node(Some(&self.things.pieces), name)?;
+            all.get(&self.meshes.get(node.mesh.as_ref()?)?.primitives.first()?.mesh)
+        };
+        let one = own().or_else(|| all.get(&self.blocks.plank))?;
+        let mut copies = at.map(|t| one.clone().transformed_by(t));
+        let mut whole = copies.next()?;
+        for copy in copies {
+            if let Err(e) = whole.merge(&copy) {
+                warn!("{name} is not whole: {e}");
+            }
+        }
+        Some(whole)
+    }
+
     /// The paint of what is in play.
     pub fn paint(&self) -> Handle<Paint> {
         self.paints.alive.clone()
@@ -361,7 +378,7 @@ mod tests {
         assert!((f.at().translation - to.translation).length() < 1e-4);
         let mut down = Flies::down(to, 0.2);
         down.t = down.long / 2.0;
-        assert!(down.at().translation.y > 1.0, "slow at first");
+        assert!((0.12..0.22).contains(&down.at().translation.y), "slow at first");
     }
 
     #[test]

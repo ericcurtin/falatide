@@ -170,10 +170,16 @@ fn touch(
     }
 }
 
+/// Letters for a name beside its thing: long ones are small, so that they stay on one line and off their neighbours.
+fn small(text: &str) -> f32 {
+    let long = text.lines().map(|l| l.chars().count()).max().unwrap_or(0);
+    if long > 10 { 15.0 } else { 18.0 }
+}
+
 /// Hangs a name on a thing until the next task.
 pub fn name(commands: &mut Commands, fonts: &Fonts, tag: Nametag, text: &str, back: Color, ink: Color) -> Entity {
     let inside = tag.hangs == Hangs::Inside;
-    let size = if inside { labels::letters(text) } else { labels::letters(text).min(18.0) };
+    let size = if inside { labels::letters(text) } else { small(text) };
     let mut e = commands.spawn((
         OfTask,
         tag,

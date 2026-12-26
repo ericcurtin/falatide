@@ -128,7 +128,7 @@ fn ebb(
     /// How long the town is whole. Then the tide needs about a second.
     const WHOLE: f32 = 1.2;
     let Some(t) = &mut promise.0 else { return };
-    let dt = time.delta_secs().min(0.1);
+    let dt = time.delta_secs().min(0.3);
     *t += dt;
     // Whoever touches anything has seen enough.
     let pressed = windows.iter().any(|w| ui::press(w, &mouse, &touches).is_some());

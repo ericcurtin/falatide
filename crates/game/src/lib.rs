@@ -125,6 +125,7 @@ pub fn run() -> AppExit {
         ..default()
     };
     let film = args.film.is_some();
+    stage::PLAIN.fetch_or(args.phone, std::sync::atomic::Ordering::Relaxed);
     let mut app = App::new();
     app.register_asset_source(AssetSourceId::Default, small::source(assets()));
     if film || args.long {

@@ -41,11 +41,12 @@ fn lay(
     at: Res<State<Exercise>>,
     here: Res<Here>,
     toys: Toys,
-    mut there: Query<&mut Rest, With<Raft>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut there: Query<(&mut Rest, &mut Visibility), With<Raft>>,
     mut up: Local<bool>,
 ) {
     let needed = matches!(at.get(), Exercise::Take | Exercise::Counter | Exercise::Odd | Exercise::Lookout);
-    for mut raft in &mut there {
+    for (mut raft, mut seen) in &mut there {
         // Between tasks it stays where it is.
         *up = needed || *up && *at.get() == Exercise::None;
         let want = if *up { UP } else { -0.6 };
@@ -53,23 +54,26 @@ fn lay(
         if left.abs() > 0.001 {
             raft.0.translation.y += left * (time.delta_secs() * 7.0).min(1.0);
         }
+        // Nobody sees it down there.
+        let deep = !*up && left.abs() < 0.05;
+        seen.set_if_neq(if deep { Visibility::Hidden } else { Visibility::Inherited });
     }
     if !needed || !here.has_water() || !there.is_empty() {
         return;
     }
     let middle = Transform::from_xyz(0.0, UP, 1.56);
     // It rocks a little less than what a thing can bear.
-    let raft = (Raft, Visibility::default(), middle, Rest(middle), Sways::Float(0.004, 0.006, 0.9));
-    let raft = commands.spawn(raft).id();
-    for i in 0..18 {
+    let raft = (Raft, Name::new("raft"), Visibility::default(), middle, Rest(middle), Sways::Float(0.004, 0.006, 0.9));
+    let planks = (0..18).map(|i| {
         let (row, across) = (i / 3, i % 3);
         let own = (i as f32 * 2.3).sin();
         let shift = if row % 2 == 0 { 0.06 } else { -0.06 };
-        let at = Transform::from_xyz((across as f32 - 1.0) * 0.63 + shift, own * 0.004, (row as f32 - 2.5) * 0.245)
+        Transform::from_xyz((across as f32 - 1.0) * 0.63 + shift, own * 0.004, (row as f32 - 2.5) * 0.245)
             .with_rotation(Quat::from_rotation_y(own * 0.012))
-            .with_scale(Vec3::new(1.0, 1.3, 1.18));
-        let plank = toys.piece(&mut commands, "plank", at).id();
-        commands.entity(raft).add_child(plank);
+            .with_scale(Vec3::new(1.0, 1.3, 1.18))
+    });
+    if let Some(whole) = toys.joined(&meshes, "plank", planks) {
+        commands.spawn((raft, Mesh3d(meshes.add(whole)), MeshMaterial3d(toys.paint())));
     }
 }
 
@@ -92,7 +96,10 @@ pub fn places(here: &Here, count: usize) -> Vec<Vec3> {
 }
 
 /// How steeply the player looks down on the table, so that it fills the middle of an upright screen.
-const STEEP: [f32; 2] = [0.70, 0.52];
+pub const STEEP: [f32; 2] = [0.70, 0.52];
+
+/// The same when Nuno is there: from far above, his cap hides his eyes.
+pub const NUNO: f32 = 0.46;
 
 /// The table with what lies on it, and the faces behind it, as large as the screen allows. Each of the spots
 /// needs room to both sides and up.
@@ -109,8 +116,7 @@ pub fn shot(here: &Here, people: &[(bool, Who)], shape: f32, spots: &[Vec3], siz
     }
     let own = here.shot("table")[wide];
     let steep = here.steepest().map_or(own.pitch.max(STEEP[wide]), |most| most.min(STEEP[wide]));
-    // Seen from far above, the cap of Nuno hides his eyes.
-    let steep = if people.iter().any(|p| p.1 == Who::Nuno) { steep.min(0.46) } else { steep };
+    let steep = if people.iter().any(|p| p.1 == Who::Nuno) { steep.min(NUNO) } else { steep };
     [Shot { pitch: steep, yaw: 0.0, ..own }.fit(&all, shape); 2]
 }
 

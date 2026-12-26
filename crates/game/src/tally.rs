@@ -31,6 +31,8 @@ struct Sums {
     texts: f32,
     moved: f32,
     most: (usize, usize),
+    /// What was in the picture with the most meshes: names, how often, and thousands of triangles.
+    list: Vec<(String, usize, usize)>,
 }
 
 pub struct TallyPlugin;
@@ -45,7 +47,8 @@ fn count(
     scene: Res<State<Scene>>,
     exercise: Res<State<Exercise>>,
     meshes: Res<Assets<Mesh>>,
-    seen: Query<(&Mesh3d, &ViewVisibility, Has<SkinnedMesh>)>,
+    seen: Query<(Entity, &Mesh3d, &ViewVisibility, Has<SkinnedMesh>)>,
+    (names, parents): (Query<&Name>, Query<&ChildOf>),
     clear: Query<&ViewVisibility, Or<(With<MeshMaterial3d<Glass>>, With<MeshMaterial3d<Shade>>)>>,
     faces: Query<(), Changed<MorphWeights>>,
     nodes: Query<&InheritedVisibility, With<Node>>,
@@ -77,12 +80,16 @@ fn count(
                 each(s.faces),
                 s.pictures
             );
+            let mut all = std::mem::take(&mut s.list);
+            all.sort_by_key(|l| std::cmp::Reverse((l.1.max(4), l.2)));
+            let all: Vec<_> = all.iter().map(|(name, n, t)| format!("{name} {n}/{t}")).collect();
+            info!("most {at:?}: {}", all.join(", "));
         }
         *s = Sums { at: Some(at), ..default() };
     }
     let (mut n, mut triangles, mut skinned) = (0, 0, 0);
     let mut different = Vec::new();
-    for (mesh, _, bones) in seen.iter().filter(|m| m.1.get()) {
+    for (_, mesh, _, bones) in seen.iter().filter(|m| m.2.get()) {
         n += 1;
         skinned += usize::from(bones);
         different.push(mesh.id());
@@ -102,5 +109,17 @@ fn count(
     s.laid_out += laid_out.iter().count() as f32;
     s.texts += texts.iter().count() as f32;
     s.moved += moved.iter().count() as f32;
+    if n > s.most.0 {
+        s.list.clear();
+        for (e, mesh, ..) in seen.iter().filter(|m| m.2.get()) {
+            let own = std::iter::once(e).chain(parents.iter_ancestors(e)).find_map(|e| names.get(e).ok());
+            let name = own.map_or("nameless", |n| n.as_str());
+            let count = meshes.get(mesh).and_then(|m| m.indices().map(|i| i.len())).unwrap_or(0) / 3;
+            match s.list.iter_mut().find(|l| l.0 == name) {
+                Some(l) => (l.1, l.2) = (l.1 + 1, l.2 + count),
+                None => s.list.push((name.to_string(), 1, count)),
+            }
+        }
+    }
     s.most = (s.most.0.max(n), s.most.1.max(triangles));
 }

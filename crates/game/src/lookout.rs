@@ -27,6 +27,8 @@ struct Thing(usize);
 
 /// How steeply the eye looks down.
 const HIGH: f32 = 0.30;
+/// So many things are there at most on an upright and on a wide screen. Fewer can be larger.
+const MOST: [usize; 2] = [6, 8];
 /// Beside what fits the place, so that a finger finds them.
 const LARGE: f32 = 1.3;
 
@@ -49,6 +51,15 @@ fn find(running: &Running) -> Option<(&'static Word, &[&'static Word])> {
     }
 }
 
+/// Which of the things are shown: the right one, and as many of the others as there is room for.
+fn shown(among: &[&'static Word], word: &Word, most: usize) -> Vec<usize> {
+    let right = among.iter().position(|w| w.id == word.id).unwrap_or(0);
+    let others = (0..among.len()).filter(|n| *n != right).take(most - 1);
+    let mut out: Vec<usize> = others.chain([right]).collect();
+    out.sort_unstable();
+    out
+}
+
 /// Which spot each thing gets. Another task mixes them anew.
 fn spots(count: usize, all: usize, seed: usize) -> Vec<usize> {
     let mut out: Vec<usize> = (0..all).collect();
@@ -60,7 +71,7 @@ fn spots(count: usize, all: usize, seed: usize) -> Vec<usize> {
 /// How large a thing is at a spot: as the place wants it, but never too small for a finger and an eye.
 fn size(shot: &Shot, at: Vec3, own: f32, shape: f32) -> f32 {
     /// Of the shorter side of the screen.
-    const LEAST: f32 = 0.135;
+    const LEAST: f32 = 0.15;
     /// Things in the files are this large.
     const MODEL: f32 = 0.30;
     (LARGE * own.max(1.1)).max(LEAST * shot.across(at, shape) / MODEL).min(3.2)
@@ -98,6 +109,8 @@ fn frame(
             (seen(a) - seen(b)).abs().max_element() * shot.across(a, shape) / (2.0 * shape.min(1.0))
         };
         let middle = |p: &(Vec3, f32)| p.0 + Vec3::Y * 0.15 * p.1;
+        let seen = faces.iter().filter_map(|f| shot.sees(*f, shape)).map(|s| s.y);
+        let heads = (shape < 1.2).then(|| seen.fold(f32::MAX, f32::min));
         let hidden = all.iter().enumerate().map(|(i, p)| {
             let half = 0.15 * p.1;
             let faces = faces.iter().chain(kept).filter(|f| apart(middle(p), **f) < half + 0.24).count();
@@ -105,7 +118,9 @@ fn frame(
                 let k = shot.across(p.0, shape) / shot.across(o.0, shape);
                 apart(middle(p), middle(o)) < half + 0.13 * o.1 * k
             };
-            faces + all[..i].iter().filter(|o| near(o)).count()
+            // On an upright screen the bubble is as wide as all the room above the heads.
+            let line = heads.map(|y| shot.sees(middle(p), shape).is_none_or(|s| s.y > y));
+            faces + all[..i].iter().filter(|o| near(o)).count() + usize::from(line == Some(true))
         });
         hidden.sum::<usize>() as f32 * 100.0 + shot.away
     };
@@ -130,9 +145,10 @@ fn asked(
     if on.0 != Exercise::Lookout {
         return;
     }
-    let Some((_, among)) = find(&running) else { return };
-    let count = among.len();
+    let Some((word, among)) = find(&running) else { return };
     let shape = running.shape;
+    let shown = shown(among, word, MOST[usize::from(shape > 1.2)]);
+    let count = shown.len();
     let face = |(second, who): (bool, Who)| here.stand(second, who).translation + Vec3::Y * (tall(who) - 0.34);
     let faces: Vec<Vec3> = running.roles.all().into_iter().map(face).collect();
     // The table is one more place for things, so that the eye can come nearer.
@@ -154,9 +170,9 @@ fn asked(
     }
     let Some((_, (shot, finds))) = last.clone() else { return };
     gaze.want = [shot; 2];
-    let order = spots(among.len(), finds.len(), running.at);
-    let count = order.len();
-    for (n, (word, spot)) in among.iter().zip(order).enumerate() {
+    let order = spots(count, finds.len(), running.at);
+    for (n, spot) in shown.into_iter().zip(order) {
+        let word = among[n];
         let (at, size) = finds[spot];
         let to = Transform::from_translation(at)
             .with_rotation(Quat::from_rotation_y((n as f32 * 2.4).sin() * 0.35))
@@ -253,6 +269,16 @@ mod tests {
             let least = seen.iter().map(|p| 0.30 * p.1 / near.across(p.0, shape) * 390.0).fold(f32::MAX, f32::min);
             assert!(least > 44.0, "{shape}: {least}");
         }
+    }
+
+    #[test]
+    fn the_right_one_is_always_there() {
+        let all: Vec<&'static Word> = falatide_core::content::a1().words().take(8).collect();
+        for word in &all {
+            let some = shown(&all, word, 6);
+            assert!(some.len() == 6 && some.iter().any(|n| all[*n].id == word.id), "{some:?}");
+        }
+        assert_eq!(shown(&all[..3], all[1], 6), [0, 1, 2]);
     }
 
     #[test]
