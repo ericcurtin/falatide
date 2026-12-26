@@ -18,6 +18,7 @@ use crate::{
 };
 use bevy::{
     gltf::Gltf,
+    input::keyboard::Key,
     prelude::*,
     render::view::screenshot::{Screenshot, save_to_disk},
     ui::UiScale,
@@ -996,14 +997,15 @@ fn go_on(
 
 /// Escape, or Back on Android: out of a round to the harbour, and from there out of the game.
 fn back(
-    keys: Res<ButtonInput<KeyCode>>,
+    keys: Res<ButtonInput<Key>>,
     now: Res<State<Scene>>,
     mut next: ResMut<NextState<Scene>>,
     mut book: ResMut<Book>,
     mut asking: ResMut<Asking>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    if !(keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::BrowserBack)) {
+    // Android has a name for its Back button but no place on a keyboard.
+    if !(keys.just_pressed(Key::Escape) || keys.just_pressed(Key::BrowserBack)) {
         return;
     }
     match now.get() {
