@@ -28,7 +28,7 @@ use falatide_core::{
     Lang,
     content::{Who, Word, a1, interface},
     path::{self, STAGES, stops},
-    play::{Answer, Feel, Mark, Moment, Note, Outcome, Play, Slip},
+    play::{Answer, Ask, Feel, Mark, Moment, Note, Outcome, Play, Slip},
     progress::{Journey, Save},
     rng::Rng,
     round::{Cue, Maker, Meet, Round, Task},
@@ -264,12 +264,14 @@ impl Running {
     }
 
     /// Takes what the rules ask for next. False when the round is over.
-    fn open(&mut self, water: bool) -> bool {
+    fn open(&mut self, water: bool, hears: impl Fn(&str) -> bool) -> bool {
         (self.t, self.said, self.question, self.exercise) = (0.0, false, None, Exercise::None);
         (self.clip, self.own_help, self.own_ask) = (None, false, false);
         (self.comes, self.stays) = (1.2, 1.9);
-        let Some(play) = &self.play else { return false };
+        let Some(play) = &mut self.play else { return false };
         self.at = play.progress().0;
+        play.silent = false;
+        play.silent = matches!(play.now(), Moment::Task(Ask { hear: Some(id), .. }) if !hears(&id));
         match play.now() {
             Moment::Meet(Meet::Word { .. }) => self.step = Step::Meet,
             Moment::Meet(Meet::Tip(_)) => self.step = Step::Tip,
@@ -438,6 +440,7 @@ fn made(save: &Save, goal: Goal, seed: u64, water: impl Fn(path::Game) -> bool) 
         Goal::Tide => maker.high_tide(),
         Goal::Exam => maker.exam(),
     };
+    round = maker.voiced(round, |id| voice::hears(save, id));
     let water = water(round.game);
     round.tasks.retain(|t| Exercise::of(t, water).is_made());
     round.talk = round.talk.filter(|_| Exercise::Talk.is_made());
@@ -780,14 +783,20 @@ fn listen(
     mut effects: MessageWriter<Effect>,
 ) {
     let open = matches!(running.step, Step::Coming | Step::Open);
-    let heard = running.question.as_ref().and_then(|q| q.hear.clone()).or_else(|| running.clip.clone());
+    let clip = running.question.as_ref().and_then(|q| q.hear.clone()).or_else(|| running.clip.clone());
+    // No button for what nobody has recorded.
+    let heard = clip.filter(|id| voice::hears(&book.save, id));
+    let slowly = heard.as_ref().is_some_and(|id| voice::hears(&book.save, &format!("{id}~")));
+    // An order that is read already needs no help to be read.
+    let is_read = heard.is_none() && matches!(running.task(), Some(Task::Serve { .. }));
     let talks = running.exercise == Exercise::Talk && running.clip.is_some();
     let mut wish = None;
     for (w, tap, mut node) in &mut buttons {
         let show = match w {
-            Wish::Again | Wish::Slowly => heard.is_some(),
+            Wish::Again => heard.is_some(),
+            Wish::Slowly => slowly,
             // There is none in the exam, and nobody can help with speaking.
-            Wish::Help if running.own_help => false,
+            Wish::Help if running.own_help || is_read => false,
             Wish::Help => talks || !matches!(running.task(), None | Some(Task::Say { .. })) && !is_exam(&running),
         };
         let display = if show { Display::Flex } else { Display::None };
@@ -915,7 +924,7 @@ fn run(
         return;
     }
     old.iter().for_each(|e| commands.entity(e).try_despawn());
-    if !r.open(here.has_water()) {
+    if !r.open(here.has_water(), |id| voice::hears(&book.save, id)) {
         scene.set(Scene::Festival);
         return;
     }
@@ -965,11 +974,6 @@ fn ask(
 ) {
     let Some(q) = &r.question else { return };
     if let Some(id) = q.hear.clone() {
-        // What cannot be heard is shown.
-        if !(book.save.settings.voices && voice::heard(book.to(), &id)) {
-            let text = said(&q.task).map_or(String::new(), |t| t.get(book.to()).to_string());
-            commands.trigger(Speak { text, ..default() });
-        }
         say.write(Say { lang: book.to(), id, slow: book.save.settings.slow });
     } else if let Some(text) = q.read.clone() {
         commands.trigger(Speak { text, ..default() });
@@ -1369,7 +1373,7 @@ mod tests {
             let play = Some(Play::new(round, book.direction(), &book.save.settings));
             let mut r = Running { play, ..default() };
             let mut asked = 0;
-            while r.open(false) {
+            while r.open(false, |_| true) {
                 let play = r.play.as_mut().unwrap();
                 if matches!(r.step, Step::Meet | Step::Tip) {
                     assert!(play.next(3.0));

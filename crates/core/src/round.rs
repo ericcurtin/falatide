@@ -22,7 +22,7 @@ use std::{
 pub enum Cue {
     /// A clip, by id. Its text appears after the answer, or at once without sound.
     Hear(String),
-    /// A text in the language spoken by the player.
+    /// A text: the meaning of the word that is wanted, or the word itself where its clip is missing.
     Read(String),
 }
 
@@ -229,6 +229,78 @@ impl Maker<'_> {
             });
         }
         Round { game: Game::HighTide, at: None, meet: Vec::new(), tasks, talk: None }
+    }
+
+    /// Fits a round to the clips that are there, so that nobody has to hear or repeat what has no recording. A word
+    /// is read instead, or found by its meaning where its own text would give it away. Lines to repeat are taken
+    /// from those with a voice, and where these run out the line is built or one of its words written. The exam
+    /// leaves out what it cannot test: reading is no measure of listening.
+    pub fn voiced(&mut self, mut round: Round, has: impl Fn(&str) -> bool) -> Round {
+        let exam = round.game == Game::Exam;
+        let stop = round.at.and_then(|(id, _)| self.stops.iter().position(|s| s.id == id));
+        let place = stop.unwrap_or(self.stops.len() - 1);
+        let near = if stop.is_some() { place..place + 1 } else { 0..place + 1 };
+        let near: Vec<&Stop> = self.stops[near].iter().collect();
+        let used = |id: &str| {
+            let is = |t: &Task| match t {
+                Task::Say { line } | Task::Build { line, .. } => line.id == id,
+                Task::Notice { notice, .. } => notice.id == id,
+                _ => false,
+            };
+            round.tasks.iter().any(is)
+        };
+        let free = |id: &str| has(id) && !used(id);
+        let mut lines: Vec<_> = near.iter().flat_map(|s| s.lines.iter().copied()).filter(|l| free(&l.id)).collect();
+        let notices = near.iter().flat_map(|s| &s.units).flat_map(|u| &u.notices);
+        let mut notices: Vec<&'static Notice> = notices.filter(|n| n.heard && free(&n.id)).collect();
+        self.rng.shuffle(&mut lines);
+        self.rng.shuffle(&mut notices);
+        // Lines with a voice are too good to be only built while others cannot be repeated.
+        let mut silent = round.tasks.iter().filter(|t| matches!(t, Task::Say { line } if !has(&line.id))).count();
+        silent = silent.saturating_sub(lines.len());
+        let mut written: Vec<&str> = Vec::new();
+        let mut tasks = Vec::new();
+        for task in std::mem::take(&mut round.tasks) {
+            let fits = match task {
+                Task::Pick { word, cue: Cue::Hear(id), options, right, target } if !has(&id) => {
+                    let lang = if target { self.from() } else { self.to() };
+                    let cue = Cue::Read(word.text().get(lang).into());
+                    Some(Task::Pick { word, cue, options, right, target })
+                }
+                Task::Build { line, .. } if silent > 0 && has(&line.id) => {
+                    silent -= 1;
+                    Some(Task::Say { line })
+                }
+                Task::Say { line } if !has(&line.id) => match lines.pop() {
+                    Some(line) => Some(Task::Say { line }),
+                    None if exam => None,
+                    None => self.instead(line, place, &mut written),
+                },
+                Task::Notice { notice, .. } if exam && notice.heard && !has(&notice.id) => {
+                    notices.pop().map(|n| self.notice(n))
+                }
+                task => Some(task),
+            };
+            tasks.extend(fits);
+        }
+        round.tasks = tasks;
+        round
+    }
+
+    /// Practises a line without its voice: by turns one of its words is written and the line is built.
+    fn instead(&mut self, line: &'static Line, at: usize, written: &mut Vec<&'static str>) -> Option<Task> {
+        let long = pieces(line.text().get(self.to())).len() >= 2;
+        let course = self.course;
+        let words: Vec<&'static Word> = line.uses.iter().filter_map(|id| course.word(id)).collect();
+        let word = words.iter().copied().find(|w| self.can_type(w) && !written.contains(&w.id.as_str()));
+        match word {
+            Some(word) if !long || written.len().is_multiple_of(2) && self.rng.below(2) == 0 => {
+                written.push(&word.id);
+                Some(Task::Write { word })
+            }
+            _ if long => Some(self.build(line)),
+            _ => words.first().map(|w| self.pick(w, at, false)),
+        }
     }
 
     /// The mock exam: six tasks for each skill.

@@ -3,7 +3,7 @@
 
 use crate::book::Book;
 use bevy::{audio::Volume, prelude::*, tasks::AsyncComputeTaskPool};
-use falatide_core::{Lang, voice};
+use falatide_core::{Lang, progress::Save, voice};
 use std::sync::{
     Mutex,
     mpsc::{Receiver, Sender, channel},
@@ -155,6 +155,11 @@ fn play(
 /// Whether there is a recording, so that the word need not be shown.
 pub fn heard(lang: Lang, id: &str) -> bool {
     voice::pack(lang).is_some_and(|p| p.has(id))
+}
+
+/// Whether the player hears this clip: it is there, and voices are on.
+pub fn hears(save: &Save, id: &str) -> bool {
+    save.settings.voices && heard(save.direction().to(), id)
 }
 
 /// One tone: start, length, pitch from and to, loudness.

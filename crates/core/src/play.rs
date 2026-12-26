@@ -234,6 +234,9 @@ pub struct Play {
     /// As in the settings. A scene may change both at any time.
     pub calm: bool,
     pub slow: bool,
+    /// The clip of the open task is missing, so its text is read. The scene knows, and sets it for each task.
+    #[serde(default)]
+    pub silent: bool,
     parts: Vec<Part>,
     at: usize,
     /// The step of the talk, until its ending has been read.
@@ -313,6 +316,7 @@ impl Play {
             direction,
             calm: settings.calm,
             slow: settings.slow,
+            silent: false,
             parts,
             at: 0,
             step,
@@ -419,6 +423,17 @@ impl Play {
     fn prompt(&self, task: &Task) -> (Option<String>, Option<String>) {
         let from = self.direction.from();
         let read = |text: Text| Some(text.get(from).to_string());
+        if self.silent {
+            let text = match task {
+                Task::Pick { cue: Cue::Hear(_), word, .. } | Task::Find { word, .. } => Some(word.text()),
+                Task::Serve { order, .. } => Some(order.text()),
+                Task::Notice { notice, .. } if notice.heard => Some(notice.text.clone()),
+                _ => None,
+            };
+            if let Some(text) = text {
+                return (None, Some(text.get(self.direction.to()).into()));
+            }
+        }
         match task {
             Task::Pick { cue: Cue::Hear(id), .. } => (Some(id.clone()), None),
             Task::Pick { cue: Cue::Read(text), .. } => (None, Some(text.clone())),
@@ -537,6 +552,8 @@ impl Play {
                 (kept, _) if kept < self.laid.len() => wrong_piece(pieces, &self.laid, kept),
                 (_, next) => next.map(Note::Next),
             },
+            // Its text is there already.
+            Task::Serve { .. } if self.silent => None,
             Task::Serve { .. } => Some(Note::Order),
             Task::Write { word } => Some(Note::Start(beginning(word.text().get(to), to))),
             Task::Fill { answers, .. } => Some(Note::Start(beginning(answers.first()?, to))),
@@ -767,7 +784,7 @@ impl Play {
                 return;
             }
         }
-        self.tally.heard += u32::from(task.skill() == Skill::Listening);
+        self.tally.heard += u32::from(task.skill() == Skill::Listening && !self.silent);
         self.tally.typed += u32::from(task.skill() == Skill::Writing);
     }
 

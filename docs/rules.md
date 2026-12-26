@@ -21,6 +21,17 @@ these rules, and `crates/core/tests/rules.rs` checks them.
 
 New words and tips come right before the first task that needs them.
 
+## Without a recording
+
+Not every word and line has a voice in every language. Nobody is asked to hear or repeat what has none:
+
+- A word is read instead, or its meaning is given and the word is chosen.
+- Orders and announcements are read. That does not count as understood by ear.
+- Echo takes the lines that have a voice. Where these run out, you lay the line or write one of its words.
+- The exam leaves out what it cannot test, and shows no result for that skill.
+
+The same holds when voices are switched off.
+
 ## Writing
 
 - Capitals, punctuation and spaces do not matter. A name without its capital is right, with a note.
