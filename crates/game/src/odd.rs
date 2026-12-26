@@ -103,20 +103,13 @@ fn asked(
     }
     for (turn, n) in way.into_iter().enumerate().filter(|(_, n)| *n < options.len()) {
         let (word, spot) = (options[n], spots[n]);
-        let to = if drawn {
-            Transform::from_translation(spot).with_scale(Vec3::splat(LARGE))
-        } else {
-            table::card(spot)
-        };
+        let to =
+            if drawn { Transform::from_translation(spot).with_scale(Vec3::splat(LARGE)) } else { table::card(spot) };
         let from = Transform::from_translation(spot + ASIDE + Vec3::Y * 0.26).with_scale(Vec3::splat(0.5));
         let flight = Flies { wait: COMES + turn as f32 * EACH, long: 0.30, high: 0.22, ..Flies::new(from, to) };
         let touch = Touchable { row: if drawn { 0 } else { n / 2 }, ..Touchable::new(n, 0.15 * LARGE) };
         let touch = if drawn { touch } else { Touchable { half: 0.13 * table::CARD, up: 0.0, ..touch } };
-        let mut e = if drawn {
-            toys.word(&mut commands, &word.id, to)
-        } else {
-            toys.piece(&mut commands, "card", to)
-        };
+        let mut e = if drawn { toys.word(&mut commands, &word.id, to) } else { toys.piece(&mut commands, "card", to) };
         if drawn {
             e.with_child(toys.shadow());
         }

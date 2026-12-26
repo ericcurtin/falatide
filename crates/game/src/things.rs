@@ -43,7 +43,10 @@ impl Things {
     }
 
     pub fn ready(&self, server: &AssetServer) -> bool {
-        self.files.values().chain([&self.pieces]).all(|h| server.is_loaded_with_dependencies(h) || server.load_state(h).is_failed())
+        self.files
+            .values()
+            .chain([&self.pieces])
+            .all(|h| server.is_loaded_with_dependencies(h) || server.load_state(h).is_failed())
     }
 }
 
@@ -273,7 +276,11 @@ fn fly(
     }
 }
 
-fn bounce(mut commands: Commands, time: Res<Time>, mut all: Query<(Entity, &mut Bounce, &mut Transform), Without<Flies>>) {
+fn bounce(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut all: Query<(Entity, &mut Bounce, &mut Transform), Without<Flies>>,
+) {
     for (e, mut b, mut place) in &mut all {
         b.t += time.delta_secs() * 2.2;
         place.scale = b.at();
@@ -282,6 +289,21 @@ fn bounce(mut commands: Commands, time: Res<Time>, mut all: Query<(Entity, &mut 
             commands.entity(e).remove::<Bounce>();
         }
     }
+}
+
+/// Whether the package has the things of the course. Without them only the bottles can be played.
+pub fn are_there() -> bool {
+    static THERE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *THERE.get_or_init(|| {
+        const FILE: &str = "models/things-1.glb";
+        #[cfg(target_os = "android")]
+        {
+            let name = std::ffi::CString::new(FILE).unwrap_or_default();
+            bevy::android::ANDROID_APP.get().is_some_and(|app| app.asset_manager().open(&name).is_some())
+        }
+        #[cfg(not(target_os = "android"))]
+        std::path::Path::new(&crate::assets()).join(FILE).is_file()
+    })
 }
 
 #[cfg(test)]

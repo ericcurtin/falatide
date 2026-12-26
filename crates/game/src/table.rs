@@ -31,13 +31,7 @@ impl Plugin for TablePlugin {
 }
 
 /// Lays the raft when an exercise first needs a table and there is none.
-fn lay(
-    mut commands: Commands,
-    at: Res<State<Exercise>>,
-    here: Res<Here>,
-    toys: Toys,
-    there: Query<(), With<Raft>>,
-) {
+fn lay(mut commands: Commands, at: Res<State<Exercise>>, here: Res<Here>, toys: Toys, there: Query<(), With<Raft>>) {
     let needed = matches!(at.get(), Exercise::Cards | Exercise::Counter | Exercise::Odd | Exercise::Lookout);
     if !needed || !here.has_water() || !there.is_empty() {
         return;

@@ -7,7 +7,7 @@ use crate::{
     arrival::Asking,
     book::{Book, now},
     camera::Gaze,
-    frame::{Begin, Goal, GoOn, Only, Running, Scene, life, paper_button, tr},
+    frame::{Begin, GoOn, Goal, Only, Running, Scene, life, paper_button, tr},
     leave::leave,
     paint::Colour,
     stage::{Here, PLACES, chapter},
@@ -60,9 +60,10 @@ fn is_made(game: Game) -> bool {
         Game::Talk => E::Talk.is_made(),
         Game::Echo => E::Echo.is_made(),
         Game::Letter => E::Letter.is_made(),
-        Game::Checkpoint | Game::Exam => {
-            [E::Causeway, E::Talk, E::Echo, E::Letter].into_iter().all(E::is_made)
-        }
+        Game::Lookout => E::Lookout.is_made(),
+        Game::Odd => E::Odd.is_made(),
+        Game::Counter => E::Counter.is_made(),
+        Game::Checkpoint | Game::Exam => [E::Causeway, E::Talk, E::Echo, E::Letter].into_iter().all(E::is_made),
         _ => true,
     }
 }
@@ -217,9 +218,17 @@ fn fill(
             };
             main(p, &fonts, text, &small, first + 0.3, goal);
             if due > 0 && goal != Goal::Tide {
-                let text = if due == 1 { tr(&book, "due.one").into() } else { tr(&book, "due").replace("{n}", &due.to_string()) };
-                p.spawn((button(PAPER, first + 0.38, 48.0), Choice::Play(Goal::Tide)))
-                    .with_child(label(text, &fonts.bold, 15.0, INK));
+                let text = if due == 1 {
+                    tr(&book, "due.one").into()
+                } else {
+                    tr(&book, "due").replace("{n}", &due.to_string())
+                };
+                p.spawn((button(PAPER, first + 0.38, 48.0), Choice::Play(Goal::Tide))).with_child(label(
+                    text,
+                    &fonts.bold,
+                    15.0,
+                    INK,
+                ));
             }
         });
     });
@@ -374,10 +383,7 @@ fn stop(
                         ..default()
                     },
                 ))
-                .with_child((
-                    label(tr(book, key(game)), &fonts.bold, 15.0, ink),
-                    TextLayout::justify(Justify::Center),
-                ));
+                .with_child((label(tr(book, key(game)), &fonts.bold, 15.0, ink), TextLayout::justify(Justify::Center)));
             }
         });
     });

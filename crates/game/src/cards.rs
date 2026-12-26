@@ -65,13 +65,7 @@ fn asked(
         let touch = Touchable { up: 0.0, row: n / 2, ..Touchable::new(n, 0.13 * table::CARD) };
         let e = toys
             .piece(&mut commands, "card", to)
-            .insert((
-                OfTask,
-                Prop,
-                Card(n),
-                touch,
-                Flies::down(to, 0.1 + n as f32 * 0.09),
-            ))
+            .insert((OfTask, Prop, Card(n), touch, Flies::down(to, 0.1 + n as f32 * 0.09)))
             .id();
         name(&mut commands, &fonts, Nametag::over(e, &touch).inside(), word.text().get(lang), PAPER, INK);
     }

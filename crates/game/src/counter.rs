@@ -101,13 +101,7 @@ fn asked(
         let e = toys
             .word(&mut commands, &word.id, to)
             .with_child(toys.shadow())
-            .insert((
-                OfTask,
-                Prop,
-                Offered(n),
-                touch,
-                Flies::down(to, 0.25 + n as f32 * 0.08),
-            ))
+            .insert((OfTask, Prop, Offered(n), touch, Flies::down(to, 0.25 + n as f32 * 0.08)))
             .id();
         let count = name(&mut commands, &fonts, Nametag::over(e, &touch), "", SUN, INK);
         commands.entity(count).insert(Count(n));
@@ -185,11 +179,7 @@ fn touched(
 }
 
 /// Numbers over the things that are on the tray.
-fn counts(
-    running: Res<Running>,
-    mut tags: Query<(&Count, &mut Node, &Children)>,
-    mut texts: Query<&mut Text>,
-) {
+fn counts(running: Res<Running>, mut tags: Query<(&Count, &mut Node, &Children)>, mut texts: Query<&mut Text>) {
     let Some(play) = &running.play else { return };
     for (c, mut node, children) in &mut tags {
         let n = play.tray().get(&c.0).copied().unwrap_or(0);
@@ -230,9 +220,10 @@ fn came(
                 commands.entity(e).insert(Bounce::new(at.scale, -0.6));
             }
             if let (Slip::Wrong { word }, Some((e, _, touch))) = (slip, shelf.iter().find(|s| Some(s.1.0) == kind)) {
-                let text = all.iter().find(|w| w.id == *word).map_or(String::new(), |w| {
-                    format!("{}\n{}", w.text().get(book.to()), w.text().get(book.from()))
-                });
+                let text = all
+                    .iter()
+                    .find(|w| w.id == *word)
+                    .map_or(String::new(), |w| format!("{}\n{}", w.text().get(book.to()), w.text().get(book.from())));
                 if out.mark == Mark::Wrong {
                     name(&mut commands, &fonts, Nametag::over(e, touch), &text, CORAL, PAPER);
                 }

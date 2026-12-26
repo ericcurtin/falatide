@@ -84,7 +84,13 @@ fn wash(
         let size = wide * (1.25 + (own * 2.3).sin() * 0.16) + if l.foam { 14.0 } else { 0.0 };
         let rock = (t * 3.1 + own).sin() * wide * 0.07;
         let middle = Vec2::new((l.n as f32 - 0.3) * wide, if l.tail { long + more * 0.5 } else { 0.0 } + rock);
-        let foam = if !l.foam { 0.0 } else if l.tail { 9.0 } else { -9.0 };
+        let foam = if !l.foam {
+            0.0
+        } else if l.tail {
+            9.0
+        } else {
+            -9.0
+        };
         (n.left, n.top) = (px(middle.x - size / 2.0), px(middle.y + foam - size / 2.0));
         (n.width, n.height) = (px(size), px(size));
         n.border_radius = BorderRadius::all(px(size / 2.0));

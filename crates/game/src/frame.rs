@@ -81,7 +81,11 @@ impl Exercise {
 
     /// Exercises without a scene are left out of rounds until they have one.
     pub fn is_made(self) -> bool {
-        !matches!(self, Exercise::Causeway | Exercise::Talk | Exercise::Echo | Exercise::Letter)
+        match self {
+            Exercise::Catch => true,
+            Exercise::Causeway | Exercise::Talk | Exercise::Echo | Exercise::Letter => false,
+            _ => crate::things::are_there(),
+        }
     }
 }
 
@@ -283,10 +287,7 @@ impl Plugin for FramePlugin {
             .add_systems(Update, start.run_if(resource_added::<Built>))
             .add_systems(OnEnter(Scene::Round), enter)
             .add_systems(OnExit(Scene::Round), leave)
-            .add_systems(
-                Update,
-                ((listen, run, level).chain().run_if(in_state(Scene::Round)), (bubble, dots).chain()),
-            );
+            .add_systems(Update, ((listen, run, level).chain().run_if(in_state(Scene::Round)), (bubble, dots).chain()));
         for s in [Scene::Arrival, Scene::Way, Scene::Round, Scene::Festival] {
             app.add_systems(OnExit(s), move |mut commands: Commands, all: Query<(Entity, &Only)>| {
                 all.iter().filter(|(_, o)| o.0 == s).for_each(|(e, _)| commands.entity(e).try_despawn());
@@ -375,8 +376,7 @@ fn made(save: &Save, goal: Goal, seed: u64, water: impl Fn(path::Game) -> bool) 
     let all = stops(a1(), direction);
     let blank = Journey::default();
     let journey = save.journey().unwrap_or(&blank);
-    let mut maker =
-        Maker { course: a1(), stops: &all, direction, journey, now: now(), rng: Rng::new(seed) };
+    let mut maker = Maker { course: a1(), stops: &all, direction, journey, now: now(), rng: Rng::new(seed) };
     let mut round = match goal {
         Goal::Stage(stop, stage) => {
             let at = all.iter().position(|s| s.units.iter().any(|u| u.id == stop))?;
@@ -546,7 +546,8 @@ fn board(commands: &mut Commands, fonts: &Fonts, running: &Running) {
             Pickable::IGNORE,
         ))
         .with_children(|p| {
-            for (wish, size, colour) in [(Wish::Help, 54.0, PAPER), (Wish::Again, 72.0, SEA), (Wish::Slowly, 54.0, PAPER)]
+            for (wish, size, colour) in
+                [(Wish::Help, 54.0, PAPER), (Wish::Again, 72.0, SEA), (Wish::Slowly, 54.0, PAPER)]
             {
                 let mut e = p.spawn((
                     wish,
@@ -833,7 +834,13 @@ fn run(
 }
 
 /// Says or shows what is asked.
-fn ask(commands: &mut Commands, r: &Running, book: &Book, say: &mut MessageWriter<Say>, people: &mut Query<&mut Person>) {
+fn ask(
+    commands: &mut Commands,
+    r: &Running,
+    book: &Book,
+    say: &mut MessageWriter<Say>,
+    people: &mut Query<&mut Person>,
+) {
     let Some(q) = &r.question else { return };
     if let Some(id) = q.hear.clone() {
         // What cannot be heard is shown.
@@ -963,7 +970,13 @@ fn give(
             commands.trigger(Speak { text, meaning, more, ..default() });
         }
         (None, Some((text, meaning))) => {
-            commands.trigger(Speak { text, meaning, small: true, more: Some(tr(&book, "try.second").into()), ..default() });
+            commands.trigger(Speak {
+                text,
+                meaning,
+                small: true,
+                more: Some(tr(&book, "try.second").into()),
+                ..default()
+            });
         }
         _ => {}
     }
@@ -1043,7 +1056,13 @@ fn speak(on: On<Speak>, mut commands: Commands, fonts: Res<Fonts>, old: Query<En
             ))
             .with_children(|p| {
                 let long = on.text.chars().count() > 26;
-                let size = if on.small { 18.0 } else if long { 21.0 } else { 25.0 };
+                let size = if on.small {
+                    18.0
+                } else if long {
+                    21.0
+                } else {
+                    25.0
+                };
                 p.spawn(label(on.text.clone(), &fonts.bold, size, INK));
                 if !on.meaning.is_empty() {
                     p.spawn(label(on.meaning.clone(), &fonts.text, 17.0, QUIET));

@@ -105,10 +105,8 @@ fn asked(
         Shot::new(Vec3::new(0.0, 0.74, 0.75), 7.6, 0.0, 0.37),
     ];
     for lane in 0..LANES.len() {
-        toys.piece(&mut commands, "bottle", Transform::from_xyz(0.0, -3.0, 0.0)).insert((
-            OfTask,
-            Bottle { lane, own: lane as f32 * 1.7, taken_from: None, sinks: None },
-        ));
+        toys.piece(&mut commands, "bottle", Transform::from_xyz(0.0, -3.0, 0.0))
+            .insert((OfTask, Bottle { lane, own: lane as f32 * 1.7, taken_from: None, sinks: None }));
         commands
             .spawn((
                 OfTask,

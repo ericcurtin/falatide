@@ -106,9 +106,7 @@ fn touch(
     }
     let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
     let mut order: Vec<_> = all.iter().collect();
-    order.sort_by(|a, b| {
-        a.1.row.cmp(&b.1.row).then(a.2.translation().x.total_cmp(&b.2.translation().x))
-    });
+    order.sort_by(|a, b| a.1.row.cmp(&b.1.row).then(a.2.translation().x.total_cmp(&b.2.translation().x)));
     let mut hit = None;
     let screen = w.size() / ui.0;
     let keep = labels::buttons(screen, insets.bottom / w.scale_factor() / ui.0);
@@ -119,7 +117,9 @@ fn touch(
         let places: Vec<_> = order
             .iter()
             .enumerate()
-            .filter_map(|(i, (_, t, at, _))| Some((i, covers(at.translation() + Vec3::Y * t.up, t.half, eye, w.size(), ui.0)?)))
+            .filter_map(|(i, (_, t, at, _))| {
+                Some((i, covers(at.translation() + Vec3::Y * t.up, t.half, eye, w.size(), ui.0)?))
+            })
             .collect();
         hit = meant(&places, p, 16.0);
     }

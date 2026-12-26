@@ -214,7 +214,8 @@ impl Here {
         if let Some(name) = name.strip_prefix("shot-") {
             let get = |k: &str, or: f32| own.get(k).and_then(|v| v.as_f64()).map_or(or, |v| v as f32);
             let shot = Shot::new(node.transform.translation, get("away", 6.0), get("yaw", 0.0), get("pitch", 0.2));
-            let (name, wide) = name.strip_suffix("-wide").filter(|n| !n.is_empty()).map_or((name, false), |n| (n, true));
+            let (name, wide) =
+                name.strip_suffix("-wide").filter(|n| !n.is_empty()).map_or((name, false), |n| (n, true));
             let both = self.shots.entry(name.into()).or_insert([shot; 2]);
             both[usize::from(wide)] = shot;
         } else if ["spot-", "slot-", "find-", "tray"].iter().any(|m| name.starts_with(m)) {

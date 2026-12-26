@@ -236,7 +236,17 @@ pub fn file(e: Effect) -> &'static str {
 /// Recordings where there are some, otherwise sounds made here.
 fn prepare(mut commands: Commands, mut sources: ResMut<Assets<AudioSource>>, server: Res<AssetServer>) {
     let rising = (0..8).map(Effect::Right);
-    let rest = [Effect::Tap, Effect::Wrong, Effect::Near, Effect::Land, Effect::Bell, Effect::Splash, Effect::Pop, Effect::Bloom, Effect::Win];
+    let rest = [
+        Effect::Tap,
+        Effect::Wrong,
+        Effect::Near,
+        Effect::Land,
+        Effect::Bell,
+        Effect::Splash,
+        Effect::Pop,
+        Effect::Bloom,
+        Effect::Win,
+    ];
     commands.insert_resource(Effects(
         rising
             .chain(rest)
