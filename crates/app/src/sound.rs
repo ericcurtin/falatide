@@ -7,7 +7,7 @@ use dioxus::desktop as shell;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 use dioxus::mobile as shell;
 use dioxus::prelude::*;
-use falatide_core::Lang;
+use falatide_core::{voice, Lang};
 
 const SETUP: &str = r#"
 window.fala = (() => {
@@ -83,16 +83,12 @@ pub fn use_sound() {
 fn clip(path: &str) -> Option<Vec<i16>> {
     let mut parts = path.trim_start_matches('/').strip_prefix("voice/")?.splitn(3, '/');
     let (lang, speed, id) = (Lang::from_key(parts.next()?)?, parts.next()?, parts.next()?);
-    voice(lang, id, speed == "slow")
-}
-
-fn voice(_lang: Lang, _id: &str, _slow: bool) -> Option<Vec<i16>> {
-    None
+    voice::pack(lang)?.clip(id, speed == "slow")
 }
 
 /// Whether the voices of a language are built in.
-pub fn has_voice(_lang: Lang) -> bool {
-    false
+pub fn has_voice(lang: Lang) -> bool {
+    voice::pack(lang).is_some()
 }
 
 pub fn say(lang: Lang, id: &str, slow: bool) {

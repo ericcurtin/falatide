@@ -12,5 +12,6 @@ pub mod progress;
 pub mod rng;
 pub mod round;
 pub mod store;
+pub mod voice;
 
 pub use lang::{Direction, Lang};

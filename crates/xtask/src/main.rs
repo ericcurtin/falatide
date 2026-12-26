@@ -9,6 +9,7 @@ mod licences;
 #[cfg(target_os = "linux")]
 mod linux;
 mod package;
+mod voice;
 
 use std::{
     env,
@@ -24,7 +25,10 @@ const HELP: &str = "Usage: cargo xtask <command>
   icons [DIR]             Draw the app icon as PNG, ICO and ICNS (default dist/icons)
   licences TRIPLE [FILE]  Write the licence texts of every crate in the program for TRIPLE
   package TARGET          Build a release package in dist for one target:
-                            linux, windows, macos, android, ios, ios-sim";
+                            linux, windows, macos, android, ios, ios-sim
+  voices list             Print every spoken text: id, language, text, speaker
+  voices pack DIR         Pack DIR/LANG/ID.opus and ID.slow.opus into generated
+  voices fetch            Download the voice packs named in content/voices.toml";
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -36,6 +40,9 @@ fn main() -> ExitCode {
         ["licences", triple] => licences::text(triple).map(|t| println!("{t}")),
         ["licences", triple, file] => licences::text(triple).and_then(|t| write(Path::new(file), t.as_bytes())),
         ["package", target] => package::run(target),
+        ["voices", "list"] => voice::list(),
+        ["voices", "pack", dir] => voice::pack(Path::new(dir)),
+        ["voices", "fetch"] => voice::fetch(),
         [] | ["help" | "--help" | "-h"] => {
             println!("{HELP}");
             Ok(())

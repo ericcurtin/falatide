@@ -92,7 +92,8 @@ impl Course {
                 }
                 if let Some(point) = &line.point {
                     for direction in Direction::all().filter(|d| !d.is_contrast()) {
-                        if !self.tips.is_empty() && self.note(point, direction).is_none() {
+                        let started = self.tips.iter().any(|(to, _)| *to == direction.to());
+                        if started && self.note(point, direction).is_none() {
                             let (from, to) = (direction.from().key(), direction.to().key());
                             say(format!("{} shows {point}, which has no tip from {from} to {to}", line.id));
                         }

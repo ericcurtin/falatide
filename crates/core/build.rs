@@ -43,4 +43,25 @@ fn main() {
     fs::write(out.join("a1.bin"), postcard::to_stdvec(&course).unwrap()).unwrap();
     let interface: course::Interface = read(&content.join("interface.toml"));
     fs::write(out.join("interface.bin"), postcard::to_stdvec(&interface).unwrap()).unwrap();
+    fs::write(out.join("voices.rs"), voices(&content.join("../generated"))).unwrap();
+}
+
+/// A function that gives each language's voice pack, for those that are there.
+fn voices(dir: &Path) -> String {
+    // Cargo runs this script every time while a watched path is missing.
+    let _ = fs::create_dir_all(dir);
+    println!("cargo:rerun-if-changed={}", dir.display());
+    let mut code = String::from("fn embedded(lang: Lang) -> Option<&'static [u8]> {\n    match lang {\n");
+    for lang in Lang::ALL {
+        let path = dir.join(format!("voices-a1-{}.bin", lang.key()));
+        let pack = match path.canonicalize() {
+            Ok(path) => {
+                println!("cargo:rerun-if-changed={}", path.display());
+                format!("Some(include_bytes!({path:?}))")
+            }
+            Err(_) => "None".into(),
+        };
+        code += &format!("        Lang::{lang:?} => {pack},\n");
+    }
+    code + "    }\n}\n"
 }

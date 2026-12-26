@@ -11,5 +11,9 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+falatide-core.workspace = true
 png = "0.18"
+serde.workspace = true
 serde_json.workspace = true
+sha2 = "0.10"
+toml.workspace = true
