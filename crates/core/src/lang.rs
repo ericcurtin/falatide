@@ -71,6 +71,13 @@ impl Direction {
         (from != to).then_some(Direction { from, to })
     }
 
+    pub const DEFAULT: Direction = Direction { from: Lang::En, to: Lang::Pt };
+
+    /// The key of a journey in the save, such as `en-pt`.
+    pub fn key(self) -> String {
+        format!("{}-{}", self.from.key(), self.to.key())
+    }
+
     pub fn from(self) -> Lang {
         self.from
     }

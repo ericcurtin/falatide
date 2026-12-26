@@ -6,5 +6,8 @@ pub mod content;
 mod course;
 pub mod fsrs;
 pub mod lang;
+pub mod progress;
+pub mod rng;
+pub mod store;
 
 pub use lang::{Direction, Lang};
