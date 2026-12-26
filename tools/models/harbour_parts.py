@@ -27,17 +27,20 @@ def lamp_spots():
 
 
 def lamp(i):
-    g = Geo(f"lamp-{i + 1}", 40 + i)
     x, y = LAMPS[i]
-    z = QUAY if y < 2.6 else ground(x, y)
+    return lamp_post(i, x, y, QUAY if y < 2.6 else ground(x, y), i < 2)
+
+
+def lamp_post(i, x, y, z, near):
+    g = Geo(f"lamp-{i + 1}", 40 + i)
     with g.at(x, y, z):
-        g.lathe([(0.12, 0), (0.115, 0.05), (0.075, 0.1), (0.06, 0.22), (0.045, 0.3), (0.034, 0.6), (0.03, LAMP_TALL - 0.25), (0.05, LAMP_TALL - 0.2), (0.035, LAMP_TALL - 0.16), (0.09, LAMP_TALL - 0.12), (0.085, LAMP_TALL - 0.09)], IRON, n=14 if i < 2 else 9, caps=False, kind=METAL)
+        g.lathe([(0.12, 0), (0.115, 0.05), (0.075, 0.1), (0.06, 0.22), (0.045, 0.3), (0.034, 0.6), (0.03, LAMP_TALL - 0.25), (0.05, LAMP_TALL - 0.2), (0.035, LAMP_TALL - 0.16), (0.09, LAMP_TALL - 0.12), (0.085, LAMP_TALL - 0.09)], IRON, n=14 if near else 9, caps=False, kind=METAL)
         g.lathe([(0.082, LAMP_TALL - 0.09), (0.125, LAMP_TALL + 0.15)], mix(SUNNY, CHALK, 0.6), n=6, caps=False, kind=GLASS, glow=1.0, relief="smooth")
         for k in range(6):
             t = 2 * math.pi * k / 6
             c, s = math.cos(t), math.sin(t)
             g.tube([(0.084 * c, 0.084 * s, LAMP_TALL - 0.09), (0.128 * c, 0.128 * s, LAMP_TALL + 0.16)], 0.011, IRON, n=4, caps=False, kind=METAL)
-        g.lathe([(0.165, LAMP_TALL + 0.15), (0.16, LAMP_TALL + 0.18), (0.09, LAMP_TALL + 0.26), (0.04, LAMP_TALL + 0.29), (0.035, LAMP_TALL + 0.33), (0, LAMP_TALL + 0.36)], SEA, n=18 if i < 2 else 11, caps=False, kind=GLAZE)
+        g.lathe([(0.165, LAMP_TALL + 0.15), (0.16, LAMP_TALL + 0.18), (0.09, LAMP_TALL + 0.26), (0.04, LAMP_TALL + 0.29), (0.035, LAMP_TALL + 0.33), (0, LAMP_TALL + 0.36)], SEA, n=18 if near else 11, caps=False, kind=GLAZE)
     return Mesh(g, pivot=(x, y, z), rays=24)
 
 
@@ -66,12 +69,11 @@ def mooring(g):
         g.tube([(x + 0.094 * math.cos(t), y + 0.094 * math.sin(t), QUAY + 0.18 + 0.0055 * t) for t in np.linspace(0, 4 * math.pi, 25)], 0.019, ROPE, n=5)
 
 
-def boat():
+def boat(where=BOAT, turn=BOAT_TURN, size=BOAT_SIZE, paints=(CHALK, CORAL, SEA, SEA, SEA, DEEP)):
     g = Geo("boat", 21)
     us = np.array([0, 0.025, 0.06, 0.1, 0.15, 0.21, 0.28, 0.37, 0.47, 0.58, 0.7, 0.81, 0.91, 1])
     ts = [0, 0.05, 0.1, 0.17, 0.25, 0.36, 0.5, 0.64, 0.75, 0.83, 0.9, 0.95, 1]
-    paints = [CHALK, CORAL, SEA, SEA, SEA, DEEP]
-    with g.at(*BOAT, rz=BOAT_TURN, s=BOAT_SIZE):
+    with g.at(*where, rz=turn, s=size):
         with g.at():
             with g.welded():
                 for k in range(12):
@@ -142,7 +144,7 @@ def boat():
             with g.at(0, -0.6, 1.2):
                 g.lathe([(0.03, -0.07), (0.045, 0.0), (0.03, 0.06)], mix(SUNNY, CHALK, 0.5), n=8, kind=GLASS, glow=1.0)
                 g.lathe([(0.05, 0.06), (0, 0.11)], CORAL, n=8, caps=False)
-    return Mesh(g, hand=0.35, pivot=BOAT, rays=32)
+    return Mesh(g, hand=0.35, pivot=where, rays=32)
 
 
 def tram():
@@ -246,14 +248,14 @@ def awning():
     return Mesh(g, pivot=((x0 + x1) / 2, y, z), rays=24)
 
 
-def bunting():
-    g = Geo("bunting", 24)
-    a, b = np.array([LAMPS[0][0], LAMPS[0][1], QUAY + 1.86]), np.array([LAMPS[1][0], LAMPS[1][1], QUAY + 1.86])
-    at = lambda t: a + (b - a) * t - np.array([0, 0.02, 0.36 * 4 * t * (1 - t)])
+def bunting(a=(*LAMPS[0], QUAY + 1.86), b=(*LAMPS[1], QUAY + 1.86), many=11, sag=0.36, name="bunting"):
+    g = Geo(name, 24)
+    a, b = np.array(a), np.array(b)
+    at = lambda t: a + (b - a) * t - np.array([0, 0.02, sag * 4 * t * (1 - t)])
     g.tube([tuple(at(t)) for t in np.linspace(0, 1, 17)], 0.009, ROPE, n=4, caps=False)
-    for i in range(11):
-        t = (i + 0.7) / 11.4
-        p, q = at(t), at(t + 0.062)
+    for i in range(many):
+        t = (i + 0.7) / (many + 0.4)
+        p, q = at(t), at(t + 0.7 / (many + 0.4))
         m = (p + q) / 2
         tip = m + (0, -0.03, -0.24)
         c = g.tint((CORAL, SUNNY, SEA, CHALK, BLUE)[i % 5], 0.04)
@@ -264,10 +266,10 @@ def bunting():
     return Mesh(g, pivot=tuple((a + b) / 2), rays=0)
 
 
-def laundry():
+def laundry(a=(-1.16, 6.35, 3.62), b=(1.5, 6.95, 3.72)):
     """From the yellow house to the white one, over the street."""
     g = Geo("laundry", 25)
-    a, b = np.array([-1.16, 6.35, 3.62]), np.array([1.5, 6.95, 3.72])
+    a, b = np.array(a), np.array(b)
     at = lambda t: a + (b - a) * t - np.array([0, 0, 0.2 * 4 * t * (1 - t)])
     g.tube([tuple(at(t)) for t in np.linspace(0, 1, 13)], 0.009, ROPE, n=4, caps=False)
 

@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+# Parts of the square that come back with the colour or move, by node name.
+# back: share of colour at which it returns, or left out if it is always there. moves: float, wind, turn or none.
+
+[bus]
+moves = "float"
+
+[arrows]
+back = 0.2
+moves = "none"
+
+[spray]
+back = 0.35
+moves = "none"
+
+[flag]
+back = 0.45
+moves = "wind"
+
+[flag-2]
+back = 0.45
+moves = "wind"
+
+[bell]
+back = 0.55
+moves = "wind"
+
+[gull-1]
+back = 0.6
+moves = "float"
+
+[gull-2]
+back = 0.6
+moves = "float"
+
+[bunting]
+back = 0.7
+moves = "wind"
+
+[bunting-2]
+back = 0.75
+moves = "wind"

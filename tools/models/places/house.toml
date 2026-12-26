@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Parts of Rosa's house that come back with the colour or move, by node name.
+# back: share of colour at which it returns, or left out if it is always there. moves: float, wind, turn or none.
+
+[curtain]
+back = 0.25
+moves = "wind"
+
+[laundry-towel]
+back = 0.35
+moves = "wind"
+
+[flowers]
+back = 0.45
+moves = "none"
+
+[bunting-kite]
+back = 0.6
+moves = "wind"
+
+[smoke]
+back = 0.75
+moves = "float"
+
+[lamp-lanterns]
+back = 0.85
+moves = "wind"

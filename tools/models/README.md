@@ -7,10 +7,14 @@ write to `generated/models`, which is not part of the repository.
 | Script | Makes |
 | --- | --- |
 | `harbour.py` | `harbour.glb` (what stands still, and the water), `harbour-parts.glb` (what moves or comes back), `harbour-light.png` and `harbour-lamps.png` |
+| `market.py`, `station.py`, `school.py`, `island.py` | The same four files for each of these places. What comes back or moves is listed in `places/NAME.toml` |
+| `stalls.py` | What the open-air places share: tables, cloth, paving, fruit, fish, plants, signs, small animals, water |
 | `people.py` | One `.glb` for each person, with bones, faces and clips |
 | `harbour_parts.py` | Used by `harbour.py`: boat, tram, signs, lamps, bottle, crab and the water |
 | `kit.py` | Shapes, paint, charts for the light map, baking and the `.glb` writer for places |
 | `puppet.py` | The same for people |
+| `things.py` | `things-1.glb` to `things-8.glb`: every word that can be picked up, one file for a chapter, one node for a word. `pieces.glb`: what the exercises need beside them |
+| `things_*.py` | Used by `things.py`: the shapes they have in common, the things by theme, and `things_thin.py`, which takes away triangles nobody would miss |
 | `look.py` | Bakes the light and draws previews |
 
 Shapes and colours come from fixed random seeds, so the same scripts give the same models.

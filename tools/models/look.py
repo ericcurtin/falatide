@@ -35,21 +35,24 @@ VIEWS = {
 }
 
 
-def bake_light(static, out, size, samples, spots):
+def bake_light(place, static, out, size, samples, spots, sea=True, fill=()):
+    """fill: soft panels of daylight for rooms, as (middle, looks at, width, light)."""
     image = kit.picture("light", size)
     mats = [kit.relief_material(n, image) for n in kit.RELIEF]
     ob = kit.to_blender(static, mats, static.light_uv)
-    sea = sea_plane()
+    sea = sea_plane() if sea else sea_plane(kit.mix(kit.SAND, kit.STONES, 0.6))
     kit.wire(mats, "hollow")
     hollow = kit.bake(ob, image, 4, "EMIT")[..., :1]
     kit.wire(mats, "paint")
     sun = kit.daylight()
+    panels = [panel(*f) for f in fill]
     light = kit.bake(ob, image, samples)
     print("light: mean of the lit texels", light[light[..., 3] > 0.5][:, :3].mean(0), "highest", np.percentile(light[..., :3], 99.5))
     light[..., :3] *= hollow
-    kit.save_light(f"{out}/harbour-light.png", kit.calm(light))
+    kit.save_light(f"{out}/{place}-light.png", kit.calm(light))
     # The same place by its lamps alone.
-    bpy.data.objects.remove(sun)
+    for o in [sun] + panels:
+        bpy.data.objects.remove(o)
     kit.daylight(False)
     lamps = []
     for (p, k) in spots:
@@ -62,22 +65,33 @@ def bake_light(static, out, size, samples, spots):
     small = kit.picture("lamps", size // 2)
     light = kit.bake(ob, small, samples)
     light[..., :3] *= hollow[::2, ::2]
-    kit.save_light(f"{out}/harbour-lamps.png", kit.calm(light, 3))
+    kit.save_light(f"{out}/{place}-lamps.png", kit.calm(light, 3))
     for o in lamps + [ob, sea]:
         bpy.data.objects.remove(o)
 
 
-def sea_plane():
-    bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, -0.01))
+def panel(middle, target, width, light):
+    """A soft panel of warm daylight, as a studio would hang it before a dark room. It is only felt, never seen."""
+    data = bpy.data.lights.new("panel", "AREA")
+    data.energy, data.color, data.size = light * width * width * math.pi, (1.0, 0.93, 0.82), width
+    ob = bpy.data.objects.new("panel", data)
+    ob.location = middle
+    ob.rotation_euler = (Vector(target) - Vector(middle)).to_track_quat("-Z", "Y").to_euler()
+    bpy.context.collection.objects.link(ob)
+    return ob
+
+
+def sea_plane(color=None):
+    bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, -0.01 if color is None else -0.12))
     ob = bpy.context.object
     m = bpy.data.materials.new("sea")
     m.use_nodes = True
-    m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*kit.mix(kit.SEA, kit.DEEP, 0.4), 1)
+    m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*(kit.mix(kit.SEA, kit.DEEP, 0.4) if color is None else color), 1)
     ob.data.materials.append(m)
     return ob
 
 
-def shader(name, light=None, grey=False, evening=None, rim=False):
+def shader(name, light=None, grey=False, evening=None, rim=False, layer="Paint"):
     """Paint times light, as the game does it. light: the baked picture, or none for things that move."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -98,11 +112,12 @@ def shader(name, light=None, grey=False, evening=None, rim=False):
         return n.outputs["Value"] if vector and kind == "DOT_PRODUCT" else n.outputs[0]
 
     paint = add("ShaderNodeVertexColor")
-    paint.layer_name = "Paint"
+    paint.layer_name = layer
     color, ao = paint.outputs[0], paint.outputs[1]
     if grey:
-        color = op("SCALE", (0.62, 0.59, 0.56))
-        color.node.inputs["Scale"].default_value = 1.0
+        tone = op("ADD", op("MULTIPLY", op("DOT_PRODUCT", color, (0.3, 0.6, 0.1)), 0.5, False), 0.72, False)
+        color = op("SCALE", (0.43, 0.392, 0.44))
+        link(tone, color.node.inputs["Scale"])
     space = add("ShaderNodeNewGeometry")
 
     def baked(path):
@@ -139,6 +154,11 @@ def shader(name, light=None, grey=False, evening=None, rim=False):
     value = op("MULTIPLY", color, lit)
     if evening:
         value = op("ADD", value, g)
+    # The film curve of the game.
+    c = op("MULTIPLY", value, (0.92, 0.92, 0.92))
+    top = op("MULTIPLY", c, op("ADD", op("MULTIPLY", c, (2.51, 2.51, 2.51)), (0.03, 0.03, 0.03)))
+    low = op("ADD", op("MULTIPLY", c, op("ADD", op("MULTIPLY", c, (2.43, 2.43, 2.43)), (0.59, 0.59, 0.59))), (0.14, 0.14, 0.14))
+    value = op("DIVIDE", top, low)
     glow = add("ShaderNodeEmission")
     link(value, glow.inputs[0])
     # The game does not draw backs, so neither does this.
@@ -250,6 +270,11 @@ def preview(static, parts, water, out, view):
         kit.to_blender(water, [water_shader(evening)])
         sky(evening)
         s.cycles.max_bounces, s.cycles.transparent_max_bounces = 0, 12
+    shoot(eye, at, w, h, wide, f"{out}/view-{view}.png")
+
+
+def shoot(eye, at, w, h, wide, path):
+    s = bpy.context.scene
     cam = bpy.data.cameras.new("eye")
     cam.sensor_fit, cam.angle = "VERTICAL", math.radians(wide)
     ob = bpy.data.objects.new("eye", cam)
@@ -258,5 +283,5 @@ def preview(static, parts, water, out, view):
     s.collection.objects.link(ob)
     s.camera = ob
     s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = w, h, 100
-    s.render.filepath = f"{out}/view-{view}.png"
+    s.render.filepath = path
     bpy.ops.render.render(write_still=True)

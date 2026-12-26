@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Parts of the town hall that come back with the colour or move, by node name.
+# back: share of colour at which it returns, or left out if it is always there. moves: float, wind, turn or none.
+
+[sign-board]
+back = 0.2
+moves = "none"
+
+[sign-clinic]
+back = 0.3
+moves = "wind"
+
+[sign-post]
+back = 0.4
+moves = "wind"
+
+[tower-bell]
+back = 0.5
+moves = "wind"
+
+[flag]
+back = 0.6
+moves = "wind"
+
+[bunting]
+back = 0.75
+moves = "wind"
+
+[parcel-walker]
+back = 0.85
+moves = "float"

@@ -17,7 +17,7 @@ from mathutils.bvhtree import BVHTree
 
 CLAY, WOOD, GLAZE, GLASS, METAL = 0.0, 0.25, 0.5, 0.75, 1.0
 # Relief that only the light map knows, by name.
-RELIEF = ["clay", "plaster", "woodx", "woody", "woodz", "cobble", "leaf", "sand", "rock", "smooth"]
+RELIEF = ["clay", "plaster", "woodx", "woody", "woodz", "cobble", "leaf", "sand", "rock", "smooth", "mosaic"]
 
 SUN_DIR = Vector((-0.55, -0.56, 0.62)).normalized()
 SUN = (1.0, 0.90, 0.74)
@@ -46,7 +46,7 @@ def mix(a, b, t):
 
 NAVY, CORAL, SUNNY, SEA, DEEP = "#1B2350", "#FF6B4A", "#FFC247", "#1FA6A0", "#0F6E78"
 SAND, CHALK, BLUE, TERRA, LEAF = "#F3DFB4", "#FBF4E6", "#2F5FB3", "#D9774F", "#7FA650"
-PLUM, TIMBER = "#7A3E6E", "#A8703F"
+PLUM, TIMBER, STONES = "#7A3E6E", "#A8703F", "#CDBFAE"
 
 
 # ---- noise -------------------------------------------------------------------------------------
@@ -444,6 +444,13 @@ class Geo:
 
 # ---- meshes for export and light ---------------------------------------------------------------
 
+class Spot:
+    """An empty node: a point, the way it faces (0 is towards the viewer) and numbers for the game."""
+
+    def __init__(self, point, turn=0.0, **extras):
+        self.pivot, self.turn, self.extras = np.array(point, float), turn, extras
+
+
 class Mesh:
     """Finished numbers of a Geo: corners with smooth normals, triangles, paint."""
 
@@ -561,6 +568,12 @@ def seen_from(mesh, eyes):
         middle = p.mean(0)
         ahead = [e for e in eyes if (e - middle) @ n > -0.04 * np.linalg.norm(e - middle)]
         spots = [middle] + [middle + (q - middle) * 0.85 for q in p]
+        wide = max(np.linalg.norm(p[k] - p[k - 1]) for k in range(len(p)))
+        if wide > 0.15:
+            # A large face may show only a corner.
+            a, b, c, d = (*p, p[-1])[:4]
+            ends = np.linspace(0.06, 0.94, min(7, 2 + int(wide / 0.12)))
+            spots += [(a * (1 - s) + b * s) * (1 - t) + (d * (1 - s) + c * s) * t for s in ends for t in ends]
         for q in spots:
             start = Vector(q + n * 0.004)
             for e in ahead:
@@ -700,6 +713,13 @@ def relief_material(name, picture=None):
         link(edge, ramp.inputs[0])
         hollow = ramp.outputs[0]
         normal = bump(hollow, 0.035, bump(noise_tex(18), 0.006))
+    elif name == "mosaic":
+        ramp = add("ShaderNodeMapRange")
+        ramp.interpolation_type = "SMOOTHSTEP"
+        ramp.inputs[1].default_value, ramp.inputs[2].default_value = 0.0, 0.16
+        link(voronoi(9.5), ramp.inputs[0])
+        hollow = ramp.outputs[0]
+        normal = bump(hollow, 0.012, bump(noise_tex(18), 0.004))
     elif name == "leaf":
         ball = voronoi(9, "SMOOTH_F1")
         inv = add("ShaderNodeMath")
@@ -793,6 +813,12 @@ def write_glb(path, nodes):
         base = spot(m) - (spot(nodes[index[parent]][1]) if parent else 0)
         node = {"name": name, "translation": [float(x) for x in np.round(up(base), 5)]}
         out.append(node)
+        if isinstance(m, Spot):
+            # A person of the game looks along -Z when it is not turned; here everybody looks at the viewer, along +Z.
+            half = (math.pi + m.turn) / 2
+            node["rotation"] = [0.0, round(math.sin(half), 6), 0.0, round(math.cos(half), 6)]
+            if m.extras:
+                node["extras"] = m.extras
         if not isinstance(m, Mesh):
             continue
         tri = []

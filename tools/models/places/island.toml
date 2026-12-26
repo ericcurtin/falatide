@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: Apache-2.0
+# Parts of the island that come back with the colour or move, by node name.
+# back: share of colour at which it returns, or left out if it is always there. moves: float, wind, turn or none.
+
+[boat]
+moves = "none"
+
+[cloud]
+moves = "float"
+
+[sheep-1]
+back = 0.08
+moves = "none"
+
+[sheep-2]
+back = 0.14
+moves = "none"
+
+[sheep-3]
+back = 0.2
+moves = "none"
+
+[sheep-4]
+back = 0.26
+moves = "none"
+
+[sheep-5]
+back = 0.32
+moves = "none"
+
+[sheep-6]
+back = 0.38
+moves = "none"
+
+[sheep-7]
+back = 0.44
+moves = "none"
+
+[sheep-8]
+back = 0.5
+moves = "none"
+
+[lens]
+back = 0.4
+moves = "turn"
+
+[gull-1]
+back = 0.6
+moves = "float"
+
+[gull-2]
+back = 0.6
+moves = "float"
+
+[lanterns-1]
+back = 0.65
+moves = "wind"
+
+[lanterns-2]
+back = 0.7
+moves = "wind"
+
+[paper-1]
+back = 0.8
+moves = "float"
+
+[paper-2]
+back = 0.8
+moves = "float"
+
+[paper-3]
+back = 0.8
+moves = "float"

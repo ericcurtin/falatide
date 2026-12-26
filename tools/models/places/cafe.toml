@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# Parts of the café that come back with the colour or move, by node name.
+# back: share of colour at which it returns, or left out if it is always there. moves: float, wind, turn or none.
+
+[sign-board]
+back = 0.2
+moves = "none"
+
+[awning]
+back = 0.3
+moves = "none"
+
+[parasol]
+back = 0.4
+moves = "wind"
+
+[laundry]
+back = 0.5
+moves = "wind"
+
+[sign-cup]
+back = 0.6
+moves = "none"
+
+[curtain]
+back = 0.65
+moves = "wind"
+
+[smoke-machine]
+back = 0.75
+moves = "float"
+
+[smoke-cup]
+back = 0.85
+moves = "float"

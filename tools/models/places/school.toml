@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+# Parts of the morning street that come back with the colour or move, by node name.
+# back: share of colour at which it returns, or left out if it is always there. moves: float, wind, turn or none.
+
+[chalk]
+back = 0.2
+moves = "none"
+
+[sign-1]
+back = 0.25
+moves = "wind"
+
+[sign-2]
+back = 0.3
+moves = "wind"
+
+[bell]
+back = 0.4
+moves = "wind"
+
+[laundry]
+back = 0.5
+moves = "wind"
+
+[flag]
+back = 0.55
+moves = "wind"
+
+[gull-1]
+back = 0.6
+moves = "float"
+
+[gull-2]
+back = 0.6
+moves = "float"
+
+[bunting]
+back = 0.7
+moves = "wind"
+
+[bunting-2]
+back = 0.75
+moves = "wind"
+
+[drum]
+back = 0.8
+moves = "none"
