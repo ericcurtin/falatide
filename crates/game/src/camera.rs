@@ -1,0 +1,254 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The eye of the player. The world is drawn into a picture of its own, as large as the device can
+//! afford at this moment, and the interface goes on top at full size.
+
+use crate::{args::Args, passes};
+use bevy::{
+    camera::{ImageRenderTarget, RenderTarget, Viewport},
+    core_pipeline::tonemapping::{DebandDither, Tonemapping},
+    image::ImageSampler,
+    prelude::*,
+    render::render_resource::{Extent3d, TextureFormat},
+    window::PrimaryWindow,
+};
+use std::f32::consts::PI;
+
+pub const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
+
+/// The camera that sees the world.
+#[derive(Component)]
+pub struct Eye;
+
+/// The picture of the world on the screen.
+#[derive(Component)]
+struct Pane;
+
+/// Where the camera looks from. It glides to where it is wanted.
+#[derive(Resource, Clone, Debug)]
+pub struct Gaze {
+    pub now: Shot,
+    pub want: Shot,
+    /// Turned by the finger, in radians, and springing back.
+    pub drag: Vec2,
+    pub calm: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shot {
+    pub at: Vec3,
+    pub away: f32,
+    pub yaw: f32,
+    pub pitch: f32,
+}
+
+impl Shot {
+    pub const fn new(at: Vec3, away: f32, yaw: f32, pitch: f32) -> Self {
+        Self { at, away, yaw, pitch }
+    }
+}
+
+impl Default for Gaze {
+    fn default() -> Self {
+        let s = Shot::new(Vec3::new(0.0, 1.5, 0.0), 12.5, 0.10, 0.16);
+        Self { now: s, want: s, drag: Vec2::ZERO, calm: false }
+    }
+}
+
+/// The share of the longest picture that is drawn at this moment, and what the device can do.
+#[derive(Resource, Debug)]
+pub struct Sharp {
+    picture: Handle<Image>,
+    size: UVec2,
+    pub share: f32,
+    late: u32,
+    good: f32,
+}
+
+const LEAST: f32 = 0.62;
+
+pub struct CameraPlugin;
+
+impl Plugin for CameraPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Gaze>()
+            .add_systems(PreStartup, spawn)
+            .add_systems(Update, (resize, adapt, drag))
+            .add_systems(PostUpdate, glide.before(TransformSystems::Propagate));
+    }
+}
+
+/// Millions of pixels for the world.
+fn most(args: &Args) -> f32 {
+    args.pixels.unwrap_or(if PHONE { 0.70 } else { 8.5 })
+}
+
+fn fit(screen: UVec2, most: f32) -> UVec2 {
+    let k = (most * 1e6 / screen.element_product().max(1) as f32).sqrt().min(1.0);
+    (screen.as_vec2() * k).round().as_uvec2().max(UVec2::splat(64))
+}
+
+fn spawn(
+    mut commands: Commands,
+    args: Res<Args>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let screen = windows.single().map_or(UVec2::new(1080, 2460), |w| w.physical_size());
+    let size = fit(screen, most(&args));
+    let mut image = Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None);
+    image.sampler = ImageSampler::linear();
+    let picture = images.add(image);
+    commands.spawn((
+        Eye,
+        Camera3d::default(),
+        Camera { clear_color: ClearColorConfig::Custom(Color::srgb(0.70, 0.71, 0.72)), ..default() },
+        RenderTarget::Image(ImageRenderTarget::from(picture.clone())),
+        Projection::Perspective(PerspectiveProjection { fov: 0.70, near: 0.1, far: 90.0, ..default() }),
+        Transform::from_xyz(0.0, 3.0, 9.0),
+        Tonemapping::None,
+        DebandDither::Disabled,
+        if PHONE { Msaa::Sample4 } else { Msaa::Sample4 },
+        passes::Straight,
+    ));
+    let front = commands
+        .spawn((
+            IsDefaultUiCamera,
+            Camera2d,
+            passes::flat(),
+            Camera { order: 1, ..default() },
+            Msaa::Off,
+            Tonemapping::None,
+        ))
+        .id();
+    commands.spawn((
+        Pane,
+        UiTargetCamera(front),
+        GlobalZIndex(i32::MIN),
+        ImageNode::new(picture.clone()).with_mode(NodeImageMode::Stretch),
+        Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
+        Pickable::IGNORE,
+    ));
+    commands.insert_resource(Sharp { picture, size, share: 1.0, late: 0, good: 0.0 });
+}
+
+fn resize(
+    args: Res<Args>,
+    windows: Query<&Window, (With<PrimaryWindow>, Changed<Window>)>,
+    mut sharp: ResMut<Sharp>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let Ok(w) = windows.single() else { return };
+    let want = fit(w.physical_size(), most(&args));
+    if want != sharp.size && w.physical_width() > 0 {
+        if let Some(mut i) = images.get_mut(&sharp.picture) {
+            i.resize(Extent3d { width: want.x, height: want.y, depth_or_array_layers: 1 });
+        }
+        sharp.size = want;
+    }
+}
+
+/// Draws fewer pixels as soon as frames get close to being late, and more again when there is time.
+fn adapt(
+    time: Res<Time<Real>>,
+    mut sharp: ResMut<Sharp>,
+    mut eyes: Query<&mut Camera, With<Eye>>,
+    mut panes: Query<&mut ImageNode, With<Pane>>,
+) {
+    let ms = time.delta_secs() * 1000.0;
+    let s = &mut *sharp;
+    if ms > 24.0 {
+        s.late += 1;
+        s.good = 0.0;
+    } else {
+        s.good += time.delta_secs();
+        if s.good > 1.0 {
+            s.late = 0;
+        }
+    }
+    if s.late >= 3 && s.share > LEAST {
+        (s.share, s.late) = ((s.share - 0.08).max(LEAST), 0);
+    } else if s.good > 12.0 && s.share < 1.0 {
+        (s.share, s.good) = ((s.share + 0.04).min(1.0), 0.0);
+    }
+    let size = (s.size.as_vec2() * s.share).as_uvec2().max(UVec2::splat(32));
+    for mut c in &mut eyes {
+        if c.viewport.as_ref().is_none_or(|v| v.physical_size != size) {
+            c.viewport = Some(Viewport { physical_size: size, ..default() });
+        }
+    }
+    let part = Rect::from_corners(Vec2::ZERO, size.as_vec2());
+    for mut p in &mut panes {
+        if p.rect != Some(part) {
+            p.rect = Some(part);
+        }
+    }
+}
+
+fn drag(
+    mut gaze: ResMut<Gaze>,
+    time: Res<Time>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    mut moved: MessageReader<CursorMoved>,
+    touches: Res<Touches>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+) {
+    let wide = windows.single().map_or(400.0, |w| w.width().min(w.height())).max(1.0);
+    let by_mouse: Vec2 = moved.read().filter_map(|m| m.delta).sum();
+    let by = if mouse.pressed(MouseButton::Left) { by_mouse } else { touches.iter().map(|t| t.delta()).sum() };
+    let held = mouse.pressed(MouseButton::Left) || touches.iter().next().is_some();
+    let g = &mut *gaze;
+    g.drag += Vec2::new(-by.x, by.y) / wide * 0.7;
+    g.drag = g.drag.clamp(Vec2::new(-0.38, -0.10), Vec2::new(0.38, 0.22));
+    if !held {
+        g.drag *= (-time.delta_secs() * 1.6).exp();
+    }
+}
+
+fn glide(
+    time: Res<Time>,
+    mut gaze: ResMut<Gaze>,
+    mut eyes: Query<(&mut Transform, &mut Projection), With<Eye>>,
+    sharp: Res<Sharp>,
+) {
+    let k = 1.0 - (-time.delta_secs() * if gaze.calm { 12.0 } else { 2.1 }).exp();
+    let g = &mut *gaze;
+    g.now.at = g.now.at.lerp(g.want.at, k);
+    g.now.away += (g.want.away - g.now.away) * k;
+    g.now.yaw += (g.want.yaw - g.now.yaw) * k;
+    g.now.pitch += (g.want.pitch - g.now.pitch) * k;
+    let t = time.elapsed_secs();
+    let sway = if g.calm { Vec2::ZERO } else { Vec2::new((t * 0.31).sin() * 0.022, (t * 0.23).cos() * 0.010) };
+    let (yaw, pitch) = (g.now.yaw + g.drag.x + sway.x, (g.now.pitch + g.drag.y + sway.y).clamp(0.02, PI / 3.0));
+    let turn = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-pitch);
+    // An upright screen is narrow, so it sees more height.
+    let tall = sharp.size.y as f32 / sharp.size.x.max(1) as f32;
+    for (mut place, mut lens) in &mut eyes {
+        place.translation = g.now.at + turn * Vec3::Z * g.now.away;
+        place.rotation = turn;
+        if let Projection::Perspective(p) = &mut *lens {
+            let fov = if tall > 1.2 { 0.86 } else { 0.60 };
+            if (p.fov - fov).abs() > 0.001 {
+                p.fov = fov;
+            }
+        }
+    }
+}
+
+/// Where a place in the world is on the screen, in logical pixels.
+pub fn on_screen(at: Vec3, eye: (&Camera, &GlobalTransform), screen: Vec2) -> Option<Vec2> {
+    let ndc = eye.0.world_to_ndc(eye.1, at)?;
+    (ndc.z > 0.0).then(|| Vec2::new(ndc.x + 1.0, 1.0 - ndc.y) * 0.5 * screen)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_world_keeps_the_shape_of_the_screen() {
+        let small = fit(UVec2::new(1080, 2460), 0.7);
+        assert!((small.element_product() as f32 / 0.7e6 - 1.0).abs() < 0.01);
+        assert!((small.y as f32 / small.x as f32 - 2460.0 / 1080.0).abs() < 0.01);
+        assert_eq!(fit(UVec2::new(1440, 900), 8.5), UVec2::new(1440, 900));
+    }
+}

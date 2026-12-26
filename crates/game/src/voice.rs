@@ -1,0 +1,254 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Voices and effects. Effects are made of a few waves, so there are no files for them.
+
+use bevy::{audio::Volume, prelude::*, tasks::AsyncComputeTaskPool};
+use falatide_core::{Lang, voice};
+use std::sync::{
+    Mutex,
+    mpsc::{Receiver, Sender, channel},
+};
+
+const RATE: u32 = 24_000;
+/// Loudness of a voice is kept for each of these many samples, to move a mouth.
+const STEP: usize = 960;
+
+/// Says a clip of the course.
+#[derive(Message, Clone, Debug)]
+pub struct Say {
+    pub lang: Lang,
+    pub id: String,
+    pub slow: bool,
+}
+
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Effect {
+    Tap,
+    /// Rises with the number of right answers in a row.
+    Right(u32),
+    Wrong,
+    Splash,
+    Pop,
+    Bloom,
+    Win,
+}
+
+/// What is being said now.
+#[derive(Resource, Default)]
+pub struct Speech {
+    loud: Vec<f32>,
+    pub since: f32,
+}
+
+impl Speech {
+    /// How wide the mouth is open, 0 to 1.
+    pub fn open(&self) -> f32 {
+        let at = self.since * RATE as f32 / STEP as f32;
+        let get = |i: usize| self.loud.get(i).copied().unwrap_or(0.0);
+        let i = at as usize;
+        get(i) + (get(i + 1) - get(i)) * at.fract()
+    }
+    pub fn busy(&self) -> bool {
+        self.since < self.length()
+    }
+    pub fn length(&self) -> f32 {
+        self.loud.len() as f32 * STEP as f32 / RATE as f32
+    }
+}
+
+struct Clip {
+    source: AudioSource,
+    loud: Vec<f32>,
+}
+
+/// Clips are decoded beside the game, because a frame has no time for it.
+#[derive(Resource)]
+struct Line {
+    send: Sender<Clip>,
+    get: Mutex<Receiver<Clip>>,
+}
+
+#[derive(Component)]
+struct Voice;
+
+#[derive(Resource)]
+struct Effects(Vec<(Effect, Handle<AudioSource>)>);
+
+pub struct VoicePlugin;
+
+impl Plugin for VoicePlugin {
+    fn build(&self, app: &mut App) {
+        let (send, get) = channel();
+        app.insert_resource(Line { send, get: Mutex::new(get) })
+            .init_resource::<Speech>()
+            .add_message::<Say>()
+            .add_message::<Effect>()
+            .add_systems(Startup, prepare)
+            .add_systems(Update, (ask, play, effects));
+    }
+}
+
+fn wav(samples: &[i16]) -> AudioSource {
+    let size = samples.len() as u32 * 2;
+    let mut b = Vec::with_capacity(44 + size as usize);
+    b.extend(b"RIFF");
+    b.extend((36 + size).to_le_bytes());
+    b.extend(b"WAVEfmt ");
+    b.extend(16u32.to_le_bytes());
+    b.extend([1u8, 0, 1, 0]);
+    b.extend(RATE.to_le_bytes());
+    b.extend((RATE * 2).to_le_bytes());
+    b.extend([2u8, 0, 16, 0]);
+    b.extend(b"data");
+    b.extend(size.to_le_bytes());
+    samples.iter().for_each(|s| b.extend(s.to_le_bytes()));
+    AudioSource { bytes: b.into() }
+}
+
+/// Loudness of each step, 0 to 1.
+fn loudness(samples: &[i16]) -> Vec<f32> {
+    let part = |c: &[i16]| (c.iter().map(|s| (*s as f32 / 32768.0).powi(2)).sum::<f32>() / c.len() as f32).sqrt();
+    let all: Vec<f32> = samples.chunks(STEP).map(part).collect();
+    let most = all.iter().copied().fold(0.02, f32::max);
+    all.iter().map(|v| (v / most).powf(0.7)).collect()
+}
+
+fn ask(mut news: MessageReader<Say>, line: Res<Line>) {
+    // Only the last wish counts.
+    let Some(s) = news.read().last().cloned() else { return };
+    let send = line.send.clone();
+    AsyncComputeTaskPool::get()
+        .spawn(async move {
+            if let Some(samples) = voice::pack(s.lang).and_then(|v| v.clip(&s.id, s.slow)) {
+                let _ = send.send(Clip { loud: loudness(&samples), source: wav(&samples) });
+            }
+        })
+        .detach();
+}
+
+fn play(
+    mut commands: Commands,
+    time: Res<Time>,
+    line: Res<Line>,
+    mut speech: ResMut<Speech>,
+    mut sources: ResMut<Assets<AudioSource>>,
+    old: Query<Entity, With<Voice>>,
+) {
+    speech.since += time.delta_secs();
+    let clip = line.get.lock().ok().and_then(|g| g.try_iter().last());
+    if let Some(c) = clip {
+        old.iter().for_each(|e| commands.entity(e).despawn());
+        *speech = Speech { loud: c.loud, since: 0.0 };
+        commands.spawn((Voice, AudioPlayer(sources.add(c.source)), PlaybackSettings::ONCE));
+    }
+}
+
+/// Whether the player hears words, so that they need not be shown.
+pub fn heard(lang: Lang) -> bool {
+    voice::pack(lang).is_some()
+}
+
+/// One tone: start, length, pitch from and to, loudness.
+type Tone = (f32, f32, f32, f32, f32);
+
+fn mix(tones: &[Tone], splash: f32) -> Vec<i16> {
+    let length = tones.iter().map(|t| t.0 + t.1).fold(splash, f32::max) + 0.05;
+    let mut noise = falatide_core::rng::Rng::new(7);
+    let mut low = 0.0f32;
+    (0..(length * RATE as f32) as usize)
+        .map(|i| {
+            let t = i as f32 / RATE as f32;
+            let mut v = 0.0;
+            for (from, long, a, b, loud) in tones.iter().copied().filter(|x| t >= x.0 && t < x.0 + x.1) {
+                let x = (t - from) / long;
+                // Like a struck bar of wood: a soft start and overtones that fade first.
+                let phase = std::f32::consts::TAU * (t - from) * (a + (b - a) * x * 0.5);
+                let fade = (1.0 - x).powi(2) * (1.0 - (-(t - from) * 600.0).exp());
+                v += (phase.sin() + (phase * 3.0).sin() * 0.22 * (1.0 - x).powi(3) + (phase * 2.0).sin() * 0.16)
+                    * fade
+                    * loud;
+            }
+            if t < splash {
+                let white = noise.below(2000) as f32 / 1000.0 - 1.0;
+                low += (white - low) * (0.10 + 0.25 * (1.0 - t / splash));
+                v += low * (1.0 - t / splash).powi(2) * 0.5;
+            }
+            (v.clamp(-1.0, 1.0) * 26000.0) as i16
+        })
+        .collect()
+}
+
+fn sound(e: Effect) -> Vec<i16> {
+    match e {
+        Effect::Tap => mix(&[(0.0, 0.07, 660.0, 520.0, 0.22)], 0.0),
+        Effect::Right(n) => {
+            // A scale that has no wrong notes.
+            let f = 392.0 * 2f32.powf([0, 2, 4, 7, 9, 12, 14, 16][n.min(7) as usize] as f32 / 12.0);
+            mix(&[(0.0, 0.5, f, f, 0.34), (0.08, 0.6, f * 1.5, f * 1.5, 0.26)], 0.0)
+        }
+        Effect::Wrong => mix(&[(0.0, 0.3, 220.0, 160.0, 0.30)], 0.25),
+        Effect::Splash => mix(&[], 0.55),
+        Effect::Pop => mix(&[(0.0, 0.09, 300.0, 900.0, 0.5)], 0.05),
+        Effect::Bloom => mix(&[523.0, 659.0, 784.0, 1047.0].map(|f| ((f - 523.0) / 2600.0, 1.3, f, f, 0.13)), 0.0),
+        Effect::Win => {
+            let notes = [392.0, 523.0, 659.0, 784.0, 1047.0, 1319.0];
+            let mut n = 0.0;
+            mix(
+                &notes.map(|f| {
+                    n += 0.1;
+                    (n - 0.1, 0.9, f, f, 0.2)
+                }),
+                0.0,
+            )
+        }
+    }
+}
+
+fn prepare(mut commands: Commands, mut sources: ResMut<Assets<AudioSource>>) {
+    let rising = (0..8).map(Effect::Right);
+    let rest = [Effect::Tap, Effect::Wrong, Effect::Splash, Effect::Pop, Effect::Bloom, Effect::Win];
+    commands.insert_resource(Effects(rising.chain(rest).map(|e| (e, sources.add(wav(&sound(e))))).collect()));
+}
+
+fn effects(mut commands: Commands, all: Res<Effects>, mut news: MessageReader<Effect>) {
+    for e in news.read() {
+        let e = if let Effect::Right(n) = e { Effect::Right((*n).min(7)) } else { *e };
+        if let Some((_, h)) = all.0.iter().find(|(k, _)| *k == e) {
+            commands.spawn((AudioPlayer(h.clone()), PlaybackSettings::DESPAWN.with_volume(Volume::Linear(0.6))));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_mouth_follows_the_voice() {
+        let mut samples = vec![0i16; STEP * 4];
+        samples[STEP..STEP * 2].fill(12_000);
+        let mut s = Speech { loud: loudness(&samples), since: 0.0 };
+        assert_eq!(s.open(), 0.0);
+        s.since = STEP as f32 / RATE as f32;
+        assert!(s.open() > 0.9 && s.busy());
+        s.since = 9.0;
+        assert!(s.open() == 0.0 && !s.busy());
+    }
+
+    #[test]
+    fn effects_are_heard_and_do_not_clip() {
+        for e in [
+            Effect::Tap,
+            Effect::Right(0),
+            Effect::Right(7),
+            Effect::Wrong,
+            Effect::Splash,
+            Effect::Pop,
+            Effect::Bloom,
+            Effect::Win,
+        ] {
+            let s = sound(e);
+            let most = s.iter().map(|v| v.unsigned_abs()).max().unwrap();
+            assert!((2_000..26_000).contains(&most), "{e:?} {most}");
+        }
+    }
+}

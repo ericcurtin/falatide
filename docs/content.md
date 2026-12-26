@@ -32,9 +32,7 @@ twelve directions come from one source. `cargo test -p falatide-core` names ever
 - `words`: about 29 in a unit. `kind` is `noun`, `verb`, `adjective`, `phrase`, `number` or `little`.
   Nouns carry their article in pt, br and es, and none in en. `group` joins words that belong
   together; the odd-one-out game needs at least four in a group. `drawn = true` marks a concrete
-  thing that can be drawn as a small picture and found in a scene.
-  The picture has the word's id and is in `crates/app/src/art/things/`, in a 64 by 64 box. It must read
-  at 40 pixels, on a light and on a dark card, and not be mistaken for another word.
+  thing that can stand in the 3D world, be picked up and be told from every other one at a glance.
 - `lines`: 26 to 32 in a unit. `uses` names the words practised. Every word of the unit appears in at
   least one line, most in two. `point` names the grammar point shown, with at least five lines each.
 - `orders`: something a customer asks for; `items` are drawn words with a count.

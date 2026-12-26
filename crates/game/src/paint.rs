@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The materials of the world, and the colour that comes back to it.
+
+use bevy::{asset::embedded_asset, prelude::*, render::render_resource::AsBindGroup, shader::ShaderRef};
+
+#[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
+pub struct Paint {
+    #[uniform(0)]
+    pub wave: Vec4,
+    #[uniform(0)]
+    pub look: Vec4,
+    #[texture(1)]
+    #[sampler(2)]
+    pub light: Option<Handle<Image>>,
+    #[texture(3)]
+    pub lamps: Option<Handle<Image>>,
+}
+
+impl Material for Paint {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://falatide_game/shaders/paint.wesl".into()
+    }
+    fn enable_prepass() -> bool {
+        false
+    }
+    fn enable_shadows() -> bool {
+        false
+    }
+}
+
+#[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
+pub struct Water {
+    #[uniform(0)]
+    pub wave: Vec4,
+    #[uniform(0)]
+    pub look: Vec4,
+    #[uniform(0)]
+    pub rings: [Vec4; 4],
+}
+
+impl Material for Water {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://falatide_game/shaders/water.wesl".into()
+    }
+    fn enable_prepass() -> bool {
+        false
+    }
+    fn enable_shadows() -> bool {
+        false
+    }
+}
+
+#[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
+pub struct Sky {
+    #[uniform(0)]
+    pub look: Vec4,
+}
+
+impl Material for Sky {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://falatide_game/shaders/sky.wesl".into()
+    }
+    fn enable_prepass() -> bool {
+        false
+    }
+    fn enable_shadows() -> bool {
+        false
+    }
+}
+
+/// How much of the place has its colour back.
+#[derive(Resource, Clone, Debug)]
+pub struct Colour {
+    /// Where it spreads from.
+    pub from: Vec3,
+    /// Metres it has come, and where it is heading.
+    pub now: f32,
+    pub want: f32,
+    /// Lamps, 0 to 1.
+    pub lamps: f32,
+    pub lamps_want: f32,
+    /// From day, 0, to evening, 1.
+    pub dusk: f32,
+    pub dusk_want: f32,
+    pub rings: [Vec4; 4],
+    next: usize,
+}
+
+/// Far enough to reach everything.
+pub const ALL: f32 = 26.0;
+
+impl Default for Colour {
+    fn default() -> Self {
+        let from = Vec3::new(0.0, 0.0, 1.2);
+        Self {
+            from,
+            now: -1.0,
+            want: -1.0,
+            lamps: 0.0,
+            lamps_want: 0.0,
+            dusk: 0.0,
+            dusk_want: 0.0,
+            rings: [Vec4::ZERO; 4],
+            next: 0,
+        }
+    }
+}
+
+impl Colour {
+    /// A ring on the water.
+    pub fn ring(&mut self, at: Vec3, strength: f32) {
+        self.rings[self.next] = Vec4::new(at.x, at.z, strength, 0.001);
+        self.next = (self.next + 1) % 4;
+    }
+
+    /// 0 while all is grey, 1 when everything is back.
+    pub fn share(&self) -> f32 {
+        ((self.now + 1.0) / (ALL * 0.62)).clamp(0.0, 1.0)
+    }
+}
+
+/// The shared materials. Every kind of thing has one, so that things of a kind are drawn together.
+#[derive(Resource, Clone)]
+pub struct Paints {
+    /// Scenery with baked light.
+    pub place: Handle<Paint>,
+    /// Things that stand in the scenery and take the colour of the wave.
+    pub things: Handle<Paint>,
+    /// People and what is in play always have their colour.
+    pub alive: Handle<Paint>,
+    pub water: Handle<Water>,
+    pub sky: Handle<Sky>,
+}
+
+pub struct PaintPlugin;
+
+impl Plugin for PaintPlugin {
+    fn build(&self, app: &mut App) {
+        embedded_asset!(app, "shaders/paint.wesl");
+        embedded_asset!(app, "shaders/water.wesl");
+        embedded_asset!(app, "shaders/sky.wesl");
+        app.init_resource::<Colour>()
+            .add_plugins((
+                MaterialPlugin::<Paint>::default(),
+                MaterialPlugin::<Water>::default(),
+                MaterialPlugin::<Sky>::default(),
+            ))
+            .add_systems(PostUpdate, spread);
+    }
+}
+
+pub fn make(
+    server: &AssetServer,
+    paints: &mut Assets<Paint>,
+    waters: &mut Assets<Water>,
+    skies: &mut Assets<Sky>,
+    place: &str,
+) -> Paints {
+    let flat = |look| Paint { wave: Vec4::ZERO, look, light: None, lamps: None };
+    let map = |name: &str| Some(server.load(format!("models/{place}-{name}.png")));
+    Paints {
+        place: paints.add(Paint { light: map("light"), lamps: map("lamps"), ..flat(Vec4::new(-1.0, 0.0, 0.0, 0.0)) }),
+        things: paints.add(flat(Vec4::new(-1.0, 0.0, 0.0, 0.0))),
+        alive: paints.add(flat(Vec4::new(1.0, 0.0, 0.0, 0.0))),
+        water: waters.add(Water { wave: Vec4::ZERO, look: Vec4::new(-1.0, 0.0, 0.0, 0.0), rings: [Vec4::ZERO; 4] }),
+        sky: skies.add(Sky { look: Vec4::ZERO }),
+    }
+}
+
+/// Lets the colour run towards where it is heading and tells the materials, only while it moves.
+fn spread(
+    time: Res<Time>,
+    all: Option<Res<Paints>>,
+    mut colour: ResMut<Colour>,
+    mut paints: ResMut<Assets<Paint>>,
+    mut waters: ResMut<Assets<Water>>,
+    mut skies: ResMut<Assets<Sky>>,
+    mut told: Local<Option<[f32; 3]>>,
+) {
+    let Some(all) = all else { return };
+    let dt = time.delta_secs();
+    let c = colour.bypass_change_detection();
+    let left = c.want - c.now;
+    c.now += left.signum() * left.abs().min(dt * (1.2 + left.abs() * 1.1));
+    c.lamps += (c.lamps_want - c.lamps) * (dt * 2.0).min(1.0);
+    let step = c.dusk_want - c.dusk;
+    c.dusk += step.signum() * step.abs().min(dt * 0.45);
+    let mut rings = false;
+    for r in c.rings.iter_mut().filter(|r| r.w > 0.0) {
+        r.w += dt;
+        rings = true;
+        if r.w > 1.6 {
+            *r = Vec4::ZERO;
+        }
+    }
+    let news = [c.now, c.lamps, c.dusk];
+    let moved = told.is_none_or(|t| t.iter().zip(news).any(|(a, b)| (a - b).abs() > 0.002));
+    if moved || rings {
+        if let Some(mut w) = waters.get_mut(&all.water) {
+            (w.wave, w.rings) = (c.from.extend(c.now), c.rings);
+            (w.look.y, w.look.z) = (c.lamps, c.dusk);
+        }
+    }
+    if !moved {
+        return;
+    }
+    *told = Some(news);
+    for (h, lamps) in [(&all.place, c.lamps), (&all.things, c.lamps), (&all.alive, c.lamps)] {
+        if let Some(mut p) = paints.get_mut(h) {
+            p.wave = c.from.extend(c.now);
+            (p.look.y, p.look.z) = (lamps, c.dusk);
+        }
+    }
+    if let Some(mut s) = skies.get_mut(&all.sky) {
+        s.look = Vec4::new(c.share(), c.dusk, 0.0, 0.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rings_take_turns() {
+        let mut c = Colour::default();
+        (0..5).for_each(|i| c.ring(Vec3::new(i as f32, 0.0, 0.0), 1.0));
+        assert_eq!(c.rings.map(|r| r.x), [4.0, 1.0, 2.0, 3.0]);
+        assert_eq!(c.share(), 0.0);
+        c.now = ALL;
+        assert_eq!(c.share(), 1.0);
+    }
+}

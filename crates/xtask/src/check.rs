@@ -2,10 +2,11 @@
 use crate::{output, root, Result};
 use std::process::Command;
 
-const BANNED: [&str; 44] = [
+const BANNED: [&str; 59] = [
     "png", "ico", "icns", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "mp4", "webm", "mov", "mp3", "ogg", "opus",
     "wav", "flac", "onnx", "ttf", "otf", "woff", "woff2", "jar", "keystore", "jks", "apk", "aab", "ipa", "dmg",
-    "appimage", "zip", "gz", "7z", "tar", "xz", "deb", "exe", "msi", "dll", "dylib", "so", "a", "lib", "bin",
+    "appimage", "zip", "gz", "7z", "tar", "xz", "deb", "exe", "msi", "dll", "dylib", "so", "a", "lib", "bin", "glb",
+    "blend", "ktx2", "dds", "hdr", "exr", "psd", "tga", "tif", "tiff", "avif", "pdf", "wasm", "zst", "bz2",
 ];
 
 /// Looks at every file git tracks or would add.

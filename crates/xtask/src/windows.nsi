@@ -2,11 +2,9 @@
 ; Installs for the current user only, so it asks for no administrator rights.
 Unicode true
 !include "MUI2.nsh"
-!include "x64.nsh"
 !include "WinVer.nsh"
 
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Falatide"
-!define WEBVIEW "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
 Name "Falatide"
 OutFile "${OUT}"
@@ -37,26 +35,6 @@ VIAddVersionKey "LegalCopyright" "Apache-2.0"
 !insertmacro MUI_LANGUAGE "PortugueseBR"
 !insertmacro MUI_LANGUAGE "SpanishInternational"
 
-LangString WEBVIEW_GET ${LANG_ENGLISH} "Downloading the Microsoft WebView2 runtime..."
-LangString WEBVIEW_GET ${LANG_PORTUGUESE} "A transferir o Microsoft WebView2 Runtime..."
-LangString WEBVIEW_GET ${LANG_PORTUGUESEBR} "Baixando o Microsoft WebView2 Runtime..."
-LangString WEBVIEW_GET ${LANG_SPANISHINTERNATIONAL} "Descargando Microsoft WebView2 Runtime..."
-LangString WEBVIEW_BAD ${LANG_ENGLISH} "Falatide needs the Microsoft WebView2 runtime, which could not be installed. Connect to the internet and run this setup again."
-LangString WEBVIEW_BAD ${LANG_PORTUGUESE} "O Falatide precisa do Microsoft WebView2 Runtime, que não foi possível instalar. Ligue-se à internet e execute de novo este instalador."
-LangString WEBVIEW_BAD ${LANG_PORTUGUESEBR} "O Falatide precisa do Microsoft WebView2 Runtime, que não pôde ser instalado. Conecte-se à internet e execute este instalador de novo."
-LangString WEBVIEW_BAD ${LANG_SPANISHINTERNATIONAL} "Falatide necesita Microsoft WebView2 Runtime, que no se ha podido instalar. Conéctese a internet y ejecute de nuevo este instalador."
-
-; Leaves the version of the runtime in $0, or nothing.
-Function FindWebView
-  ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\${WEBVIEW}" "pv"
-  StrCmp $0 "" 0 found
-  ReadRegStr $0 HKLM "SOFTWARE\${WEBVIEW}" "pv"
-  StrCmp $0 "" 0 found
-  ReadRegStr $0 HKCU "Software\${WEBVIEW}" "pv"
-found:
-  StrCmp $0 "0.0.0.0" 0 +2
-  StrCpy $0 ""
-FunctionEnd
 
 Function .onInit
   ${IfNot} ${AtLeastWin10}
@@ -75,6 +53,8 @@ Section
   File "LICENSE.txt"
   File "NOTICE.txt"
   File "CRATES.txt"
+  RMDir /r "$INSTDIR\assets"
+  File /nonfatal /r "assets"
   CreateShortcut "$SMPROGRAMS\Falatide.lnk" "$INSTDIR\Falatide.exe"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   WriteRegStr HKCU "Software\Falatide" "Folder" "$INSTDIR"
@@ -90,20 +70,6 @@ Section
   WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
   SectionGetSize 0 $0
   WriteRegDWORD HKCU "${KEY}" "EstimatedSize" $0
-
-  Call FindWebView
-  StrCmp $0 "" 0 done
-  DetailPrint "$(WEBVIEW_GET)"
-  InitPluginsDir
-  ${DisableX64FSRedirection}
-  nsExec::Exec '"$SYSDIR\curl.exe" -fsSL --retry 3 -o "$PLUGINSDIR\webview2.exe" "https://go.microsoft.com/fwlink/p/?LinkId=2124703"'
-  Pop $0
-  ${EnableX64FSRedirection}
-  ExecWait '"$PLUGINSDIR\webview2.exe" /silent /install'
-  Call FindWebView
-  StrCmp $0 "" 0 done
-  MessageBox MB_ICONEXCLAMATION "$(WEBVIEW_BAD)" /SD IDOK
-done:
 SectionEnd
 
 Section "Uninstall"
@@ -115,6 +81,7 @@ Section "Uninstall"
   Delete "$INSTDIR\NOTICE.txt"
   Delete "$INSTDIR\CRATES.txt"
   Delete "$INSTDIR\uninstall.exe"
+  RMDir /r "$INSTDIR\assets"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\Falatide.lnk"
   DeleteRegKey HKCU "${KEY}"

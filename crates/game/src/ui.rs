@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The small design system of the interface.
+
+use crate::insets::Insets;
+use bevy::{prelude::*, text::FontSource, ui::UiScale, window::PrimaryWindow};
+
+pub const INK: Color = Color::srgb(0.106, 0.137, 0.314);
+pub const PAPER: Color = Color::srgb(1.0, 0.984, 0.949);
+pub const CORAL: Color = Color::srgb(1.0, 0.420, 0.290);
+pub const SUN: Color = Color::srgb(1.0, 0.761, 0.278);
+pub const SEA: Color = Color::srgb(0.071, 0.553, 0.533);
+pub const QUIET: Color = Color::srgb(0.36, 0.39, 0.52);
+
+#[derive(Resource, Clone)]
+pub struct Fonts {
+    pub bold: Handle<Font>,
+    pub text: Handle<Font>,
+}
+
+/// Slides and fades in, or out and away.
+#[derive(Component, Clone, Copy)]
+pub struct Moves {
+    pub from: Vec2,
+    pub t: f32,
+    pub wait: f32,
+    pub leaving: bool,
+}
+
+impl Moves {
+    pub fn up(wait: f32) -> Self {
+        Self { from: Vec2::new(0.0, 26.0), t: 0.0, wait, leaving: false }
+    }
+}
+
+/// Can be pressed. `hit` is on for one frame, and the button gives way under the finger.
+#[derive(Component, Clone, Copy, Default)]
+pub struct Tap {
+    pub hit: bool,
+    deep: f32,
+}
+
+/// The finger or mouse that came down in this frame, in logical pixels.
+pub fn press(w: &Window, mouse: &ButtonInput<MouseButton>, touches: &Touches) -> Option<Vec2> {
+    let mouse = mouse.just_pressed(MouseButton::Left).then(|| w.cursor_position()).flatten();
+    touches.iter_just_pressed().map(|t| t.position()).next().or(mouse)
+}
+
+fn touch(
+    time: Res<Time>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    touches: Res<Touches>,
+    mut all: Query<(&mut Tap, &ComputedNode, &UiGlobalTransform, &mut UiTransform, Option<&Moves>)>,
+) {
+    let Ok(w) = windows.single() else { return };
+    let point = press(w, &mouse, &touches).map(|p| p * w.scale_factor());
+    for (mut tap, node, place, mut shape, moves) in &mut all {
+        let there = moves.is_none_or(|m| m.wait <= 0.0 && !m.leaving && m.t > 0.3);
+        tap.hit = there && point.is_some_and(|p| node.contains_point(*place, p));
+        if tap.hit {
+            tap.deep = 1.0;
+        }
+        if tap.deep > 0.0 {
+            tap.deep = (tap.deep - time.delta_secs() * 5.0).max(0.0);
+            if moves.is_none_or(|m| m.t >= 1.0) {
+                shape.scale = Vec2::splat(1.0 - tap.deep * 0.08);
+            }
+        }
+    }
+}
+
+/// Keeps clear of holes and bars: the inner screen.
+#[derive(Component)]
+pub struct Free;
+
+pub struct UiPlugin;
+
+impl Plugin for UiPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(PreStartup, load)
+            .add_systems(PreUpdate, touch.after(bevy::input::InputSystems))
+            .add_systems(Update, (scale, free, moves));
+    }
+}
+
+fn load(mut commands: Commands, server: Res<AssetServer>) {
+    commands.insert_resource(Fonts {
+        bold: server.load("fonts/falatide-bold.ttf"),
+        text: server.load("fonts/falatide-text.ttf"),
+    });
+}
+
+/// One unit is a 390th of the shorter side of a phone, and grows more slowly on big screens.
+fn scale(windows: Query<&Window, (With<PrimaryWindow>, Changed<Window>)>, mut ui: ResMut<UiScale>) {
+    let Ok(w) = windows.single() else { return };
+    let short = w.width().min(w.height());
+    let k = if short < 600.0 { short / 390.0 } else { (short / 820.0).max(1.0) };
+    if (ui.0 - k).abs() > 0.001 {
+        ui.0 = k;
+    }
+}
+
+fn free(
+    insets: Res<Insets>,
+    ui: Res<UiScale>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut all: Query<&mut Node, With<Free>>,
+) {
+    let Ok(w) = windows.single() else { return };
+    let k = 1.0 / (w.scale_factor() * ui.0);
+    let want = UiRect::new(px(insets.left * k), px(insets.right * k), px(insets.top * k), px(insets.bottom * k));
+    for mut n in &mut all {
+        if n.padding != want {
+            n.padding = want;
+        }
+    }
+}
+
+fn moves(mut commands: Commands, time: Res<Time>, mut all: Query<(Entity, &mut Moves, &mut UiTransform)>) {
+    for (e, mut m, mut place) in &mut all {
+        if m.wait > 0.0 {
+            m.wait -= time.delta_secs();
+            place.scale = Vec2::ZERO;
+            continue;
+        }
+        if m.t >= 1.0 {
+            if m.leaving {
+                commands.entity(e).despawn();
+            }
+            continue;
+        }
+        m.t = (m.t + time.delta_secs() * if m.leaving { 5.5 } else { 2.6 }).min(1.0);
+        let k = if m.leaving { 1.0 - m.t * m.t } else { crate::stage::spring(m.t) };
+        let off = m.from * (1.0 - k.min(1.0));
+        place.translation = Val2::px(off.x, off.y);
+        place.scale = Vec2::splat(if m.leaving { k.max(0.0) } else { 0.86 + 0.14 * k });
+    }
+}
+
+pub fn font(f: &Handle<Font>, size: f32) -> TextFont {
+    TextFont { font: FontSource::Handle(f.clone()), font_size: FontSize::Px(size), ..default() }
+}
+
+pub fn label(text: impl Into<String>, f: &Handle<Font>, size: f32, colour: Color) -> impl Bundle {
+    (Text::new(text), font(f, size), TextColor(colour), Pickable::IGNORE)
+}
+
+/// A raised piece of paper. Its node says how round the corners are.
+pub fn paper(colour: Color) -> impl Bundle {
+    (
+        BackgroundColor(colour),
+        BoxShadow::new(Color::srgba(0.07, 0.09, 0.22, 0.26), px(0), px(5), px(-1), px(14)),
+        Pickable::IGNORE,
+    )
+}

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/app", "crates/xtask"]
-default-members = ["crates/app"]
+members = ["crates/core", "crates/game", "crates/xtask"]
+default-members = ["crates/game"]
 
 [workspace.package]
 version = "0.1.0"
@@ -19,6 +19,11 @@ serde_json = "1"
 toml = "1"
 postcard = { version = "1", default-features = false, features = ["use-std"] }
 
+[profile.dist]
+inherits = "release"
+lto = "thin"
+codegen-units = 1
+
 [profile.release]
 opt-level = 3
 lto = "thin"
@@ -30,3 +35,17 @@ opt-level = 1
 
 [profile.dev.package.falatide-core]
 opt-level = 1
+
+# Version 30.0.2 with the repair for phones with Mali graphics, where the driver refuses descriptor
+# sets and the picture stops: https://github.com/gfx-rs/wgpu/pull/11397
+[patch.crates-io]
+naga = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
+naga-types = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
+wgpu = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
+wgpu-core = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
+wgpu-core-deps-apple = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
+wgpu-core-deps-wasm = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
+wgpu-core-deps-windows-linux-android = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
+wgpu-hal = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
+wgpu-naga-bridge = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
+wgpu-types = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }

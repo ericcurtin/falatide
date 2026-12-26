@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Falatide in 3D. The program itself is `main.rs`.
+
+#![allow(clippy::too_many_arguments, clippy::type_complexity)]
+
+mod args;
+mod book;
+mod camera;
+mod catch;
+mod clock;
+mod insets;
+mod paint;
+mod passes;
+mod person;
+mod stage;
+mod ui;
+mod voice;
+
+use bevy::{
+    asset::AssetPlugin,
+    ecs::schedule::{Schedules, SingleThreadedExecutor},
+    pbr::PbrPlugin,
+    prelude::*,
+    render::{
+        RenderPlugin,
+        settings::{InstanceFlags, MemoryHints, RenderCreation, WgpuSettings},
+    },
+    window::{MonitorSelection, WindowMode},
+};
+
+/// Android starts here, see `main.rs`.
+#[cfg(target_os = "android")]
+pub fn on_android(android: bevy::android::android_activity::AndroidApp) {
+    let _ = bevy::android::ANDROID_APP.set(android);
+    run();
+}
+
+/// `FALATIDE_ASSETS`, then `assets` beside the program, then the folder where the models are made.
+fn assets() -> String {
+    if cfg!(target_os = "android") {
+        return "assets".into();
+    }
+    let beside = |more: &str| std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join(more)));
+    let named = std::env::var_os("FALATIDE_ASSETS").map(std::path::PathBuf::from);
+    let all = [named, beside("assets"), beside("../Resources/assets"), Some("generated".into())];
+    let found = all.into_iter().flatten().find(|p| p.join("models").is_dir()).and_then(|p| p.canonicalize().ok());
+    found.map_or_else(|| "assets".into(), |p| p.to_string_lossy().into_owned())
+}
+
+pub fn run() -> AppExit {
+    let args = args::Args::read();
+    if args.help {
+        return AppExit::Success;
+    }
+    let mut card = WgpuSettings::default();
+    if !cfg!(windows) {
+        // Only DirectX needs this, and it costs a pass.
+        card.instance_flags.remove(InstanceFlags::VALIDATION_INDIRECT_CALL);
+    }
+    if camera::PHONE {
+        card.memory_hints = MemoryHints::Manual { suballocated_device_memory_block_size: 4 << 20..8 << 20 };
+    }
+    let (w, h) = args.size.unwrap_or((1280, 800));
+    let window = Window {
+        title: "Falatide".into(),
+        name: Some("io.github.ericcurtin.falatide".into()),
+        resolution: (w, h).into(),
+        mode: if camera::PHONE {
+            WindowMode::BorderlessFullscreen(MonitorSelection::Primary)
+        } else {
+            WindowMode::Windowed
+        },
+        prefers_home_indicator_hidden: true,
+        ..default()
+    };
+    let mut app = App::new();
+    app.set_error_handler(bevy::ecs::error::error)
+        .insert_resource(book::Book::open(&args))
+        .insert_resource(args)
+        .insert_resource(ClearColor(Color::srgb(0.70, 0.71, 0.72)))
+        .add_plugins(
+            DefaultPlugins
+                .set(AssetPlugin { file_path: assets(), ..default() })
+                .set(WindowPlugin { primary_window: Some(window), ..default() })
+                .set(PbrPlugin { use_gpu_instance_buffer_builder: !camera::PHONE, ..default() })
+                .set(RenderPlugin { render_creation: RenderCreation::Automatic(Box::new(card)), ..default() }),
+        )
+        .add_plugins((
+            insets::InsetsPlugin,
+            camera::CameraPlugin,
+            paint::PaintPlugin,
+            stage::StagePlugin,
+            person::PersonPlugin,
+            voice::VoicePlugin,
+            ui::UiPlugin,
+            catch::CatchPlugin,
+            clock::ClockPlugin,
+        ));
+    passes::few(&mut app);
+    if camera::PHONE {
+        // Most systems take less time than waking another thread for them.
+        if let Some(mut all) = app.world_mut().get_resource_mut::<Schedules>() {
+            all.iter_mut().for_each(|(_, s)| _ = s.set_executor(SingleThreadedExecutor::new()));
+        }
+    }
+    app.run()
+}

@@ -2,7 +2,10 @@
 //! Release packages with names that stay the same between versions. None of them needs a paid
 //! signing account.
 
-use crate::{android, copy, dist, fresh, icon::Shape, images, licences, root, target_dir, write, Result};
+use crate::{
+    android, assets, copy, dist, fresh, icon::Shape, images, licences, output, root, target_dir, write, Result,
+};
+use serde_json::Value;
 use std::{
     env::{self, consts::ARCH},
     path::{Path, PathBuf},
@@ -12,6 +15,8 @@ use std::{
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const ID: &str = "io.github.ericcurtin.falatide";
 pub const SUMMARY: &str = "A seaside game that teaches languages";
+const MAC_MIN: &str = "13.0";
+const IOS_MIN: &str = "16.0";
 pub const HOME: &str = "https://github.com/ericcurtin/falatide";
 
 pub fn run(target: &str) -> Result {
@@ -20,7 +25,8 @@ pub fn run(target: &str) -> Result {
         "linux" => crate::linux::package()?,
         "windows" => vec![windows()?],
         "macos" => vec![macos()?],
-        "android" => vec![android::package()?],
+        "android" => vec![android::package(false)?],
+        "android-emulator" => vec![android::package(true)?],
         "ios" => vec![ios(false)?],
         "ios-sim" => vec![ios(true)?],
         other => return Err(format!("unknown target {other}")),
@@ -29,17 +35,57 @@ pub fn run(target: &str) -> Result {
     Ok(())
 }
 
+/// How cargo calls the game and its program.
+pub struct Game {
+    pub package: String,
+    program: String,
+}
+
+pub fn game() -> Result<Game> {
+    let mut cargo = Command::new(env!("CARGO"));
+    let text = output(cargo.current_dir(root()).args(["metadata", "--format-version", "1", "--locked", "--no-deps"]))?;
+    let meta: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let manifest = root().join("crates/game/Cargo.toml");
+    let package = list(&meta["packages"])
+        .into_iter()
+        .find(|p| p["manifest_path"].as_str().is_some_and(|m| Path::new(m) == manifest))
+        .ok_or_else(|| format!("{} is not in the workspace", manifest.display()))?;
+    let program = list(&package["targets"]).into_iter().find(|t| list(&t["kind"]).iter().any(|k| k == "bin"));
+    let name =
+        |v: Option<&Value>| v.and_then(|v| v["name"].as_str()).map(str::to_string).ok_or("the game has no program");
+    Ok(Game { package: name(Some(&package))?, program: name(program.as_ref())? })
+}
+
+/// `cargo build` for the game. What to build comes after it.
+pub fn cargo(triple: Option<&str>) -> Result<Command> {
+    let mut cargo = Command::new(env!("CARGO"));
+    cargo.current_dir(root()).args(["build", "--profile", &profile(), "--locked", "-p", &game()?.package]);
+    cargo.args(triple.iter().flat_map(|t| ["--target", t]));
+    Ok(cargo)
+}
+
+/// The folder that cargo puts the game in.
+pub fn built(triple: Option<&str>) -> PathBuf {
+    let dir = target_dir();
+    triple.map_or(dir.clone(), |t| dir.join(t)).join(profile())
+}
+
+/// `FALATIDE_PROFILE=release` saves time while trying things.
+fn profile() -> String {
+    env::var("FALATIDE_PROFILE").ok().filter(|p| !p.is_empty()).unwrap_or_else(|| "dist".into())
+}
+
 /// Builds the program and returns its path.
 pub fn build(triple: Option<&str>) -> Result<PathBuf> {
-    let mut cargo = Command::new(env!("CARGO"));
-    cargo.current_dir(root()).args(["build", "--release", "--locked", "-p", "falatide"]);
-    let mut dir = target_dir();
-    if let Some(t) = triple {
-        cargo.args(["--target", t]);
-        dir.push(t);
+    let mut cargo = cargo(triple)?;
+    if cfg!(windows) {
+        // Nobody has to install the Visual C++ runtime then.
+        cargo.env("RUSTFLAGS", "-C target-feature=+crt-static");
     }
-    crate::run(&mut cargo)?;
-    Ok(dir.join("release").join(if cfg!(windows) { "falatide.exe" } else { "falatide" }))
+    let program = game()?.program;
+    crate::run(cargo.args(["--bin", &program]))?;
+    Ok(built(triple).join(program + env::consts::EXE_SUFFIX))
 }
 
 /// Our licence, the notice and the licences of all crates, as `dir/NAME.txt`.
@@ -54,6 +100,7 @@ fn windows() -> Result<PathBuf> {
     let stage = dist().join("windows");
     fresh(&stage)?;
     copy(&program, &stage.join("Falatide.exe"))?;
+    assets::copy(&stage.join("assets"))?;
     papers(&stage, "host")?;
     write(&stage.join("falatide.ico"), &images::ico())?;
     // Without this mark the installer tool reads the script in an old code page.
@@ -100,7 +147,7 @@ fn plist(entries: &str) -> String {
 
 /// The Mac app, signed for this machine only.
 fn macos() -> Result<PathBuf> {
-    env::set_var("MACOSX_DEPLOYMENT_TARGET", "12.0");
+    env::set_var("MACOSX_DEPLOYMENT_TARGET", MAC_MIN);
     let triple = "aarch64-apple-darwin";
     let program = build(Some(triple))?;
     let stage = dist().join("dmg");
@@ -108,14 +155,16 @@ fn macos() -> Result<PathBuf> {
     let app = stage.join("Falatide.app");
     copy(&program, &app.join("Contents/MacOS/falatide"))?;
     write(&app.join("Contents/Resources/falatide.icns"), &images::icns())?;
+    assets::copy(&app.join("Contents/Resources/assets"))?;
     papers(&app.join("Contents/Resources"), triple)?;
-    let info = plist(
+    let info = plist(&format!(
         "<key>CFBundleIconFile</key><string>falatide</string>
-<key>LSMinimumSystemVersion</key><string>12.0</string>
-<key>LSApplicationCategoryType</key><string>public.app-category.education</string>
+<key>LSMinimumSystemVersion</key><string>{MAC_MIN}</string>
+<key>LSApplicationCategoryType</key><string>public.app-category.educational-games</string>
 <key>NSHighResolutionCapable</key><true/>
-",
-    );
+<key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+"
+    ));
     write(&app.join("Contents/Info.plist"), info.as_bytes())?;
     crate::run(Command::new("codesign").args(["--force", "--deep", "--sign", "-"]).arg(&app))?;
     crate::run(Command::new("ln").args(["-s", "/Applications"]).arg(stage.join("Applications")))?;
@@ -131,7 +180,7 @@ fn macos() -> Result<PathBuf> {
 
 /// The iPhone app for a device or the simulator.
 fn ios(simulator: bool) -> Result<PathBuf> {
-    env::set_var("IPHONEOS_DEPLOYMENT_TARGET", "15.0");
+    env::set_var("IPHONEOS_DEPLOYMENT_TARGET", IOS_MIN);
     let (triple, platform) =
         if simulator { ("aarch64-apple-ios-sim", "iPhoneSimulator") } else { ("aarch64-apple-ios", "iPhoneOS") };
     let program = build(Some(triple))?;
@@ -140,6 +189,7 @@ fn ios(simulator: bool) -> Result<PathBuf> {
     // An ipa is a zip file whose app lies in a folder with this name.
     let app = stage.join(if simulator { "Falatide.app" } else { "Payload/Falatide.app" });
     copy(&program, &app.join("falatide"))?;
+    assets::copy(&app.join("assets"))?;
     papers(&app, triple)?;
     for (name, size) in [("Icon60@2x", 120), ("Icon60@3x", 180), ("Icon76@2x~ipad", 152), ("Icon83.5@2x~ipad", 167)] {
         write(&app.join(format!("{name}.png")), &images::png(size, Shape::Full))?;
@@ -151,11 +201,11 @@ fn ios(simulator: bool) -> Result<PathBuf> {
     let tablet = icons("<string>Icon60</string><string>Icon76</string><string>Icon83.5</string>");
     let info = plist(&format!(
         "<key>LSRequiresIPhoneOS</key><true/>
-<key>MinimumOSVersion</key><string>15.0</string>
+<key>MinimumOSVersion</key><string>{IOS_MIN}</string>
 <key>CFBundleSupportedPlatforms</key><array><string>{platform}</string></array>
 <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
 <key>UILaunchScreen</key><dict/>
-<key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
+<key>UIRequiredDeviceCapabilities</key><array><string>arm64</string><string>metal</string></array>
 <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
 <key>CFBundleIcons</key>{phone}
 <key>CFBundleIcons~ipad</key>{tablet}

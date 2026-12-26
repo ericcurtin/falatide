@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: Apache-2.0
+use falatide_core::Lang;
+
+const HELP: &str = "Falatide: a miniature town that teaches languages
+
+Usage: falatide [options]
+
+  --from KEY      The language spoken: en, pt, br or es.
+  --to KEY        The language learned.
+  --auto          Play by itself.
+  --life N        Start with this share of the colour back, 0 to 1.
+  --shots LIST    Save pictures after these seconds, such as 3,8.5, then end.
+  --out DIR       Where pictures go (default: shots).
+  --size WxH      Window size.
+  --pixels N      Millions of pixels for the world, at most.
+  --pace          Print the slowest frames of every scene.
+  --help          Print this help.";
+
+#[derive(bevy::prelude::Resource, Clone, Debug, Default, PartialEq)]
+pub struct Args {
+    pub from: Option<Lang>,
+    pub to: Option<Lang>,
+    pub auto: bool,
+    pub life: Option<f32>,
+    pub shots: Vec<f32>,
+    pub out: Option<String>,
+    pub size: Option<(u32, u32)>,
+    pub pixels: Option<f32>,
+    pub pace: bool,
+    pub help: bool,
+}
+
+impl Args {
+    /// Reading arguments is not safe on Android. A debug property carries them there.
+    #[cfg(target_os = "android")]
+    pub fn read() -> Args {
+        use std::ffi::{CStr, c_char};
+        let mut value: [c_char; 92] = [0; 92];
+        // SAFETY: a value has at most 92 bytes (PROP_VALUE_MAX), its closing zero included.
+        let text = unsafe {
+            libc::__system_property_get(c"debug.falatide.args".as_ptr(), value.as_mut_ptr());
+            CStr::from_ptr(value.as_ptr())
+        };
+        Args::parse(text.to_string_lossy().split_whitespace().map(String::from))
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub fn read() -> Args {
+        let args = Args::parse(std::env::args().skip(1));
+        if args.help {
+            println!("{HELP}");
+        }
+        args
+    }
+
+    fn parse(mut all: impl Iterator<Item = String>) -> Args {
+        let mut a = Args::default();
+        while let Some(arg) = all.next() {
+            match arg.as_str() {
+                "--from" => a.from = all.next().and_then(|k| Lang::from_key(&k)),
+                "--to" => a.to = all.next().and_then(|k| Lang::from_key(&k)),
+                "--auto" => a.auto = true,
+                "--life" => a.life = all.next().and_then(|n| n.parse().ok()),
+                "--shots" => {
+                    a.shots = all.next().map_or(vec![], |l| l.split(',').filter_map(|n| n.parse().ok()).collect())
+                }
+                "--out" => a.out = all.next(),
+                "--size" => {
+                    a.size = all
+                        .next()
+                        .and_then(|s| s.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))))
+                }
+                "--pixels" => a.pixels = all.next().and_then(|n| n.parse().ok()),
+                "--pace" => a.pace = true,
+                "--help" | "-h" => a.help = true,
+                _ => {}
+            }
+        }
+        a
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_arguments() {
+        let a = Args::parse("--to es --shots 3,8.5 --size 393x895 --what --pace".split(' ').map(String::from));
+        assert_eq!((a.to, a.size, a.pace), (Some(Lang::Es), Some((393, 895)), true));
+        assert_eq!(a.shots, [3.0, 8.5]);
+    }
+}

@@ -1,0 +1,202 @@
+# SPDX-License-Identifier: Apache-2.0
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask check-binaries
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - run: cargo deny --locked check licenses bans sources
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, arch: x86_64 }
+          - { runner: ubuntu-24.04-arm, arch: aarch64 }
+    runs-on: ${{ matrix.runner }}
+    # The oldest system the packages run on.
+    container: ubuntu:22.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates curl file git pkg-config \
+            libasound2-dev libudev-dev squashfs-tools
+      - uses: actions/checkout@v7
+      - run: |
+          curl -fsSL --retry 3 https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask voices fetch
+      - run: cargo xtask assets fetch
+      - run: cargo xtask package linux
+      - run: APPIMAGE_EXTRACT_AND_RUN=1 dist/falatide-linux-${{ matrix.arch }}.AppImage --help | grep -q Falatide
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-${{ matrix.arch }}
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+          if-no-files-found: error
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, arch: x86_64 }
+          - { runner: windows-11-arm, arch: aarch64 }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: test -e "/c/Program Files (x86)/NSIS/makensis.exe" || choco install nsis -y --no-progress
+      - run: cargo xtask voices fetch
+      - run: cargo xtask assets fetch
+      - run: cargo xtask package windows
+      - name: Install, look and uninstall
+        shell: pwsh
+        run: |
+          $home_dir = "$env:LOCALAPPDATA\Programs\Falatide"
+          $setup = (Get-Item dist\*-setup.exe).FullName
+          Start-Process -Wait $setup -ArgumentList '/S'
+          if ((& "$home_dir\Falatide.exe" --help | Out-String) -notmatch 'Falatide') { throw 'the program does not start' }
+          if (!(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Falatide.lnk")) { throw 'no start menu entry' }
+          Start-Process -Wait "$home_dir\uninstall.exe" -ArgumentList '/S', "_?=$home_dir"
+          if (Test-Path "$home_dir\Falatide.exe") { throw 'the program is still there' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-${{ matrix.arch }}
+          path: dist/*-setup.exe
+          if-no-files-found: error
+
+  # One job, because these runners are often in short supply.
+  apple:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add aarch64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask voices fetch
+      - run: cargo xtask assets fetch
+      - run: cargo xtask package macos
+      - run: cargo xtask package ios-sim
+      - run: cargo xtask package ios
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apple
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/*.ipa
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-24.04
+    env:
+      NDK: 27.2.12479018
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: rustup toolchain install stable --profile minimal --target aarch64-linux-android && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" "build-tools;35.0.0" "ndk;$NDK" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK" >> "$GITHUB_ENV"
+      - run: cargo xtask voices fetch
+      - run: cargo xtask assets fetch
+      # Pull requests from forks do not get the key; their package is signed with a throwaway one.
+      - name: Get the release key
+        env:
+          KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEY" ]; then
+            (umask 077 && echo "$KEY" | base64 -d > "$RUNNER_TEMP/release.keystore")
+            echo "FALATIDE_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "A release needs the secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD."
+            exit 1
+          fi
+      - run: cargo xtask package android
+        env:
+          FALATIDE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      - name: Look at the package
+        run: |
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/zipalign" -c -P 16 4 dist/falatide-android.apk
+          if [ -n "$FALATIDE_KEYSTORE" ]; then
+            "$tools/apksigner" verify --print-certs dist/falatide-android.apk | grep -q "SHA-256 digest: $CERTIFICATE$"
+          fi
+        env:
+          # Phones refuse an update that has another key.
+          CERTIFICATE: f69188c1c36595ae51406bcf49126ac1d7f11a3b91e252e4b3a9458fb06a791b
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: dist/*.apk
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [check, linux, windows, apple, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+      - run: |
+          cd packages
+          for file in android.apk ios-simulator.zip ios-unsigned.ipa macos.dmg \
+            linux-{x86_64,aarch64}.{AppImage,deb} windows-{x86_64,aarch64}-setup.exe; do
+            test -s "falatide-$file"
+          done
+          sha256sum falatide-* > SHA256SUMS
+          gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+          gh release upload "$GITHUB_REF_NAME" falatide-* SHA256SUMS --clobber

@@ -1,6 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
 /target
 /dist
 /generated
+/assets
+/assets.new
 *.png
 *.ico
 *.icns
@@ -16,3 +19,11 @@
 *.AppImage
 *.keystore
 *.jar
+*.jks
+*.onnx
+*.flac
+*.exe
+*.zip
+*.glb
+*.blend
+__pycache__/

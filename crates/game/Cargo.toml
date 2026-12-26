@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "falatide-game"
+description = "Falatide in 3D: a miniature town that teaches languages"
+version.workspace = true
+edition = "2024"
+rust-version = "1.97"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "falatide_game"
+
+[[bin]]
+name = "falatide"
+path = "src/main.rs"
+
+[features]
+# Android loads a library, not a program: the same code, built only on request.
+android = []
+
+[dependencies]
+bevy = { version = "0.20.1", default-features = false, features = [
+    "3d_bevy_render", "default_app", "default_platform", "audio", "wav", "vorbis", "multi_threaded", "picking", "png",
+    "scene", "std", "ui_api", "ui_bevy_render",
+] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+falatide-core.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+bevy = { version = "0.20.1", default-features = false, features = ["android-native-activity"] }
+jni = "0.22"
+libc = "0.2"
+
+[[example]]
+name = "falatide"
+path = "android/lib.rs"
+crate-type = ["cdylib"]
+required-features = ["android"]

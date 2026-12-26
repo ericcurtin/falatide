@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The asset bundle: models, pictures and fonts, published as archives of a release and listed in
+//! `assets.toml`. A new archive may replace files of the ones before it, so old commits still build.
+
+use crate::{dist, fetch, fresh, output, read, root, run, target_dir, write, Result};
+use serde::Deserialize;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Table {
+    #[serde(default)]
+    archive: Vec<Archive>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Archive {
+    url: String,
+    sha256: String,
+}
+
+/// Names the archives that `assets` was made from.
+const STAMP: &str = "archives.txt";
+
+pub fn folder() -> PathBuf {
+    root().join("assets")
+}
+
+fn table() -> Result<Vec<Archive>> {
+    let path = root().join("assets.toml");
+    let table: Table = toml::from_str(&read(&path)?).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(table.archive)
+}
+
+pub fn fetch() -> Result {
+    let archives = table()?;
+    if archives.is_empty() {
+        println!("assets.toml names no archives, so the program will be built without assets");
+        return Ok(());
+    }
+    let stamp: String = archives.iter().map(|a| format!("{}\n", a.sha256.to_lowercase())).collect();
+    if fs::read_to_string(folder().join(STAMP)).is_ok_and(|s| s == stamp) {
+        println!("assets: already here");
+        return Ok(());
+    }
+    // The old folder stays until the new one is complete.
+    let new = root().join("assets.new");
+    fresh(&new)?;
+    for archive in &archives {
+        let file = target_dir().join("archives").join(format!("{}.tar.gz", archive.sha256.to_lowercase()));
+        fetch::file(&archive.url, &archive.sha256, &file)?;
+        unpack(&file, &new)?;
+    }
+    write(&new.join(STAMP), stamp.as_bytes())?;
+    if folder().exists() {
+        fs::remove_dir_all(folder()).map_err(|e| e.to_string())?;
+    }
+    fs::rename(&new, folder()).map_err(|e| format!("assets: {e}"))?;
+    println!("assets: {} files", files(&folder())?.len());
+    Ok(())
+}
+
+/// Refuses names that would land outside the folder.
+fn unpack(archive: &Path, to: &Path) -> Result {
+    // On Windows a tar that comes with git may be first in the path, and it takes C: for a host.
+    let tar = match std::env::var_os("SystemRoot") {
+        Some(dir) if cfg!(windows) => Path::new(&dir).join("System32").join("tar.exe"),
+        _ => "tar".into(),
+    };
+    let names = output(Command::new(&tar).arg("-tzf").arg(archive))?;
+    if let Some(bad) = names.lines().find(|n| !safe(n)) {
+        return Err(format!("{}: {bad} is not a name for an asset", archive.display()));
+    }
+    run(Command::new(&tar).arg("-xzf").arg(archive).arg("-C").arg(to))
+}
+
+fn safe(name: &str) -> bool {
+    let name = name.strip_prefix("./").unwrap_or(name);
+    !name.starts_with('/') && !name.contains(['\\', ':']) && name.split('/').all(|part| part != "..")
+}
+
+/// Packs a folder for a release. The same files always give the same archive.
+pub fn pack(from: &Path, number: &str) -> Result {
+    let list = files(from)?;
+    if list.is_empty() {
+        return Err(format!("{} has no files", from.display()));
+    }
+    let name = format!("falatide-assets-{number}.tar.gz");
+    let out = dist().join(&name);
+    let tar = out.with_extension("");
+    crate::make_dir(&dist())?;
+    let names = target_dir().join("assets.list");
+    write(&names, (list.join("\n") + "\n").as_bytes())?;
+    run(Command::new("tar")
+        .args(["--format=ustar", "--owner=0", "--group=0", "--numeric-owner", "--mtime=@0", "--mode=644", "-cf"])
+        .arg(&tar)
+        .arg("-C")
+        .arg(from)
+        .arg("-T")
+        .arg(&names))?;
+    run(Command::new("gzip").args(["-9", "-n", "-f"]).arg(&tar))?;
+    let sha256 = fetch::sum(&out).ok_or("no archive")?;
+    println!(
+        "{}: {} files\n\nUpload it to the release assets-{number} and add this to assets.toml:\n
+[[archive]]
+url = \"https://github.com/ericcurtin/falatide/releases/download/assets-{number}/{name}\"
+sha256 = \"{sha256}\"",
+        out.display(),
+        list.len()
+    );
+    Ok(())
+}
+
+/// Every file below a folder except the stamp, as sorted names with `/`.
+pub fn files(dir: &Path) -> Result<Vec<String>> {
+    fn walk(dir: &Path, base: &str, out: &mut Vec<String>) -> Result {
+        for entry in fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let name = format!("{base}{}", entry.file_name().to_string_lossy());
+            if entry.path().is_dir() {
+                walk(&entry.path(), &format!("{name}/"), out)?;
+            } else if name != STAMP {
+                out.push(name);
+            }
+        }
+        Ok(())
+    }
+    let mut out = Vec::new();
+    walk(dir, "", &mut out)?;
+    out.sort();
+    Ok(out)
+}
+
+/// The files to put in a package: none when the table is empty, an error when they were not fetched.
+pub fn shipped() -> Result<Vec<String>> {
+    if table()?.is_empty() {
+        eprintln!("warning: assets.toml names no archives, so this package has no assets");
+        return Ok(Vec::new());
+    }
+    if !folder().join(STAMP).is_file() {
+        return Err("run `cargo xtask assets fetch` first".into());
+    }
+    files(&folder())
+}
+
+/// Copies the assets into a package.
+pub fn copy(to: &Path) -> Result {
+    shipped()?.iter().try_for_each(|f| crate::copy(&folder().join(f), &to.join(f)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_stay_inside() {
+        for good in ["a.glb", "./town/a.glb", "town/", "a..b"] {
+            assert!(safe(good), "{good}");
+        }
+        for bad in ["/a", "../a", "town/../../a", "C:/a", "a\\b"] {
+            assert!(!safe(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn an_archive_comes_out_again() {
+        let dir = std::env::temp_dir().join(format!("falatide-xtask-{}", std::process::id()));
+        fresh(&dir.join("in/town")).unwrap();
+        write(&dir.join("in/town/a.glb"), b"model").unwrap();
+        run(Command::new("tar").arg("-czf").arg(dir.join("a.tar.gz")).arg("-C").arg(dir.join("in")).arg(".")).unwrap();
+        fresh(&dir.join("out")).unwrap();
+        unpack(&dir.join("a.tar.gz"), &dir.join("out")).unwrap();
+        assert_eq!(files(&dir.join("out")).unwrap(), ["town/a.glb"]);
+        fs::remove_dir_all(dir).unwrap();
+    }
+}

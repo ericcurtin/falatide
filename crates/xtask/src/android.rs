@@ -1,45 +1,86 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The Android package. `dx` writes a Gradle project around the Rust library; the activity, icon,
-//! colours and settings are then replaced and Gradle runs again.
+//! The Android package, made with the SDK's own tools and without Gradle or Java code: the game
+//! is a library that Android's `NativeActivity` starts.
 
 use crate::{
-    dist,
+    assets, dist, fresh,
     icon::Shape,
     images,
-    package::{self, VERSION},
-    read, root, run, target_dir, write, Result,
+    package::{self, ID, VERSION},
+    run, write, Result,
 };
 use std::{
-    env, fs,
+    env,
+    ffi::OsString,
+    fs,
+    io::{Read as _, Write as _},
     path::{Path, PathBuf},
     process::Command,
 };
+use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 
-const TRIPLE: &str = "aarch64-linux-android";
+/// Android 9. Older phones rarely have a usable Vulkan driver.
+const MIN_SDK: u32 = 28;
+/// With 36, Android no longer sends the Back button to a `NativeActivity`.
+const TARGET_SDK: u32 = 35;
 const KEY: &str = "FALATIDE_KEYSTORE";
 const PASSWORD: &str = "FALATIDE_KEYSTORE_PASSWORD";
 
-fn sdk() -> Result<PathBuf> {
-    ["ANDROID_HOME", "ANDROID_SDK_ROOT"]
-        .iter()
-        .find_map(env::var_os)
-        .map(PathBuf::from)
-        .filter(|p| p.is_dir())
-        .ok_or_else(|| "set ANDROID_HOME to the Android SDK".into())
+struct Kit {
+    tools: PathBuf,
+    jar: PathBuf,
+    /// Programs of the NDK.
+    bin: PathBuf,
 }
 
-/// The newest installed build tools.
-fn tool(name: &str) -> Result<PathBuf> {
-    let dir = sdk()?.join("build-tools");
-    fs::read_dir(&dir)
-        .map_err(|e| format!("{}: {e}", dir.display()))?
-        .filter_map(|e| Some(e.ok()?.path().join(name)))
-        .filter(|p| p.is_file())
-        .max_by_key(|p| {
-            let version = p.parent().and_then(Path::file_name).unwrap_or_default().to_string_lossy().into_owned();
-            version.split(['.', '-']).map(|n| n.parse().unwrap_or(0)).collect::<Vec<u32>>()
+fn given(name: &str) -> Option<OsString> {
+    env::var_os(name).filter(|v| !v.is_empty())
+}
+
+/// The entry of a folder with the highest version number.
+fn newest(dir: &Path) -> Result<PathBuf> {
+    let version = |path: &PathBuf| -> Vec<u32> {
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        name.split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse().ok()).collect()
+    };
+    let entries = fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    entries.flatten().map(|e| e.path()).max_by_key(version).ok_or_else(|| format!("{} is empty", dir.display()))
+}
+
+impl Kit {
+    fn find() -> Result<Kit> {
+        let sdk = given("ANDROID_HOME").or_else(|| given("ANDROID_SDK_ROOT"));
+        let sdk = PathBuf::from(sdk.ok_or("set ANDROID_HOME to the Android SDK")?);
+        let ndk = given("ANDROID_NDK_HOME").map_or_else(|| newest(&sdk.join("ndk")), |p| Ok(p.into()))?;
+        let jar = sdk.join(format!("platforms/android-{TARGET_SDK}/android.jar"));
+        if !jar.is_file() {
+            return Err(format!("install \"platforms;android-{TARGET_SDK}\" with sdkmanager"));
+        }
+        Ok(Kit {
+            tools: newest(&sdk.join("build-tools"))?,
+            jar,
+            bin: newest(&ndk.join("toolchains/llvm/prebuilt"))?.join("bin"),
         })
-        .ok_or_else(|| format!("no {name} in {}", dir.display()))
+    }
+
+    fn tool(&self, name: &str) -> Command {
+        Command::new(self.tools.join(name))
+    }
+
+    /// Builds the game as a library.
+    fn library(&self, triple: &str) -> Result<PathBuf> {
+        let clang = self.bin.join(format!("{triple}{MIN_SDK}-clang"));
+        let (small, big) = (triple.replace('-', "_"), triple.replace('-', "_").to_uppercase());
+        let mut cargo = package::cargo(Some(triple))?;
+        cargo
+            .env(format!("CARGO_TARGET_{big}_LINKER"), &clang)
+            .env(format!("CC_{small}"), &clang)
+            .env(format!("CXX_{small}"), self.bin.join(format!("{triple}{MIN_SDK}-clang++")))
+            .env(format!("AR_{small}"), self.bin.join("llvm-ar"))
+            .args(["--example", "falatide", "--features", "android"]);
+        run(&mut cargo)?;
+        Ok(package::built(Some(triple)).join("examples/libfalatide.so"))
+    }
 }
 
 /// Android installs an update only when this number is not lower than before.
@@ -54,136 +95,130 @@ fn version_code(version: &str) -> Result<u32> {
     }
 }
 
-pub fn package() -> Result<PathBuf> {
-    // dx reads the workspace relative to the folder it starts in.
-    run(Command::new("dx").current_dir(root()).args([
-        "build",
-        "--package",
-        "falatide",
-        "--platform",
-        "android",
-        "--release",
-        "--target",
-        TRIPLE,
-    ]))?;
-    let project = project()?;
-    dress(&project.join("app"))?;
-    run(Command::new("sh").current_dir(&project).args([
-        "gradlew",
-        "--no-daemon",
-        "--console=plain",
-        "assembleRelease",
-    ]))?;
-    let apk = dist().join("falatide-android.apk");
-    sign(&project.join("app/build/outputs/apk/release/app-release-unsigned.apk"), &apk)?;
+/// Asks for no permissions. Saves follow the player to a new phone.
+fn manifest() -> Result<String> {
+    let code = version_code(VERSION)?;
+    Ok(format!(
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{ID}"
+    android:versionCode="{code}" android:versionName="{VERSION}">
+  <uses-sdk android:minSdkVersion="{MIN_SDK}" android:targetSdkVersion="{TARGET_SDK}" />
+  <uses-feature android:name="android.hardware.vulkan.version" android:version="0x400003" android:required="true" />
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+  <application android:label="Falatide" android:icon="@mipmap/icon" android:theme="@style/Game"
+      android:hasCode="false" android:extractNativeLibs="false" android:appCategory="game" android:allowBackup="true">
+    <!-- Lets the tools of a developer see where the time goes. -->
+    <profileable android:shell="true" />
+    <!-- Without configChanges the system would start the game anew when one of these changes. -->
+    <activity android:name="android.app.NativeActivity" android:exported="true" android:launchMode="singleTask"
+        android:screenOrientation="userPortrait"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode|fontScale|layoutDirection|locale|mcc|mnc|touchscreen|colorMode|fontWeightAdjustment">
+      <meta-data android:name="android.app.lib_name" android:value="falatide" />
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>
+"#
+    ))
+}
+
+/// The game draws below the bars and the camera hole and keeps its own text clear of them.
+const STYLE: &str = r##"<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="back">#1B2350</color>
+  <style name="Game" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+    <item name="android:windowBackground">@color/back</item>
+    <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:navigationBarColor">@android:color/transparent</item>
+  </style>
+</resources>
+"##;
+
+const ICON: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+  <background android:drawable="@mipmap/art" />
+  <foreground android:drawable="@android:color/transparent" />
+</adaptive-icon>
+"#;
+
+/// `emulator` builds for a computer's processor, to try the game without a phone.
+pub fn package(emulator: bool) -> Result<PathBuf> {
+    let (triple, abi, name) = if emulator {
+        ("x86_64-linux-android", "x86_64", "falatide-android-emulator.apk")
+    } else {
+        ("aarch64-linux-android", "arm64-v8a", "falatide-android.apk")
+    };
+    let kit = Kit::find()?;
+    let library = kit.library(triple)?;
+    let work = dist().join("android");
+    fresh(&work)?;
+    let res = work.join("res");
+    write(&work.join("AndroidManifest.xml"), manifest()?.as_bytes())?;
+    write(&res.join("values/style.xml"), STYLE.as_bytes())?;
+    write(&res.join("mipmap-anydpi-v26/icon.xml"), ICON.as_bytes())?;
+    for (density, size) in [("mdpi", 108), ("hdpi", 162), ("xhdpi", 216), ("xxhdpi", 324), ("xxxhdpi", 432)] {
+        write(&res.join(format!("mipmap-{density}/art.png")), &images::png(size, Shape::Masked))?;
+    }
+    let (flat, base) = (work.join("res.zip"), work.join("base.apk"));
+    run(kit.tool("aapt2").args(["compile", "--dir"]).arg(&res).arg("-o").arg(&flat))?;
+    let manifest = work.join("AndroidManifest.xml");
+    run(kit
+        .tool("aapt2")
+        .args(["link", "-o"])
+        .arg(&base)
+        .arg("-I")
+        .arg(&kit.jar)
+        .arg("--manifest")
+        .arg(manifest)
+        .arg(&flat))?;
+
+    // Android maps the library from the package, so it starts on a page of 16 KB. Other files that
+    // are not compressed, the resource table above all, start on 4 bytes.
+    let plain = work.join("plain.apk");
+    let fail = |e: zip::result::ZipError| format!("{}: {e}", plain.display());
+    let mut zip = ZipWriter::new(fs::File::create(&plain).map_err(|e| e.to_string())?);
+    let mut put = |name: &str, bytes: &[u8], how: CompressionMethod| -> Result {
+        let align = if name.ends_with(".so") { 16 * 1024 } else { 4 };
+        zip.start_file(name, SimpleFileOptions::default().compression_method(how).with_alignment(align))
+            .map_err(fail)?;
+        zip.write_all(bytes).map_err(|e| e.to_string())
+    };
+    let load = |file: &Path| fs::read(file).map_err(|e| format!("{}: {e}", file.display()));
+    let mut from = ZipArchive::new(fs::File::open(&base).map_err(|e| e.to_string())?).map_err(fail)?;
+    for i in 0..from.len() {
+        let mut entry = from.by_index(i).map_err(fail)?;
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+        let name = entry.name().map_err(fail)?.into_owned();
+        put(&name, &bytes, entry.compression())?;
+    }
+    put(&format!("lib/{abi}/libfalatide.so"), &load(&library)?, CompressionMethod::Stored)?;
+    for file in assets::shipped()? {
+        let shrinks =
+            [".glb", ".gltf", ".json", ".ron", ".toml", ".txt", ".ttf", ".otf"].iter().any(|e| file.ends_with(e));
+        let how = if shrinks { CompressionMethod::Deflated } else { CompressionMethod::Stored };
+        put(&format!("assets/{file}"), &load(&assets::folder().join(&file))?, how)?;
+    }
+    let papers = work.join("papers");
+    package::papers(&papers, triple)?;
+    for file in assets::files(&papers)? {
+        put(&format!("assets/licences/{file}"), &load(&papers.join(&file))?, CompressionMethod::Deflated)?;
+    }
+    zip.finish().map_err(fail)?;
+
+    let apk = dist().join(name);
+    sign(&kit, &plain, &apk)?;
     Ok(apk)
 }
 
-/// The Gradle project. dx adds a folder named after the workspace when the target folder is shared.
-fn project() -> Result<PathBuf> {
-    let dx = target_dir().join("dx");
-    let inside = |base: PathBuf| base.join("falatide/release/android/app");
-    let nested = fs::read_dir(&dx).into_iter().flatten().flatten().map(|e| inside(e.path()));
-    std::iter::once(inside(dx.clone()))
-        .chain(nested)
-        .filter(|p| p.join("gradlew").is_file())
-        .max_by_key(|p| fs::metadata(p.join("app/src/main/jniLibs")).and_then(|m| m.modified()).ok())
-        .ok_or_else(|| format!("dx left no Android project in {}", dx.display()))
-}
-
-/// Replaces each text once and fails when dx has changed what it writes.
-fn patch(path: &Path, changes: &[(&str, &str)]) -> Result {
-    let mut text = read(path)?;
-    for (from, to) in changes {
-        if text.contains(to) {
-            continue;
-        }
-        if !text.contains(from) {
-            return Err(format!("{} has no {from:?}; dx has changed, update android.rs", path.display()));
-        }
-        text = text.replacen(from, to, 1);
-    }
-    write(path, text.as_bytes())
-}
-
-fn dress(app: &Path) -> Result {
-    let main = app.join("src/main");
-    let res = main.join("res");
-    for (density, size) in [("mdpi", 108), ("hdpi", 162), ("xhdpi", 216), ("xxhdpi", 324), ("xxxhdpi", 432)] {
-        write(&res.join(format!("mipmap-{density}/app_art.png")), &images::png(size, Shape::Masked))?;
-    }
-    write(
-        &res.join("mipmap-anydpi-v26/app_icon.xml"),
-        br#"<?xml version="1.0" encoding="utf-8"?>
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@mipmap/app_art" />
-    <foreground android:drawable="@android:color/transparent" />
-</adaptive-icon>
-"#,
-    )?;
-    // The first frame and the space behind the system bars take the page colour in both themes.
-    for (folder, page) in [("values", "#FBF4E6"), ("values-night", "#0D1430")] {
-        let style = format!(
-            r#"<?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:tools="http://schemas.android.com/tools">
-    <color name="page">{page}</color>
-    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="android:windowBackground">@color/page</item>
-        <item name="android:colorBackground">@color/page</item>
-        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/page</item>
-        <item name="android:enforceNavigationBarContrast" tools:targetApi="29">false</item>
-    </style>
-</resources>
-"#
-        );
-        write(&res.join(folder).join("styles.xml"), style.as_bytes())?;
-    }
-    // Saves follow the player to a new phone; what the web view keeps does not.
-    let rules = |root: &str, open: &str, close: &str| {
-        format!("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<{root}>\n{open}<include domain=\"file\" path=\".\" />{close}\n</{root}>\n")
-    };
-    write(&res.join("xml/backup.xml"), rules("full-backup-content", "", "").as_bytes())?;
-    let (open, close) =
-        ("<cloud-backup>", "</cloud-backup><device-transfer><include domain=\"file\" path=\".\" /></device-transfer>");
-    write(&res.join("xml/transfer.xml"), rules("data-extraction-rules", open, close).as_bytes())?;
-
-    write(&main.join("kotlin/dev/dioxus/main/MainActivity.kt"), include_bytes!("MainActivity.kt"))?;
-    package::papers(&main.join("assets/licences"), TRIPLE)?;
-    patch(
-        &main.join("AndroidManifest.xml"),
-        &[
-            // Without these the system restarts the activity when a setting changes, which ends the app.
-            (
-                "\"orientation|screenLayout|screenSize|keyboardHidden\"",
-                "\"orientation|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|fontScale|density|locale|layoutDirection\"",
-            ),
-            ("@mipmap/ic_launcher", "@mipmap/app_icon"),
-            (
-                "<application ",
-                "<application android:appCategory=\"game\" android:fullBackupContent=\"@xml/backup\" android:dataExtractionRules=\"@xml/transfer\" ",
-            ),
-            (
-                " android:name=\"dev.dioxus.main.MainActivity\"",
-                " android:launchMode=\"singleTask\" android:windowSoftInputMode=\"adjustResize\" android:name=\"dev.dioxus.main.MainActivity\"",
-            ),
-        ],
-    )?;
-    let gradle = app.join("build.gradle.kts");
-    // dx always writes 1 here, but it may keep the file of an earlier version.
-    let text = read(&gradle)?;
-    let old = text.lines().find(|l| l.trim_start().starts_with("versionCode = ")).ok_or("no versionCode to set")?;
-    write(&gradle, text.replacen(old, &format!("        versionCode = {}", version_code(VERSION)?), 1).as_bytes())?;
-    patch(&gradle, &[("dependencies {\n", "dependencies {\n    implementation(\"androidx.core:core:1.16.0\")\n")])
-}
-
 /// Signs with the release key when one is given. Android accepts an update only from the same key.
-fn sign(from: &Path, to: &Path) -> Result {
-    let given = |name: &str| env::var_os(name).filter(|v| !v.is_empty());
-    let aligned = target_dir().join("aligned.apk");
-    run(Command::new(tool("zipalign")?).args(["-f", "-P", "16", "4"]).arg(from).arg(&aligned))?;
-    crate::make_dir(&dist())?;
-    let mut signer = Command::new(tool("apksigner")?);
-    signer.args(["sign", "--ks"]);
+fn sign(kit: &Kit, from: &Path, to: &Path) -> Result {
+    let mut signer = kit.tool("apksigner");
+    signer.args(["sign", "--v4-signing-enabled", "false", "--ks"]);
     if let (Some(key), Some(_)) = (given(KEY), given(PASSWORD)) {
         signer.arg(key).args(["--ks-pass", &format!("env:{PASSWORD}")]);
     } else {
@@ -191,13 +226,12 @@ fn sign(from: &Path, to: &Path) -> Result {
         eprintln!("warning: it cannot update an installed release, nor be updated by one.");
         signer.arg(debug_key()?).args(["--ks-pass", "pass:android"]);
     }
-    run(signer.arg("--out").arg(to).arg(&aligned))?;
-    let _ = fs::remove_file(to.with_extension("apk.idsig"));
-    run(Command::new(tool("apksigner")?).args(["verify", "--print-certs"]).arg(to))
+    run(signer.arg("--out").arg(to).arg(from))?;
+    run(kit.tool("apksigner").args(["verify", "--print-certs"]).arg(to))
 }
 
 fn debug_key() -> Result<PathBuf> {
-    let key = target_dir().join("debug.keystore");
+    let key = crate::target_dir().join("debug.keystore");
     if !key.is_file() {
         run(Command::new("keytool").args(["-genkeypair", "-keystore"]).arg(&key).args([
             "-storepass",

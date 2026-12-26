@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Voice packs: the texts to record, packing the recordings, and downloading finished packs.
 
-use crate::{read, root, run, write, Result};
+use crate::{fetch, read, root, write, Result};
 use falatide_core::{
     content::{a1, spoken, Unit, Who},
     voice::{Voices, MAGIC, RATE},
     Lang,
 };
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
-    process::Command,
 };
 
 pub fn list() -> Result {
@@ -173,27 +171,11 @@ pub fn fetch() -> Result {
     }
     for (lang, source) in sources {
         let path = file(lang);
-        if sum(&path).is_some_and(|s| s.eq_ignore_ascii_case(&source.sha256)) {
+        if !fetch::file(&source.url, &source.sha256, &path)? {
             println!("{}: already here", lang.key());
-            continue;
         }
-        let part = path.with_extension("part");
-        write(&part, b"")?;
-        let options = ["--fail", "--location", "--silent", "--show-error", "--retry", "3", "--output"];
-        run(Command::new("curl").args(options).arg(&part).arg("--").arg(&source.url))?;
-        let got = sum(&part).unwrap_or_default();
-        if !got.eq_ignore_ascii_case(&source.sha256) {
-            let _ = std::fs::remove_file(&part);
-            return Err(format!("{}: sha256 is {got}, not {}", source.url, source.sha256));
-        }
-        std::fs::rename(&part, &path).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     Ok(())
-}
-
-fn sum(path: &Path) -> Option<String> {
-    let bytes = std::fs::read(path).ok()?;
-    Some(Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect())
 }
 
 #[cfg(test)]

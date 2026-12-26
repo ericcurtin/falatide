@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: Apache-2.0
+// The one material of the miniature. Light is worked out beforehand: for scenery it comes from a
+// light map, for what moves from one sun, the sky and the openness stored with each corner.
+import bevy_pbr::render::{forward_io::{VertexOutput, FragmentOutput}, mesh_view_bindings::view};
+
+struct Paint {
+    // Where the colour spreads from, and how far it has come.
+    wave: vec4<f32>,
+    // Colour for the whole thing (below 0: ask the wave), lamps, dusk, glow of attention.
+    look: vec4<f32>,
+}
+
+@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> paint: Paint;
+@group(constants::MATERIAL_BIND_GROUP) @binding(1) var light_map: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(2) var light_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(3) var lamp_map: texture_2d<f32>;
+
+const SUN: vec3<f32> = vec3(-0.5497, 0.6197, 0.5597);
+const SUNLIGHT: vec3<f32> = vec3(2.30, 1.98, 1.52);
+const SKY: vec3<f32> = vec3(0.60, 0.74, 0.96);
+const GROUND: vec3<f32> = vec3(0.46, 0.38, 0.30);
+const CLAY: vec3<f32> = vec3(0.50, 0.49, 0.50);
+
+// A film curve, so bright places roll off softly and colours stay rich.
+fn film(x: vec3<f32>) -> vec3<f32> {
+    let c = x * 0.78;
+    return clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), vec3(0.0), vec3(1.0));
+}
+
+@fragment
+fn fragment(in: VertexOutput) -> FragmentOutput {
+    var own = vec3(0.8);
+    var open = 1.0;
+@if(VERTEX_COLORS) {
+    own = in.color.rgb;
+    open = in.color.a;
+}
+    var kind = 0.0;
+    var glow = 0.0;
+@if(VERTEX_UVS_A) {
+    kind = in.uv.x;
+    glow = in.uv.y;
+}
+    let n = normalize(in.world_normal);
+    let p = in.world_position.xyz;
+    let eye = normalize(view.world_position.xyz - p);
+
+    // The colour comes back in a wave with a wavering, glowing edge.
+    let ripple = sin(p.x * 3.1 + p.y * 2.3) * 0.16 + sin(p.z * 4.3 - p.x * 1.7) * 0.12;
+    let behind = paint.wave.w - distance(p, paint.wave.xyz) + ripple;
+    let own_life = paint.look.x >= 0.0;
+    let life = select(smoothstep(0.0, 0.9, behind), paint.look.x, own_life);
+    let edge = select(smoothstep(-0.25, 0.10, behind) * smoothstep(0.75, 0.10, behind), 0.0, own_life);
+    let tone = dot(own, vec3(0.3, 0.6, 0.1));
+    let colour = mix(CLAY * (0.72 + 0.5 * tone), own, life);
+
+    let dusk = paint.look.z;
+    let day = mix(vec3(1.0), vec3(0.16, 0.19, 0.36), dusk);
+    var light = vec3(0.0);
+@if(VERTEX_UVS_B) {
+    let baked = textureSample(light_map, light_sampler, in.uv_b).rgb;
+    light = baked * baked * 4.0 * day;
+    let lamps = textureSample(lamp_map, light_sampler, in.uv_b).rgb;
+    light += lamps * lamps * 4.0 * paint.look.y * vec3(1.0, 0.72, 0.38);
+}
+@else {
+    let facing = dot(n, SUN);
+    // Clay lets a little light through, so the edge of the shade is soft and warm.
+    let sun = smoothstep(-0.25, 1.0, facing) * mix(0.55, 1.0, open);
+    light = SUNLIGHT * sun + mix(GROUND, SKY, n.y * 0.5 + 0.5) * open * 0.85;
+    light += vec3(0.32, 0.10, 0.05) * smoothstep(0.35, 0.0, abs(facing)) * open;
+    // Lamps stand all around, so in the evening things are lit softly from everywhere.
+    light = light * day + vec3(1.0, 0.66, 0.36) * paint.look.y * dusk * open * (0.62 + 0.3 * n.z);
+}
+    // A grey town lies under a thin mist.
+    light = mix(light * vec3(0.86, 0.93, 1.02) * 0.86, light, life);
+
+    var out_colour = colour * light;
+    let half = normalize(SUN + eye);
+    let nh = max(dot(n, half), 0.0);
+    let nv = clamp(dot(n, eye), 0.0, 1.0);
+    let shine = clamp(kind * 2.0, 0.0, 1.0);
+    let sharp = nh * nh * nh * nh;
+    let tight = sharp * sharp * sharp * sharp;
+    let rim = (1.0 - nv) * (1.0 - nv) * (1.0 - nv);
+    out_colour += (tight * tight * shine * 0.9 + sharp * sharp * 0.05) * SUNLIGHT * open * mix(0.4, 1.0, life) * (1.0 - 0.8 * dusk);
+    out_colour += rim * SKY * day * (0.10 + 0.55 * shine) * open;
+    out_colour += (own * 0.4 + vec3(1.0, 0.70, 0.34)) * glow * paint.look.y * (0.6 + 1.6 * dusk);
+    out_colour += edge * vec3(1.0, 0.74, 0.36) * 0.9;
+    out_colour += rim * paint.look.w * vec3(1.0, 0.78, 0.40) * 1.6;
+
+    var out: FragmentOutput;
+    out.color = vec4(film(out_colour), 1.0);
+    return out;
+}

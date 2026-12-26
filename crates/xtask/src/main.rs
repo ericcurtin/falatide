@@ -2,7 +2,9 @@
 //! Build helper. Run `cargo xtask help` for the commands.
 
 mod android;
+mod assets;
 mod check;
+mod fetch;
 mod icon;
 mod images;
 mod licences;
@@ -26,6 +28,9 @@ const HELP: &str = "Usage: cargo xtask <command>
   licences TRIPLE [FILE]  Write the licence texts of every crate in the program for TRIPLE
   package TARGET          Build a release package in dist for one target:
                             linux, windows, macos, android, ios, ios-sim
+                            android-emulator is for a computer's processor
+  assets fetch            Download what assets.toml names into assets
+  assets pack DIR NUMBER  Pack DIR for the release assets-NUMBER into dist
   voices list             Print every spoken text: id, language, text, speaker
   voices pack DIR         Pack DIR/LANG/ID.opus and ID.slow.opus into generated
   voices fetch            Download the voice packs named in content/voices.toml";
@@ -40,6 +45,8 @@ fn main() -> ExitCode {
         ["licences", triple] => licences::text(triple).map(|t| println!("{t}")),
         ["licences", triple, file] => licences::text(triple).and_then(|t| write(Path::new(file), t.as_bytes())),
         ["package", target] => package::run(target),
+        ["assets", "fetch"] => assets::fetch(),
+        ["assets", "pack", dir, number] => assets::pack(Path::new(dir), number),
         ["voices", "list"] => voice::list(),
         ["voices", "pack", dir] => voice::pack(Path::new(dir)),
         ["voices", "fetch"] => voice::fetch(),

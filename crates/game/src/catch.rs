@@ -1,0 +1,898 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Bottles drift through the harbour, each with a word on its tag. Take out the one you hear, and
+//! its word gives the town some of its colour back.
+
+use crate::{
+    args::Args,
+    book::{Book, now},
+    camera::{Eye, Gaze, Shot, on_screen},
+    paint::{ALL, Colour, Paints},
+    person::{Mood, PLACE, Person},
+    stage::{Built, Kind, Models, spring, tree},
+    ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, font, label, paper, press},
+    voice::{self, Effect, Say},
+};
+use bevy::{gltf::Gltf, prelude::*, ui::UiScale, window::PrimaryWindow};
+use falatide_core::{
+    content::{Word, a1, interface},
+    fsrs::Grade,
+    path::stops,
+    progress::Tally,
+    rng::Rng,
+    round::{Maker, Task, grade},
+};
+use std::f32::consts::PI;
+
+#[derive(States, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Scene {
+    #[default]
+    Loading,
+    /// The grey harbour, and a girl who waves.
+    Arrival,
+    Round,
+    /// Everything has its colour back.
+    Festival,
+}
+
+/// One word to find among four.
+struct Find {
+    word: &'static Word,
+    options: Vec<&'static Word>,
+    right: usize,
+}
+
+#[derive(Resource)]
+pub struct Game {
+    finds: Vec<Find>,
+    at: usize,
+    combo: u32,
+    tally: Tally,
+    /// Seconds in the present step.
+    t: f32,
+    step: Step,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Step {
+    /// Bottles bob up.
+    Coming,
+    Open,
+    /// Taken: which, and whether it was right.
+    Taken(usize, bool),
+    /// Nobody took it in time.
+    Gone,
+}
+
+#[derive(Component)]
+struct Bottle {
+    lane: usize,
+    /// A turn of its own.
+    own: f32,
+    taken_from: Option<Vec3>,
+}
+
+/// The tag of a bottle, above everything in the world.
+#[derive(Component)]
+struct Tag(usize);
+
+/// Belongs to the open scene and goes with it.
+#[derive(Component)]
+struct Only(Scene);
+
+#[derive(Component)]
+struct Bubble;
+
+#[derive(Component)]
+struct Progress(usize);
+
+#[derive(Component)]
+struct Again(bool);
+
+#[derive(Component)]
+struct GoOn;
+
+#[derive(Component)]
+struct Confetti {
+    speed: Vec3,
+    turn: Vec3,
+    left: f32,
+}
+
+const ROUNDS: usize = 10;
+const DRIFT: f32 = 11.0;
+/// Where bottles come up: across and towards the viewer.
+const LANES: [Vec2; 4] =
+    [Vec2::new(-0.52, -1.05), Vec2::new(0.62, -0.62), Vec2::new(-0.18, 0.02), Vec2::new(0.66, 0.46)];
+const POOL: Vec3 = Vec3::new(0.0, 0.0, 1.75);
+
+pub struct CatchPlugin;
+
+impl Plugin for CatchPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_state::<Scene>()
+            .add_observer(took)
+            .add_systems(Startup, begin)
+            .add_systems(Update, start.run_if(resource_added::<Built>))
+            .add_systems(OnEnter(Scene::Arrival), arrival)
+            .add_systems(OnEnter(Scene::Round), round)
+            .add_systems(OnEnter(Scene::Festival), festival)
+            .add_systems(
+                Update,
+                (
+                    (taps, by_itself, play, bottles, tags).chain().run_if(in_state(Scene::Round)),
+                    go_on,
+                    back,
+                    bubble,
+                    confetti,
+                ),
+            );
+        for s in [Scene::Arrival, Scene::Round, Scene::Festival] {
+            app.add_systems(OnExit(s), clear);
+        }
+    }
+}
+
+fn begin(mut commands: Commands) {
+    let step = Step::Coming;
+    commands.insert_resource(Game { finds: vec![], at: 0, combo: 0, tally: Tally::default(), t: 0.0, step });
+}
+
+fn start(mut next: ResMut<NextState<Scene>>, mut colour: ResMut<Colour>, args: Res<Args>) {
+    if let Some(life) = args.life {
+        colour.want = life * (ALL * 0.62 + 1.0) - 1.0;
+        colour.now = colour.want;
+        if life >= 1.0 {
+            (colour.lamps, colour.dusk) = (1.0, 0.85);
+            next.set(Scene::Festival);
+            return;
+        }
+    }
+    next.set(Scene::Arrival);
+}
+
+fn clear(mut commands: Commands, now: Res<State<Scene>>, all: Query<(Entity, &Only)>) {
+    for (e, only) in &all {
+        if only.0 == *now.get() || Some(only.0) == Some(*now.get()) {
+            commands.entity(e).try_despawn();
+        }
+    }
+}
+
+fn tr(book: &Book, key: &str) -> &'static str {
+    interface(key, book.from()).unwrap_or_default()
+}
+
+fn big_button(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, wait: f32) {
+    p.spawn((
+        GoOn,
+        Tap::default(),
+        Moves::up(wait),
+        UiTransform::default(),
+        paper_button(SUN),
+        Node {
+            min_height: px(64),
+            padding: UiRect::axes(px(44), px(14)),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            border_radius: BorderRadius::all(px(32)),
+            ..default()
+        },
+    ))
+    .with_child(label(text, &fonts.bold, 22.0, INK));
+}
+
+fn paper_button(c: Color) -> impl Bundle {
+    (BackgroundColor(c), BoxShadow::new(Color::srgba(0.07, 0.09, 0.22, 0.30), px(0), px(6), px(-1), px(14)))
+}
+
+fn arrival(
+    mut commands: Commands,
+    fonts: Res<Fonts>,
+    book: Res<Book>,
+    mut gaze: ResMut<Gaze>,
+    mut people: Query<&mut Person>,
+) {
+    gaze.want = Shot::new(Vec3::new(0.0, 1.45, -0.6), 9.6, 0.05, 0.14);
+    for mut p in &mut people {
+        p.act = Some("wave");
+        p.mood = Mood::Glad;
+    }
+    commands
+        .spawn((
+            Only(Scene::Arrival),
+            Free,
+            Node {
+                width: percent(100),
+                height: percent(100),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|p| {
+            p.spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    margin: UiRect::top(px(34)),
+                    max_width: px(350),
+                    row_gap: px(6),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|p| {
+                p.spawn((Moves::up(0.3), UiTransform::default(), label("Falatide", &fonts.bold, 58.0, INK)));
+                let text = tr(&book, "first.title");
+                p.spawn((
+                    Moves::up(0.7),
+                    UiTransform::default(),
+                    label(text, &fonts.text, 19.0, INK),
+                    TextLayout::justify(Justify::Center),
+                ));
+            });
+            p.spawn((Node { margin: UiRect::bottom(px(30)), ..default() }, Pickable::IGNORE))
+                .with_children(|p| big_button(p, &fonts, tr(&book, "first.go"), 1.1));
+        });
+}
+
+fn round(
+    mut commands: Commands,
+    fonts: Res<Fonts>,
+    models: Res<Models>,
+    paints: Res<Paints>,
+    gltfs: Res<Assets<Gltf>>,
+    nodes: Res<Assets<bevy::gltf::GltfNode>>,
+    meshes: Res<Assets<bevy::gltf::GltfMesh>>,
+    mut game: ResMut<Game>,
+    book: Res<Book>,
+    mut gaze: ResMut<Gaze>,
+) {
+    gaze.want = Shot::new(Vec3::new(0.0, 0.62, 0.9), 6.0, 0.02, 0.36);
+    let all = stops(a1(), book.direction());
+    let blank = Default::default();
+    let seed = now().secs as u64;
+    let made = Maker {
+        course: a1(),
+        stops: &all,
+        direction: book.direction(),
+        journey: book.save.journey().unwrap_or(&blank),
+        now: now(),
+        rng: Rng::new(seed),
+    }
+    .stage(0, 0);
+    let finds = made.tasks.into_iter().filter_map(|t| match t {
+        Task::Pick { word, options, right, .. } => Some(Find { word, options, right }),
+        _ => None,
+    });
+    let finds: Vec<Find> = finds.take(ROUNDS).collect();
+    let count = finds.len();
+    (game.finds, game.at, game.combo, game.t, game.step) = (finds, 0, 0, 0.0, Step::Coming);
+    game.tally = Tally::default();
+
+    let bottle = gltfs.get(&models.parts).and_then(|g| g.named_nodes.get("bottle")).and_then(|h| nodes.get(h));
+    for lane in 0..LANES.len() {
+        let mut e = commands.spawn((
+            Only(Scene::Round),
+            Bottle { lane, own: lane as f32 * 1.7, taken_from: None },
+            Transform::from_xyz(0.0, -3.0, 0.0),
+            Visibility::default(),
+        ));
+        if let Some(b) = bottle {
+            e.with_children(|c| tree(c, b, Kind::Alive, &paints, &nodes, &meshes));
+        }
+        commands
+            .spawn((
+                Only(Scene::Round),
+                Tag(lane),
+                paper(PAPER),
+                UiTransform::default(),
+                Node {
+                    position_type: PositionType::Absolute,
+                    padding: UiRect::axes(px(15), px(9)),
+                    border_radius: BorderRadius::all(px(16)),
+                    ..default()
+                },
+                Visibility::Hidden,
+            ))
+            .with_child(label("", &fonts.bold, 21.0, INK));
+    }
+
+    commands
+        .spawn((
+            Only(Scene::Round),
+            Free,
+            Node {
+                width: percent(100),
+                height: percent(100),
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|p| {
+            p.spawn((
+                Moves::up(0.2),
+                UiTransform::default(),
+                paper(PAPER),
+                Node {
+                    margin: UiRect::top(px(14)),
+                    padding: UiRect::axes(px(16), px(11)),
+                    column_gap: px(8),
+                    border_radius: BorderRadius::all(px(20)),
+                    ..default()
+                },
+            ))
+            .with_children(|p| {
+                for i in 0..count {
+                    p.spawn((
+                        Progress(i),
+                        BackgroundColor(QUIET.with_alpha(0.22)),
+                        Node { width: px(17), height: px(17), border_radius: BorderRadius::all(px(9)), ..default() },
+                    ));
+                }
+            });
+            p.spawn((
+                Node {
+                    margin: UiRect::bottom(px(22)),
+                    column_gap: px(14),
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|p| {
+                for (slow, size, colour) in [(false, 78.0, SEA), (true, 56.0, PAPER)] {
+                    p.spawn((
+                        Again(slow),
+                        Tap::default(),
+                        Moves::up(0.5),
+                        UiTransform::default(),
+                        paper_button(colour),
+                        Node {
+                            width: px(size),
+                            height: px(size),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            column_gap: px(size * 0.05),
+                            border_radius: BorderRadius::all(px(size / 2.0)),
+                            ..default()
+                        },
+                    ))
+                    .with_children(|p| {
+                        // A little sound wave, wider apart when slow.
+                        let bars: &[f32] = if slow { &[0.16, 0.34, 0.16] } else { &[0.14, 0.30, 0.44, 0.26, 0.14] };
+                        for h in bars {
+                            p.spawn((
+                                BackgroundColor(if slow { INK } else { PAPER }),
+                                Node {
+                                    width: px(size * 0.065),
+                                    height: px(size * h),
+                                    margin: UiRect::horizontal(px(if slow { 2.0 } else { 0.0 })),
+                                    border_radius: BorderRadius::all(px(4)),
+                                    ..default()
+                                },
+                                Pickable::IGNORE,
+                            ));
+                        }
+                    });
+                }
+            });
+        });
+}
+
+/// Where a bottle floats at a moment: it comes up, then drifts towards the open sea.
+fn floats(lane: usize, own: f32, t: f32, clock: f32) -> Vec3 {
+    let up = spring((t / 0.9 - lane as f32 * 0.12).clamp(0.0, 1.0));
+    let drift = (t / DRIFT).powi(2) * 1.5;
+    let l = LANES[lane];
+    let bob = (clock * 1.5 + own).sin() * 0.035;
+    POOL + Vec3::new(l.x + (clock * 0.5 + own).sin() * 0.05 + drift * 0.25, -0.7 + up * 0.76 + bob, l.y + drift)
+}
+
+fn bottles(
+    time: Res<Time>,
+    mut game: ResMut<Game>,
+    mut colour: ResMut<Colour>,
+    mut all: Query<(&mut Bottle, &mut Transform)>,
+) {
+    game.t += time.delta_secs();
+    let clock = time.elapsed_secs();
+    let t = game.t;
+    for (mut b, mut place) in &mut all {
+        let tilt = Quat::from_rotation_y(b.own + clock * 0.12)
+            * Quat::from_rotation_z(0.22 + (clock * 1.2 + b.own).cos() * 0.10);
+        match game.step {
+            Step::Taken(lane, right) if lane == b.lane => {
+                let from = *b.taken_from.get_or_insert(place.translation);
+                if right {
+                    // Out of the water in an arc, into Lia's hands.
+                    let k = (t / 0.75).clamp(0.0, 1.0);
+                    let to = PLACE + Vec3::new(0.24, 0.62, 0.22);
+                    place.translation = from.lerp(to, k * k * (3.0 - 2.0 * k)) + Vec3::Y * (k * PI).sin() * 0.85;
+                    place.rotation = Quat::from_rotation_z(k * PI * 2.0 + 0.2) * Quat::from_rotation_y(b.own);
+                    place.scale = Vec3::splat(1.0 - (k - 0.8).max(0.0) * 1.2);
+                } else {
+                    place.translation = from - Vec3::Y * (t * 0.55).min(1.2);
+                    place.rotation = Quat::from_rotation_z(0.2 + t * 0.9) * Quat::from_rotation_y(b.own);
+                }
+            }
+            Step::Taken(..) | Step::Gone => {
+                let from = *b.taken_from.get_or_insert(place.translation);
+                let right = game.finds.get(game.at).is_some_and(|f| f.right == b.lane);
+                // The others dive. The right one stays a while after a mistake, to be read.
+                let wait = if right { 1.6 } else { 0.15 };
+                place.translation = from - Vec3::Y * ((t - wait).max(0.0) * 1.3).min(1.2);
+            }
+            _ => {
+                b.taken_from = None;
+                place.scale = Vec3::ONE;
+                place.translation = floats(b.lane, b.own, t, clock);
+                place.rotation = tilt;
+                // A ring as it breaks the surface.
+                let rise = 0.25 + b.lane as f32 * 0.108;
+                if t >= rise && t - time.delta_secs() < rise {
+                    colour.ring(place.translation, 0.6);
+                }
+            }
+        }
+    }
+}
+
+/// Tags hang over their bottles and never leave the screen.
+fn tags(
+    game: Res<Game>,
+    book: Res<Book>,
+    ui: Res<UiScale>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    eye: Query<(&Camera, &GlobalTransform), With<Eye>>,
+    bottles: Query<(&Bottle, &Transform)>,
+    mut tags: Query<(
+        &Tag,
+        &mut Node,
+        &mut Visibility,
+        &mut BackgroundColor,
+        &ComputedNode,
+        &mut UiTransform,
+        &Children,
+    )>,
+    mut texts: Query<(&mut Text, &mut TextColor)>,
+) {
+    let (Ok(w), Ok(eye), Some(find)) = (windows.single(), eye.single(), game.finds.get(game.at)) else { return };
+    let screen = w.size();
+    let (from, to) = (book.from(), book.to());
+    // The first half asks for the meaning, the second for the word itself.
+    let lang = if game.at < game.finds.len() / 2 { from } else { to };
+    for (tag, mut node, mut seen, mut back, size, mut move_, children) in &mut tags {
+        let Some((_, place)) = bottles.iter().find(|(b, _)| b.lane == tag.0) else { continue };
+        let answer = tag.0 == find.right;
+        let (show, colour, ink) = match game.step {
+            Step::Coming => (game.t > 0.45 + tag.0 as f32 * 0.1, PAPER, INK),
+            Step::Open => (true, PAPER, INK),
+            Step::Taken(lane, true) => (lane == tag.0 && game.t < 0.35, SUN, INK),
+            Step::Taken(lane, false) if lane == tag.0 => (game.t < 1.2, CORAL, PAPER),
+            _ => (answer && game.t < 2.2, SEA, PAPER),
+        };
+        let want = if show { Visibility::Inherited } else { Visibility::Hidden };
+        seen.set_if_neq(want);
+        back.set_if_neq(BackgroundColor(colour));
+        let text = find.options.get(tag.0).map_or(String::new(), |o| o.text().get(lang).to_string());
+        for c in children {
+            if let Ok((mut t, mut c)) = texts.get_mut(*c) {
+                if t.0 != text {
+                    t.0 = text.clone();
+                }
+                c.set_if_neq(TextColor(ink));
+            }
+        }
+        let Some(at) = on_screen(place.translation + Vec3::Y * 0.34, eye, screen) else { continue };
+        let half = size.size() * size.inverse_scale_factor() * 0.5;
+        let edge = screen / ui.0;
+        let at = (at / ui.0).clamp(half + 8.0, (edge - half - 8.0).max(half + 8.0));
+        (node.left, node.top) = (px(0), px(0));
+        move_.translation = Val2::px(at.x - half.x, at.y - half.y * 2.0);
+    }
+}
+
+/// A finger or the mouse takes the nearest bottle or tag.
+fn taps(
+    mut game: ResMut<Game>,
+    book: Res<Book>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    touches: Res<Touches>,
+    eye: Query<(&Camera, &GlobalTransform), With<Eye>>,
+    bottles: Query<(&Bottle, &Transform)>,
+    again: Query<(&Tap, &Again)>,
+    mut say: MessageWriter<Say>,
+    mut out: Commands,
+) {
+    for (i, a) in &again {
+        if i.hit
+            && let Some(f) = game.finds.get(game.at)
+        {
+            say.write(Say { lang: book.to(), id: f.word.id.clone(), slow: a.0 });
+            return;
+        }
+    }
+    if game.step != Step::Open {
+        return;
+    }
+    let numbers = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4];
+    let by_key = numbers.iter().position(|k| keys.just_pressed(*k));
+    let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
+    let point = press(w, &mouse, &touches);
+    let reach = w.width().min(w.height()) * 0.17;
+    let by_point = point.and_then(|p| {
+        let far = |b: &Bottle, t: &Transform| {
+            let at = on_screen(t.translation + Vec3::Y * 0.28, eye, w.size())?;
+            // Tags are wide, so sideways counts less.
+            Some((((at - p) * Vec2::new(0.62, 1.0)).length(), b.lane))
+        };
+        let near = bottles.iter().filter_map(|(b, t)| far(b, t)).min_by(|a, b| a.0.total_cmp(&b.0));
+        near.filter(|n| n.0 < reach).map(|n| n.1)
+    });
+    if let Some(lane) = by_key.or(by_point) {
+        let right = game.finds[game.at].right == lane;
+        (game.step, game.t) = (Step::Taken(lane, right), 0.0);
+        out.trigger(Took { lane, right });
+    }
+}
+
+#[derive(Event)]
+struct Took {
+    lane: usize,
+    right: bool,
+}
+
+/// Shows the game to somebody who only watches.
+fn by_itself(args: Res<Args>, mut game: ResMut<Game>, mut out: Commands) {
+    if args.auto && game.step == Step::Open && game.t > 2.3 {
+        let f = &game.finds[game.at];
+        // One mistake, so that it is seen too.
+        let lane = if game.at == 3 { (f.right + 1) % 4 } else { f.right };
+        let right = lane == f.right;
+        (game.step, game.t) = (Step::Taken(lane, right), 0.0);
+        out.trigger(Took { lane, right });
+    }
+}
+
+fn took(
+    on: On<Took>,
+    mut commands: Commands,
+    mut game: ResMut<Game>,
+    mut book: ResMut<Book>,
+    mut colour: ResMut<Colour>,
+    mut people: Query<&mut Person>,
+    bottles: Query<(&Bottle, &Transform)>,
+    mut dots: Query<(&Progress, &mut BackgroundColor)>,
+    mut effects: MessageWriter<Effect>,
+    mut say: MessageWriter<Say>,
+    fonts: Res<Fonts>,
+    old: Query<Entity, With<Bubble>>,
+) {
+    let g = &mut *game;
+    let Some(f) = g.finds.get(g.at) else { return };
+    let (word, at) = (f.word, g.at);
+    let place = bottles.iter().find(|(b, _)| b.lane == on.lane).map_or(POOL, |(_, t)| t.translation);
+    colour.ring(place, 1.0);
+    let seen = book.save.journey().and_then(|j| j.cards.get(&word.id)).map_or(0, |c| c.seen);
+    let mark: Grade = grade(on.right, false, false, seen);
+    book.save.journey_mut().learn(&word.id, mark, now());
+    if on.right {
+        g.combo += 1;
+        g.tally.right += 1;
+        g.tally.combo = g.tally.combo.max(g.combo);
+        effects.write(Effect::Splash);
+        effects.write(Effect::Right(g.combo - 1));
+        // Every word brings its share of the harbour back.
+        let share = g.tally.right as f32 / g.finds.len() as f32;
+        colour.from = PLACE + Vec3::Y * 0.6;
+        colour.want = colour.want.max(share.powf(0.9) * ALL * 0.62);
+    } else {
+        g.combo = 0;
+        g.tally.wrong += 1;
+        effects.write(Effect::Wrong);
+    }
+    for mut p in &mut people {
+        p.mood = if on.right { Mood::Glad } else { Mood::Sorry };
+        p.act = Some(if on.right { "cheer" } else { "think" });
+        p.speaks = true;
+    }
+    for (p, mut c) in &mut dots {
+        if p.0 == at {
+            c.0 = if on.right { SEA } else { CORAL };
+        }
+    }
+    let to = book.to();
+    say.write(Say { lang: to, id: word.id.clone(), slow: false });
+    old.iter().for_each(|e| commands.entity(e).despawn());
+    let text = word.text();
+    speech_bubble(&mut commands, &fonts, text.get(to), text.get(book.from()), Scene::Round);
+}
+
+fn speech_bubble(commands: &mut Commands, fonts: &Fonts, text: &str, meaning: &str, scene: Scene) {
+    commands
+        .spawn((
+            Only(scene),
+            Bubble,
+            Moves::up(0.15),
+            UiTransform::default(),
+            Node { position_type: PositionType::Absolute, ..default() },
+            GlobalZIndex(3),
+            Pickable::IGNORE,
+        ))
+        .with_children(|p| {
+            p.spawn((
+                paper(PAPER),
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    padding: UiRect::axes(px(18), px(11)),
+                    max_width: px(270),
+                    border_radius: BorderRadius { bottom_left: px(5).into(), ..BorderRadius::all(px(22)) },
+                    ..default()
+                },
+            ))
+            .with_children(|p| {
+                p.spawn(label(text, &fonts.bold, 25.0, INK));
+                if !meaning.is_empty() {
+                    p.spawn(label(meaning, &fonts.text, 17.0, QUIET));
+                }
+            });
+        });
+}
+
+/// What is said stays beside the head of who says it.
+fn bubble(
+    ui: Res<UiScale>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    eye: Query<(&Camera, &GlobalTransform), With<Eye>>,
+    mut all: Query<(&mut Node, &ComputedNode), With<Bubble>>,
+) {
+    let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
+    let Some(at) = on_screen(PLACE + Vec3::new(0.36, 1.12, 0.0), eye, w.size()) else { return };
+    for (mut n, size) in &mut all {
+        let size = size.size() * size.inverse_scale_factor();
+        let edge = w.size() / ui.0 - size - 10.0;
+        let at = (at / ui.0 - Vec2::new(0.0, size.y)).clamp(Vec2::splat(10.0), edge.max(Vec2::splat(10.0)));
+        (n.left, n.top) = (px(at.x), px(at.y));
+    }
+}
+
+fn play(
+    mut commands: Commands,
+    mut game: ResMut<Game>,
+    book: Res<Book>,
+    mut say: MessageWriter<Say>,
+    mut next: ResMut<NextState<Scene>>,
+    mut people: Query<&mut Person>,
+    old: Query<Entity, With<Bubble>>,
+    mut effects: MessageWriter<Effect>,
+    fonts: Res<Fonts>,
+    mut said: Local<Option<usize>>,
+) {
+    let g = &mut *game;
+    let Some(f) = g.finds.get(g.at) else { return };
+    match g.step {
+        Step::Coming => {
+            if g.t > 0.7 && *said != Some(g.at) {
+                *said = Some(g.at);
+                say.write(Say { lang: book.to(), id: f.word.id.clone(), slow: false });
+                // A word that cannot be heard is shown.
+                if !voice::heard(book.to()) {
+                    speech_bubble(&mut commands, &fonts, f.word.text().get(book.to()), "", Scene::Round);
+                }
+                people.iter_mut().for_each(|mut p| {
+                    p.mood = Mood::Calm;
+                    p.speaks = true;
+                });
+            }
+            if g.t > 1.2 {
+                g.step = Step::Open;
+            }
+        }
+        Step::Open if g.t > DRIFT => {
+            (g.step, g.t, g.combo) = (Step::Gone, 0.0, 0);
+            g.tally.wrong += 1;
+            effects.write(Effect::Wrong);
+            people.iter_mut().for_each(|mut p| p.mood = Mood::Wow);
+        }
+        Step::Open => {}
+        Step::Taken(_, right) if g.t < if right { 1.9 } else { 2.9 } => {}
+        Step::Gone if g.t < 2.9 => {}
+        _ => {
+            old.iter().for_each(|e| commands.entity(e).despawn());
+            g.at += 1;
+            (g.step, g.t) = (Step::Coming, 0.0);
+            if g.at >= g.finds.len() {
+                *said = None;
+                next.set(Scene::Festival);
+            }
+        }
+    }
+}
+
+fn festival(
+    mut commands: Commands,
+    fonts: Res<Fonts>,
+    game: Res<Game>,
+    mut book: ResMut<Book>,
+    mut colour: ResMut<Colour>,
+    mut gaze: ResMut<Gaze>,
+    mut people: Query<&mut Person>,
+    mut effects: MessageWriter<Effect>,
+    paints: Res<Paints>,
+    mut meshes: ResMut<Assets<Mesh>>,
+) {
+    colour.want = ALL;
+    (colour.lamps_want, colour.dusk_want) = (1.0, 0.85);
+    gaze.want = Shot::new(Vec3::new(0.0, 1.6, -0.6), 9.8, -0.08, 0.12);
+    effects.write(Effect::Win);
+    effects.write(Effect::Bloom);
+    for mut p in &mut people {
+        (p.mood, p.act) = (Mood::Glad, Some("cheer"));
+    }
+    let tally = game.tally.clone();
+    if tally.right + tally.wrong > 0 {
+        let first = book.save.journey_mut().finish(&a1().units[0].id, 0);
+        book.save.started = true;
+        book.save.finish_round(&tally, first, now());
+        book.keep();
+    }
+    let colours = [CORAL, SUN, SEA, PAPER].map(|c| {
+        let c = c.to_linear();
+        let mesh = Cuboid::new(0.055, 0.008, 0.035).mesh().build();
+        let count = mesh.count_vertices();
+        meshes.add(mesh.with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, vec![[c.red, c.green, c.blue, 1.0]; count]))
+    });
+    let mut dice = Rng::new(11);
+    let mut roll = |a: f32, b: f32| a + (b - a) * dice.below(1000) as f32 / 1000.0;
+    for i in 0..90 {
+        commands.spawn((
+            Only(Scene::Festival),
+            Confetti {
+                speed: Vec3::new(roll(-1.6, 1.6), roll(3.2, 6.0), roll(-0.9, 1.4)),
+                turn: Vec3::new(roll(-7.0, 7.0), roll(-7.0, 7.0), roll(-7.0, 7.0)),
+                left: roll(3.0, 5.0),
+            },
+            Mesh3d(colours[i % 4].clone()),
+            MeshMaterial3d(paints.alive.clone()),
+            Transform::from_xyz(roll(-1.6, 1.6), roll(0.2, 0.8), roll(0.0, 1.4)),
+        ));
+    }
+    commands
+        .spawn((
+            Only(Scene::Festival),
+            Free,
+            Node {
+                width: percent(100),
+                height: percent(100),
+                align_items: AlignItems::End,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|p| {
+            p.spawn((
+                Moves::up(1.3),
+                UiTransform::default(),
+                paper(PAPER),
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    padding: UiRect::axes(px(26), px(20)),
+                    margin: UiRect::bottom(px(24)),
+                    row_gap: px(10),
+                    max_width: px(350),
+                    border_radius: BorderRadius::all(px(30)),
+                    ..default()
+                },
+            ))
+            .with_children(|p| {
+                let unit = &a1().units[0];
+                p.spawn(label(unit.title.get(book.from()), &fonts.bold, 27.0, INK));
+                p.spawn((
+                    label(unit.story.get(book.from()), &fonts.text, 17.0, QUIET),
+                    TextLayout::justify(Justify::Center),
+                ));
+                if tally.right + tally.wrong > 0 {
+                    p.spawn((
+                        Text::new(format!("{} / {}", tally.right, tally.right + tally.wrong)),
+                        font(&fonts.bold, 34.0),
+                        TextColor(ui::SEA),
+                    ));
+                }
+                big_button(p, &fonts, tr(&book, "again"), 1.7);
+            });
+        });
+}
+
+fn go_on(
+    pressed: Query<&Tap, With<GoOn>>,
+    buttons: Query<(), With<GoOn>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    args: Res<Args>,
+    time: Res<Time>,
+    now: Res<State<Scene>>,
+    mut next: ResMut<NextState<Scene>>,
+    mut colour: ResMut<Colour>,
+    mut effects: MessageWriter<Effect>,
+    mut waited: Local<f32>,
+) {
+    if buttons.is_empty() {
+        *waited = 0.0;
+        return;
+    }
+    *waited += time.delta_secs();
+    let auto = args.auto && *waited > if *now.get() == Scene::Arrival { 4.0 } else { 9.0 };
+    let yes = keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space) || auto;
+    if !yes && !pressed.iter().any(|t| t.hit) {
+        return;
+    }
+    *waited = 0.0;
+    effects.write(Effect::Tap);
+    if *now.get() == Scene::Festival {
+        (colour.want, colour.lamps_want, colour.dusk_want) = (-1.0, 0.0, 0.0);
+    }
+    next.set(Scene::Round);
+}
+
+/// Escape, or Back on Android: out of a round to the harbour, and from there out of the game.
+fn back(
+    keys: Res<ButtonInput<KeyCode>>,
+    now: Res<State<Scene>>,
+    mut next: ResMut<NextState<Scene>>,
+    mut book: ResMut<Book>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    if !(keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::BrowserBack)) {
+        return;
+    }
+    match now.get() {
+        Scene::Round => {
+            // What was answered so far is kept.
+            book.keep();
+            next.set(Scene::Arrival);
+        }
+        Scene::Festival => next.set(Scene::Arrival),
+        _ => _ = exit.write(AppExit::Success),
+    }
+}
+
+fn confetti(mut commands: Commands, time: Res<Time>, mut all: Query<(Entity, &mut Confetti, &mut Transform)>) {
+    let dt = time.delta_secs();
+    for (e, mut c, mut place) in &mut all {
+        c.left -= dt;
+        c.speed.y -= 5.5 * dt;
+        // Paper falls slowly and never straight.
+        c.speed = Vec3::new(c.speed.x * (1.0 - dt), c.speed.y.max(-1.1), c.speed.z * (1.0 - dt));
+        place.translation += (c.speed + Vec3::X * (c.left * 5.0).sin() * 0.4) * dt;
+        place.rotate(Quat::from_scaled_axis(c.turn * dt));
+        if c.left <= 0.0 || place.translation.y < -0.1 {
+            commands.entity(e).despawn();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bottles_come_up_and_drift_away_from_each_other() {
+        for t in [1.5, 5.0, 9.0] {
+            let all: Vec<Vec3> = (0..4).map(|l| floats(l, l as f32, t, 0.0)).collect();
+            for i in 0..4 {
+                assert!(all[i].y > -0.05, "{t}: {:?}", all[i]);
+                assert!((i + 1..4).all(|k| (all[i] - all[k]).xz().length() > 0.5), "{t}");
+            }
+        }
+        assert!(floats(0, 0.0, 0.0, 0.0).y < -0.5, "they start under water");
+    }
+}
