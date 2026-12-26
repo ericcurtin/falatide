@@ -164,7 +164,7 @@ const DRIFT: f32 = 11.0;
 // Two columns of two. With these places and the view of a round every label finds room, also the longest
 // ones on the narrowest phone; `--long` checks it.
 const LANES: [Vec2; 4] =
-    [Vec2::new(-0.569, -1.467), Vec2::new(0.569, -1.514), Vec2::new(-0.549, 0.629), Vec2::new(0.529, 0.564)];
+    [Vec2::new(-0.569, -1.467), Vec2::new(0.569, -1.514), Vec2::new(-0.522, 0.629), Vec2::new(0.502, 0.564)];
 /// How large a bottle is beside its model.
 const BOTTLE: f32 = 1.2;
 const POOL: Vec3 = Vec3::new(0.0, 0.0, 1.75);
@@ -559,7 +559,10 @@ fn tags(
                 c.set_if_neq(TextColor(ink));
             }
         }
-        tag.spot = spots[tag.lane];
+        // Once one is taken the labels stay where they are, to be read, while the bottles dive.
+        if matches!(game.step, Step::Meet | Step::Coming | Step::Open) {
+            tag.spot = spots[tag.lane];
+        }
         move_.translation = Val2::px(tag.spot.min.x, tag.spot.min.y);
     }
     // Watched while the game plays by itself.
