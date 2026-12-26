@@ -60,7 +60,7 @@ fn spots(count: usize, all: usize, seed: usize) -> Vec<usize> {
 /// How large a thing is at a spot: as the place wants it, but never too small for a finger and an eye.
 fn size(shot: &Shot, at: Vec3, own: f32, shape: f32) -> f32 {
     /// Of the shorter side of the screen.
-    const LEAST: f32 = 0.125;
+    const LEAST: f32 = 0.135;
     /// Things in the files are this large.
     const MODEL: f32 = 0.30;
     (LARGE * own.max(1.1)).max(LEAST * shot.across(at, shape) / MODEL).min(3.2)

@@ -146,6 +146,15 @@ fn lift(
     });
     let there = built.is_some() && letters.is_empty() && light == Some(true);
     let same = shaders.rest(&mut m.shaders);
+    if m.left == 1.0 {
+        eprintln!(
+            "MIST {:.2} built {} letters {} light {light:?} shaders {}",
+            m.age,
+            built.is_some(),
+            letters.is_empty(),
+            m.shaders
+        );
+    }
     m.calm = if there && same { m.calm + time.delta_secs().min(0.1) } else { 0.0 };
     if m.calm < CALM && m.age < LONGEST && m.left == 1.0 {
         return;

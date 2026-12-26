@@ -147,6 +147,12 @@ impl Cast {
         self.want = [Some(first), second.filter(|w| *w != first)];
     }
 
+    /// Whether everybody who was asked stands where they should.
+    pub fn has_come<'a>(&self, people: impl Iterator<Item = &'a Person>) -> bool {
+        let there: Vec<_> = people.filter(|p| p.is_there()).map(|p| (p.second, p.who)).collect();
+        self.want.iter().zip([false, true]).all(|(w, second)| w.is_none_or(|w| there.contains(&(second, w))))
+    }
+
     /// Everybody goes with their place.
     pub fn clear(&mut self) {
         self.want = [None; 2];

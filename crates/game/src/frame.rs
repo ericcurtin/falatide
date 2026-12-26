@@ -191,6 +191,8 @@ pub struct Running {
     pub t: f32,
     /// Seconds until the player's turn, and until the next task. An exercise may take longer.
     pub comes: f32,
+    /// How long the task has waited for somebody who is still on the way.
+    late: f32,
     pub stays: f32,
     /// Which task of the round it is.
     pub at: usize,
@@ -225,6 +227,7 @@ impl Default for Running {
             step: Step::Coming,
             t: 0.0,
             comes: 1.2,
+            late: 0.0,
             stays: 1.9,
             at: 0,
             roles: Roles::of(None, Who::Lia),
@@ -267,7 +270,7 @@ impl Running {
     fn open(&mut self, water: bool, hears: impl Fn(&str) -> bool) -> bool {
         (self.t, self.said, self.question, self.exercise) = (0.0, false, None, Exercise::None);
         (self.clip, self.own_help, self.own_ask) = (None, false, false);
-        (self.comes, self.stays) = (1.2, 1.9);
+        (self.comes, self.stays, self.late) = (1.2, 1.9, 0.0);
         let Some(play) = &mut self.play else { return false };
         self.at = play.progress().0;
         play.silent = false;
@@ -889,6 +892,11 @@ fn run(
         return;
     }
     r.t += time.delta_secs();
+    // Nobody orders anything before they have come, except when that takes too long.
+    if r.step == Step::Coming && !r.said && r.t > r.comes - 0.5 && r.late < 3.0 && !cast.has_come(people.iter()) {
+        r.late += time.delta_secs();
+        r.t = r.comes - 0.5;
+    }
     let mut on = !std::mem::replace(&mut r.began, true);
     match r.step {
         _ if on => {}

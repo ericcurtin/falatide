@@ -189,8 +189,10 @@ impl Here {
         // Boards are the highest. From a low eye they cover more of who stands behind them.
         const BOARD: f32 = 0.70;
         let at = self.spot(second).translation;
-        let down = self.steepest().unwrap_or(0.7).tan() * (self.slot(0).z - at.z);
-        let lift = self.slot(0).y + (BOARD - down).max(0.44) - (at.y + tall(who) - 0.56);
+        // What is in the upper half of the picture is seen less steeply than its middle.
+        let down = self.steepest().map_or(0.7, |most| most - 0.12).tan() * (self.slot(0).z - at.z);
+        let chin = tall(who) - if who == Who::Bruno { 0.66 } else { 0.56 };
+        let lift = self.slot(0).y + (BOARD - down).max(0.44) - (at.y + chin);
         if lift > 0.05 { lift } else { 0.0 }
     }
 
