@@ -19,7 +19,7 @@ use crate::{
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
     content::{Ending, Who},
-    play::{Moment, endings},
+    play::{Moment, Play, endings},
 };
 
 /// The last line has been said.
@@ -68,21 +68,39 @@ impl Plugin for PhotoPlugin {
     }
 }
 
+/// How large the letters of the line below the picture are.
+fn letters(line: &str) -> f32 {
+    if line.chars().count() > 64 { 18.0 } else { 21.0 }
+}
+
+/// How high the last line and its meaning are on paper of this width, rather too much than too little.
+fn lines(line: &str, meaning: &str, wide: f32) -> f32 {
+    let rows = |text: &str, size: f32| (text.chars().count() as f32 * size * 0.56 / wide).ceil().max(1.0) * size * 1.25;
+    rows(line, letters(line)) + rows(meaning, 15.0)
+}
+
+/// The last line of the talk and its meaning.
+fn last(running: &Running, book: &Book) -> (String, String) {
+    let Some(Moment::Talk(ask)) = running.play.as_ref().map(Play::now) else { return default() };
+    let text = ask.step.text();
+    (text.get(book.to()).into(), text.get(book.from()).into())
+}
+
 /// The window in the paper, in units of the interface: as high as line, endings and button leave room for.
-fn opening(screen: Vec2, top: f32) -> Vec2 {
+fn opening(screen: Vec2, top: f32, (line, meaning): &(String, String)) -> Vec2 {
     let wide = screen.x > screen.y * 1.2;
     let rest = screen.y - top - TOP[usize::from(wide)] - 2.0 * EDGE;
-    if wide {
-        Vec2::new(520.0, (rest - 270.0).clamp(280.0, 420.0))
-    } else {
-        Vec2::new(322.0, (rest - 292.0).clamp(280.0, 520.0))
-    }
+    // Edges of the paper, the endings with their words, and the button.
+    const BELOW: f32 = 206.0;
+    let across = if wide { 520.0 } else { 322.0 };
+    let high = rest - BELOW - lines(line, meaning, across - 16.0);
+    Vec2::new(across, high.clamp(if wide { 250.0 } else { 280.0 }, if wide { 420.0 } else { 520.0 }))
 }
 
 /// The window of the picture on the screen, from -1 to 1.
-fn window(screen: Vec2, top: f32) -> Rect {
+fn window(screen: Vec2, top: f32, last: &(String, String)) -> Rect {
     let wide = usize::from(screen.x > screen.y * 1.2);
-    let size = opening(screen, top);
+    let size = opening(screen, top, last);
     let from = Vec2::new((screen.x - size.x) / 2.0, top + TOP[wide] + EDGE);
     let at = |p: Vec2| Vec2::new(p.x / screen.x * 2.0 - 1.0, 1.0 - p.y / screen.y * 2.0);
     Rect::from_corners(at(from), at(from + size))
@@ -125,6 +143,7 @@ fn begin(
     mut commands: Commands,
     running: Res<Running>,
     here: Res<Here>,
+    book: Res<Book>,
     (ui, insets): (Res<UiScale>, Res<Insets>),
     windows: Query<&Window, With<PrimaryWindow>>,
     mut cast: ResMut<Cast>,
@@ -140,7 +159,8 @@ fn begin(
     let all = in_picture(ending, &running);
     cast.ask(running.roles.first, all.iter().find(|p| p.0).map(|p| p.1));
     let (screen, top) = screen(w, &ui, &insets);
-    gaze.want = [compose(&here, &all, window(screen, top), ending == Ending::Odd, running.shape); 2];
+    gaze.want =
+        [compose(&here, &all, window(screen, top, &last(&running, &book)), ending == Ending::Odd, running.shape); 2];
     colour.want = ALL;
     (colour.lamps_want, colour.dusk_want) = match ending {
         Ending::Great => (1.0, 0.62),
@@ -227,7 +247,7 @@ fn take(
     paper(&mut commands, &fonts, &book, &running, p.ending, screen, top);
     if p.ending == Ending::Odd {
         let shot = gaze.want[0];
-        let win = window(screen, top);
+        let win = window(screen, top, &last(&running, &book));
         // Close to the lens, in the free corner.
         let spot = Vec2::new(win.min.x + win.width() * 0.77, win.min.y + win.height() * 0.05);
         let home = shot.place(spot, 1.25, running.shape);
@@ -251,7 +271,7 @@ fn paper(
     let Some(play) = &running.play else { return };
     let (Moment::Talk(ask), Some((unit, talk))) = (play.now(), play.round().talk) else { return };
     let wide = usize::from(screen.x > screen.y * 1.2);
-    let size = opening(screen, top);
+    let size = opening(screen, top, &last(running, book));
     let text = ask.step.text();
     let line = text.get(book.to());
     let (key, colour, ink) = match ending {
@@ -302,7 +322,7 @@ fn paper(
                 Pickable::IGNORE,
             ))
             .with_children(|p| {
-                let size = if line.chars().count() > 64 { 18.0 } else { 21.0 };
+                let size = letters(line);
                 p.spawn((label(line, &fonts.bold, size, INK), TextLayout::justify(Justify::Center)));
                 p.spawn((label(text.get(book.from()), &fonts.text, 15.0, QUIET), TextLayout::justify(Justify::Center)));
             });
@@ -425,11 +445,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_button_covers_no_words() {
+        use falatide_core::{Lang, content::a1};
+        for screen in [Vec2::new(390.0, 845.0), Vec2::new(1312.0, 820.0)] {
+            let top = 14.0;
+            let wide = usize::from(screen.x > screen.y);
+            for step in a1().units.iter().flat_map(|u| &u.talk.steps).filter(|s| s.ending.is_some()) {
+                for (to, from) in [(Lang::Pt, Lang::En), (Lang::Es, Lang::Br), (Lang::En, Lang::Es)] {
+                    let last = (step.text().get(to).to_string(), step.text().get(from).to_string());
+                    let size = opening(screen, top, &last);
+                    // The dots and their words end here, and the button begins 90 above the edge.
+                    let words = lines(&last.0, &last.1, size.x - 16.0);
+                    let end = top + TOP[wide] + 2.0 * EDGE + size.y + 22.0 + words + 18.0 + 24.0 + 9.0 + 19.0;
+                    assert!(end + 6.0 < screen.y - 90.0, "{screen} {} {last:?}: {end}", step.id);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn everybody_is_in_the_window() {
         let here = Here::at("harbour");
         for screen in [Vec2::new(390.0, 845.0), Vec2::new(390.0, 888.0), Vec2::new(1312.0, 820.0)] {
             let shape = screen.x / screen.y;
-            let win = window(screen, 30.0);
+            let win = window(screen, 30.0, &("x".repeat(104), "x".repeat(104)));
             assert!(win.min.x > -1.0 && win.max.y < 1.0 && win.height() > 0.5, "{win:?}");
             for people in [vec![(false, Who::Lia), (true, Who::You)], vec![(false, Who::Marta)]] {
                 let shot = compose(&here, &people, win, false, shape);
