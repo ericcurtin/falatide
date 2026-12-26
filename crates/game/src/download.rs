@@ -4,7 +4,7 @@
 
 use crate::{
     book::{self, Book},
-    catch::tr,
+    frame::tr,
     ui::{Fonts, INK, PAPER, QUIET, SEA, SUN, Tap, label},
     voice::{Effect, heard},
 };

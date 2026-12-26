@@ -1,0 +1,290 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The end of a round: everything has its colour back, paper rains, and the points are told.
+
+use crate::{
+    book::{Book, now},
+    camera::Gaze,
+    download,
+    frame::{Only, Running, Scene, big_button, tr},
+    paint::{ALL, Colour, Paints},
+    person::{Mood, Person},
+    stage::Here,
+    ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, label, paper},
+    voice::Effect,
+    warm::Paper,
+};
+use bevy::prelude::*;
+use falatide_core::{content::a1, play::End, progress::Record, rng::Rng};
+
+#[derive(Component)]
+struct Confetti {
+    speed: Vec3,
+    turn: Vec3,
+    left: f32,
+}
+
+pub struct FestivalPlugin;
+
+impl Plugin for FestivalPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(OnEnter(Scene::Festival), festival)
+            .add_systems(Update, (confetti, shower.run_if(in_state(Scene::Festival))));
+    }
+}
+
+fn festival(
+    mut commands: Commands,
+    fonts: Res<Fonts>,
+    mut running: ResMut<Running>,
+    here: Res<Here>,
+    mut book: ResMut<Book>,
+    mut colour: ResMut<Colour>,
+    mut gaze: ResMut<Gaze>,
+    mut people: Query<&mut Person>,
+    mut effects: MessageWriter<Effect>,
+) {
+    colour.want = ALL;
+    (colour.lamps_want, colour.dusk_want) = (1.0, 0.85);
+    gaze.want = here.shot("end");
+    effects.write(Effect::Win);
+    effects.write(Effect::Bloom);
+    for mut p in &mut people {
+        (p.mood, p.act, p.look) = (Mood::Glad, Some("cheer"), None);
+    }
+    // Each task counts once, as it went at the first try.
+    let play = running.play.take();
+    let firsts = play.as_ref().map_or(vec![], |p| p.results().to_vec());
+    let at = play.as_ref().and_then(|p| p.round().at);
+    let known = firsts.iter().filter(|r| r.credit == Some(2)).count();
+    let end = play.and_then(|mut p| p.finish(&mut book.save, now()));
+    if end.is_some() {
+        book.save.started = true;
+        book.save.round = None;
+        book.keep();
+    }
+    if end.as_ref().is_some_and(|e| !e.passed) {
+        // Nobody celebrates a test that has to be played again.
+        (colour.lamps_want, colour.dusk_want) = (0.6, 0.4);
+        people.iter_mut().for_each(|mut p| (p.mood, p.act) = (Mood::Calm, Some("give")));
+    }
+    if end.as_ref().is_none_or(|e| e.passed) {
+        commands.insert_resource(Shower(90));
+    }
+    commands
+        .spawn((
+            Only(Scene::Festival),
+            Free,
+            Node {
+                width: percent(100),
+                height: percent(100),
+                align_items: AlignItems::End,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|p| {
+            p.spawn((
+                Moves::up(1.3),
+                ui::unseen(),
+                paper(PAPER),
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    padding: UiRect::axes(px(26), px(20)),
+                    margin: UiRect::bottom(px(24)),
+                    row_gap: px(10),
+                    max_width: px(350),
+                    border_radius: BorderRadius::all(px(30)),
+                    ..default()
+                },
+            ))
+            .with_children(|p| {
+                // The words that came back, or the start of the story.
+                let met = &running.met;
+                let unit = at.and_then(|(id, _)| a1().unit(id));
+                let unit = unit.or_else(|| {
+                    a1().units.iter().rev().find(|u| u.words.iter().any(|w| met.iter().any(|m| m.id == w.id)))
+                });
+                let unit = unit.unwrap_or(&a1().units[0]);
+                p.spawn(label(unit.title.get(book.from()), &fonts.bold, 25.0, INK));
+                let text = if met.is_empty() {
+                    unit.story.get(book.from()).to_string()
+                } else {
+                    met.iter().map(|w| w.text().get(book.to()).to_string()).collect::<Vec<_>>().join("  \u{b7}  ")
+                };
+                p.spawn((label(text, &fonts.text, 17.0, QUIET), TextLayout::justify(Justify::Center)));
+                if let Some(end) = &end {
+                    let score = match end.percent {
+                        Some(n) => format!("{n} %"),
+                        None => format!("{known} / {}", firsts.len()),
+                    };
+                    p.spawn(label(score, &fonts.bold, 34.0, if end.passed { SEA } else { CORAL }));
+                    if let Some(text) = result(&book, end) {
+                        p.spawn((label(text, &fonts.text, 17.0, INK), TextLayout::justify(Justify::Center)));
+                    }
+                    p.spawn(label(told(&book, end), &fonts.bold, 18.0, INK));
+                }
+                if download::missed(&book) {
+                    download::row(p);
+                }
+                big_button(p, &fonts, tr(&book, "go-on"), 1.7);
+            });
+        });
+}
+
+/// What a test or the exam came to, in words.
+fn result(book: &Book, end: &End) -> Option<String> {
+    let n = end.percent?.to_string();
+    let Some(exam) = &end.exam else {
+        return (!end.passed).then(|| tr(book, "done.fail").replace("{n}", &n));
+    };
+    let mut out = vec![if end.passed {
+        format!("{}\n{}", tr(book, "exam.done"), tr(book, "exam.note"))
+    } else {
+        tr(book, "exam.fail").replace("{n}", &n)
+    }];
+    if let Some(skill) = exam.weakest {
+        let skill = tr(book, &format!("skill.{}", format!("{skill:?}").to_lowercase()));
+        out.push(tr(book, "exam.weakest").replace("{skill}", skill));
+    }
+    let places: Vec<&str> =
+        exam.repeat.iter().filter_map(|id| a1().unit(id)).map(|u| u.title.get(book.from())).collect();
+    if !places.is_empty() {
+        out.push(tr(book, "exam.repeat").replace("{places}", &places.join(", ")));
+    }
+    Some(out.join("\n"))
+}
+
+/// The points of a round, and the best thing about it.
+fn told(book: &Book, end: &End) -> String {
+    let points = format!("+{} XP", end.report.points.total());
+    let more = if let Some((record, ..)) = end.report.records.first() {
+        let key = match record {
+            Record::Combo => "record.combo",
+            Record::RoundXp => "record.round",
+            Record::DayXp => "record.day",
+            Record::DayRight => "record.right",
+        };
+        format!("{}: {}", tr(book, "record"), tr(book, key))
+    } else if !end.report.quests.is_empty() {
+        tr(book, "points.quest").into()
+    } else if end.tally.wrong == 0 {
+        tr(book, "points.clean").into()
+    } else {
+        return points;
+    };
+    format!("{points}\n{more}")
+}
+
+/// Pieces of paper that are still to come, a few in each picture.
+#[derive(Resource)]
+struct Shower(usize);
+
+fn shower(
+    mut commands: Commands,
+    left: Option<ResMut<Shower>>,
+    here: Res<Here>,
+    paper: Res<Paper>,
+    paints: Res<Paints>,
+) {
+    const FEW: usize = 8;
+    let Some(mut left) = left else { return };
+    let front = here.spot(false).translation + Vec3::new(0.45, 0.0, 1.0);
+    let mut dice = Rng::new(11 + left.0 as u64);
+    let mut roll = |a: f32, b: f32| a + (b - a) * dice.below(1000) as f32 / 1000.0;
+    for i in 0..left.0.min(FEW) {
+        commands.spawn((
+            Only(Scene::Festival),
+            Confetti {
+                speed: Vec3::new(roll(-1.6, 1.6), roll(3.2, 6.0), roll(-0.9, 1.4)),
+                turn: Vec3::new(roll(-7.0, 7.0), roll(-7.0, 7.0), roll(-7.0, 7.0)),
+                left: roll(3.0, 5.0),
+            },
+            Mesh3d(paper.0[i % 4].clone()),
+            MeshMaterial3d(paints.alive.clone()),
+            Transform::from_translation(front + Vec3::new(roll(-1.6, 1.6), roll(0.0, 0.3), roll(-0.7, 0.7))),
+        ));
+    }
+    left.0 = left.0.saturating_sub(FEW);
+    if left.0 == 0 {
+        commands.remove_resource::<Shower>();
+    }
+}
+
+fn confetti(mut commands: Commands, time: Res<Time>, mut all: Query<(Entity, &mut Confetti, &mut Transform)>) {
+    let dt = time.delta_secs();
+    for (e, mut c, mut place) in &mut all {
+        c.left -= dt;
+        c.speed.y -= 5.5 * dt;
+        // Paper falls slowly and never straight.
+        c.speed = Vec3::new(c.speed.x * (1.0 - dt), c.speed.y.max(-1.1), c.speed.z * (1.0 - dt));
+        place.translation += (c.speed + Vec3::X * (c.left * 5.0).sin() * 0.4) * dt;
+        place.rotate(Quat::from_scaled_axis(c.turn * dt));
+        if c.left <= 0.0 || place.translation.y < -0.1 {
+            commands.entity(e).despawn();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::args::Args;
+    use falatide_core::{
+        content::Skill,
+        path::stops,
+        play::{Answer, Exam, Mark, Moment, Play},
+        round::{Maker, Task},
+    };
+
+    fn book() -> Book {
+        Book::open(&Args { auto: true, ..default() })
+    }
+
+    fn played(book: &mut Book) -> End {
+        let (all, direction, blank) = (stops(a1(), book.direction()), book.direction(), Default::default());
+        let rng = Rng::new(3);
+        let round = Maker { course: a1(), stops: &all, direction, journey: &blank, now: now(), rng }.adrift();
+        let mut play = Play::new(round, direction, &book.save.settings);
+        let mut asked = 0;
+        loop {
+            let right = match play.now() {
+                Moment::Meet(_) => {
+                    play.next(3.0);
+                    continue;
+                }
+                Moment::Task(ask) => {
+                    let Task::Pick { right, .. } = ask.task else { panic!("only bottles here") };
+                    *right
+                }
+                _ => break play.finish(&mut book.save, now()).unwrap(),
+            };
+            let choice = if asked < 2 { (right + 1) % 4 } else { right };
+            let out = play.answer(&mut book.save, Answer::Choose(choice), 2.0, now()).unwrap();
+            assert_eq!((out.mark == Mark::Right, out.back), (asked >= 2, asked < 2));
+            asked += 1;
+        }
+    }
+
+    #[test]
+    fn the_end_tells_the_points() {
+        let mut book = book();
+        let end = played(&mut book);
+        assert_eq!((end.tally.right, end.tally.half, end.tally.wrong), (8, 2, 2));
+        assert!(told(&book, &end).starts_with(&format!("+{} XP", end.report.points.total())));
+        assert_eq!(result(&book, &end), None);
+    }
+
+    #[test]
+    fn a_failed_exam_says_what_to_practise() {
+        let mut book = book();
+        let end = played(&mut book);
+        let exam = Exam { percent: 60, skills: vec![], weakest: Some(Skill::Writing), repeat: vec!["u01", "u05"] };
+        let end = End { percent: Some(60), passed: false, exam: Some(exam), ..end };
+        let text = result(&book, &end).unwrap();
+        assert!(text.contains("60%") && text.contains("Writing") && text.contains("Washed ashore, "), "{text}");
+        let test = result(&book, &End { exam: None, ..end }).unwrap();
+        assert!(test.starts_with("60%"), "{test}");
+    }
+}

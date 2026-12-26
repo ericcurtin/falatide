@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//! People: they breathe, blink, look at the player, and speak with their mouths.
+//! People: they come and go, breathe, blink, look at what matters, and speak with their mouths.
 
 use crate::{
-    stage::{Built, Models, person},
+    camera::Eye,
+    stage::{Here, Local, Shadow, person_file, spring},
     voice::Speech,
 };
-use bevy::{gltf::Gltf, mesh::morph::MorphWeights, prelude::*, world_serialization::WorldInstanceReady};
+use bevy::{
+    gltf::Gltf,
+    mesh::morph::MorphWeights,
+    prelude::*,
+    world_serialization::{WorldAssetRoot, WorldInstanceReady},
+};
+use falatide_core::content::Who;
 use std::{collections::HashMap, time::Duration};
 
 /// The order of the shapes in the models.
@@ -33,12 +40,19 @@ pub enum Mood {
     Sorry,
 }
 
-#[derive(Component, Default)]
+#[derive(Component)]
 pub struct Person {
+    pub who: Who,
+    /// Stands at the second spot.
+    pub second: bool,
     pub mood: Mood,
+    /// What they look at. Nothing is the player.
+    pub look: Option<Vec3>,
     /// A clip to play once, then back to resting.
     pub act: Option<&'static str>,
     pub speaks: bool,
+    walk: Option<Walk>,
+    gltf: Handle<Gltf>,
     faces: Vec<Entity>,
     player: Option<Entity>,
     clips: HashMap<String, AnimationNodeIndex>,
@@ -47,38 +61,196 @@ pub struct Person {
     weights: [f32; SHAPES.len()],
 }
 
+/// Coming from the side, or going there.
+#[derive(Clone, Copy, Debug)]
+struct Walk {
+    t: f32,
+    away: bool,
+}
+
+/// How far to the side people come from, and how long that takes.
+const ASIDE: f32 = 1.25;
+const STEPS: f32 = 0.95;
+
+impl Person {
+    fn new(who: Who, second: bool, gltf: Handle<Gltf>, walks: bool) -> Self {
+        Person {
+            who,
+            second,
+            mood: Mood::Calm,
+            look: None,
+            act: None,
+            speaks: false,
+            walk: walks.then_some(Walk { t: 0.0, away: false }),
+            gltf,
+            faces: vec![],
+            player: None,
+            clips: HashMap::new(),
+            playing: String::new(),
+            left: 0.0,
+            weights: [0.0; SHAPES.len()],
+        }
+    }
+}
+
+/// From the feet to the top of the head.
+pub fn tall(who: Who) -> f32 {
+    match who {
+        Who::Lia => 1.21,
+        Who::Rosa => 1.34,
+        Who::You => 1.46,
+        Who::Teo => 1.62,
+        Who::Bruno => 1.67,
+        Who::Marta | Who::Nuno => 1.72,
+    }
+}
+
+/// Who should be there. People change by themselves when it does.
+#[derive(Resource, Default)]
+pub struct Cast {
+    want: [Option<Who>; 2],
+    /// Already there when the player comes.
+    still: bool,
+    files: HashMap<Who, Handle<Gltf>>,
+}
+
+impl Cast {
+    /// Asks somebody to the first spot, and somebody or nobody to the second one.
+    pub fn ask(&mut self, first: Who, second: Option<Who>) {
+        self.want = [Some(first), second.filter(|w| *w != first)];
+    }
+
+    /// Everybody has gone, with their place.
+    pub fn clear(&mut self) {
+        self.want = [None; 2];
+    }
+
+    /// Somebody who is there from the start.
+    pub fn stand(&mut self, who: Who) {
+        (self.want, self.still) = ([Some(who), None], true);
+    }
+
+    /// Holds these people ready, and nobody else.
+    pub fn fetch(&mut self, server: &AssetServer, all: impl IntoIterator<Item = Who>) {
+        let all: Vec<Who> = all.into_iter().chain(self.want.into_iter().flatten()).collect();
+        self.files.retain(|w, _| all.contains(w));
+        for who in all {
+            self.files.entry(who).or_insert_with(|| server.load(person_file(who)));
+        }
+    }
+
+    pub fn ready(&self, server: &AssetServer) -> bool {
+        self.files.values().all(|h| server.is_loaded_with_dependencies(h) || server.load_state(h).is_failed())
+    }
+}
+
 pub struct PersonPlugin;
 
 impl Plugin for PersonPlugin {
     fn build(&self, app: &mut App) {
-        app.add_observer(ready).add_systems(Update, (arrive.run_if(resource_added::<Built>), act, face));
+        app.init_resource::<Cast>()
+            .init_resource::<Shadow>()
+            .add_observer(ready)
+            .add_systems(Update, (change, walk, act, face).chain());
     }
 }
 
-/// Where Lia stands: at the edge of the quay, behind the pool.
-pub const PLACE: Vec3 = Vec3::new(-0.45, 0.535, -0.36);
+/// Lets the ones who are not wanted go, and the others come.
+fn change(
+    mut commands: Commands,
+    mut cast: ResMut<Cast>,
+    here: Res<Here>,
+    gltfs: Res<Assets<Gltf>>,
+    server: Res<AssetServer>,
+    shadow: Res<Shadow>,
+    mut people: Query<&mut Person>,
+) {
+    for (i, want) in cast.want.into_iter().enumerate() {
+        let second = i == 1;
+        let mut free = true;
+        for mut p in people.iter_mut().filter(|p| p.second == second) {
+            let going = p.walk.is_some_and(|w| w.away);
+            if Some(p.who) == want && !going {
+                free = false;
+            } else if !going {
+                p.walk = Some(Walk { t: 0.0, away: true });
+            }
+            // The next one waits until the first has made room.
+            free &= p.walk.is_none_or(|w| w.away && w.t > STEPS * 0.4);
+        }
+        let Some(who) = want.filter(|_| free) else { continue };
+        let file = cast.files.entry(who).or_insert_with(|| server.load(person_file(who))).clone();
+        if !server.is_loaded_with_dependencies(&file) {
+            continue;
+        }
+        let Some(scene) = gltfs.get(&file).and_then(|g| g.default_scene.clone()) else { continue };
+        let walks = !cast.still;
+        let at = if walks { here.spot(second).with_scale(Vec3::splat(0.001)) } else { here.spot(second) };
+        commands
+            .spawn((Local, Person::new(who, second, file, walks), WorldAssetRoot(scene), at, Visibility::default()))
+            .with_child(shadow.under(0.62, 0.46));
+        if !second {
+            cast.still = false;
+        }
+    }
+}
 
-fn arrive(mut commands: Commands, models: Res<Models>, gltfs: Res<Assets<Gltf>>) {
-    let Some(scene) = person(&models, &gltfs) else { return };
-    let at = Transform::from_translation(PLACE).with_rotation(Quat::from_rotation_y(0.14));
-    commands.spawn((Person::default(), scene, at, Visibility::default()));
+/// People come from the side with a few steps, and turn towards what they look at.
+fn walk(
+    mut commands: Commands,
+    time: Res<Time>,
+    here: Res<Here>,
+    mut people: Query<(Entity, &mut Person, &mut Transform)>,
+) {
+    let dt = time.delta_secs();
+    for (e, mut p, mut place) in &mut people {
+        let home = here.spot(p.second);
+        // Each comes from their own side.
+        let side = if home.translation.x > 0.05 || p.second { 1.0 } else { -1.0 };
+        let Some(mut w) = p.walk else {
+            let turn = p.look.map_or(0.0, |to| {
+                let to = home.rotation.inverse() * (to - home.translation);
+                to.x.atan2(to.z.max(0.2)).clamp(-0.5, 0.5) * 0.7
+            });
+            let want = home.rotation * Quat::from_rotation_y(turn);
+            if place.rotation.angle_between(want) > 0.002 {
+                place.rotation = place.rotation.slerp(want, (dt * 5.0).min(1.0));
+            }
+            continue;
+        };
+        w.t += dt;
+        p.walk = Some(w);
+        let k = (w.t / STEPS).min(1.0);
+        let far = if w.away { k } else { 1.0 - k };
+        place.translation = home.translation + Vec3::X * side * ASIDE * far;
+        let ahead = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2 * if w.away { side } else { -side });
+        // The last steps turn to the player.
+        place.rotation = ahead.slerp(home.rotation, ((0.3 - far) / 0.3).clamp(0.0, 1.0));
+        place.scale = Vec3::splat(spring(((1.0 - far) * 3.2).clamp(0.0, 1.0)).max(0.001));
+        if k >= 1.0 {
+            p.walk = None;
+            if w.away {
+                commands.entity(e).despawn();
+            } else {
+                place.scale = Vec3::ONE;
+            }
+        }
+    }
 }
 
 fn ready(
     on: On<WorldInstanceReady>,
     mut commands: Commands,
-    models: Res<Models>,
     gltfs: Res<Assets<Gltf>>,
     children: Query<&Children>,
     morphs: Query<(), With<MorphWeights>>,
-    mut players: Query<&mut AnimationPlayer>,
-    clips: Res<Assets<AnimationClip>>,
+    players: Query<(), With<AnimationPlayer>>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
     mut people: Query<&mut Person>,
 ) {
     let e = on.event_target();
     let Ok(mut me) = people.get_mut(e) else { return };
-    let Some(gltf) = gltfs.get(&models.person) else { return };
+    let Some(gltf) = gltfs.get(&me.gltf) else { return };
     for c in children.iter_descendants(e) {
         if morphs.contains(c) {
             me.faces.push(c);
@@ -92,7 +264,6 @@ fn ready(
             me.player = Some(c);
         }
     }
-    let _ = (&mut players, clips);
     if me.player.is_none() {
         warn!("this person cannot move");
     }
@@ -100,21 +271,24 @@ fn ready(
 
 fn act(
     time: Res<Time>,
-    models: Option<Res<Models>>,
     gltfs: Res<Assets<Gltf>>,
     clips: Res<Assets<AnimationClip>>,
     speech: Res<Speech>,
     mut people: Query<&mut Person>,
     mut players: Query<(&mut AnimationPlayer, &mut AnimationTransitions)>,
 ) {
-    let Some(gltf) = models.and_then(|m| gltfs.get(&m.person)) else { return };
     for mut p in &mut people {
+        let Some(gltf) = gltfs.get(&p.gltf) else { continue };
         p.left -= time.delta_secs();
-        let resting = if p.speaks && speech.busy() { "talk" } else { "idle" };
+        let resting = match p.walk {
+            Some(_) => "walk",
+            None if p.speaks && speech.busy() => "talk",
+            None => "idle",
+        };
         let once = p.act.take();
         let want = match once {
             Some(name) => name,
-            None if p.left > 0.0 => continue,
+            None if p.left > 0.0 && p.walk.is_none() => continue,
             None => resting,
         };
         if want == p.playing && once.is_none() {
@@ -132,10 +306,17 @@ fn act(
     }
 }
 
-fn face(time: Res<Time>, speech: Res<Speech>, mut people: Query<&mut Person>, mut morphs: Query<&mut MorphWeights>) {
+fn face(
+    time: Res<Time>,
+    speech: Res<Speech>,
+    eye: Query<&Transform, (With<Eye>, Without<Person>)>,
+    mut people: Query<(&mut Person, &Transform)>,
+    mut morphs: Query<&mut MorphWeights>,
+) {
     let t = time.elapsed_secs();
     let dt = time.delta_secs();
-    for mut p in &mut people {
+    let eye = eye.single().map_or(Vec3::new(0.0, 1.5, 5.0), |e| e.translation);
+    for (mut p, place) in &mut people {
         let mut want = [0.0f32; SHAPES.len()];
         let mut set = |name: &str, v: f32| {
             if let Some(i) = SHAPES.iter().position(|s| *s == name) {
@@ -147,9 +328,20 @@ fn face(time: Res<Time>, speech: Res<Speech>, mut people: Query<&mut Person>, mu
         let again = (t * 0.31).floor() % 3.0 == 1.0;
         let lid = |at: f32| (1.0 - ((beat - at) / 0.075).abs()).max(0.0);
         set("blink", (lid(0.4) + if again { lid(0.68) } else { 0.0 }).min(1.0));
-        let look = (t * 0.13).sin() * (t * 0.37).cos();
-        set("look-left", (look - 0.4).max(0.0) * 0.6);
-        set("look-right", (-look - 0.4).max(0.0) * 0.6);
+        if let Some(to) = p.look {
+            let head = place.translation + Vec3::Y * tall(p.who) * 0.75;
+            let to = place.rotation.inverse() * (to - head).normalize_or_zero();
+            set("look-left", (to.x * 2.2).clamp(0.0, 1.0));
+            set("look-right", (-to.x * 2.2).clamp(0.0, 1.0));
+            set("look-up", (to.y * 1.6).clamp(0.0, 1.0));
+            set("look-down", (-to.y * 1.6).clamp(0.0, 1.0));
+        } else {
+            // At the player, with a glance to the side now and then.
+            let to = place.rotation.inverse() * (eye - place.translation).normalize_or_zero();
+            let look = (t * 0.13).sin() * (t * 0.37).cos();
+            set("look-left", ((look - 0.4).max(0.0) * 0.6 + to.x * 0.8).clamp(0.0, 1.0));
+            set("look-right", ((-look - 0.4).max(0.0) * 0.6 - to.x * 0.8).clamp(0.0, 1.0));
+        }
         match p.mood {
             Mood::Calm => set("smile", 0.35),
             Mood::Glad => {

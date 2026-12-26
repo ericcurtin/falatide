@@ -242,8 +242,8 @@ fn glide(
 ) {
     let k = 1.0 - (-time.delta_secs() * if gaze.calm { 12.0 } else { 2.1 }).exp();
     let g = &mut *gaze;
-    // An upright screen is narrow, so it sees more height.
-    let wide = sharp.size.x * 5 > sharp.size.y * 6;
+    let shape = sharp.size.x as f32 / sharp.size.y as f32;
+    let wide = shape > 1.2;
     let want = g.want[usize::from(wide)];
     g.now.at = g.now.at.lerp(want.at, k);
     g.now.away += (want.away - g.now.away) * k;
@@ -257,12 +257,64 @@ fn glide(
         place.translation = g.now.at + turn * Vec3::Z * g.now.away;
         place.rotation = turn;
         if let Projection::Perspective(p) = &mut *lens {
-            let fov = if wide { 0.60 } else { 0.86 };
+            let fov = angle(shape);
             if (p.fov - fov).abs() > 0.001 {
                 p.fov = fov;
             }
         }
     }
+}
+
+impl Shot {
+    pub fn turn(&self) -> Quat {
+        Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(-self.pitch)
+    }
+
+    pub fn eye(&self) -> Vec3 {
+        self.at + self.turn() * Vec3::Z * self.away
+    }
+
+    /// Where a place will be on a screen of a shape, width by height: from -1 to 1 to the right and up.
+    #[cfg(test)]
+    pub fn sees(&self, at: Vec3, shape: f32) -> Option<Vec2> {
+        let own = self.turn().inverse() * (at - self.eye());
+        let up = (angle(shape) / 2.0).tan();
+        (own.z < -0.2).then(|| Vec2::new(own.x / (up * shape), own.y / up) / -own.z)
+    }
+}
+
+/// The part of the screen that is free of buttons and leaves room for a speech bubble, from -1 to 1.
+pub const FREE: Rect = Rect { min: Vec2::new(-0.90, -0.64), max: Vec2::new(0.90, 0.72) };
+
+impl Shot {
+    /// Comes as near as it can with all of these in the free part of the screen, looking the same way.
+    pub fn fit(&self, all: &[Vec3], shape: f32) -> Shot {
+        let back = self.turn().inverse();
+        let own: Vec<Vec3> = all.iter().map(|p| back * *p).collect();
+        let up = (angle(shape) / 2.0).tan();
+        let wide = Vec2::new(up * shape, up);
+        // Where the eye may be at a distance: above the most of the lower limits and below the least of the upper.
+        let room = |z: f32| {
+            let low = own.iter().map(|q| q.xy() - FREE.max * wide * (z - q.z)).fold(Vec2::MIN, Vec2::max);
+            let high = own.iter().map(|q| q.xy() - FREE.min * wide * (z - q.z)).fold(Vec2::MAX, Vec2::min);
+            (low, high)
+        };
+        let near = own.iter().map(|q| q.z).fold(f32::MIN, f32::max);
+        let (mut a, mut b) = (near + 0.5, near + 40.0);
+        for _ in 0..30 {
+            let z = (a + b) / 2.0;
+            let (low, high) = room(z);
+            if low.cmple(high).all() { b = z } else { a = z }
+        }
+        let (low, high) = room(b);
+        let away = b - own.iter().map(|q| q.z).sum::<f32>() / own.len().max(1) as f32;
+        Shot { at: self.turn() * ((low + high) / 2.0).extend(b - away), away, ..*self }
+    }
+}
+
+/// The angle of the lens. An upright screen is narrow, so it sees more height.
+fn angle(shape: f32) -> f32 {
+    if shape > 1.2 { 0.60 } else { 0.86 }
 }
 
 /// Where a place in the world is on the screen, in logical pixels.
@@ -299,6 +351,28 @@ mod tests {
             s.judge(ms);
         }
         assert!((0.7..=0.8).contains(&s.share) && late <= 3, "{} {late}", s.share);
+    }
+
+    #[test]
+    fn a_shot_fits_what_it_should_show() {
+        let all = [Vec3::new(-1.0, 0.0, 0.0), Vec3::new(1.2, 0.3, 0.5), Vec3::new(0.0, 1.9, -0.8)];
+        for shape in [0.44, 1.6] {
+            let shot = Shot::new(Vec3::ZERO, 9.0, 0.2, 0.45).fit(&all, shape);
+            let seen: Vec<Vec2> = all.iter().map(|p| shot.sees(*p, shape).unwrap()).collect();
+            assert!(seen.iter().all(|s| FREE.inflate(0.01).contains(*s)), "{shape}: {seen:?}");
+            let most = seen.iter().map(|s| s.x.abs()).fold(0.0, f32::max);
+            let high = seen.iter().map(|s| s.y).fold(-1.0, f32::max) - seen.iter().map(|s| s.y).fold(1.0, f32::min);
+            assert!(most > 0.85 || high > 1.3, "as near as it can: {seen:?}");
+        }
+    }
+
+    #[test]
+    fn a_shot_knows_what_it_will_see() {
+        let shot = Shot::new(Vec3::new(1.0, 2.0, 0.0), 8.0, 0.3, 0.2);
+        assert!(shot.sees(shot.at, 0.44).unwrap().length() < 1e-4);
+        assert!(shot.sees(shot.at + Vec3::X, 0.44).unwrap().x > 0.4);
+        assert!(shot.sees(shot.at + Vec3::Y, 0.44).unwrap().y > 0.2);
+        assert_eq!(shot.sees(shot.eye() + shot.turn() * Vec3::Z, 0.44), None);
     }
 
     #[test]

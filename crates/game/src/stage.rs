@@ -1,19 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Puts the models of a place into the world and gives them our own material.
+//! The places of the town. One is there at a time: its models get our own material, and empty nodes in
+//! them say where people stand, where things lie and where the eye looks from.
 
 use crate::{
-    camera::{Eye, PHONE},
+    args::Args,
+    camera::{Eye, PHONE, Shot},
+    frame::Scene,
     paint::{self, Colour, Glass, Paint, Paints, Shade, Sky, Water},
+    person::Cast,
+    things::Things,
+    warm::Shaders,
 };
 use bevy::{
     camera::visibility::NoFrustumCulling,
-    gltf::{Gltf, GltfMaterialName},
+    gltf::{Gltf, GltfMaterialName, GltfMesh, GltfNode},
     prelude::*,
-    world_serialization::WorldAssetRoot,
 };
+use falatide_core::content::{Who, a1};
+use std::{collections::HashMap, f32::consts::PI};
 
-/// Where the crab sits.
-const NIPPER: Vec3 = Vec3::new(0.7, 0.535, -0.13);
+/// One for every three units, in the order of the course.
+pub const PLACES: [&str; 8] = ["harbour", "cafe", "market", "house", "station", "school", "townhall", "island"];
+
+/// The place where a unit happens, by its number in [`PLACES`].
+pub fn chapter(unit: &str) -> usize {
+    let n = a1().units.iter().position(|u| u.id == unit).unwrap_or(0);
+    (n / 3).min(PLACES.len() - 1)
+}
+
+/// Who is at home in a place.
+pub fn host(place: &str) -> Who {
+    match place {
+        "cafe" => Who::Bruno,
+        "market" => Who::Teo,
+        "house" => Who::Rosa,
+        "station" => Who::Nuno,
+        "townhall" | "island" => Who::Marta,
+        _ => Who::Lia,
+    }
+}
 
 /// Which material the parts of a model get.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,28 +56,242 @@ pub struct Returns {
 }
 
 /// Small movements that never stop.
-#[derive(Component, Clone, Copy, Debug)]
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub enum Sways {
     /// Rocks on the water: height, turn, pace.
     Float(f32, f32, f32),
     /// Swings in the wind around its own Z.
     Wind(f32, f32),
+    /// Goes round, in turns for each second.
+    Turn(f32),
 }
 
 #[derive(Component, Clone, Copy)]
 pub struct Rest(pub Transform);
+
+/// Belongs to the place and goes with it.
+#[derive(Component)]
+pub struct Local;
+
+/// The crab. She is in every place when she is needed.
+#[derive(Component)]
+pub struct Nipper;
+
+/// The bell of a counter that has one.
+#[derive(Component)]
+pub struct Bell;
 
 /// Models of the place, held so that they stay.
 #[derive(Resource)]
 pub struct Models {
     pub place: Handle<Gltf>,
     pub parts: Handle<Gltf>,
-    pub person: Handle<Gltf>,
+    /// The bottle and the crab, which are not only at the harbour.
+    pub props: Handle<Gltf>,
 }
 
-/// Everything is there and the place is built.
+/// The first place is built.
 #[derive(Resource)]
 pub struct Built;
+
+/// Where the player is, and where things are there.
+#[derive(Resource, Clone, Debug)]
+pub struct Here {
+    /// The place that was asked for.
+    pub place: &'static str,
+    /// The one that is seen: the harbour stands in for a place whose files are missing.
+    pub shown: &'static str,
+    marks: HashMap<String, Transform>,
+    shots: HashMap<String, [Shot; 2]>,
+}
+
+impl Here {
+    pub fn at(place: &'static str) -> Self {
+        let mut here = Here { place, shown: place, marks: HashMap::new(), shots: HashMap::new() };
+        if place == "harbour" {
+            here.harbour();
+        }
+        here
+    }
+
+    /// Its files carry no marks, so they are here.
+    fn harbour(&mut self) {
+        let at = |x: f32, y: f32, z: f32, turn: f32| {
+            Transform::from_xyz(x, y, z).with_rotation(Quat::from_rotation_y(turn + PI)).with_scale(Vec3::ZERO)
+        };
+        let mut mark = |name: &str, at: Transform| _ = self.marks.insert(name.into(), at);
+        mark("spot-a", at(-0.45, 0.535, -0.36, 0.14));
+        mark("spot-b", at(0.42, 0.535, -0.62, -0.20));
+        mark("nipper", at(0.7, 0.535, -0.13, 0.0));
+        for i in 0..8 {
+            let (across, back) = ((i % 4) as f32 - 1.5, 1 - i / 4);
+            mark(&format!("slot-{}", i + 1), at(across * 0.42, RAFT, 1.62 - back as f32 * 0.42, 0.0));
+        }
+        mark("tray", at(0.0, RAFT, 2.10, 0.0));
+        let finds = [
+            (-1.02, 0.535, -0.42),
+            (0.20, 0.535, -0.55),
+            (0.98, 0.535, -0.62),
+            (-0.75, 0.535, -1.75),
+            (0.62, 0.535, -1.70),
+            (-1.38, 0.10, 0.85),
+            (-0.52, RAFT, 1.42),
+            (0.52, RAFT, 1.42),
+            (0.0, RAFT, 1.80),
+            (0.0, RAFT, 1.15),
+        ];
+        for (i, (x, y, z)) in finds.into_iter().enumerate() {
+            mark(&format!("find-{}", i + 1), at(x, y, z, 0.0));
+        }
+        let mut shot = |name: &str, tall: Shot, wide: Shot| _ = self.shots.insert(name.into(), [tall, wide]);
+        shot(
+            "title",
+            Shot::new(Vec3::new(0.0, 2.05, -0.6), 10.5, 0.05, 0.14),
+            Shot::new(Vec3::new(-0.9, 1.35, -0.6), 9.2, 0.10, 0.12),
+        );
+        shot(
+            "wide",
+            Shot::new(Vec3::new(0.0, 0.62, 0.35), 5.4, 0.0, 0.34),
+            Shot::new(Vec3::new(0.0, 0.70, 0.45), 6.4, 0.0, 0.34),
+        );
+        shot(
+            "talk",
+            Shot::new(Vec3::new(0.0, 0.55, -0.2), 4.6, 0.0, 0.20),
+            Shot::new(Vec3::new(0.3, 0.85, -0.2), 4.6, 0.0, 0.16),
+        );
+        shot(
+            "table",
+            Shot::new(Vec3::new(0.0, 0.42, 0.95), 4.7, 0.0, 0.46),
+            Shot::new(Vec3::new(0.0, 0.55, 0.95), 5.4, 0.0, 0.42),
+        );
+        shot(
+            "end",
+            Shot::new(Vec3::new(0.0, 1.6, -0.6), 9.8, -0.08, 0.12),
+            Shot::new(Vec3::new(0.2, 1.45, -0.6), 10.0, -0.08, 0.10),
+        );
+    }
+
+    pub fn mark(&self, name: &str) -> Option<Transform> {
+        self.marks.get(name).copied()
+    }
+
+    /// Where a person stands: the first or the second. People look along their own Z, marks against it.
+    pub fn spot(&self, second: bool) -> Transform {
+        let at = self.mark(if second { "spot-b" } else { "spot-a" }).unwrap_or_default();
+        at.with_rotation(at.rotation * Quat::from_rotation_y(PI)).with_scale(Vec3::ONE)
+    }
+
+    /// Places on the table, from 0. There are eight.
+    pub fn slot(&self, i: usize) -> Vec3 {
+        let own = self.mark(&format!("slot-{}", i + 1)).map(|m| m.translation);
+        own.unwrap_or_else(|| self.spot(false).translation + Vec3::new((i % 4) as f32 * 0.42 - 0.63, 0.8, 0.8))
+    }
+
+    pub fn tray(&self) -> Vec3 {
+        self.mark("tray").map_or_else(|| self.slot(5) + Vec3::Z * 0.4, |m| m.translation)
+    }
+
+    /// Spots all over the place, and how much larger than life things are there. 0 leaves that open.
+    pub fn finds(&self) -> Vec<(Vec3, f32)> {
+        (1..=10).filter_map(|i| self.mark(&format!("find-{i}"))).map(|m| (m.translation, m.scale.x)).collect()
+    }
+
+    /// Where the eye looks from, on an upright and on a wide screen.
+    pub fn shot(&self, name: &str) -> [Shot; 2] {
+        let other = || self.shots.get(if name == "table" { "talk" } else { "wide" });
+        self.shots.get(name).or_else(other).copied().unwrap_or([Shot::new(Vec3::Y, 7.0, 0.0, 0.2); 2])
+    }
+
+    /// Bottles need water to float in.
+    pub fn has_water(&self) -> bool {
+        self.shown == "harbour"
+    }
+
+    /// Takes the marks from the empty nodes of a file.
+    fn read(&mut self, name: &str, node: &GltfNode) {
+        let own: serde_json::Value =
+            node.extras.as_ref().and_then(|e| serde_json::from_str(&e.value).ok()).unwrap_or_default();
+        if let Some(name) = name.strip_prefix("shot-") {
+            let get = |k: &str, or: f32| own.get(k).and_then(|v| v.as_f64()).map_or(or, |v| v as f32);
+            let shot = Shot::new(node.transform.translation, get("away", 6.0), get("yaw", 0.0), get("pitch", 0.2));
+            let (name, wide) = name.strip_suffix("-wide").filter(|n| !n.is_empty()).map_or((name, false), |n| (n, true));
+            let both = self.shots.entry(name.into()).or_insert([shot; 2]);
+            both[usize::from(wide)] = shot;
+        } else if ["spot-", "slot-", "find-", "tray"].iter().any(|m| name.starts_with(m)) {
+            // How large things are there, where the light and the way to it ask for more than their own size.
+            let size = own.get("size").and_then(|v| v.as_f64()).map_or(0.0, |v| v as f32 / 0.30);
+            self.marks.insert(name.into(), node.transform.with_scale(Vec3::splat(size)));
+        }
+    }
+}
+
+/// How high things lie on the raft, which is the table of the harbour.
+pub const RAFT: f32 = 0.17;
+
+/// A way to another place, and what comes after it.
+#[derive(Resource, Debug)]
+pub struct Trip {
+    leg: Leg,
+    then: Option<Scene>,
+    to: &'static str,
+    /// Seconds in this part of the way.
+    t: f32,
+    covered: bool,
+    /// Files are missing, and the harbour stands in.
+    stand_in: bool,
+    /// Shaders as they were in the picture before, and seconds spent waiting for them.
+    shaders: usize,
+    waited: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Leg {
+    Stay,
+    /// The curtain comes up.
+    Cover,
+    /// Files arrive.
+    Fetch,
+    /// Everything is there, and the graphics card gets it.
+    Settle,
+    Uncover,
+}
+
+const COVER: f32 = 0.62;
+const UNCOVER: f32 = 0.75;
+const SETTLE: f32 = 0.35;
+/// The curtain opens then even if a shader is not ready.
+const LONGEST: f32 = 3.0;
+
+impl Trip {
+    fn new(to: &'static str) -> Self {
+        Trip { leg: Leg::Fetch, then: None, to, t: 0.0, covered: false, stand_in: false, shaders: 0, waited: 0.0 }
+    }
+
+    /// Goes to a place, and then to a scene. There is no curtain where the player already is.
+    pub fn go(&mut self, here: &Here, place: &'static str, then: Scene) {
+        if self.leg != Leg::Stay {
+            return;
+        }
+        let covered = here.place != place;
+        let leg = if covered { Leg::Cover } else { Leg::Fetch };
+        *self = Trip { leg, then: Some(then), covered, ..Trip::new(place) };
+    }
+
+    pub fn busy(&self) -> bool {
+        self.leg != Leg::Stay
+    }
+
+    /// How far the curtain is up, 0 to 1, and from there to 2 as it goes on over the top.
+    pub fn curtain(&self) -> f32 {
+        let ease = |k: f32| k * k * (3.0 - 2.0 * k);
+        match self.leg {
+            Leg::Cover => ease((self.t / COVER).min(1.0)),
+            Leg::Fetch | Leg::Settle if self.covered => 1.0,
+            Leg::Uncover => 1.0 + ease((self.t / UNCOVER).min(1.0)),
+            _ => 0.0,
+        }
+    }
+}
 
 #[derive(Component)]
 struct Dome;
@@ -62,7 +301,7 @@ pub struct StagePlugin;
 impl Plugin for StagePlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, load)
-            .add_systems(Update, (build.run_if(not(resource_exists::<Built>)), dress, grow, sway))
+            .add_systems(Update, (travel, dress, grow, sway))
             .add_systems(PostUpdate, follow.before(TransformSystems::Propagate));
     }
 }
@@ -70,13 +309,15 @@ impl Plugin for StagePlugin {
 fn load(
     mut commands: Commands,
     server: Res<AssetServer>,
+    args: Res<Args>,
     mut paints: ResMut<Assets<Paint>>,
     mut waters: ResMut<Assets<Water>>,
     mut skies: ResMut<Assets<Sky>>,
     mut glasses: ResMut<Assets<Glass>>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
-    let all = paint::make(&server, &mut paints, &mut waters, &mut skies, &mut glasses, "harbour");
+    let place = args.place.as_deref().and_then(|p| PLACES.into_iter().find(|q| *q == p)).unwrap_or(PLACES[0]);
+    let all = paint::make(&server, &mut paints, &mut waters, &mut skies, &mut glasses, place);
     let dome = Sphere::new(60.0).mesh().uv(24, 12);
     commands.spawn((
         Dome,
@@ -86,25 +327,36 @@ fn load(
         Transform::default(),
     ));
     commands.insert_resource(all);
-    commands.insert_resource(Models {
-        place: server.load("models/harbour.glb"),
-        parts: server.load("models/harbour-parts.glb"),
-        person: server.load(model("lia")),
-    });
+    commands.insert_resource(models(&server, place));
+    commands.insert_resource(Here::at(place));
+    commands.insert_resource(Trip::new(place));
 }
 
-/// The file of a person. Computers take the finer one when it is there.
-fn model(name: &str) -> String {
-    let fine = format!("models/{name}-fine.glb");
-    if !PHONE && std::path::Path::new(&crate::assets()).join(&fine).is_file() {
-        return fine;
+fn models(server: &AssetServer, place: &str) -> Models {
+    Models {
+        place: server.load(format!("models/{place}.glb")),
+        parts: server.load(format!("models/{place}-parts.glb")),
+        props: server.load("models/harbour-parts.glb"),
     }
-    format!("models/{name}.glb")
 }
 
-/// When a part comes back, and how it moves.
-fn habit(name: &str) -> (Option<f32>, Option<Sways>) {
+/// When a part comes back, and how it moves: the name, the share of colour, the way.
+type Habit = (&'static str, &'static str, Option<f32>, &'static str);
+/// From the text files of the places.
+const HABITS: &[Habit] = include!(concat!(env!("OUT_DIR"), "/habits.rs"));
+
+fn habit(place: &str, name: &str) -> (Option<f32>, Option<Sways>) {
     let part = name.split(['-', '.']).next().unwrap_or(name);
+    let own = |n: &str| HABITS.iter().find(|h| h.0 == place && h.1 == n);
+    if let Some((_, _, at, way)) = own(name).or_else(|| own(part)) {
+        let sways = match *way {
+            "float" => Some(Sways::Float(0.030, 0.05, 1.0)),
+            "wind" => Some(Sways::Wind(0.06, 1.6)),
+            "turn" => Some(Sways::Turn(0.08)),
+            _ => None,
+        };
+        return (at.filter(|a| *a > 0.0), sways);
+    }
     match part {
         "boat" => (None, Some(Sways::Float(0.030, 0.035, 0.8))),
         "crab" => (None, Some(Sways::Float(0.006, 0.05, 2.2))),
@@ -120,37 +372,113 @@ fn habit(name: &str) -> (Option<f32>, Option<Sways>) {
     }
 }
 
-fn build(
+fn travel(
     mut commands: Commands,
-    models: Res<Models>,
-    gltfs: Res<Assets<Gltf>>,
-    nodes: Res<Assets<bevy::gltf::GltfNode>>,
-    meshes: Res<Assets<bevy::gltf::GltfMesh>>,
-    paints: Res<Paints>,
+    time: Res<Time>,
     server: Res<AssetServer>,
-    mut shapes: ResMut<Assets<Mesh>>,
-    mut shades: ResMut<Assets<Shade>>,
+    mut trip: ResMut<Trip>,
+    mut here: ResMut<Here>,
+    mut models: ResMut<Models>,
+    paints: Res<Paints>,
+    mut all: ResMut<Assets<Paint>>,
+    mut next: ResMut<NextState<Scene>>,
+    built: Option<Res<Built>>,
+    gltfs: Res<Assets<Gltf>>,
+    nodes: Res<Assets<GltfNode>>,
+    meshes: Res<Assets<GltfMesh>>,
+    old: Query<Entity, With<Local>>,
+    mut cast: ResMut<Cast>,
+    (things, shaders): (Res<Things>, Res<Shaders>),
 ) {
-    let ready = |h: &Handle<Gltf>| server.is_loaded_with_dependencies(h);
-    if !ready(&models.place) || !ready(&models.parts) || !ready(&models.person) {
+    if trip.leg == Leg::Stay {
         return;
     }
+    trip.t += time.delta_secs();
+    let leg = trip.leg;
+    match leg {
+        Leg::Cover if trip.t >= COVER => {
+            old.iter().for_each(|e| commands.entity(e).despawn());
+            paint::light(&server, &mut all, &paints, trip.to);
+            *models = self::models(&server, trip.to);
+            cast.clear();
+            (trip.leg, trip.t) = (Leg::Fetch, 0.0);
+        }
+        Leg::Fetch => {
+            let failed = |h: &Handle<Gltf>| server.load_state(h).is_failed();
+            if failed(&models.place) || failed(&models.parts) {
+                warn!("the place {} is not there, the harbour stands in for it", trip.to);
+                paint::light(&server, &mut all, &paints, "harbour");
+                *models = self::models(&server, "harbour");
+                trip.stand_in = true;
+                return;
+            }
+            let ready = |h: &Handle<Gltf>| server.is_loaded_with_dependencies(h);
+            let there = ready(&models.place) && ready(&models.parts) && ready(&models.props);
+            let new = built.is_none() || trip.covered;
+            if !there || !cast.ready(&server) || !things.ready(&server) || new && !paint::lit(&server, &all, &paints) {
+                return;
+            }
+            if new {
+                *here = Here::at(if trip.stand_in { "harbour" } else { trip.to });
+                here.place = trip.to;
+                build(&mut commands, &mut here, &models, &paints, &gltfs, &nodes, &meshes);
+                cast.stand(host(trip.to));
+                (trip.leg, trip.t) = (Leg::Settle, 0.0);
+            } else {
+                trip.leg = Leg::Stay;
+                trip.then.take().into_iter().for_each(|s| next.set(s));
+            }
+        }
+        // Nothing may still be on its way to the graphics card when the curtain opens.
+        Leg::Settle if !shaders.rest(&mut trip.shaders) && trip.waited < LONGEST => {
+            trip.waited += trip.t;
+            trip.t = 0.0;
+        }
+        Leg::Settle if trip.t >= SETTLE => {
+            commands.insert_resource(Built);
+            trip.then.take().into_iter().for_each(|s| next.set(s));
+            (trip.leg, trip.t) = (if built.is_some() { Leg::Uncover } else { Leg::Stay }, 0.0);
+        }
+        Leg::Uncover if trip.t >= UNCOVER => trip.leg = Leg::Stay,
+        _ => {}
+    }
+}
+
+fn build(
+    commands: &mut Commands,
+    here: &mut Here,
+    models: &Models,
+    paints: &Paints,
+    gltfs: &Assets<Gltf>,
+    nodes: &Assets<GltfNode>,
+    meshes: &Assets<GltfMesh>,
+) {
     let (Some(place), Some(parts)) = (gltfs.get(&models.place), gltfs.get(&models.parts)) else { return };
-    let mut put = |name: &str, node: &bevy::gltf::GltfNode, kind: Kind| {
-        let mut e =
-            commands.spawn((Name::new(name.to_string()), node.transform, Rest(node.transform), Visibility::default()));
-        let (back, sways) = habit(name);
+    let mut put = |name: &str, node: &GltfNode, kind: Kind| {
+        // Things that only serve as patterns are taken from the file when they are needed.
+        if kind == Kind::Thing && ["bottle", "crate", "shell"].iter().any(|n| name.starts_with(n)) {
+            return;
+        }
+        let mut e = commands.spawn((
+            Local,
+            Name::new(name.to_string()),
+            node.transform,
+            Rest(node.transform),
+            Visibility::default(),
+        ));
+        let (back, sways) = habit(here.shown, name);
         if kind == Kind::Thing {
             back.map(|at| e.insert(Returns { at, grown: 0.0 }));
             sways.map(|s| e.insert(s));
         }
-        // Things that only serve as patterns are taken from the file when they are needed.
-        if kind == Kind::Thing && ["bottle", "crate", "shell"].iter().any(|n| name.starts_with(n)) {
-            e.despawn();
-            return;
+        match name {
+            "crab" => _ = e.insert(Nipper),
+            "bell" => _ = e.insert(Bell),
+            _ => {}
         }
-        e.with_children(|c| tree(c, node, kind, &paints, &nodes, &meshes));
+        e.with_children(|c| tree(c, node, kind, paints, nodes, meshes));
     };
+    let mut marks = Vec::new();
     for (name, h) in &place.named_nodes {
         if let Some(n) = nodes.get(h).filter(|n| n.mesh.is_some()) {
             put(name, n, Kind::Place);
@@ -159,31 +487,46 @@ fn build(
     let children: Vec<_> =
         parts.nodes.iter().filter_map(|h| nodes.get(h)).flat_map(|n| n.children.iter().map(Handle::id)).collect();
     for (name, h) in parts.named_nodes.iter().filter(|(_, h)| !children.contains(&h.id())) {
-        if let Some(n) = nodes.get(h) {
-            put(name, n, Kind::Thing);
+        match nodes.get(h) {
+            Some(n) if n.mesh.is_none() && n.children.is_empty() => marks.push((name.clone(), n)),
+            Some(n) => put(name, n, Kind::Thing),
+            None => {}
         }
     }
-    // Longer towards the right and the back, away from the sun.
-    let sheet = shapes.add(Plane3d::default().mesh().size(1.0, 1.0).build());
-    let dark = shades.add(Shade { look: Vec4::splat(0.75) });
-    for (at, wide, deep) in [(crate::person::PLACE, 0.62, 0.46), (NIPPER, 0.86, 0.50)] {
-        commands.spawn((
-            Mesh3d(sheet.clone()),
-            MeshMaterial3d(dark.clone()),
-            Transform::from_translation(at + Vec3::new(0.05, 0.022, -0.03)).with_scale(Vec3::new(wide, 1.0, deep)),
-        ));
+    marks.into_iter().for_each(|(name, n)| here.read(&name, n));
+}
+
+/// The soft shadow under something of a width and depth, a child of what stands there.
+#[derive(Resource)]
+pub struct Shadow(Handle<Mesh>, Handle<Shade>);
+
+impl FromWorld for Shadow {
+    fn from_world(world: &mut World) -> Self {
+        let sheet = Plane3d::default().mesh().size(1.0, 1.0).build();
+        let mesh = world.resource_mut::<Assets<Mesh>>().add(sheet);
+        Shadow(mesh, world.resource_mut::<Assets<Shade>>().add(Shade { look: Vec4::splat(0.75) }))
     }
-    commands.insert_resource(Built);
+}
+
+impl Shadow {
+    /// Longer towards the right and the back, away from the sun.
+    pub fn under(&self, wide: f32, deep: f32) -> impl Bundle + use<> {
+        (
+            Mesh3d(self.0.clone()),
+            MeshMaterial3d(self.1.clone()),
+            Transform::from_xyz(wide * 0.08, 0.012, -deep * 0.07).with_scale(Vec3::new(wide, 1.0, deep)),
+        )
+    }
 }
 
 /// The meshes of a node and of everything below it.
 pub fn tree(
     c: &mut ChildSpawnerCommands,
-    node: &bevy::gltf::GltfNode,
+    node: &GltfNode,
     kind: Kind,
     paints: &Paints,
-    nodes: &Assets<bevy::gltf::GltfNode>,
-    meshes: &Assets<bevy::gltf::GltfMesh>,
+    nodes: &Assets<GltfNode>,
+    meshes: &Assets<GltfMesh>,
 ) {
     for p in node.mesh.as_ref().and_then(|m| meshes.get(m)).into_iter().flat_map(|m| &m.primitives) {
         let mut e = c.spawn(Mesh3d(p.mesh.clone()));
@@ -209,10 +552,6 @@ fn dress(mut commands: Commands, paints: Option<Res<Paints>>, new: Query<Entity,
             .remove::<MeshMaterial3d<StandardMaterial>>()
             .insert((MeshMaterial3d(paints.alive.clone()), NoFrustumCulling));
     }
-}
-
-pub fn person(models: &Models, gltfs: &Assets<Gltf>) -> Option<WorldAssetRoot> {
-    gltfs.get(&models.person)?.default_scene.clone().map(WorldAssetRoot)
 }
 
 /// Things spring back into place once the colour has come far enough.
@@ -251,6 +590,7 @@ fn sway(time: Res<Time>, mut all: Query<(&Sways, &Rest, &mut Transform)>) {
                 let gust = (t * pace + own).sin() + (t * pace * 2.3 + own).sin() * 0.35;
                 place.rotation = rest.0.rotation * Quat::from_rotation_x(gust * turn);
             }
+            Sways::Turn(pace) => place.rotation = rest.0.rotation * Quat::from_rotation_z(-t * pace * PI * 2.0),
         }
     }
 }
@@ -259,6 +599,16 @@ fn follow(eye: Query<&Transform, (With<Eye>, Without<Dome>)>, mut dome: Query<&m
     if let (Ok(eye), Ok(mut dome)) = (eye.single(), dome.single_mut()) {
         dome.translation = eye.translation;
     }
+}
+
+/// The file of a person. Computers take the finer one when it is there.
+pub fn person_file(who: Who) -> String {
+    let name = format!("{who:?}").to_lowercase();
+    let fine = format!("models/{name}-fine.glb");
+    if !PHONE && std::path::Path::new(&crate::assets()).join(&fine).is_file() {
+        return fine;
+    }
+    format!("models/{name}.glb")
 }
 
 #[cfg(test)]
@@ -270,5 +620,53 @@ mod tests {
         assert!(spring(0.0).abs() < 1e-6 && spring(1.0) == 1.0);
         let most = (0..100).map(|i| spring(i as f32 / 100.0)).fold(0.0, f32::max);
         assert!((1.02..1.4).contains(&most), "{most}");
+    }
+
+    #[test]
+    fn every_unit_has_a_place() {
+        let all: Vec<usize> = a1().units.iter().map(|u| chapter(&u.id)).collect();
+        assert_eq!((all[0], all[2], all[3], all[23]), (0, 0, 1, 7));
+    }
+
+    #[test]
+    fn marks_are_read_from_empty_nodes() {
+        let node = |at: Vec3, own: &str| GltfNode {
+            index: 0,
+            name: String::new(),
+            children: vec![],
+            mesh: None,
+            skin: None,
+            transform: Transform::from_translation(at),
+            is_animation_root: false,
+            extras: Some(bevy::gltf::GltfExtras { value: own.into() }),
+        };
+        let mut here = Here::at("cafe");
+        here.read("spot-a", &node(Vec3::X, ""));
+        here.read("slot-3", &node(Vec3::Y, ""));
+        here.read("find-1", &node(Vec3::Z, r#"{"size": 0.34}"#));
+        here.read("shot-table", &node(Vec3::ONE, r#"{"away": 5, "yaw": 0.1, "pitch": 0.5}"#));
+        here.read("shot-table-wide", &node(Vec3::ONE, r#"{"away": 7.5}"#));
+        here.read("shot-wide", &node(Vec3::ONE, r#"{"away": 9}"#));
+        here.read("shot-wide-wide", &node(Vec3::ONE, r#"{"away": 11}"#));
+        assert_eq!((here.slot(2), here.finds()), (Vec3::Y, vec![(Vec3::Z, 0.34 / 0.30)]));
+        let forward = here.spot(false).rotation * Vec3::Z;
+        assert!((forward - Vec3::NEG_Z).length() < 1e-5, "a person looks where the mark points");
+        assert_eq!(here.shot("table").map(|s| s.away), [5.0, 7.5]);
+        assert_eq!(here.shot("wide").map(|s| s.away), [9.0, 11.0]);
+        assert_eq!(here.shot("end").map(|s| s.away), [9.0, 11.0], "others look from far away");
+    }
+
+    #[test]
+    fn a_curtain_only_comes_between_two_places() {
+        let here = Here::at("harbour");
+        let mut trip = Trip { leg: Leg::Stay, ..Trip::new("harbour") };
+        trip.go(&here, "harbour", Scene::Round);
+        assert!(trip.busy() && trip.curtain() == 0.0);
+        trip.leg = Leg::Stay;
+        trip.go(&here, "cafe", Scene::Round);
+        trip.t = COVER;
+        assert_eq!(trip.curtain(), 1.0);
+        trip.leg = Leg::Fetch;
+        assert_eq!(trip.curtain(), 1.0);
     }
 }

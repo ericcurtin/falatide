@@ -4,10 +4,12 @@
 use crate::{
     args::Args,
     book::{Book, now, speaks},
-    camera::{Gaze, Shot},
-    catch::{Only, Scene, big_button, paper_button, tr, whole},
+    camera::Gaze,
     download,
+    frame::{Only, Scene, big_button, life, paper_button, tr, whole},
+    paint::Colour,
     person::{Mood, Person},
+    stage::Here,
     ui::{self, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label},
     voice::Effect,
 };
@@ -102,12 +104,13 @@ fn arrival(
     windows: Query<&Window, With<PrimaryWindow>>,
     mut asking: ResMut<Asking>,
     mut gaze: ResMut<Gaze>,
+    mut colour: ResMut<Colour>,
+    here: Res<Here>,
     mut people: Query<&mut Person>,
 ) {
-    gaze.want = [
-        Shot::new(Vec3::new(0.0, 2.05, -0.6), 10.5, 0.05, 0.14),
-        Shot::new(Vec3::new(-0.9, 1.35, -0.6), 9.2, 0.10, 0.12),
-    ];
+    gaze.want = here.shot("title");
+    colour.aim(args.life.unwrap_or_else(|| life(book.save.journey(), here.place)));
+    (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
     for mut p in &mut people {
         p.act = Some("wave");
         p.mood = Mood::Glad;

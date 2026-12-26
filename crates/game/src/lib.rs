@@ -7,20 +7,31 @@ mod args;
 mod arrival;
 mod book;
 mod camera;
+mod cards;
 mod catch;
 mod clock;
+mod counter;
+mod curtain;
 mod download;
+mod festival;
+mod frame;
 mod insets;
 mod labels;
 mod leave;
+mod lookout;
 mod music;
+mod odd;
 mod paint;
 mod passes;
 mod person;
 mod stage;
+mod table;
+mod things;
+mod touch;
 mod ui;
 mod voice;
 mod warm;
+mod way;
 
 use bevy::{
     asset::AssetPlugin,
@@ -122,11 +133,26 @@ pub fn run() -> AppExit {
             voice::VoicePlugin,
             music::MusicPlugin,
             ui::UiPlugin,
-            catch::CatchPlugin,
-            arrival::ArrivalPlugin,
             download::DownloadPlugin,
             clock::ClockPlugin,
             warm::WarmPlugin,
+        ))
+        .add_plugins((
+            frame::FramePlugin,
+            things::ThingsPlugin,
+            curtain::CurtainPlugin,
+            arrival::ArrivalPlugin,
+            way::WayPlugin,
+            festival::FestivalPlugin,
+            catch::CatchPlugin,
+        ))
+        .add_plugins((
+            touch::TouchPlugin,
+            table::TablePlugin,
+            cards::CardsPlugin,
+            lookout::LookoutPlugin,
+            counter::CounterPlugin,
+            odd::OddPlugin,
         ));
     passes::few(&mut app);
     if camera::PHONE {

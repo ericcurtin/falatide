@@ -161,6 +161,11 @@ impl Colour {
         self.next = (self.next + 1) % 4;
     }
 
+    /// Heads for a share, 0 for grey to 1. At more than 1 the last corners have their colour too.
+    pub fn aim(&mut self, share: f32) {
+        self.want = if share > 1.0 { ALL } else { share * (ALL * 0.62 + 1.0) - 1.0 };
+    }
+
     /// 0 while all is grey, 1 when everything is back.
     pub fn share(&self) -> f32 {
         ((self.now + 1.0) / (ALL * 0.62)).clamp(0.0, 1.0)
@@ -211,13 +216,7 @@ pub fn make(
     place: &str,
 ) -> Paints {
     let flat = |look| Paint { wave: Vec4::ZERO, look, light: None, lamps: None };
-    // Numbers and not colours, so they are read as they are.
-    // Only the graphics card needs them, so the other memory is given back.
-    let raw = |s: &mut ImageLoaderSettings| {
-        s.is_srgb = false;
-        s.asset_usage = RenderAssetUsages::RENDER_WORLD;
-    };
-    let map = |name: &str| Some(server.load_builder().with_settings(raw).load(format!("models/{place}-{name}.png")));
+    let map = |name| light_map(server, place, name);
     Paints {
         place: paints.add(Paint { light: map("light"), lamps: map("lamps"), ..flat(Vec4::new(-1.0, 0.0, 0.0, 0.0)) }),
         things: paints.add(flat(Vec4::new(-1.0, 0.0, 0.0, 0.0))),
@@ -226,6 +225,32 @@ pub fn make(
         sky: skies.add(Sky { look: Vec4::ZERO }),
         glass: glasses.add(Glass { look: Vec4::ZERO }),
     }
+}
+
+fn light_map(server: &AssetServer, place: &str, name: &str) -> Option<Handle<Image>> {
+    // Numbers and not colours, so they are read as they are. Only the graphics card needs them, so the other
+    // memory is given back.
+    let raw = |s: &mut ImageLoaderSettings| {
+        s.is_srgb = false;
+        s.asset_usage = RenderAssetUsages::RENDER_WORLD;
+    };
+    Some(server.load_builder().with_settings(raw).load(format!("models/{place}-{name}.png")))
+}
+
+/// Gives the scenery the baked light of another place, and lets go of the one before.
+pub fn light(server: &AssetServer, paints: &mut Assets<Paint>, all: &Paints, place: &str) {
+    if let Some(mut p) = paints.get_mut(&all.place) {
+        (p.light, p.lamps) = (light_map(server, place, "light"), light_map(server, place, "lamps"));
+    }
+}
+
+/// Whether the baked light has arrived. A place without any is shown all the same.
+pub fn lit(server: &AssetServer, paints: &Assets<Paint>, all: &Paints) -> bool {
+    let there = |h: &Handle<Image>| {
+        let state = server.load_state(h);
+        state.is_loaded() || state.is_failed()
+    };
+    paints.get(&all.place).is_none_or(|p| p.light.iter().chain(&p.lamps).all(there))
 }
 
 /// Lets the colour run towards where it is heading and tells the materials, only while it moves.

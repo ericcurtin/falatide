@@ -27,6 +27,12 @@ pub enum Effect {
     /// Rises with the number of right answers in a row.
     Right(u32),
     Wrong,
+    /// Close, and one more try.
+    Near,
+    /// Something with weight comes to rest.
+    Land,
+    /// On the counter.
+    Bell,
     Splash,
     Pop,
     Bloom,
@@ -190,6 +196,9 @@ fn sound(e: Effect) -> Vec<i16> {
             mix(&[(0.0, 0.5, f, f, 0.34), (0.08, 0.6, f * 1.5, f * 1.5, 0.26)], 0.0)
         }
         Effect::Wrong => mix(&[(0.0, 0.3, 220.0, 160.0, 0.30)], 0.25),
+        Effect::Near => mix(&[(0.0, 0.16, 330.0, 330.0, 0.24), (0.13, 0.22, 294.0, 294.0, 0.24)], 0.0),
+        Effect::Land => mix(&[(0.0, 0.13, 165.0, 82.0, 0.62), (0.0, 0.05, 740.0, 520.0, 0.14)], 0.0),
+        Effect::Bell => mix(&[(0.0, 1.3, 1568.0, 1568.0, 0.30), (0.0, 0.7, 3136.0, 3136.0, 0.10)], 0.0),
         Effect::Splash => mix(&[], 0.55),
         Effect::Pop => mix(&[(0.0, 0.09, 300.0, 900.0, 0.5)], 0.05),
         Effect::Bloom => mix(&[523.0, 659.0, 784.0, 1047.0].map(|f| ((f - 523.0) / 2600.0, 1.3, f, f, 0.13)), 0.0),
@@ -214,6 +223,9 @@ pub fn file(e: Effect) -> &'static str {
         Effect::Tap => "button",
         Effect::Right(n) => WORDS[(n as usize).min(4)],
         Effect::Wrong => "wrong",
+        Effect::Near => "near",
+        Effect::Land => "land",
+        Effect::Bell => "bell",
         Effect::Splash => "bottle-splash",
         Effect::Pop => "bottle-pop",
         Effect::Bloom => "wave-of-colour",
@@ -224,7 +236,7 @@ pub fn file(e: Effect) -> &'static str {
 /// Recordings where there are some, otherwise sounds made here.
 fn prepare(mut commands: Commands, mut sources: ResMut<Assets<AudioSource>>, server: Res<AssetServer>) {
     let rising = (0..8).map(Effect::Right);
-    let rest = [Effect::Tap, Effect::Wrong, Effect::Splash, Effect::Pop, Effect::Bloom, Effect::Win];
+    let rest = [Effect::Tap, Effect::Wrong, Effect::Near, Effect::Land, Effect::Bell, Effect::Splash, Effect::Pop, Effect::Bloom, Effect::Win];
     commands.insert_resource(Effects(
         rising
             .chain(rest)
@@ -272,6 +284,9 @@ mod tests {
             Effect::Right(0),
             Effect::Right(7),
             Effect::Wrong,
+            Effect::Near,
+            Effect::Land,
+            Effect::Bell,
             Effect::Splash,
             Effect::Pop,
             Effect::Bloom,

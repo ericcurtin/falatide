@@ -52,7 +52,15 @@ struct Done {
 /// How many shaders there are and how many of them are ready, in one number that changes while they are
 /// prepared. Some that the engine asks for are never ready, so nobody can wait for all.
 #[derive(Resource, Clone, Default)]
-struct Shaders(Arc<AtomicUsize>);
+pub struct Shaders(Arc<AtomicUsize>);
+
+impl Shaders {
+    /// Whether nothing has happened to them since the last time, which is told by the number kept here.
+    pub fn rest(&self, last: &mut usize) -> bool {
+        let now = self.0.load(Relaxed);
+        std::mem::replace(last, now) == now
+    }
+}
 
 /// The mist has lifted. Before that no picture counts as late.
 #[derive(Resource)]
@@ -137,8 +145,7 @@ fn lift(
         Some([&place.light, &place.lamps].into_iter().flatten().all(|h| server.is_loaded(h)))
     });
     let there = built.is_some() && letters.is_empty() && light == Some(true);
-    let now = shaders.0.load(Relaxed);
-    let same = std::mem::replace(&mut m.shaders, now) == now;
+    let same = shaders.rest(&mut m.shaders);
     m.calm = if there && same { m.calm + time.delta_secs().min(0.1) } else { 0.0 };
     if m.calm < CALM && m.age < LONGEST && m.left == 1.0 {
         return;
@@ -168,12 +175,16 @@ fn show(
     let at = Transform::from_xyz(0.0, 0.0, -3.0).with_scale(Vec3::splat(0.001));
     commands.entity(eye).with_children(|p| {
         p.spawn((Small, Mesh3d(paper.0[0].clone()), MeshMaterial3d(paints.alive.clone()), at));
-        let bottle = gltfs.get(&models.parts).and_then(|g| g.named_nodes.get("bottle")).and_then(|h| nodes.get(h));
+        let bottle = gltfs.get(&models.props).and_then(|g| g.named_nodes.get("bottle")).and_then(|h| nodes.get(h));
         if let Some(b) = bottle {
             p.spawn((Small, at, Visibility::default()))
                 .with_children(|c| tree(c, b, Kind::Alive, &paints, &nodes, &meshes));
         }
     });
+    // The water in the large button of a round is drawn in a way of its own.
+    let water = LinearGradient::to_top(vec![ColorStop::percent(GREY, 50.0), ColorStop::percent(GREY, 50.0)]);
+    let dot = Node { position_type: PositionType::Absolute, width: px(1), height: px(1), ..default() };
+    commands.spawn((Small, BackgroundGradient(vec![water.into()]), dot, GlobalZIndex(i32::MIN + 1), Pickable::IGNORE));
 }
 
 /// Which letters come at a step, in which size, and whether they are bold.

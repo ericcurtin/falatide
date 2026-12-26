@@ -1,0 +1,553 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The way through the course: the units of a place, their stages, and what comes next. And how one gets from
+//! page to page.
+
+use crate::{
+    args::Args,
+    arrival::Asking,
+    book::{Book, now},
+    camera::Gaze,
+    frame::{Begin, Goal, GoOn, Only, Running, Scene, life, paper_button, tr},
+    leave::leave,
+    paint::Colour,
+    stage::{Here, PLACES, chapter},
+    ui::{self, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label},
+    voice::Effect,
+};
+use bevy::{input::keyboard::Key, prelude::*};
+use falatide_core::{
+    content::a1,
+    path::{Game, STAGES, Stop, open_stops, stops},
+    progress::Journey,
+    round::{Next, count_due, what_next},
+};
+
+/// Which chapter is shown, and which of its stops is unfolded.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Page {
+    chapter: usize,
+    stop: usize,
+}
+
+#[derive(Component)]
+struct Panel;
+
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+enum Choice {
+    /// Other chapters.
+    Chapter(usize),
+    /// Unfolds a stop.
+    Stop(usize),
+    Play(Goal),
+    Locked,
+}
+
+pub struct WayPlugin;
+
+impl Plugin for WayPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Page>()
+            .add_systems(OnEnter(Scene::Way), way)
+            .add_systems(Update, ((choose, fill).chain().run_if(in_state(Scene::Way)), go_on, back));
+    }
+}
+
+/// Whether a kind of round has its scenes.
+fn is_made(game: Game) -> bool {
+    use crate::frame::Exercise as E;
+    match game {
+        Game::Causeway => E::Causeway.is_made(),
+        Game::Talk => E::Talk.is_made(),
+        Game::Echo => E::Echo.is_made(),
+        Game::Letter => E::Letter.is_made(),
+        Game::Checkpoint | Game::Exam => {
+            [E::Causeway, E::Talk, E::Echo, E::Letter].into_iter().all(E::is_made)
+        }
+        _ => true,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stage {
+    Done,
+    Open,
+    Locked,
+}
+
+/// How a stage stands. One that has no scene yet blocks nothing.
+fn stands(all: &[Stop], at: usize, stage: usize, journey: &Journey) -> Stage {
+    let stop = &all[at];
+    let made = |s: usize| is_made(stop.games()[s]);
+    let reached = at < open_stops(all, journey) || (0..at).all(|i| left(all, i, journey).is_none());
+    if journey.finished(stop.id, stage) {
+        Stage::Done
+    } else if !made(stage) || !reached {
+        Stage::Locked
+    } else if stop.is_open(journey, stage) || (0..stage).all(|s| journey.finished(stop.id, s) || !made(s)) {
+        Stage::Open
+    } else {
+        Stage::Locked
+    }
+}
+
+/// The first stage of a stop that can be played and has not been.
+fn left(all: &[Stop], at: usize, journey: &Journey) -> Option<usize> {
+    let games = all[at].games();
+    (0..STAGES).find(|s| is_made(games[*s]) && !journey.finished(all[at].id, *s))
+}
+
+/// What the rules want next, or the nearest thing to it that has a scene.
+fn next(all: &[Stop], journey: &Journey, last: Option<Game>) -> Goal {
+    match what_next(all, journey, now(), last) {
+        Next::HighTide => Goal::Tide,
+        Next::Exam if is_made(Game::Exam) => Goal::Exam,
+        Next::Exam => Goal::Tide,
+        Next::Stage(from, _) => {
+            let first = (from..all.len()).find_map(|at| Some(Goal::Stage(all[at].id, left(all, at, journey)?)));
+            first.unwrap_or(Goal::Tide)
+        }
+    }
+}
+
+fn key(game: Game) -> &'static str {
+    match game {
+        Game::Catch => "game.catch",
+        Game::Lookout => "game.lookout",
+        Game::Causeway => "game.causeway",
+        Game::Counter => "game.counter",
+        Game::Odd => "game.odd",
+        Game::Talk => "game.talk",
+        Game::Echo => "game.echo",
+        Game::Letter => "game.letter",
+        Game::Checkpoint => "game.checkpoint",
+        Game::HighTide => "game.tide",
+        Game::Exam => "game.exam",
+    }
+}
+
+fn way(
+    mut commands: Commands,
+    book: Res<Book>,
+    here: Res<Here>,
+    running: Res<Running>,
+    mut page: ResMut<Page>,
+    mut gaze: ResMut<Gaze>,
+    mut colour: ResMut<Colour>,
+) {
+    gaze.want = here.shot("title");
+    colour.aim(life(book.save.journey(), here.place));
+    (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
+    let all = stops(a1(), book.direction());
+    let blank = Journey::default();
+    let goal = next(&all, book.save.journey().unwrap_or(&blank), running.last);
+    if let Goal::Stage(id, _) = goal {
+        let stop = all.iter().position(|s| s.id == id).unwrap_or(0);
+        *page = Page { chapter: chapter(id), stop };
+    }
+    commands.spawn((Only(Scene::Way), Free, crate::frame::whole(AlignItems::Stretch), Pickable::IGNORE)).with_child((
+        Panel,
+        Node::default(),
+        Fits {
+            tall: Node {
+                width: percent(100),
+                height: percent(100),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                padding: UiRect::new(px(0), px(0), px(26), px(22)),
+                ..default()
+            },
+            wide: Node {
+                width: px(400),
+                height: percent(100),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                padding: UiRect::new(px(40), px(0), px(26), px(22)),
+                ..default()
+            },
+        },
+        Pickable::IGNORE,
+    ));
+}
+
+fn fill(
+    mut commands: Commands,
+    fonts: Res<Fonts>,
+    book: Res<Book>,
+    running: Res<Running>,
+    page: Res<Page>,
+    panels: Query<(Entity, Ref<Panel>)>,
+) {
+    let Ok((e, panel)) = panels.single() else { return };
+    if !panel.is_added() && !page.is_changed() {
+        return;
+    }
+    let all = stops(a1(), book.direction());
+    let blank = Journey::default();
+    let journey = book.save.journey().unwrap_or(&blank);
+    let goal = next(&all, journey, running.last);
+    let due = count_due(&all, journey, now());
+    let first = if panel.is_added() { 0.15 } else { 0.0 };
+    let mine: Vec<usize> = (0..all.len()).filter(|i| chapter(all[*i].id) == page.chapter).collect();
+    commands.entity(e).despawn_related::<Children>().with_children(|p| {
+        let column = Node {
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            row_gap: px(11),
+            ..default()
+        };
+        p.spawn((column.clone(), Pickable::IGNORE)).with_children(|p| {
+            head(p, &fonts, tr(&book, &format!("place.{}", PLACES[page.chapter])), page.chapter, first);
+            for (n, at) in mine.iter().enumerate() {
+                let wait = first + 0.08 * n as f32;
+                stop(p, &fonts, &book, &all, *at, journey, *at == page.stop, goal, wait);
+            }
+        });
+        p.spawn((column, Pickable::IGNORE)).with_children(|p| {
+            // What the rules want next, whatever page is open.
+            let (text, small) = match goal {
+                Goal::Tide => (tr(&book, "game.tide"), String::new()),
+                Goal::Exam => (tr(&book, "game.exam"), String::new()),
+                Goal::Stage(id, stage) => {
+                    let game = all.iter().find(|s| s.id == id).map_or(Game::Catch, |s| s.games()[stage]);
+                    let n = tr(&book, "stage").replace("{n}", &(stage + 1).to_string());
+                    (tr(&book, key(game)), n.replace("{all}", &STAGES.to_string()))
+                }
+            };
+            main(p, &fonts, text, &small, first + 0.3, goal);
+            if due > 0 && goal != Goal::Tide {
+                let text = if due == 1 { tr(&book, "due.one").into() } else { tr(&book, "due").replace("{n}", &due.to_string()) };
+                p.spawn((button(PAPER, first + 0.38, 48.0), Choice::Play(Goal::Tide)))
+                    .with_child(label(text, &fonts.bold, 15.0, INK));
+            }
+        });
+    });
+}
+
+/// Something to press, as high as a finger needs it.
+fn button(colour: Color, wait: f32, high: f32) -> impl Bundle {
+    (
+        Tap::default(),
+        Moves::up(wait),
+        ui::unseen(),
+        paper_button(colour),
+        Node {
+            min_height: px(high),
+            padding: UiRect::axes(px(22), px(6)),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            border_radius: BorderRadius::all(px(high / 2.0)),
+            ..default()
+        },
+    )
+}
+
+/// The name of the place, between the ways to the places before and after it.
+fn head(p: &mut ChildSpawnerCommands, fonts: &Fonts, name: &str, at: usize, wait: f32) {
+    p.spawn((
+        Node {
+            width: px(350),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::SpaceBetween,
+            margin: UiRect::bottom(px(4)),
+            ..default()
+        },
+        Pickable::IGNORE,
+    ))
+    .with_children(|p| {
+        for back in [true, false] {
+            let to = if back { at.checked_sub(1) } else { Some(at + 1).filter(|n| *n < PLACES.len()) };
+            if !back {
+                p.spawn((
+                    label(name, &fonts.bold, 25.0, INK),
+                    Moves::up(wait),
+                    ui::unseen(),
+                    TextLayout::justify(Justify::Center),
+                    Node { max_width: px(236), ..default() },
+                ));
+            }
+            let round = Node {
+                width: px(48),
+                height: px(48),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border_radius: BorderRadius::all(px(24)),
+                ..default()
+            };
+            let Some(to) = to else {
+                p.spawn(round);
+                continue;
+            };
+            p.spawn((Choice::Chapter(to), Tap::default(), Moves::up(wait), ui::unseen(), paper_button(PAPER), round))
+                .with_child((
+                    label("\u{203a}", &fonts.bold, 25.0, INK),
+                    UiTransform::from_rotation(if back { Rot2::PI } else { Rot2::IDENTITY }),
+                ));
+        }
+    });
+}
+
+/// A unit: its name and what is done, and unfolded all of its stages.
+fn stop(
+    p: &mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    book: &Book,
+    all: &[Stop],
+    at: usize,
+    journey: &Journey,
+    open: bool,
+    goal: Goal,
+    wait: f32,
+) {
+    let stop = &all[at];
+    let title = stop.units[0].title.get(book.from());
+    let mut card = p.spawn((
+        Moves::up(wait),
+        ui::unseen(),
+        paper_button(PAPER),
+        Node {
+            width: px(350),
+            flex_direction: FlexDirection::Column,
+            padding: UiRect::axes(px(18), px(13)),
+            row_gap: px(10),
+            border_radius: BorderRadius::all(px(24)),
+            ..default()
+        },
+    ));
+    if !open {
+        card.insert((Choice::Stop(at), Tap::default()));
+    }
+    let games = stop.games();
+    card.with_children(|p| {
+        p.spawn((
+            Node { align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..default() },
+            Pickable::IGNORE,
+        ))
+        .with_children(|p| {
+            p.spawn((label(title, &fonts.bold, 18.0, INK), Node { max_width: px(214), ..default() }));
+            p.spawn((Node { column_gap: px(4), ..default() }, Pickable::IGNORE)).with_children(|p| {
+                for s in 0..STAGES {
+                    let c = if stands(all, at, s, journey) == Stage::Done { SEA } else { QUIET.with_alpha(0.22) };
+                    p.spawn((
+                        BackgroundColor(c),
+                        Node { width: px(8), height: px(8), border_radius: BorderRadius::all(px(4)), ..default() },
+                    ));
+                }
+            });
+        });
+        if !open {
+            return;
+        }
+        p.spawn((
+            Node {
+                flex_wrap: FlexWrap::Wrap,
+                justify_content: JustifyContent::SpaceBetween,
+                row_gap: px(7),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|p| {
+            for (s, game) in games.into_iter().enumerate() {
+                let here = Goal::Stage(stop.id, s);
+                let state = stands(all, at, s, journey);
+                let (back, ink) = match state {
+                    _ if here == goal => (SUN, INK),
+                    Stage::Done => (SEA, PAPER),
+                    Stage::Open => (Color::srgb(0.90, 0.93, 0.92), INK),
+                    Stage::Locked => (Color::srgb(0.955, 0.945, 0.92), QUIET.with_alpha(0.62)),
+                };
+                p.spawn((
+                    if state == Stage::Locked { Choice::Locked } else { Choice::Play(here) },
+                    Tap::default(),
+                    UiTransform::default(),
+                    BackgroundColor(back),
+                    Node {
+                        width: px(154),
+                        min_height: px(48),
+                        padding: UiRect::axes(px(8), px(4)),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        border_radius: BorderRadius::all(px(16)),
+                        ..default()
+                    },
+                ))
+                .with_child((
+                    label(tr(book, key(game)), &fonts.bold, 15.0, ink),
+                    TextLayout::justify(Justify::Center),
+                ));
+            }
+        });
+    });
+}
+
+fn main(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, small: &str, wait: f32, goal: Goal) {
+    p.spawn((button(SUN, wait, 68.0), Choice::Play(goal), GoOn)).with_children(|p| {
+        p.spawn(label(text, &fonts.bold, 21.0, INK));
+        if !small.is_empty() {
+            p.spawn(label(small, &fonts.text, 15.0, INK));
+        }
+    });
+}
+
+fn choose(
+    mut commands: Commands,
+    choices: Query<(&Tap, &Choice, Has<GoOn>)>,
+    keys: Res<ButtonInput<KeyCode>>,
+    args: Res<Args>,
+    time: Res<Time>,
+    mut page: ResMut<Page>,
+    mut effects: MessageWriter<Effect>,
+    mut waited: Local<f32>,
+) {
+    *waited += time.delta_secs();
+    if choices.is_empty() {
+        *waited = 0.0;
+    }
+    let enter = keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]) || args.auto && *waited > 3.5;
+    let turned = match page.chapter {
+        n if keys.just_pressed(KeyCode::ArrowRight) && n + 1 < PLACES.len() => Some(Choice::Chapter(n + 1)),
+        n if keys.just_pressed(KeyCode::ArrowLeft) && n > 0 => Some(Choice::Chapter(n - 1)),
+        _ => None,
+    };
+    let by_key = turned.or_else(|| choices.iter().find(|c| enter && c.2).map(|c| *c.1));
+    let Some(choice) = by_key.or_else(|| choices.iter().find(|c| c.0.hit).map(|c| *c.1)) else { return };
+    *waited = 0.0;
+    effects.write(if choice == Choice::Locked { Effect::Near } else { Effect::Tap });
+    match choice {
+        Choice::Chapter(chapter) => {
+            // The first stop of that chapter. In the contrast course a stop is a whole chapter.
+            let unit = &a1().units[chapter * 3].id;
+            *page = Page { chapter, stop: page.stop };
+            commands.queue(move |world: &mut World| {
+                let all = stops(a1(), world.resource::<Book>().direction());
+                if let Some(at) = all.iter().position(|s| s.units.iter().any(|u| u.id == *unit)) {
+                    world.resource_mut::<Page>().stop = at;
+                }
+            });
+        }
+        Choice::Stop(stop) => page.stop = stop,
+        Choice::Play(goal) => commands.trigger(Begin(goal)),
+        Choice::Locked => {}
+    }
+}
+
+/// From the title and from the end of a round to the way through the course.
+fn go_on(
+    mut commands: Commands,
+    pressed: Query<&Tap, With<GoOn>>,
+    buttons: Query<(), With<GoOn>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    args: Res<Args>,
+    time: Res<Time>,
+    book: Res<Book>,
+    at: Res<State<Scene>>,
+    mut next: ResMut<NextState<Scene>>,
+    mut effects: MessageWriter<Effect>,
+    mut exit: MessageWriter<AppExit>,
+    mut waited: Local<f32>,
+) {
+    let scene = *at.get();
+    if buttons.is_empty() || !matches!(scene, Scene::Arrival | Scene::Festival) {
+        *waited = 0.0;
+        return;
+    }
+    *waited += time.delta_secs();
+    if args.long && scene == Scene::Festival && *waited > 3.0 {
+        exit.write(AppExit::Success);
+    }
+    let auto = args.auto && *waited > if scene == Scene::Arrival { 4.0 } else { 9.0 };
+    let yes = keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]) || auto;
+    if !yes && !pressed.iter().any(|t| t.hit) {
+        return;
+    }
+    *waited = 0.0;
+    effects.write(Effect::Tap);
+    // The very first time leads straight into the water.
+    let new = book.save.journey().is_none_or(|j| j.stages.is_empty());
+    if scene == Scene::Arrival && new {
+        let all = stops(a1(), book.direction());
+        commands.trigger(Begin(self::next(&all, &Journey::default(), None)));
+    } else {
+        next.set(Scene::Way);
+    }
+}
+
+/// Escape, or Back on Android: out of a round to the way, from there to the title, and out of the game.
+fn back(
+    keys: Res<ButtonInput<Key>>,
+    at: Res<State<Scene>>,
+    mut next: ResMut<NextState<Scene>>,
+    mut book: ResMut<Book>,
+    mut running: ResMut<Running>,
+    mut asking: ResMut<Asking>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    // Android has a name for its Back button but no place on a keyboard.
+    if !(keys.just_pressed(Key::Escape) || keys.just_pressed(Key::BrowserBack)) {
+        return;
+    }
+    match at.get() {
+        Scene::Round => {
+            // What was learned so far is kept, the round is not.
+            (book.save.round, running.play) = (None, None);
+            book.keep();
+            next.set(Scene::Way);
+        }
+        Scene::Festival => next.set(Scene::Way),
+        Scene::Way => next.set(Scene::Arrival),
+        // Out of a question first.
+        _ if matches!(*asking, Asking::Settings | Asking::Plan) => *asking = Asking::Nothing,
+        _ if *asking == Asking::Learns => *asking = Asking::Speaks,
+        _ if *asking == Asking::Speaks && book.save.started => *asking = Asking::Nothing,
+        _ => leave(&mut exit),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use falatide_core::Direction;
+
+    #[test]
+    fn the_way_goes_on_past_what_has_no_scene_yet() {
+        let all = stops(a1(), Direction::DEFAULT);
+        let mut j = Journey::default();
+        assert_eq!(next(&all, &j, None), Goal::Stage("u01", 0));
+        let mut played = Vec::new();
+        for _ in 0..24 * STAGES {
+            let Goal::Stage(id, stage) = next(&all, &j, None) else { break };
+            let at = all.iter().position(|s| s.id == id).unwrap();
+            assert_eq!(stands(&all, at, stage, &j), Stage::Open, "{id} {stage}");
+            assert!(j.finish(id, stage));
+            if stage == STAGES - 1 {
+                j.passed.insert(id.into(), 90);
+            }
+            assert_eq!(stands(&all, at, stage, &j), Stage::Done);
+            played.push((at, stage));
+        }
+        assert!(played.len() >= 24 * 3 && played.is_sorted());
+        assert_eq!(played.last().unwrap().0, 23);
+    }
+
+    #[test]
+    fn later_places_are_locked() {
+        let all = stops(a1(), Direction::DEFAULT);
+        let j = Journey::default();
+        assert_eq!(stands(&all, 0, 1, &j), Stage::Locked);
+        assert_eq!(stands(&all, 5, 0, &j), Stage::Locked);
+    }
+
+    #[test]
+    fn everything_on_the_page_has_a_name() {
+        let book = Book::open(&Args { auto: true, ..default() });
+        for p in PLACES {
+            assert!(!tr(&book, &format!("place.{p}")).is_empty(), "{p}");
+        }
+        for s in stops(a1(), Direction::DEFAULT) {
+            assert!(s.games().into_iter().all(|g| !tr(&book, key(g)).is_empty()));
+        }
+    }
+}

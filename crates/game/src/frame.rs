@@ -1,0 +1,1160 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What all exercises share. A round goes from task to task: something new is shown, a question is asked,
+//! an exercise gives the answer, and everybody hears, sees and feels what became of it.
+//!
+//! An exercise is one file with one plugin. It listens to three events and sends one:
+//! - [`Asked`]: a task of its kind begins. It puts its things there, marked with [`OfTask`].
+//! - [`Give`]: sent by the exercise with what the player does.
+//! - [`Came`]: what became of the answer. After a near miss the task stays open.
+//! - [`Helped`]: the player asked for help, and this is it.
+//!
+//! Its other systems run while [`Exercise`] is its own.
+
+use crate::{
+    args::Args,
+    book::{Book, now},
+    camera::{Eye, Gaze, on_screen},
+    paint::Colour,
+    person::{Cast, Mood, Person, tall},
+    stage::{Built, Here, PLACES, Trip, chapter, host},
+    things::Things,
+    ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label, paper},
+    voice::{self, Effect, Say},
+    warm::Lifted,
+};
+use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
+use falatide_core::{
+    content::{Who, Word, a1, interface},
+    path::{self, STAGES, stops},
+    play::{Answer, Feel, Mark, Moment, Note, Outcome, Play, Slip},
+    progress::{Journey, Save},
+    rng::Rng,
+    round::{Cue, Maker, Meet, Round, Task},
+};
+use std::f32::consts::PI;
+
+#[derive(States, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Scene {
+    #[default]
+    Loading,
+    /// The grey harbour, and a girl who waves.
+    Arrival,
+    /// The units of a place and their stages.
+    Way,
+    Round,
+    /// Everything has its colour back.
+    Festival,
+}
+
+/// What is played at this moment of a round.
+#[derive(States, Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Exercise {
+    /// Something new is shown, or nothing is going on.
+    #[default]
+    None,
+    /// Bottles in the water, each with a word.
+    Catch,
+    /// Cards with words on the table, where there is no water.
+    Cards,
+    Lookout,
+    Counter,
+    Odd,
+    Causeway,
+    Talk,
+    Echo,
+    Letter,
+}
+
+impl Exercise {
+    fn of(task: &Task, water: bool) -> Self {
+        match task {
+            Task::Pick { .. } if water => Exercise::Catch,
+            Task::Pick { .. } => Exercise::Cards,
+            Task::Find { .. } => Exercise::Lookout,
+            Task::Serve { .. } => Exercise::Counter,
+            Task::Odd { .. } => Exercise::Odd,
+            Task::Build { .. } => Exercise::Causeway,
+            Task::Say { .. } => Exercise::Echo,
+            Task::Write { .. } | Task::Fill { .. } | Task::Notice { .. } => Exercise::Letter,
+        }
+    }
+
+    /// Exercises without a scene are left out of rounds until they have one.
+    pub fn is_made(self) -> bool {
+        !matches!(self, Exercise::Causeway | Exercise::Talk | Exercise::Echo | Exercise::Letter)
+    }
+}
+
+/// What a round is played for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Goal {
+    /// The stop, by its first unit, and the stage.
+    Stage(&'static str, usize),
+    Tide,
+    Exam,
+}
+
+impl Goal {
+    fn of(round: &Round) -> Self {
+        match round.at {
+            Some((stop, stage)) => Goal::Stage(stop, stage),
+            None if round.game == path::Game::Exam => Goal::Exam,
+            None => Goal::Tide,
+        }
+    }
+
+    /// Where it is played: bottles, stones and letters need the water of the harbour.
+    fn place(self, game: path::Game) -> &'static str {
+        match (self, game) {
+            (_, path::Game::Catch | path::Game::Causeway | path::Game::Letter) => PLACES[0],
+            (Goal::Stage(stop, _), _) => PLACES[chapter(stop)],
+            _ => PLACES[0],
+        }
+    }
+}
+
+/// Starts a round, at its place. One that was cut off goes on where it was.
+#[derive(Event, Clone, Copy, Debug)]
+pub struct Begin(pub Goal);
+
+/// A task begins. What it is stands in [`Running`].
+#[derive(Event, Clone, Copy, Debug)]
+pub struct Asked(pub Exercise);
+
+/// The player answers.
+#[derive(Event, Clone, Debug)]
+pub struct Give(pub Answer);
+
+/// Somebody shows a new word.
+#[derive(Event, Clone, Copy, Debug)]
+pub struct Met(pub &'static Word);
+
+/// What became of the answer.
+#[derive(Event, Clone, Debug)]
+pub struct Came {
+    pub answer: Answer,
+    pub outcome: Outcome,
+}
+
+/// Help that the player asked for.
+#[derive(Event, Clone, Debug)]
+pub struct Helped(pub Note);
+
+/// Belongs to the open scene and goes with it.
+#[derive(Component)]
+pub struct Only(pub Scene);
+
+/// Goes when the next task begins.
+#[derive(Component)]
+pub struct OfTask;
+
+/// A task as it was asked.
+#[derive(Clone, Debug)]
+pub struct Question {
+    pub task: Task,
+    /// A clip to play, and a text to show.
+    pub hear: Option<String>,
+    pub read: Option<String>,
+    /// Seconds until the time is up.
+    pub seconds: Option<f32>,
+    pub second_try: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Step {
+    /// Somebody says a new word and what it means.
+    Meet,
+    /// A page about grammar waits to be read.
+    Tip,
+    /// The things of the task come.
+    #[default]
+    Coming,
+    /// The player's turn.
+    Open,
+    /// What became of the answer is shown.
+    Told,
+}
+
+/// The round that is played.
+#[derive(Resource)]
+pub struct Running {
+    pub play: Option<Play>,
+    pub question: Option<Question>,
+    pub exercise: Exercise,
+    pub step: Step,
+    /// Seconds in the present step.
+    pub t: f32,
+    /// Seconds until the player's turn, and until the next task. An exercise may take longer.
+    pub comes: f32,
+    pub stays: f32,
+    /// Which task of the round it is.
+    pub at: usize,
+    /// Who asks, and the shape of the screen, width by height.
+    pub speaker: Who,
+    pub shape: f32,
+    /// Words met in this round.
+    pub met: Vec<&'static Word>,
+    /// The game of the round before, which the rules ask for.
+    pub last: Option<path::Game>,
+    said: bool,
+    /// The share of colour at the start of the round.
+    life: f32,
+}
+
+impl Default for Running {
+    fn default() -> Self {
+        Running {
+            play: None,
+            question: None,
+            exercise: Exercise::None,
+            step: Step::Coming,
+            t: 0.0,
+            comes: 1.2,
+            stays: 1.9,
+            at: 0,
+            speaker: Who::Lia,
+            shape: 0.44,
+            met: vec![],
+            last: None,
+            said: false,
+            life: 0.0,
+        }
+    }
+}
+
+impl Running {
+    pub fn task(&self) -> Option<&Task> {
+        self.question.as_ref().map(|q| &q.task)
+    }
+
+    /// Whether the player may act.
+    pub fn is_open(&self) -> bool {
+        self.step == Step::Open
+    }
+
+    /// How much of the time is left, 1 to 0. None without a limit.
+    pub fn left(&self) -> Option<f32> {
+        let limit = self.question.as_ref()?.seconds?;
+        Some(if self.step == Step::Open { (1.0 - self.t / limit).clamp(0.0, 1.0) } else { 1.0 })
+    }
+
+    /// A round that plays by itself makes one mistake, so that it is seen too.
+    pub fn errs(&self) -> bool {
+        self.at == 2 && self.question.as_ref().is_some_and(|q| !q.second_try)
+    }
+
+    /// Takes what the rules ask for next. False when the round is over.
+    fn open(&mut self, water: bool) -> bool {
+        (self.t, self.said, self.question, self.exercise) = (0.0, false, None, Exercise::None);
+        (self.comes, self.stays) = (1.2, 1.9);
+        let Some(play) = &self.play else { return false };
+        self.at = play.progress().0;
+        match play.now() {
+            Moment::Meet(Meet::Word { .. }) => self.step = Step::Meet,
+            Moment::Meet(Meet::Tip(_)) => self.step = Step::Tip,
+            Moment::Task(ask) => {
+                self.step = Step::Coming;
+                self.exercise = Exercise::of(ask.task, water);
+                self.question = Some(Question {
+                    task: ask.task.clone(),
+                    hear: ask.hear,
+                    read: ask.read,
+                    seconds: ask.seconds.map(|s| s as f32),
+                    second_try: ask.second_try,
+                });
+            }
+            Moment::Talk(_) => (self.step, self.exercise) = (Step::Coming, Exercise::Talk),
+            Moment::Done => return false,
+        }
+        true
+    }
+}
+
+pub struct FramePlugin;
+
+impl Plugin for FramePlugin {
+    fn build(&self, app: &mut App) {
+        app.init_state::<Scene>()
+            .init_state::<Exercise>()
+            .init_resource::<Running>()
+            .add_observer(begin)
+            .add_observer(give)
+            .add_observer(speak)
+            .add_systems(Update, start.run_if(resource_added::<Built>))
+            .add_systems(OnEnter(Scene::Round), enter)
+            .add_systems(OnExit(Scene::Round), leave)
+            .add_systems(
+                Update,
+                ((listen, run, level).chain().run_if(in_state(Scene::Round)), (bubble, dots).chain()),
+            );
+        for s in [Scene::Arrival, Scene::Way, Scene::Round, Scene::Festival] {
+            app.add_systems(OnExit(s), move |mut commands: Commands, all: Query<(Entity, &Only)>| {
+                all.iter().filter(|(_, o)| o.0 == s).for_each(|(e, _)| commands.entity(e).try_despawn());
+            });
+        }
+    }
+}
+
+pub fn tr(book: &Book, key: &str) -> &'static str {
+    interface(key, book.from()).unwrap_or_default()
+}
+
+fn start(
+    mut commands: Commands,
+    mut next: ResMut<NextState<Scene>>,
+    mut colour: ResMut<Colour>,
+    mut running: ResMut<Running>,
+    here: Res<Here>,
+    args: Res<Args>,
+) {
+    if let Some(life) = args.life {
+        colour.aim(life);
+        colour.now = colour.want;
+        if life >= 1.0 {
+            (colour.lamps, colour.dusk) = (1.0, 0.85);
+            next.set(Scene::Festival);
+            return;
+        }
+    }
+    if let Some(goal) = named(&args, here.place) {
+        running.life = args.life.unwrap_or(0.0);
+        commands.trigger(Begin(goal));
+        return;
+    }
+    next.set(if args.page.as_deref() == Some("way") { Scene::Way } else { Scene::Arrival });
+}
+
+/// The round that the command line asks for.
+fn named(args: &Args, place: &str) -> Option<Goal> {
+    let game = args.game.as_deref().map(str::to_lowercase);
+    match game.as_deref() {
+        Some("tide") => return Some(Goal::Tide),
+        Some("exam") => return Some(Goal::Exam),
+        None if args.unit.is_none() && args.stage.is_none() => return None,
+        _ => {}
+    }
+    let all = stops(a1(), falatide_core::Direction::DEFAULT);
+    let here = |id: &str| args.unit.as_deref().map_or(PLACES[chapter(id)] == place, |u| u == id);
+    let is = |g: path::Game| game.as_deref().is_none_or(|name| format!("{g:?}").to_lowercase() == name);
+    let near = all.iter().filter(|s| here(s.id)).chain(all.iter().filter(|_| args.unit.is_none()));
+    near.filter_map(|s| {
+        let games = s.games();
+        let stage = args.stage.map(|n| n.clamp(1, STAGES) - 1).or_else(|| games.iter().position(|g| is(*g)))?;
+        is(games[stage]).then_some(Goal::Stage(s.id, stage))
+    })
+    .next()
+}
+
+/// The share of its colour that a place has, from what was done there.
+pub fn life(journey: Option<&Journey>, place: &str) -> f32 {
+    let units: Vec<_> = a1().units.iter().filter(|u| PLACES[chapter(&u.id)] == place).collect();
+    let done: usize = units
+        .iter()
+        .map(|u| match journey {
+            Some(j) if j.passed.contains_key(&u.id) => STAGES,
+            Some(j) => (0..STAGES).filter(|s| j.finished(&u.id, *s)).count(),
+            None => 0,
+        })
+        .sum();
+    done as f32 / (units.len().max(1) * STAGES) as f32
+}
+
+/// Who asks in a task.
+fn asker(task: Option<&Task>, home: Who) -> Who {
+    let who = match task {
+        Some(Task::Serve { order, .. }) => Some(order.who),
+        Some(Task::Build { line, .. } | Task::Say { line }) => line.who,
+        _ => None,
+    };
+    who.filter(|w| *w != Who::You).unwrap_or(home)
+}
+
+/// A new round without the tasks that have no scene yet.
+fn made(save: &Save, goal: Goal, seed: u64, water: impl Fn(path::Game) -> bool) -> Option<Round> {
+    let direction = save.direction();
+    let all = stops(a1(), direction);
+    let blank = Journey::default();
+    let journey = save.journey().unwrap_or(&blank);
+    let mut maker =
+        Maker { course: a1(), stops: &all, direction, journey, now: now(), rng: Rng::new(seed) };
+    let mut round = match goal {
+        Goal::Stage(stop, stage) => {
+            let at = all.iter().position(|s| s.units.iter().any(|u| u.id == stop))?;
+            maker.stage(at, stage)
+        }
+        Goal::Tide => maker.high_tide(),
+        Goal::Exam => maker.exam(),
+    };
+    let water = water(round.game);
+    round.tasks.retain(|t| Exercise::of(t, water).is_made());
+    round.talk = round.talk.filter(|_| Exercise::Talk.is_made());
+    (!round.tasks.is_empty() || round.talk.is_some()).then_some(round)
+}
+
+/// The things that a round shows.
+fn needs(round: &Round) -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = Vec::new();
+    for meet in &round.meet {
+        if let Meet::Word { word, .. } = meet {
+            out.extend(word.drawn.then_some(word.id.as_str()));
+        }
+    }
+    for task in &round.tasks {
+        match task {
+            Task::Find { among, .. } => out.extend(among.iter().map(|w| w.id.as_str())),
+            Task::Odd { options, .. } => out.extend(options.iter().filter(|w| w.drawn).map(|w| w.id.as_str())),
+            Task::Serve { shelf, .. } => out.extend(shelf.iter().map(|w| w.id.as_str())),
+            _ => {}
+        }
+    }
+    out
+}
+
+fn begin(
+    on: On<Begin>,
+    mut book: ResMut<Book>,
+    mut running: ResMut<Running>,
+    mut trip: ResMut<Trip>,
+    mut things: ResMut<Things>,
+    mut cast: ResMut<Cast>,
+    here: Res<Here>,
+    args: Res<Args>,
+    server: Res<AssetServer>,
+) {
+    if trip.busy() {
+        return;
+    }
+    let goal = on.0;
+    let direction = book.direction();
+    let kept = book.save.round.take().filter(|p| p.direction() == direction && Goal::of(p.round()) == goal);
+    let place = |game| args.place.as_deref().map_or_else(|| goal.place(game), |_| here.place);
+    let new = || {
+        let seed = if args.auto { 7 } else { now().secs as u64 };
+        let mut round = made(&book.save, goal, seed, |g| place(g) == PLACES[0])?;
+        if args.long {
+            longest(&mut round, &book);
+        }
+        Some(Play::new(round, direction, &book.save.settings))
+    };
+    let Some(play) = kept.or_else(new) else {
+        warn!("nothing to play yet for {goal:?}");
+        return;
+    };
+    let to = place(play.round().game);
+    things.fetch(&server, needs(play.round()));
+    cast.fetch(&server, play.round().tasks.iter().map(|t| asker(Some(t), host(to))).chain([host(to)]));
+    let life = if args.place.is_some() { running.life } else { life(book.save.journey(), to) };
+    let last = Some(play.round().game);
+    *running = Running { play: Some(play), life, last, ..default() };
+    trip.go(&here, to, Scene::Round);
+}
+
+/// The longest texts of the course on all labels, to see whether they fit.
+fn longest(round: &mut Round, book: &Book) {
+    round.meet.clear();
+    round.tasks.clear();
+    for show in [false, true] {
+        let lang = if show { book.to() } else { book.from() };
+        let mut all: Vec<&'static Word> = a1().words().collect();
+        all.sort_by_key(|w| std::cmp::Reverse(w.text().get(lang).chars().count()));
+        for (i, four) in all.chunks(4).take(5).enumerate() {
+            let (right, word) = (i % 4, four[i % 4]);
+            let cue = Cue::Hear(word.id.clone());
+            round.tasks.push(Task::Pick { word, cue, options: four.to_vec(), right, target: show });
+        }
+    }
+}
+
+fn enter(
+    mut commands: Commands,
+    fonts: Res<Fonts>,
+    here: Res<Here>,
+    trip: Res<Trip>,
+    mut colour: ResMut<Colour>,
+    mut running: ResMut<Running>,
+    mut gaze: ResMut<Gaze>,
+) {
+    gaze.want = here.shot("wide");
+    colour.from = here.spot(false).translation + Vec3::Y * 0.6;
+    colour.aim(running.life);
+    (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
+    // Behind the curtain nobody sees it change.
+    if trip.curtain() > 0.0 {
+        (colour.now, colour.lamps, colour.dusk) = (colour.want, 0.0, 0.0);
+    }
+    running.step = Step::Coming;
+    running.exercise = Exercise::None;
+    board(&mut commands, &fonts, &running);
+}
+
+fn leave(mut next: ResMut<NextState<Exercise>>, mut commands: Commands, all: Query<Entity, With<OfTask>>) {
+    next.set(Exercise::None);
+    all.iter().for_each(|e| commands.entity(e).try_despawn());
+}
+
+/// What the buttons at the bottom of a round do.
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+enum Wish {
+    Again,
+    Slowly,
+    Help,
+}
+
+/// The large button. The water in it falls while time goes by.
+#[derive(Component)]
+struct Level;
+
+#[derive(Component)]
+struct Dot(usize);
+
+/// Holds the dots.
+#[derive(Component)]
+struct Row;
+
+/// Goes on to the next thing.
+#[derive(Component)]
+pub struct GoOn;
+
+/// Dots and buttons at the bottom, so that nothing covers the place.
+fn board(commands: &mut Commands, fonts: &Fonts, running: &Running) {
+    let count = running.play.as_ref().map_or(0, |p| p.progress().1);
+    let whole = Node {
+        width: percent(100),
+        height: percent(100),
+        flex_direction: FlexDirection::ColumnReverse,
+        align_items: AlignItems::Center,
+        ..default()
+    };
+    commands.spawn((Only(Scene::Round), Free, whole, Pickable::IGNORE)).with_children(|p| {
+        p.spawn((
+            Row,
+            Moves::up(0.2),
+            ui::unseen(),
+            paper(PAPER),
+            Node {
+                margin: UiRect::bottom(px(12)),
+                padding: UiRect::axes(px(12), px(7)),
+                column_gap: px(6),
+                max_width: px(290),
+                border_radius: BorderRadius::all(px(13)),
+                ..default()
+            },
+        ))
+        .with_children(|p| (0..count).for_each(|i| _ = p.spawn(dot(i))));
+        p.spawn((
+            Node { margin: UiRect::bottom(px(11)), column_gap: px(14), align_items: AlignItems::Center, ..default() },
+            Pickable::IGNORE,
+        ))
+        .with_children(|p| {
+            for (wish, size, colour) in [(Wish::Help, 54.0, PAPER), (Wish::Again, 72.0, SEA), (Wish::Slowly, 54.0, PAPER)]
+            {
+                let mut e = p.spawn((
+                    wish,
+                    Tap::default(),
+                    Moves::up(0.5),
+                    ui::unseen(),
+                    paper_button(colour),
+                    Node {
+                        display: Display::None,
+                        width: px(size),
+                        height: px(size),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        column_gap: px(size * 0.05),
+                        border_radius: BorderRadius::all(px(size / 2.0)),
+                        ..default()
+                    },
+                ));
+                if wish == Wish::Again {
+                    e.insert((Level, BackgroundGradient::default()));
+                }
+                e.with_children(|p| {
+                    // A little sound wave, wider apart when slow.
+                    let bars: &[f32] = match wish {
+                        Wish::Again => &[0.14, 0.30, 0.44, 0.26, 0.14],
+                        Wish::Slowly => &[0.16, 0.34, 0.16],
+                        Wish::Help => {
+                            p.spawn(label("?", &fonts.bold, 25.0, INK));
+                            &[]
+                        }
+                    };
+                    let slow = wish == Wish::Slowly;
+                    for h in bars {
+                        p.spawn((
+                            BackgroundColor(if slow { INK } else { PAPER }),
+                            Node {
+                                width: px(size * 0.065),
+                                height: px(size * h),
+                                margin: UiRect::horizontal(px(if slow { 2.0 } else { 0.0 })),
+                                border_radius: BorderRadius::all(px(4)),
+                                ..default()
+                            },
+                            Pickable::IGNORE,
+                        ));
+                    }
+                });
+            }
+        });
+    });
+}
+
+fn dot(i: usize) -> impl Bundle {
+    (
+        Dot(i),
+        BackgroundColor(QUIET.with_alpha(0.22)),
+        Node { width: px(12), height: px(12), flex_shrink: 1.0, border_radius: BorderRadius::all(px(6)), ..default() },
+    )
+}
+
+/// One dot for each task, with those that come back at the end of the row.
+fn dots(
+    mut commands: Commands,
+    running: Res<Running>,
+    rows: Query<Entity, With<Row>>,
+    mut all: Query<(&Dot, &mut BackgroundColor)>,
+) {
+    let (Some(play), Ok(row)) = (&running.play, rows.single()) else { return };
+    let results = play.results();
+    let (done, count) = play.progress();
+    for (d, mut c) in &mut all {
+        // The first tries come first in both. What came back has only been done or not.
+        let colour = match results.get(d.0) {
+            Some(r) if r.credit == Some(0) => CORAL,
+            Some(_) => SEA,
+            None if d.0 < done => SEA.with_alpha(0.6),
+            None => QUIET.with_alpha(0.22),
+        };
+        c.set_if_neq(BackgroundColor(colour));
+    }
+    let there = all.iter().count();
+    if there > 0 && there < count {
+        commands.entity(row).with_children(|p| (there..count).for_each(|i| _ = p.spawn(dot(i))));
+    }
+}
+
+pub fn paper_button(c: Color) -> impl Bundle {
+    (BackgroundColor(c), BoxShadow::new(Color::srgba(0.07, 0.09, 0.22, 0.30), px(0), px(6), px(-1), px(14)))
+}
+
+pub fn big_button(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, wait: f32) {
+    p.spawn((
+        GoOn,
+        Tap::default(),
+        Moves::up(wait),
+        ui::unseen(),
+        paper_button(SUN),
+        Node {
+            min_height: px(64),
+            padding: UiRect::axes(px(44), px(14)),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            border_radius: BorderRadius::all(px(32)),
+            ..default()
+        },
+    ))
+    .with_child(label(text, &fonts.bold, 21.0, INK));
+}
+
+/// The whole screen, with its parts at the top and at the bottom.
+pub fn whole(align_items: AlignItems) -> Node {
+    Node {
+        width: percent(100),
+        height: percent(100),
+        flex_direction: FlexDirection::Column,
+        justify_content: JustifyContent::SpaceBetween,
+        align_items,
+        ..default()
+    }
+}
+
+/// The buttons at the bottom: hear it again, slowly, or get help.
+fn listen(
+    mut commands: Commands,
+    mut running: ResMut<Running>,
+    book: Res<Book>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut buttons: Query<(&Wish, &Tap, &mut Node)>,
+    mut say: MessageWriter<Say>,
+    mut effects: MessageWriter<Effect>,
+) {
+    let open = matches!(running.step, Step::Coming | Step::Open);
+    let heard = running.question.as_ref().and_then(|q| q.hear.clone());
+    let mut wish = None;
+    for (w, tap, mut node) in &mut buttons {
+        let show = match w {
+            Wish::Again | Wish::Slowly => heard.is_some(),
+            // There is none in the exam, and nobody can help with speaking.
+            Wish::Help => !matches!(running.task(), None | Some(Task::Say { .. })) && !is_exam(&running),
+        };
+        let display = if show { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
+        }
+        if tap.hit && show {
+            wish = Some(*w);
+        }
+    }
+    // Keys for computers: R to repeat, S for slowly, H for help.
+    let by_key = [(KeyCode::KeyR, Wish::Again), (KeyCode::KeyS, Wish::Slowly), (KeyCode::KeyH, Wish::Help)];
+    let wish = wish.or_else(|| by_key.iter().find(|(k, _)| keys.just_pressed(*k)).map(|k| k.1));
+    match (wish, heard) {
+        (Some(Wish::Help), _) if open => {
+            if let Some(note) = running.play.as_mut().and_then(Play::help) {
+                effects.write(Effect::Tap);
+                let task = running.task().cloned();
+                if let Some((text, meaning)) = task.and_then(|t| in_words(&book, &note, &t)) {
+                    commands.trigger(Speak { text, meaning, ..default() });
+                }
+                commands.trigger(Helped(note));
+            }
+        }
+        (Some(w @ (Wish::Again | Wish::Slowly)), Some(id)) => {
+            say.write(Say { lang: book.to(), id, slow: w == Wish::Slowly });
+        }
+        _ => {}
+    }
+}
+
+fn is_exam(running: &Running) -> bool {
+    running.play.as_ref().is_some_and(|p| p.round().game == path::Game::Exam)
+}
+
+/// The time that is left, as water in the large button.
+fn level(running: Res<Running>, mut all: Query<&mut BackgroundGradient, With<Level>>, mut shown: Local<i32>) {
+    let left = (running.left().unwrap_or(1.0) * 72.0).round() as i32;
+    for mut g in &mut all {
+        if *shown == left && !g.0.is_empty() {
+            continue;
+        }
+        *shown = left;
+        let line = percent(left as f32 / 0.72);
+        let empty = if left < 14 { CORAL } else { Color::srgb(0.46, 0.72, 0.70) };
+        g.0 = vec![LinearGradient::to_top(vec![ColorStop::new(SEA, line), ColorStop::new(empty, line)]).into()];
+    }
+}
+
+fn run(
+    mut commands: Commands,
+    time: Res<Time>,
+    args: Res<Args>,
+    mut running: ResMut<Running>,
+    mut book: ResMut<Book>,
+    (here, trip, lifted): (Res<Here>, Res<Trip>, Option<Res<Lifted>>),
+    fonts: Res<Fonts>,
+    (mut cast, mut gaze): (ResMut<Cast>, ResMut<Gaze>),
+    (mut scene, mut exercise): (ResMut<NextState<Scene>>, ResMut<NextState<Exercise>>),
+    mut say: MessageWriter<Say>,
+    mut people: Query<&mut Person>,
+    old: Query<Entity, Or<(With<OfTask>, With<Bubble>)>>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    (pressed, keys): (Query<&Tap, With<GoOn>>, Res<ButtonInput<KeyCode>>),
+    mut began: Local<bool>,
+) {
+    let r = &mut *running;
+    // The first task waits for the mist and the curtain.
+    if r.play.is_none() || trip.busy() || lifted.is_none() {
+        *began = false;
+        return;
+    }
+    r.t += time.delta_secs();
+    let mut on = !std::mem::replace(&mut *began, true);
+    match r.step {
+        _ if on => {}
+        Step::Meet if r.t > 0.5 && !r.said => {
+            r.said = true;
+            if let Some(Moment::Meet(Meet::Word { word, .. })) = r.play.as_ref().map(Play::now) {
+                r.met.push(word);
+                say.write(Say { lang: book.to(), id: word.id.clone(), slow: true });
+                let text = word.text();
+                commands.trigger(Speak {
+                    text: text.get(book.to()).into(),
+                    meaning: text.get(book.from()).into(),
+                    ..default()
+                });
+                people.iter_mut().for_each(|mut p| (p.mood, p.speaks) = (Mood::Glad, true));
+            }
+        }
+        Step::Meet if r.t > 3.0 => {
+            let t = r.t;
+            on = r.play.as_mut().is_some_and(|p| p.next(t));
+        }
+        Step::Tip => {
+            let yes = pressed.iter().any(|t| t.hit) || keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]);
+            if yes || args.auto && r.t > 3.5 {
+                let t = r.t;
+                on = r.play.as_mut().is_some_and(|p| p.next(t));
+            }
+        }
+        Step::Coming if r.t > r.comes - 0.5 && !r.said => {
+            r.said = true;
+            ask(&mut commands, r, &book, &mut say, &mut people);
+        }
+        Step::Coming if r.t > r.comes => (r.step, r.t) = (Step::Open, 0.0),
+        Step::Open if r.left().is_some_and(|l| l <= 0.0) => commands.trigger(Give(Answer::TimeOut)),
+        Step::Told if r.t > r.stays => {
+            let t = r.t;
+            r.play.iter_mut().for_each(|p| p.spend(t));
+            on = true;
+        }
+        _ => {}
+    }
+    if !on {
+        return;
+    }
+    old.iter().for_each(|e| commands.entity(e).try_despawn());
+    if !r.open(here.has_water()) {
+        scene.set(Scene::Festival);
+        return;
+    }
+    exercise.set(r.exercise);
+    r.speaker = asker(r.task(), host(here.place));
+    r.shape = windows.single().map_or(0.44, |w| w.width() / w.height().max(1.0));
+    cast.ask(r.speaker, None);
+    people.iter_mut().for_each(|mut p| (p.look, p.mood) = (None, Mood::Calm));
+    if r.step == Step::Tip
+        && let Some(Moment::Meet(Meet::Tip(point))) = r.play.as_ref().map(Play::now)
+        && !tip(&mut commands, &fonts, &book, point)
+    {
+        // Not every point is explained to everybody.
+        r.play.as_mut().map(|p| p.next(0.0));
+        *began = false;
+        return;
+    }
+    if r.exercise != Exercise::None {
+        commands.trigger(Asked(r.exercise));
+    } else {
+        gaze.want = here.shot("talk");
+        if let Some(Moment::Meet(Meet::Word { word, .. })) = r.play.as_ref().map(Play::now) {
+            commands.trigger(Met(word));
+        }
+    }
+    // The game may be closed at any time.
+    book.save.round = r.play.clone();
+}
+
+/// Says or shows what is asked.
+fn ask(commands: &mut Commands, r: &Running, book: &Book, say: &mut MessageWriter<Say>, people: &mut Query<&mut Person>) {
+    let Some(q) = &r.question else { return };
+    if let Some(id) = q.hear.clone() {
+        // What cannot be heard is shown.
+        if !(book.save.settings.voices && voice::heard(book.to(), &id)) {
+            let text = said(&q.task).map_or(String::new(), |t| t.get(book.to()).to_string());
+            commands.trigger(Speak { text, ..default() });
+        }
+        say.write(Say { lang: book.to(), id, slow: book.save.settings.slow });
+    } else if let Some(text) = q.read.clone() {
+        commands.trigger(Speak { text, ..default() });
+    } else if let Task::Odd { .. } = q.task {
+        commands.trigger(Speak { text: tr(book, "how.odd").into(), small: true, ..default() });
+    }
+    people.iter_mut().for_each(|mut p| (p.mood, p.speaks) = (Mood::Calm, true));
+}
+
+/// The text of the clip that a task plays.
+fn said(task: &Task) -> Option<falatide_core::content::Text> {
+    match task {
+        Task::Pick { word, .. } | Task::Find { word, .. } => Some(word.text()),
+        Task::Serve { order, .. } => Some(order.text()),
+        Task::Say { line } => Some(line.text()),
+        Task::Notice { notice, .. } => Some(notice.text.clone()),
+        _ => None,
+    }
+}
+
+/// A page about how the language works. False if there is none for this player.
+fn tip(commands: &mut Commands, fonts: &Fonts, book: &Book, point: &str) -> bool {
+    let Some(note) = a1().note(point, book.direction()) else { return false };
+    let all = Node {
+        width: percent(100),
+        height: percent(100),
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        flex_direction: FlexDirection::Column,
+        row_gap: px(16),
+        ..default()
+    };
+    commands.spawn((OfTask, Free, all, GlobalZIndex(4), Pickable::IGNORE)).with_children(|p| {
+        p.spawn((
+            Moves::up(0.2),
+            ui::unseen(),
+            paper(PAPER),
+            Node {
+                width: px(340),
+                flex_direction: FlexDirection::Column,
+                padding: UiRect::axes(px(26), px(22)),
+                row_gap: px(9),
+                border_radius: BorderRadius::all(px(28)),
+                ..default()
+            },
+        ))
+        .with_children(|p| {
+            p.spawn(label(tr(book, "tip"), &fonts.bold, 15.0, SEA));
+            p.spawn(label(note.title.clone(), &fonts.bold, 25.0, INK));
+            p.spawn(label(note.text.clone(), &fonts.text, 17.0, INK));
+        });
+        big_button(p, fonts, tr(book, "go-on"), 0.9);
+    });
+    true
+}
+
+fn give(
+    on: On<Give>,
+    mut commands: Commands,
+    mut running: ResMut<Running>,
+    mut book: ResMut<Book>,
+    mut colour: ResMut<Colour>,
+    mut people: Query<&mut Person>,
+    mut effects: MessageWriter<Effect>,
+    mut say: MessageWriter<Say>,
+) {
+    let r = &mut *running;
+    if r.step != Step::Open {
+        return;
+    }
+    let (Some(play), t) = (&mut r.play, r.t) else { return };
+    let Some(outcome) = play.answer(&mut book.save, on.0.clone(), t, now()) else { return };
+    book.save.round = Some(play.clone());
+    book.keep();
+    let right = matches!(outcome.mark, Mark::Right | Mark::Noted);
+    let near = outcome.mark == Mark::Near;
+    r.t = 0.0;
+    if near {
+        // The task stays open, and the time starts anew.
+        if let Some(q) = &mut r.question {
+            q.second_try = true;
+        }
+    } else {
+        r.step = Step::Told;
+        r.stays = if right { 1.9 } else { 2.9 };
+    }
+    if right {
+        effects.write(Effect::Right(outcome.combo.saturating_sub(1)));
+        // Every word brings its share of the place back.
+        let done = play.tally().right + play.tally().half;
+        let share = done as f32 / play.progress().1.max(1) as f32;
+        let before = colour.want;
+        colour.aim(r.life + (1.0 - r.life) * share.powf(0.9));
+        colour.want = colour.want.max(before);
+    } else if outcome.mark != Mark::Skipped {
+        effects.write(if near { Effect::Near } else { Effect::Wrong });
+    }
+    for mut p in &mut people {
+        p.mood = match outcome.feel {
+            Feel::Glad => Mood::Glad,
+            Feel::Wow => Mood::Wow,
+            Feel::Calm => Mood::Calm,
+            Feel::Sorry => Mood::Sorry,
+        };
+        p.act = Some(if right { "cheer" } else { "think" });
+        p.speaks = true;
+    }
+    if let Some(id) = outcome.say.clone() {
+        say.write(Say { lang: book.to(), id, slow: false });
+    }
+    let task = r.question.as_ref().map(|q| q.task.clone());
+    let note = outcome.note.as_ref().zip(task.as_ref()).and_then(|(n, t)| in_words(&book, n, t));
+    match (&outcome.answer, note) {
+        (Some(a), note) => {
+            let (text, meaning) = (a.text.clone(), a.meaning.clone());
+            // What another word means is written on the thing itself.
+            let more = note.filter(|_| !matches!(outcome.note, Some(Note::Another(_)))).map(|n| n.0);
+            let more = more.or_else(|| a.voice.as_ref().map(|v| tr(&book, "note.voice").replace("{text}", v)));
+            r.stays += if more.is_some() { 1.6 } else { 0.0 };
+            commands.trigger(Speak { text, meaning, more, ..default() });
+        }
+        (None, Some((text, meaning))) => {
+            commands.trigger(Speak { text, meaning, small: true, more: Some(tr(&book, "try.second").into()), ..default() });
+        }
+        _ => {}
+    }
+    commands.trigger(Came { answer: on.0.clone(), outcome });
+}
+
+/// A note as the player reads it: a line, and one below it.
+pub fn in_words(book: &Book, note: &Note, task: &Task) -> Option<(String, String)> {
+    let word = |id: &str| a1().word(id).map_or(String::new(), |w| w.text().get(book.to()).to_string());
+    let say = |key: &str, name: &str, value: &str| tr(book, key).replace(&format!("{{{name}}}"), value);
+    let one = |text: String| Some((text, String::new()));
+    match note {
+        Note::Spelling => one(tr(book, "accents").into()),
+        Note::Another(id) => {
+            let meaning = a1().word(id).map_or(String::new(), |w| w.text().get(book.from()).to_string());
+            one(say("note.another", "word", &word(id)).replace("{meaning}", &meaning))
+        }
+        Note::Group(name) => one(say("note.group", "group", tr(book, &format!("group.{name}")))),
+        Note::Piece { piece, .. } => one(say("note.piece", "piece", piece)),
+        Note::Short => one(tr(book, "note.short").into()),
+        Note::Tray(slips) => one(match slips.first()? {
+            Slip::Wrong { word: id } => say("tray.wrong", "word", &word(id)),
+            Slip::Number { word: id, .. } => say("tray.number", "word", &word(id)),
+            Slip::Missing { .. } => tr(book, "tray.missing").into(),
+        }),
+        Note::Start(text) => Some((format!("{text}\u{2026}"), tr(book, "note.typo").into())),
+        Note::Order => said(task).map(|t| (t.get(book.to()).to_string(), String::new())),
+        Note::Next(_) | Note::Not(_) => None,
+    }
+}
+
+/// Puts a speech bubble at the head of a person, in place of the one before.
+#[derive(Event, Clone, Debug, Default)]
+pub struct Speak {
+    pub text: String,
+    pub meaning: String,
+    /// A line at the end, in the colour of notes.
+    pub more: Option<String>,
+    /// Said by the person at the second spot.
+    pub second: bool,
+    /// For whole sentences of the interface.
+    pub small: bool,
+}
+
+#[derive(Component)]
+pub struct Bubble {
+    second: bool,
+}
+
+fn speak(on: On<Speak>, mut commands: Commands, fonts: Res<Fonts>, old: Query<Entity, With<Bubble>>) {
+    old.iter().for_each(|e| commands.entity(e).try_despawn());
+    if on.text.is_empty() {
+        return;
+    }
+    let place = Node { position_type: PositionType::Absolute, ..default() };
+    commands
+        .spawn((
+            Only(Scene::Round),
+            Bubble { second: on.second },
+            Moves::up(0.15),
+            ui::unseen(),
+            place,
+            GlobalZIndex(3),
+            Pickable::IGNORE,
+        ))
+        .with_children(|p| {
+            p.spawn((
+                paper(PAPER),
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    padding: UiRect::axes(px(18), px(11)),
+                    max_width: px(270),
+                    row_gap: px(2),
+                    border_radius: BorderRadius { bottom_left: px(5).into(), ..BorderRadius::all(px(22)) },
+                    ..default()
+                },
+            ))
+            .with_children(|p| {
+                let long = on.text.chars().count() > 26;
+                let size = if on.small { 18.0 } else if long { 21.0 } else { 25.0 };
+                p.spawn(label(on.text.clone(), &fonts.bold, size, INK));
+                if !on.meaning.is_empty() {
+                    p.spawn(label(on.meaning.clone(), &fonts.text, 17.0, QUIET));
+                }
+                if let Some(more) = &on.more {
+                    p.spawn(label(more.clone(), &fonts.bold, 15.0, SEA));
+                }
+            });
+        });
+}
+
+/// What is said stays beside the head of who says it.
+fn bubble(
+    ui: Res<UiScale>,
+    here: Res<Here>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    eye: Query<(&Camera, &GlobalTransform), With<Eye>>,
+    people: Query<&Person>,
+    mut all: Query<(&Bubble, &mut Node, &ComputedNode)>,
+) {
+    let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
+    for (b, mut n, size) in &mut all {
+        let high = people.iter().filter(|p| p.second == b.second).map(|p| tall(p.who)).fold(0.0, f32::max).max(1.2);
+        let at = here.spot(b.second).translation;
+        let side = eye.1.right().as_vec3();
+        let Some(beside) = on_screen(at + side * 0.36 + Vec3::Y * (high - 0.09), eye, w.size()) else { continue };
+        let Some(over) = on_screen(at - side * 0.1 + Vec3::Y * (high + 0.21), eye, w.size()) else { continue };
+        let size = size.size() * size.inverse_scale_factor();
+        let edge = w.size() / ui.0 - size - 10.0;
+        // A wide one goes over the head, never in front of the face.
+        let at = if beside.x / ui.0 > edge.x { over } else { beside };
+        let at = (at / ui.0 - Vec2::new(0.0, size.y)).clamp(Vec2::splat(10.0), edge.max(Vec2::splat(10.0)));
+        (n.left, n.top) = (px(at.x), px(at.y));
+    }
+}
+
+/// From 0 to 1 and back, for what hops.
+pub fn hop(k: f32) -> f32 {
+    (k.clamp(0.0, 1.0) * PI).sin()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn book() -> Book {
+        Book::open(&Args { auto: true, ..default() })
+    }
+
+    #[test]
+    fn the_command_line_finds_a_round() {
+        let args = |game: &str, unit: Option<&str>, stage| Args {
+            game: (!game.is_empty()).then(|| game.into()),
+            unit: unit.map(String::from),
+            stage,
+            ..default()
+        };
+        assert_eq!(named(&args("", None, None), "harbour"), None);
+        assert_eq!(named(&args("counter", None, None), "cafe"), Some(Goal::Stage("u04", 3)));
+        assert_eq!(named(&args("lookout", None, None), "market"), Some(Goal::Stage("u07", 1)));
+        assert_eq!(named(&args("", Some("u05"), Some(2)), "harbour"), Some(Goal::Stage("u05", 1)));
+        assert_eq!(named(&args("exam", None, None), "harbour"), Some(Goal::Exam));
+        assert_eq!(named(&args("counter", Some("u01"), None), "harbour"), None);
+    }
+
+    #[test]
+    fn a_place_gets_its_colour_from_what_was_done() {
+        let mut j = Journey::default();
+        assert_eq!(life(Some(&j), "cafe"), 0.0);
+        j.finish("u04", 0);
+        j.passed.insert("u05".into(), 80);
+        assert_eq!(life(Some(&j), "cafe"), 9.0 / 24.0);
+        assert_eq!(life(Some(&j), "harbour"), 0.0);
+    }
+
+    #[test]
+    fn every_stage_with_scenes_is_played_to_its_end() {
+        let mut book = book();
+        for (stop, stage) in [("u01", 0), ("u01", 1), ("u04", 1), ("u04", 3), ("u05", 1), ("u01", 7)] {
+            let goal = Goal::Stage(stop, stage);
+            let round = made(&book.save, goal, 3, |_| false).unwrap();
+            assert_eq!(Goal::of(&round), goal);
+            let play = Some(Play::new(round, book.direction(), &book.save.settings));
+            let mut r = Running { play, ..default() };
+            let mut asked = 0;
+            while r.open(false) {
+                let play = r.play.as_mut().unwrap();
+                if matches!(r.step, Step::Meet | Step::Tip) {
+                    assert!(play.next(3.0));
+                    continue;
+                }
+                asked += 1;
+                assert!(r.exercise.is_made() && r.exercise != Exercise::Catch && asked < 60);
+                let wrong = play.answer(&mut book.save, Answer::Choose(0), 2.0, now());
+                if wrong.is_none() {
+                    play.answer(&mut book.save, Answer::Ready, 2.0, now()).unwrap();
+                }
+            }
+            assert!(asked > 3, "{stop} {stage}: {asked}");
+            assert!(r.play.unwrap().finish(&mut book.save, now()).is_some());
+        }
+    }
+
+    #[test]
+    fn notes_are_told_in_the_language_of_the_player() {
+        let book = book();
+        let order = &a1().unit("u05").unwrap().orders[0];
+        let task = Task::Serve { order, shelf: vec![] };
+        let told = |n: Note| in_words(&book, &n, &task).unwrap().0;
+        assert_eq!(told(Note::Tray(vec![Slip::Wrong { word: "boat".into() }])), "I did not ask for this: o barco");
+        assert!(told(Note::Order).starts_with("Tenho sede!"));
+        assert_eq!(told(Note::Group("food".into())), "The other three: food");
+    }
+}

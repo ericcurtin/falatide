@@ -2718,6 +2718,8 @@ dependencies = [
  "falatide-fetch",
  "jni 0.22.5",
  "libc",
+ "serde_json",
+ "toml",
 ]
 
 [[package]]

@@ -963,15 +963,19 @@ fn points(right: bool, half: bool) -> u32 {
     }
 }
 
-/// Each new word and tip right before the first task that needs it.
+/// Each new word and tip right before the first task that needs it. A tip that none needs waits until half of
+/// the tasks are done, so that a round begins with play and not with reading.
 fn order(round: &Round) -> Vec<Part> {
     let needs = |meet: &Meet, task: &Task| match (meet, task) {
         (Meet::Word { word, .. }, _) => task.keys().iter().any(|k| k.trim_end_matches('!') == word.id),
         (Meet::Tip(point), Task::Build { line, .. } | Task::Say { line }) => line.point.as_deref() == Some(*point),
         _ => false,
     };
-    let first = |meet: &Meet| round.tasks.iter().position(|t| needs(meet, t));
-    let place: Vec<usize> = round.meet.iter().map(|m| first(m).unwrap_or(0)).collect();
+    let place = |meet: &Meet| {
+        let late = if matches!(meet, Meet::Tip(_)) { round.tasks.len() / 2 } else { 0 };
+        round.tasks.iter().position(|t| needs(meet, t)).unwrap_or(late)
+    };
+    let place: Vec<usize> = round.meet.iter().map(place).collect();
     let mut out: Vec<Part> = Vec::new();
     for task in 0..round.tasks.len().max(1) {
         out.extend(place.iter().enumerate().filter(|(_, p)| **p == task).map(|(i, _)| Part::Meet(i)));

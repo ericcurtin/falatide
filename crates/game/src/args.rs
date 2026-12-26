@@ -17,7 +17,12 @@ Usage: falatide [options]
   --scale N       Pixels for each point, as on a phone.
   --pixels N      Millions of pixels for the world, at most.
   --long          Use the longest words, to check the labels.
-  --page NAME     Start with a page open: settings or plan.
+  --page NAME     Start with a page open: settings, plan or way.
+  --place ID      Start in a place: harbour, cafe, market, house, station, school, townhall or island.
+  --game NAME     Start with a round: catch, lookout, causeway, counter, odd, talk, echo, letter,
+                  checkpoint, tide or exam.
+  --unit uNN      Start with a round of this unit.
+  --stage N       Start with this stage of a unit, 1 to 8.
   --pace          Print the slowest frames of every scene.
   --version       Print the version.
   --help          Print this help.";
@@ -36,6 +41,10 @@ pub struct Args {
     pub pixels: Option<f32>,
     pub long: bool,
     pub page: Option<String>,
+    pub place: Option<String>,
+    pub game: Option<String>,
+    pub unit: Option<String>,
+    pub stage: Option<usize>,
     pub pace: bool,
     pub help: bool,
     pub version: bool,
@@ -90,6 +99,10 @@ impl Args {
                 "--pixels" => a.pixels = all.next().and_then(|n| n.parse().ok()),
                 "--long" => a.long = true,
                 "--page" => a.page = all.next(),
+                "--place" => a.place = all.next(),
+                "--game" => a.game = all.next(),
+                "--unit" => a.unit = all.next(),
+                "--stage" => a.stage = all.next().and_then(|n| n.parse().ok()),
                 "--pace" => a.pace = true,
                 "--help" | "-h" => a.help = true,
                 "--version" | "-V" => a.version = true,

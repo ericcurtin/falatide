@@ -2,7 +2,7 @@
 //! A grey town is silent but for wind and water. Its sounds come back with its colour, and the
 //! players of the harbour band join in one after the other.
 
-use crate::{book::Book, catch::Scene, paint::Colour, voice::Speech};
+use crate::{book::Book, frame::Scene, paint::Colour, voice::Speech};
 use bevy::{
     audio::{PlaybackMode, Volume},
     prelude::*,

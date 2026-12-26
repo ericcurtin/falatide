@@ -4,7 +4,7 @@
 use crate::{
     args::Args,
     camera::Sharp,
-    catch::Scene,
+    frame::Scene,
     paint::Colour,
     stage::Built,
     voice::{Effect, Say},

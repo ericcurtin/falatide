@@ -297,3 +297,11 @@
 "more.damaged" = { en = "The file arrived damaged and was deleted.", pt = "O ficheiro chegou danificado e foi apagado.", br = "O arquivo chegou danificado e foi apagado.", es = "El archivo ha llegado dañado y se ha borrado." }
 "more.space" = { en = "There is not enough free space. {n} MB are needed.", pt = "Não há espaço livre suficiente. São precisos {n} MB.", br = "Não há espaço livre suficiente. São necessários {n} MB.", es = "No hay suficiente espacio libre. Hacen falta {n} MB." }
 "more.disk" = { en = "The file could not be saved.", pt = "Não foi possível guardar o ficheiro.", br = "Não foi possível salvar o arquivo.", es = "No se ha podido guardar el archivo." }
+"place.harbour" = { en = "The harbour", pt = "O porto", br = "O porto", es = "El puerto" }
+"place.cafe" = { en = "Bruno's café", pt = "O café do Bruno", br = "O café do Bruno", es = "La cafetería de Bruno" }
+"place.market" = { en = "The market", pt = "O mercado", br = "O mercado", es = "El mercado" }
+"place.house" = { en = "Rosa's house", pt = "A casa da Rosa", br = "A casa da Rosa", es = "La casa de Rosa" }
+"place.station" = { en = "Station square", pt = "A praça da estação", br = "A praça da estação", es = "La plaza de la estación" }
+"place.school" = { en = "School street", pt = "A rua da escola", br = "A rua da escola", es = "La calle de la escuela" }
+"place.townhall" = { en = "The town hall", pt = "A câmara municipal", br = "A prefeitura", es = "El ayuntamiento" }
+"place.island" = { en = "The island", pt = "A ilha", br = "A ilha", es = "La isla" }
