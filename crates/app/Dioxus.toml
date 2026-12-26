@@ -1,0 +1,10 @@
+[application]
+name = "falatide"
+
+[bundle]
+identifier = "io.github.ericcurtin.falatide"
+publisher = "The Falatide authors"
+copyright = "Apache-2.0"
+
+[android]
+min_sdk = 26

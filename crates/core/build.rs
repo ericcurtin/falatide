@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Packs the course text files into one compact block, so the app starts without parsing them.
+
+#[allow(dead_code)]
+#[path = "src/course.rs"]
+mod course;
+#[allow(dead_code)]
+#[path = "src/lang.rs"]
+mod lang;
+use lang::Lang;
+
+use serde::de::DeserializeOwned;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+fn read<T: DeserializeOwned>(path: &Path) -> T {
+    let text = fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    toml::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+fn main() {
+    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    println!("cargo:rerun-if-changed={}", content.display());
+    println!("cargo:rerun-if-changed=src/course.rs");
+    println!("cargo:rerun-if-changed=src/lang.rs");
+    let level = content.join("a1");
+    let mut files: Vec<PathBuf> = fs::read_dir(level.join("units")).unwrap().map(|e| e.unwrap().path()).collect();
+    files.retain(|p| p.extension().is_some_and(|e| e == "toml"));
+    files.sort();
+    let units = files.iter().map(|p| read(p)).collect();
+    let mut tips = Vec::new();
+    for to in Lang::ALL {
+        let path = level.join("tips").join(format!("{}.toml", to.key()));
+        if path.is_file() {
+            tips.extend(read::<course::TipFile>(&path).tips.into_iter().map(|tip| (to, tip)));
+        }
+    }
+    let can_do = read::<course::CanDoFile>(&level.join("can-do.toml")).can_do;
+    let course = course::Course { units, tips, can_do };
+    let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    fs::write(out.join("a1.bin"), postcard::to_stdvec(&course).unwrap()).unwrap();
+}
