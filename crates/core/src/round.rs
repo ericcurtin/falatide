@@ -164,6 +164,35 @@ impl Maker<'_> {
         Round { game, at: Some((stop.id, stage)), meet, tasks, talk }
     }
 
+    /// Bottles only: the next few new words of the course, each heard twice, between words whose time
+    /// has come. When every word is known the weakest ones come back.
+    pub fn adrift(&mut self) -> Round {
+        const TASKS: usize = 10;
+        let new = |s: &Stop| s.words.iter().copied().filter(|w| !self.journey.knows(&w.id)).collect::<Vec<_>>();
+        let last = self.stops.len() - 1;
+        let at = self.stops.iter().position(|s| !new(s).is_empty()).unwrap_or(last);
+        let mut fresh = new(&self.stops[at]);
+        let mut old = self.due(at, if fresh.is_empty() { TASKS } else { 4 });
+        fresh.truncate((TASKS - old.len()) / 2);
+        // Few new words are left in this place: others are met again.
+        let want = TASKS - fresh.len() * 2;
+        let mut known = self.known(at);
+        known.retain(|w| !old.contains(w));
+        known.sort_by(|a, b| self.fade(a).total_cmp(&self.fade(b)));
+        old.extend(known.into_iter().take(want.saturating_sub(old.len())));
+        let meet = fresh.iter().map(|w| Meet::Word { word: w, line: self.example(&self.stops[at], w) }).collect();
+        let mut tasks = self.catch(&fresh, at);
+        for (i, word) in old.into_iter().enumerate() {
+            let mut task = self.pick(word, at, true);
+            if let Task::Pick { target, .. } = &mut task {
+                *target = i % 2 == 1;
+            }
+            let place = self.rng.below(tasks.len() + 1);
+            tasks.insert(place, task);
+        }
+        Round { game: Game::Catch, at: None, meet, tasks, talk: None }
+    }
+
     /// Items whose time has come, the most faded first, topped up with the weakest known ones.
     pub fn high_tide(&mut self) -> Round {
         let at = self.stops.len() - 1;
@@ -769,6 +798,35 @@ mod tests {
         assert!(kinds.len() >= 3, "{kinds:?}");
         let stage = with_maker(Direction::DEFAULT, &journey, 1, |m| m.stage(0, 2));
         assert!(stage.meet.iter().all(|m| matches!(m, Meet::Tip(_))), "known words are not introduced again");
+    }
+
+    #[test]
+    fn bottles_alone_bring_every_word_of_the_course() {
+        let direction = Direction::DEFAULT;
+        let mut journey = Journey::default();
+        let mut rounds = 0;
+        while journey.words() < a1().words().count() {
+            let round = with_maker(direction, &journey, rounds, |m| m.adrift());
+            assert!((8..=10).contains(&round.tasks.len()), "round {rounds}: {}", round.tasks.len());
+            assert!(!round.meet.is_empty(), "round {rounds} brings nothing new");
+            for (i, task) in round.tasks.iter().enumerate() {
+                sound(task, direction, &format!("round {rounds} task {i}"));
+                let Task::Pick { word, target, .. } = task else { panic!("{task:?}") };
+                let before = round.tasks[..i].iter().any(|t| t.keys() == task.keys());
+                assert!(journey.knows(&word.id) || before == *target, "{}: meaning first, then spelling", word.id);
+            }
+            for key in round.tasks.iter().flat_map(Task::keys) {
+                journey.learn(&key, Grade::Good, now(1));
+            }
+            rounds += 1;
+        }
+        assert!(rounds < 220, "{rounds}");
+        for direction in Direction::all() {
+            let round = with_maker(direction, &Journey::default(), 3, |m| m.adrift());
+            round.tasks.iter().for_each(|t| sound(t, direction, &direction.key()));
+        }
+        let after = with_maker(direction, &journey, 1, |m| m.adrift());
+        assert!(after.meet.is_empty() && after.tasks.len() == 10);
     }
 
     #[test]

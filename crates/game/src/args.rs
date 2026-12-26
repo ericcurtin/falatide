@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 use falatide_core::Lang;
 
+#[cfg(not(target_os = "android"))]
 const HELP: &str = "Falatide: a miniature town that teaches languages
 
 Usage: falatide [options]

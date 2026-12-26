@@ -20,7 +20,7 @@ use falatide_core::{
     path::stops,
     progress::Tally,
     rng::Rng,
-    round::{Maker, Task, grade},
+    round::{Maker, Meet, Task, grade},
 };
 use std::f32::consts::PI;
 
@@ -40,6 +40,10 @@ struct Find {
     word: &'static Word,
     options: Vec<&'static Word>,
     right: usize,
+    /// The tags show the language learned, not the meaning.
+    target: bool,
+    /// Said and explained first.
+    new: bool,
 }
 
 #[derive(Resource)]
@@ -51,10 +55,14 @@ pub struct Game {
     /// Seconds in the present step.
     t: f32,
     step: Step,
+    /// Seconds since the round began.
+    long: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Step {
+    /// Lia says a new word and what it means.
+    Meet,
     /// Bottles bob up.
     Coming,
     Open,
@@ -99,7 +107,6 @@ struct Confetti {
     left: f32,
 }
 
-const ROUNDS: usize = 10;
 const DRIFT: f32 = 11.0;
 /// Where bottles come up: across and towards the viewer.
 // One behind the other, so that long words never cover each other.
@@ -137,7 +144,7 @@ impl Plugin for CatchPlugin {
 
 fn begin(mut commands: Commands) {
     let step = Step::Coming;
-    commands.insert_resource(Game { finds: vec![], at: 0, combo: 0, tally: Tally::default(), t: 0.0, step });
+    commands.insert_resource(Game { finds: vec![], at: 0, combo: 0, tally: Tally::default(), t: 0.0, step, long: 0.0 });
 }
 
 fn start(mut next: ResMut<NextState<Scene>>, mut colour: ResMut<Colour>, args: Res<Args>) {
@@ -217,15 +224,26 @@ fn round(
         now: now(),
         rng: Rng::new(seed),
     }
-    .stage(0, 0);
+    .adrift();
+    let fresh: Vec<&str> = made
+        .meet
+        .iter()
+        .filter_map(|m| if let Meet::Word { word, .. } = m { Some(word.id.as_str()) } else { None })
+        .collect();
+    let mut met: Vec<&str> = Vec::new();
     let finds = made.tasks.into_iter().filter_map(|t| match t {
-        Task::Pick { word, options, right, .. } => Some(Find { word, options, right }),
+        Task::Pick { word, options, right, target, .. } => {
+            let new = fresh.contains(&word.id.as_str()) && !met.contains(&word.id.as_str());
+            met.push(&word.id);
+            Some(Find { word, options, right, target, new })
+        }
         _ => None,
     });
-    let finds: Vec<Find> = finds.take(ROUNDS).collect();
+    let finds: Vec<Find> = finds.collect();
     let count = finds.len();
-    (game.finds, game.at, game.combo, game.t, game.step) = (finds, 0, 0, 0.0, Step::Coming);
-    game.tally = Tally::default();
+    let first = begins(&finds, 0);
+    (game.finds, game.at, game.combo, game.t, game.step) = (finds, 0, 0, 0.0, first);
+    (game.tally, game.long) = (Tally::default(), 0.0);
 
     let bottle = gltfs.get(&models.parts).and_then(|g| g.named_nodes.get("bottle")).and_then(|h| nodes.get(h));
     for lane in 0..LANES.len() {
@@ -340,6 +358,10 @@ fn round(
         });
 }
 
+fn begins(finds: &[Find], at: usize) -> Step {
+    if finds.get(at).is_some_and(|f| f.new) { Step::Meet } else { Step::Coming }
+}
+
 /// Where a bottle floats at a moment: it comes up, then drifts towards the open sea.
 fn floats(lane: usize, own: f32, t: f32, clock: f32) -> Vec3 {
     let up = spring((t / 0.9 - lane as f32 * 0.12).clamp(0.0, 1.0));
@@ -356,6 +378,7 @@ fn bottles(
     mut all: Query<(&mut Bottle, &mut Transform)>,
 ) {
     game.t += time.delta_secs();
+    game.long += time.delta_secs();
     let clock = time.elapsed_secs();
     let t = game.t;
     for (mut b, mut place) in &mut all {
@@ -383,6 +406,7 @@ fn bottles(
                 let wait = if right { 1.6 } else { 0.15 };
                 place.translation = from - Vec3::Y * ((t - wait).max(0.0) * 1.3).min(1.2);
             }
+            Step::Meet => place.translation = floats(b.lane, b.own, 0.0, clock) - Vec3::Y,
             _ => {
                 b.taken_from = None;
                 place.scale = Vec3::ONE;
@@ -420,12 +444,12 @@ fn tags(
     let (Ok(w), Ok(eye), Some(find)) = (windows.single(), eye.single(), game.finds.get(game.at)) else { return };
     let screen = w.size();
     let (from, to) = (book.from(), book.to());
-    // The first half asks for the meaning, the second for the word itself.
-    let lang = if game.at < game.finds.len() / 2 { from } else { to };
+    let lang = if find.target { to } else { from };
     for (tag, mut node, mut seen, mut back, size, mut move_, children) in &mut tags {
         let Some((_, place)) = bottles.iter().find(|(b, _)| b.lane == tag.0) else { continue };
         let answer = tag.0 == find.right;
         let (show, colour, ink) = match game.step {
+            Step::Meet => (false, PAPER, INK),
             Step::Coming => (game.t > 0.45 + tag.0 as f32 * 0.1, PAPER, INK),
             Step::Open => (true, PAPER, INK),
             Step::Taken(lane, true) => (lane == tag.0 && game.t < 0.12, SUN, INK),
@@ -536,6 +560,9 @@ fn took(
     let (word, at) = (f.word, g.at);
     let place = bottles.iter().find(|(b, _)| b.lane == on.lane).map_or(POOL, |(_, t)| t.translation);
     colour.ring(place, 1.0);
+    if !f.new && g.finds[..at].iter().all(|o| o.word.id != word.id) {
+        g.tally.reviewed += 1;
+    }
     let seen = book.save.journey().and_then(|j| j.cards.get(&word.id)).map_or(0, |c| c.seen);
     let mark: Grade = grade(on.right, false, false, seen);
     book.save.journey_mut().learn(&word.id, mark, now());
@@ -622,21 +649,36 @@ fn bubble(
 fn play(
     mut commands: Commands,
     mut game: ResMut<Game>,
-    book: Res<Book>,
+    mut book: ResMut<Book>,
     mut say: MessageWriter<Say>,
     mut next: ResMut<NextState<Scene>>,
     mut people: Query<&mut Person>,
     old: Query<Entity, With<Bubble>>,
     mut effects: MessageWriter<Effect>,
     fonts: Res<Fonts>,
-    mut said: Local<Option<usize>>,
+    mut said: Local<Option<(usize, bool)>>,
 ) {
     let g = &mut *game;
     let Some(f) = g.finds.get(g.at) else { return };
     match g.step {
+        Step::Meet => {
+            if g.t > 0.5 && *said != Some((g.at, true)) {
+                *said = Some((g.at, true));
+                g.tally.met += 1;
+                say.write(Say { lang: book.to(), id: f.word.id.clone(), slow: true });
+                let text = f.word.text();
+                speech_bubble(&mut commands, &fonts, text.get(book.to()), text.get(book.from()), Scene::Round);
+                people.iter_mut().for_each(|mut p| (p.mood, p.speaks) = (Mood::Glad, true));
+            }
+            if g.t > 3.0 {
+                old.iter().for_each(|e| commands.entity(e).despawn());
+                (g.step, g.t) = (Step::Coming, 0.0);
+            }
+        }
         Step::Coming => {
-            if g.t > 0.7 && *said != Some(g.at) {
-                *said = Some(g.at);
+            if g.t > 0.7 && *said != Some((g.at, false)) {
+                *said = Some((g.at, false));
+                g.tally.heard += 1;
                 say.write(Say { lang: book.to(), id: f.word.id.clone(), slow: false });
                 // A word that cannot be heard is shown.
                 if !voice::heard(book.to()) {
@@ -654,6 +696,8 @@ fn play(
         Step::Open if g.t > DRIFT => {
             (g.step, g.t, g.combo) = (Step::Gone, 0.0, 0);
             g.tally.wrong += 1;
+            let id = f.word.id.clone();
+            book.save.journey_mut().learn(&id, Grade::Again, now());
             effects.write(Effect::Wrong);
             people.iter_mut().for_each(|mut p| p.mood = Mood::Wow);
         }
@@ -663,7 +707,7 @@ fn play(
         _ => {
             old.iter().for_each(|e| commands.entity(e).despawn());
             g.at += 1;
-            (g.step, g.t) = (Step::Coming, 0.0);
+            (g.step, g.t) = (begins(&g.finds, g.at), 0.0);
             if g.at >= g.finds.len() {
                 *said = None;
                 next.set(Scene::Festival);
@@ -695,11 +739,10 @@ fn festival(
     for mut p in &mut people {
         (p.mood, p.act) = (Mood::Glad, Some("cheer"));
     }
-    let tally = game.tally.clone();
+    let tally = Tally { seconds: game.long as u32, ..game.tally.clone() };
     if tally.right + tally.wrong > 0 {
-        let first = book.save.journey_mut().finish(&a1().units[0].id, 0);
         book.save.started = true;
-        book.save.finish_round(&tally, first, now());
+        book.save.finish_round(&tally, false, now());
         book.keep();
     }
     let colours = [CORAL, SUN, SEA, PAPER].map(|c| {
@@ -753,12 +796,17 @@ fn festival(
                 },
             ))
             .with_children(|p| {
-                let unit = &a1().units[0];
+                // The words that came back, or the start of the story.
+                let met: Vec<&'static Word> = game.finds.iter().filter(|f| f.new).map(|f| f.word).collect();
+                let unit = a1().units.iter().rev().find(|u| u.words.iter().any(|w| met.contains(&w)));
+                let unit = unit.unwrap_or(&a1().units[0]);
                 p.spawn(label(unit.title.get(book.from()), &fonts.bold, 27.0, INK));
-                p.spawn((
-                    label(unit.story.get(book.from()), &fonts.text, 17.0, QUIET),
-                    TextLayout::justify(Justify::Center),
-                ));
+                let text = if met.is_empty() {
+                    unit.story.get(book.from()).to_string()
+                } else {
+                    met.iter().map(|w| w.text().get(book.to()).to_string()).collect::<Vec<_>>().join("  \u{b7}  ")
+                };
+                p.spawn((label(text, &fonts.text, 17.0, QUIET), TextLayout::justify(Justify::Center)));
                 if tally.right + tally.wrong > 0 {
                     p.spawn((
                         Text::new(format!("{} / {}", tally.right, tally.right + tally.wrong)),
