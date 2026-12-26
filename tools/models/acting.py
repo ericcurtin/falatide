@@ -27,7 +27,7 @@ class Actor:
             lift=np.array([0.012, -0.007, 0.0]), hips=np.array([3.0, -4, 2.5]), spine=np.array([-4.0, 2, -3.0]), chest=np.array([1.0, 2, -1.5]),
             neck=np.array([1.0, 0, 1.0]), head=np.array([-2.0, 1, 4.0]),
             shrug_l=0.0, shrug_r=0.0,
-            hand_l=np.array([0.184, 0.434, 0.030]), hand_r=np.array([-0.166, 0.428, 0.040]),
+            hand_l=np.array([0.212, 0.442, 0.040]), hand_r=np.array([-0.166, 0.428, 0.040]),
             pole_l=np.array([0.5, 0, -1.0]), pole_r=np.array([-0.5, 0, -1.0]),
             finger_l=np.array([0.12, -1, 0.14]), palm_l=np.array([-1.0, -0.12, 0.0]),
             finger_r=np.array([-0.10, -1, 0.22]), palm_r=np.array([1.0, -0.1, -0.25]),
@@ -405,7 +405,7 @@ def walk(a):
         for q, s, shift, much in (('_l', 1, 0.0, 0.45 if a.prop else 1.0), ('_r', -1, 0.5, 1.0)):
             swing = -math.cos(2 * math.pi * (u + shift - 0.04)) * much
             lag = -math.cos(2 * math.pi * (u + shift - 0.13)) * much
-            v['hand' + q] = np.array([s * (0.180 - 0.012 * swing), 0.442 + 0.030 * max(swing, 0) + 0.012 * max(-swing, 0), 0.026 + 0.105 * swing])
+            v['hand' + q] = np.array([s * ((0.212 if a.prop and s > 0 else 0.180) - 0.012 * swing), 0.442 + 0.030 * max(swing, 0) + 0.012 * max(-swing, 0), 0.026 + 0.105 * swing])
             v['finger' + q] = np.array([s * 0.10, -1, 0.18 + 0.55 * lag])
         return v
     return a.film(STEP, script, True)

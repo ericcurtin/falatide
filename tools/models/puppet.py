@@ -158,19 +158,28 @@ def curve(points, t):
 class Clay:
     """Triangles with paint, weights and morph targets, put together from many pieces."""
 
-    def __init__(self, morphs=()):
+    def __init__(self, morphs=(), smooth=1):
         self.morphs = list(morphs)
         self.pos, self.tri, self.col, self.kind, self.bone, self.group = [], [], [], [], [], []
-        self.fixed, self.label = [], []
+        self.fixed, self.label, self.glow, self.bias = [], [], [], []
+        # How far from the skin light is measured. Pieces of one skin that lie in each other need more.
+        self.off = 0.0025
         self.part = 'all'
+        # Bends the points of a piece from the drawing to the person.
+        self.space = None
+        # How often each face of a grid is divided along rounded lines, and where not.
+        self.smooth, self.plain, self.coarse = smooth, (), ()
         self.delta = {m: [] for m in self.morphs}
         self.count = 0
         self.pieces = 0
 
-    def add(self, pos, tri, col, bone, kind=CLAY, morph=None, facing=None, ao=None):
+    def add(self, pos, tri, col, bone, kind=CLAY, morph=None, facing=None, ao=None, glow=0.0):
         """`bone` is a name or a dict of names to weights, one for each point. `morph` maps names to points.
         `facing` is the side an open sheet is seen from. A fixed `ao` also keeps the piece from being thinned out."""
         pos = np.asarray(pos, float).reshape(-1, 3)
+        morph = {k: np.asarray(v, float).reshape(-1, 3) for k, v in (morph or {}).items()}
+        if self.space is not None:
+            pos, morph = self.space(pos), {k: self.space(v) for k, v in morph.items()}
         tri = np.asarray(tri, int).reshape(-1, 3)
         n = len(pos)
         a, b, c = (pos[tri[:, k]] - pos.mean(0) for k in range(3))
@@ -181,20 +190,30 @@ class Clay:
         self.pos.append(pos)
         self.tri.append(tri + self.count)
         self.col.append(np.broadcast_to(np.asarray(col, float).reshape(-1, 3), (n, 3)).copy())
+        self.glow.append(np.full(n, float(glow)))
+        self.bias.append(np.full(n, self.off))
         self.kind.append(np.broadcast_to(np.asarray(kind, float), (n,)).copy())
         bone = {bone: 1.0} if isinstance(bone, str) else bone
         self.bone.append({k: np.broadcast_to(np.asarray(v, float).reshape(-1), (n,)).copy() for k, v in bone.items()})
         self.group.append(np.full(n, self.pieces))
         for m in self.morphs:
-            moved = (morph or {}).get(m)
-            self.delta[m].append(np.zeros((n, 3)) if moved is None else np.asarray(moved, float).reshape(-1, 3) - pos)
+            moved = morph.get(m)
+            self.delta[m].append(np.zeros((n, 3)) if moved is None else moved - pos)
         self.label.append(self.part)
         self.count += n
         self.pieces += 1
 
-    def grid(self, pos, col, bone, kind=CLAY, morph=None, round_u=True, keep=None, facing=None, ao=None):
+    def grid(self, pos, col, bone, kind=CLAY, morph=None, round_u=True, keep=None, facing=None, ao=None, glow=0.0):
         """Rows of points. With `round_u` each row is a closed ring. `keep` says which rows of faces stay."""
         pos = np.asarray(pos, float)
+        if self.smooth > 1 and self.part not in self.plain:
+            space, self.space = self.space, None
+            if space is not None:
+                pos, morph = space(pos), {k: space(np.asarray(v, float).reshape(pos.shape)) for k, v in (morph or {}).items()}
+            smooth, self.smooth = self.smooth, 1
+            self.grid(*rounded(smooth, 1 if self.part in self.coarse else smooth, pos, col, bone, kind, morph, round_u), round_u, keep, facing, ao, glow)
+            self.space, self.smooth = space, smooth
+            return
         rows, cols = pos.shape[:2]
         tri = []
         for r in range(rows - 1):
@@ -210,7 +229,7 @@ class Clay:
             v = np.asarray(v, float)
             return np.broadcast_to(v, (rows, cols, k)) if k else np.broadcast_to(v, (rows, cols))
         bone = bone if isinstance(bone, str) else {k: flat(v, 0) for k, v in bone.items()}
-        self.add(pos, tri, flat(col, 3), bone, flat(kind, 0).reshape(-1), morph, facing, ao)
+        self.add(pos, tri, flat(col, 3), bone, flat(kind, 0).reshape(-1), morph, facing, ao, glow)
 
     # Turning the pieces into arrays
 
@@ -239,12 +258,18 @@ class Clay:
         longest = np.max([np.linalg.norm(a - b, axis=1), np.linalg.norm(b - c, axis=1), np.linalg.norm(c - a, axis=1)], axis=0)
         tri = tri[area > longest * 1e-5]
         nor = normals(pos, tri, group)
+        if self.smooth > 1:
+            # Thumbs have been here: small dents in the clay.
+            soft_ = np.isnan(np.concatenate(self.fixed)) & (np.concatenate(self.kind) < 0.1)
+            pos = pos + nor * (soft_ * (0.0008 * noise(pos, 36, 77) + 0.0004 * noise(pos, 85, 78)))[:, None]
+            nor = normals(pos, tri, group)
         col = np.vstack(self.col)
         joints, weights = self.weights(bones)
-        ao = openness(pos, nor, tri, rays, reach)
+        off = np.concatenate(self.bias)[:, None]
+        ao = openness(pos, nor, tri, rays, reach, off)
         if shape is not None:
             bent = shape(pos, joints, weights)
-            ao = 0.3 * ao + 0.7 * openness(bent, normals(bent, tri, group), tri, rays, reach)
+            ao = 0.3 * ao + 0.7 * openness(bent, normals(bent, tri, group), tri, rays, reach, off)
         fixed = np.concatenate(self.fixed)
         ao = np.where(np.isnan(fixed), ao, fixed)
         if poses:
@@ -259,7 +284,7 @@ class Clay:
         used = np.unique(tri)
         new = np.full(len(pos), -1)
         new[used] = np.arange(len(used))
-        return dict(pos=pos[used], nor=nor[used], col=col[used], ao=ao[used], kind=np.concatenate(self.kind)[used],
+        return dict(pos=pos[used], nor=nor[used], col=col[used], ao=ao[used], kind=np.concatenate(self.kind)[used], glow=np.concatenate(self.glow)[used],
                     joints=joints[used], weights=weights[used], tri=new[tri],
                     morph={k: (a[used], b[used]) for k, (a, b) in morph.items()})
 
@@ -279,6 +304,89 @@ def many(job, items, workers=8):
         return pool.map(_call, items, 1)
 
 
+def _spline(p, knots, times, before=None, after=None):
+    """Smooth lines through rows of points. `before` and `after` are rows past the ends, if there are any."""
+    h = np.diff(knots)
+    d = np.diff(p, axis=0) / h.reshape((-1,) + (1,) * (p.ndim - 1))
+    m = np.empty_like(p)
+    if len(p) > 2:
+        w = (h[1:] / (h[:-1] + h[1:])).reshape((-1,) + (1,) * (p.ndim - 1))
+        m[1:-1] = d[:-1] * w + d[1:] * (1 - w)
+    m[0], m[-1] = d[0], d[-1]
+    if before is not None:
+        m[0] = (p[1] - before) / (2 * h[0])
+    if after is not None:
+        m[-1] = (after - p[-2]) / (2 * h[-1])
+    i = np.clip(np.searchsorted(knots, times, 'right') - 1, 0, len(h) - 1)
+    shape = (-1,) + (1,) * (p.ndim - 1)
+    f, g = ((times - knots[i]) / h[i]).reshape(shape), h[i].reshape(shape)
+    return (p[i] * (2 * f ** 3 - 3 * f ** 2 + 1) + m[i] * g * (f ** 3 - 2 * f ** 2 + f)
+            + p[i + 1] * (3 * f ** 2 - 2 * f ** 3) + m[i + 1] * g * (f ** 3 - f ** 2))
+
+
+def rounded(times, down, pos, col, bone, kind, morph, round_u):
+    """A grid with more rows and columns on rounded lines through the old ones. Rows that lie on each other
+    part two colours and stay sharp."""
+    rows, cols = pos.shape[:2]
+    col = np.broadcast_to(np.asarray(col, float), (rows, cols, 3))
+    names = [] if isinstance(bone, str) else list(bone)
+    rest = np.stack([np.broadcast_to(np.asarray(v, float), (rows, cols)) for v in [kind] + [bone[k] for k in names]], -1)
+    flat = np.concatenate([col, rest], -1)
+    # Rows
+    gap = np.linalg.norm(np.diff(pos, axis=0), axis=-1).mean(1)
+    first = np.flatnonzero(np.append(True, gap > 2e-5))
+    last = np.append(first[1:] - 1, rows - 1)
+    p = pos[first]
+    wide = np.linalg.norm(np.diff(p, axis=0), axis=-1).mean(1)
+    knots = np.append(0, np.cumsum(np.sqrt(np.maximum(wide, 1e-6))))
+    parts = np.where(wide < 0.0035, 1, np.where((wide > 0.060) & (down > 1), down + 1, down))
+    at, paint_ = [], []
+    for i in range(len(first)):
+        at.append(knots[i])
+        paint_.append(flat[first[i]])
+        if first[i] != last[i] and i < len(first):
+            at.append(knots[i])
+            paint_.append(flat[last[i]])
+        if i < len(first) - 1:
+            for j in range(1, parts[i]):
+                f = j / parts[i]
+                at.append(mix(knots[i], knots[i + 1], f))
+                paint_.append(flat[last[i]] * (1 - f) + flat[first[i + 1]] * f)
+    at, paint_ = np.array(at), np.array(paint_)
+    point = [round_u and np.ptp(p[k], axis=0).max() < 1e-5 for k in (0, -1)]
+    ring = len(p) > 3 and np.linalg.norm(p[0] - p[-1], axis=-1).max() < 1e-4
+
+    def along(q):
+        q = q[first]
+        turned = lambda r: np.roll(r, cols // 2, 0) if cols % 2 == 0 else (np.roll(r, cols // 2, 0) + np.roll(r, cols // 2 + 1, 0)) / 2
+        before = q[-2] if ring else turned(q[1]) if point[0] else None
+        after = q[1] if ring else turned(q[-2]) if point[1] else None
+        return _spline(q, knots, at, before, after)
+
+    # Columns
+    n = cols + 1 if round_u else cols
+    span = np.linalg.norm(np.diff(np.concatenate([pos, pos[:, :1]], 1) if round_u else pos, axis=1), axis=-1).mean(0)
+    line = np.append(0, np.cumsum(np.sqrt(np.maximum(span, 1e-6))))
+    step = np.where(span < (0.0008 if round_u else 0.0035), 1, times)
+    side = np.concatenate([line[i] + (line[i + 1] - line[i]) * np.arange(step[i]) / step[i] for i in range(n - 1)] + ([] if round_u else [line[-1:]]))
+
+    def across(q, smooth=True):
+        q = np.swapaxes(q, 0, 1)
+        if round_u:
+            q = np.concatenate([q, q[:1]])
+        if smooth:
+            out = _spline(q, line, side, q[-2] if round_u else None, q[1] if round_u else None)
+        else:
+            i = np.clip(np.searchsorted(line, side, 'right') - 1, 0, n - 2)
+            f = ((side - line[i]) / (line[i + 1] - line[i])).reshape((-1, 1, 1))
+            out = q[i] * (1 - f) + q[i + 1] * f
+        return np.swapaxes(out, 0, 1)
+    paint_ = across(paint_, False)
+    done = lambda q: across(along(np.asarray(q, float).reshape(pos.shape)))
+    bone = bone if isinstance(bone, str) else {k: paint_[..., 4 + i] for i, k in enumerate(names)}
+    return done(pos), paint_[..., :3], bone, paint_[..., 3], {k: done(v) for k, v in (morph or {}).items()}
+
+
 def normals(pos, tri, group):
     """Smooth normals, also over points that lie on each other in the same piece."""
     key = np.round(np.column_stack([pos * 20000, group]), 0).astype(np.int64)
@@ -293,7 +401,7 @@ def normals(pos, tri, group):
     return unit(total[same])
 
 
-def openness(pos, nor, tri, rays, reach):
+def openness(pos, nor, tri, rays, reach, off=0.0025):
     """How much of the sky each point sees, 1 for all of it."""
     k = np.arange(rays) + 0.5
     z = np.sqrt(1 - k / rays)
@@ -301,7 +409,7 @@ def openness(pos, nor, tri, rays, reach):
     local = np.column_stack([np.cos(a) * np.sqrt(1 - z * z), np.sin(a) * np.sqrt(1 - z * z), z])
     side = unit(np.cross(nor, np.where(np.abs(nor[:, :1]) > 0.8, [[0, 1.0, 0]], [[1.0, 0, 0]])))
     other = np.cross(nor, side)
-    start = pos + nor * 0.0025
+    start = pos + nor * off
     try:
         from mathutils.bvhtree import BVHTree
     except ImportError:
@@ -515,7 +623,7 @@ def write_glb(path, name, mesh, rig, clips, fps=30):
         POSITION=put(f32(mesh['pos']), 'VEC3', 34962, True),
         NORMAL=put(f32(mesh['nor']), 'VEC3', 34962),
         COLOR_0=put(f32(np.column_stack([mesh['col'], mesh['ao']])), 'VEC4', 34962),
-        TEXCOORD_0=put(f32(np.column_stack([mesh['kind'], np.zeros(len(mesh['kind']))])), 'VEC2', 34962),
+        TEXCOORD_0=put(f32(np.column_stack([mesh['kind'], mesh['glow']])), 'VEC2', 34962),
         JOINTS_0=put(mesh['joints'].astype(np.uint8), 'VEC4', 34962),
         WEIGHTS_0=put(f32(mesh['weights']), 'VEC4', 34962))
     targets = [dict(POSITION=put(f32(d), 'VEC3', 34962, True), NORMAL=put(f32(n), 'VEC3', 34962))

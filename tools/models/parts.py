@@ -31,7 +31,7 @@ class Person:
         self.arm, self.hand, self.foot = 1.0, 1.0, 1.0
         self.toes, self.heel = 0.094, 0.0430
         # Face
-        self.sides = 28
+        self.sides = 33
         self.smile, self.skew = 3.3, 0.35
         self.skull, self.square, self.cheek, self.jaw, self.chin = (0.224, 0.222, 0.208), 2.3, 0.050, 0.055, 0.040
         self.eye, self.eye_size, self.lid = (21.8, 1.0), (10.2, 12.6), 0.72
@@ -113,6 +113,17 @@ class Person:
 GRIP = SHOULDER + ARM * (UPPER + LOWER + 0.050) + unit(np.array([-0.766, -0.643, 0])) * 0.019
 PALM = (SHOULDER + ARM * (UPPER + LOWER + 0.046) + unit(np.array([-0.766, -0.643, 0])) * 0.020) * np.array([-1, 1, 1])
 P = Person()
+FINE = False
+
+
+def detail(fine):
+    """Chooses between the light puppets for phones and the fine ones for computers and close-ups."""
+    global FINE
+    FINE = fine
+
+
+def pick(light, fine):
+    return fine if FINE else light
 
 
 def become(person):
@@ -194,7 +205,7 @@ def cheeks(d, p):
 def head(clay, look):
     clay.space = P.skullward
     clay.part = 'head'
-    n = P.sides
+    n = pick(P.sides, 28)
     turn_ = np.arange(n) / n * 2 * math.pi
 
     def shape(p):
@@ -228,7 +239,7 @@ def head(clay, look):
         for size, deep in ((1.17, -0.0085), (1.0, -0.024), (0.0, -0.040)):
             a, b, lift = lips(0, t, p)
             mid = (p['up'] - p['down'] - p['jaw'] * 0.3) / 2
-            rows.append(on_head(near(MOUTH, a * size, mid + (b - mid) * size + (0.4 if size > 1 else 0) * np.sign(np.sin(t))), deep + p['push'] * 0.8))
+            rows.append(on_head(near(MOUTH, a * size, mid + (b - mid) * size + (0.4 if size > 1 else 0) * np.sign(np.sin(t))), deep + p['push'] * (1.0 if size > 1 else 0.6)))
         return np.array(rows)
     dark = rgb('#5A1F20')
     clay.grid(bag(REST), [[dark * f] * m for f in (1.0, 0.6, 0.3)], 'head', CLAY,
@@ -241,7 +252,7 @@ def head(clay, look):
     def teeth(p):
         u = np.linspace(-1, 1, 7)
         half = 11 + 10 * (p['w'] - 1)
-        x = u * 0.80
+        x = u * 0.70
         open_ = min(p['up'] + p['down'], 1)
         top = p['up'] * np.sqrt(1 - x ** 2) + lip(x, p) + 1.2 * open_
         low = top - 1.2 * open_ - np.clip((p['up'] + p['down']) * 0.42, 0.5, 3.4) * np.sqrt(1 - (0.72 * u) ** 2)
@@ -256,7 +267,7 @@ def head(clay, look):
         x = u * 0.66
         gap = p['up'] + p['down']
         low = -(p['down'] + p['jaw'] * 0.6) * np.sqrt(1 - x ** 2) + lip(x, p) - 0.2
-        return np.array([on_head(near(MOUTH, x * half, low + w * gap * 0.55 * np.sqrt(1 - 0.92 * u ** 2)), -0.011 - 0.016 * w ** 2 + p['push'] * 0.6) for w in v])
+        return np.array([on_head(near(MOUTH, x * half, low + w * gap * 0.55 * np.sqrt(np.maximum(1 - u ** 2, 0))), -0.011 - 0.016 * w ** 2 + p['push'] * 0.6) for w in v])
     clay.grid(tongue(REST), rgb('#E0626A'), 'head', GLAZE, {k: tongue({**REST, **p}) for k, p in MOUTHS.items()},
               round_u=False, facing=aim(*MOUTH), ao=0.75)
 
@@ -356,13 +367,13 @@ def eye(clay, look, s):
 
     # Brow. The left one is a little higher.
     def brow(rise, tilt):
-        k = np.linspace(0, 1, 6)
-        a = s * mix(-7.5, 9.5, k)
+        k = np.array([0, 0.10, 0.34, 0.58, 0.80, 1])
+        a = s * mix(-7.8, 9.6, k)
         b = EYE_Y + 4.8 + 3.2 * np.sin(math.pi * np.clip(k * 0.9 + 0.12, 0, 1)) + rise + tilt * (1 - k) + 0.7 + 0.9 * (s > 0)
         d = near(c, a, b)
         return on_head(d, 0.006), d
     p0, d0 = brow(0, 0)
-    wide = np.array([0.006, 0.0085, 0.0088, 0.0078, 0.006, 0.0015]) * P.brow
+    wide = np.array([0.0016, 0.0080, 0.0090, 0.0082, 0.0062, 0.0012]) * P.brow
 
     def tube(p, d):
         return sweep(p, wide, wide * 0.62, d, 4)
@@ -470,12 +481,13 @@ def features(clay, look):
         clay.part = 'ears and nose'
         ear(clay, look, s)
         clay.space = P.skullward
-        for y, pitch in ((26, -10.5), (32, -13.5), (37.5, -10)) if P.freckles else ():
-            t = np.arange(4) / 4 * 2 * math.pi
+        for y, pitch in ((27.5, -13), (33, -15.5), (38, -11.5)) if P.freckles else ():
+            n = pick(4, 8)
+            t = np.arange(n) / n * 2 * math.pi
 
             def dot(p):
                 d = near((s * y, pitch), np.cos(t) * np.array([[1.0], [0.0]]), np.sin(t) * np.array([[1.0], [0.0]]))
-                return on_head(d, 0.0016 + cheeks(d, p))
+                return on_head(d, pick(0.0016, 0.0009) + cheeks(d, p))
             clay.grid(dot(REST), look['skin'] * np.array([0.62, 0.45, 0.38]), 'head', CLAY, {'smile': dot({**REST, **MOUTHS['smile']})},
                       facing=aim(s * y, pitch), ao=0.95)
     nose = ball(on_head(aim(0, P.nose_at), 0.001), P.nose, 9, 5)
@@ -503,7 +515,7 @@ def bunches(clay, look):
     """Hair parted in the middle and combed to two bunches."""
     clay.space = P.skullward
     clay.part = 'hair'
-    locks, per, cols = 6, 3, 5
+    locks, per, cols = 6, 3, pick(6, 5)
     n = locks * per + 1
     for s in (1, -1):
         tie = aim(s * 106, 15)
@@ -596,7 +608,7 @@ def shirt(clay, look):
         (0.400, 0.131, 0.110, 0.004, 2.3), (0.430, 0.128, 0.108, 0.006, 2.3), (0.470, 0.119, 0.101, 0.008, 2.3),
         (0.520, 0.110, 0.092, 0.006, 2.3), (0.575, 0.105, 0.083, 0.002, 2.3), (0.620, 0.101, 0.075, -0.001, 2.4),
         (0.655, 0.087, 0.063, -0.004, 2.3), (0.680, 0.062, 0.050, -0.006, 2.1), (0.694, 0.050, 0.045, -0.006, 2.0)])
-    n = 12
+    n = pick(11, 12)
     rows, cols, lines = [], [], []
     band = np.linspace(0.405, 0.668, 8)
 
@@ -643,7 +655,7 @@ def shirt(clay, look):
 
 
 def arm(clay, look, s, hand):
-    clay.part = 'arms'
+    clay.part, clay.off = 'arms', 0.008
     clay.space = P.limb(s)
     side = '.L' if s > 0 else '.R'
     m = np.array([s, 1, 1.0])
@@ -652,7 +664,7 @@ def arm(clay, look, s, hand):
     f = frame(d, [0, 0, 1])
     t = np.arange(7) / 7 * 2 * math.pi
     long = UPPER + LOWER
-    steps = [(0.052, 0.0305), (0.092, 0.0300), (0.122, 0.0284), (0.176, 0.0275), (long - 0.004, 0.0205), (long + 0.012, 0.0195)]
+    steps = [(0.052, 0.0305), *pick((), ((0.092, 0.0300),)), (0.122, 0.0284), (0.176, 0.0275), (long - 0.004, 0.0205), (long + 0.006, 0.0198)]
     q = np.array([start + d * x + np.outer(np.cos(t) * r, f[:, 0]) + np.outer(np.sin(t) * r * 1.02, f[:, 1]) for x, r in steps])
     x = np.array([[k[0]] * 7 for k in steps])
     low, end = ramp(x, UPPER - 0.024, UPPER + 0.024), ramp(x, long - 0.018, long + 0.008)
@@ -664,17 +676,17 @@ def arm(clay, look, s, hand):
     palm = unit(np.array([-s * 0.766, -0.643, 0]))
     base = np.stack([np.array([0, 0, 1.0]), d, palm], axis=1)
     if hand == 'open':
-        fingers = [([(-0.0175, 0.045, 0.001), (-0.0200, 0.062, 0.003), (-0.0215, 0.076, 0.009)], 0.0098),
-                   ([(-0.0005, 0.050, 0.0), (-0.0008, 0.068, 0.002), (-0.0010, 0.086, 0.008)], 0.0105),
-                   ([(0.0168, 0.046, 0.001), (0.0190, 0.064, 0.002), (0.0205, 0.080, 0.007)], 0.0102),
-                   ([(0.0150, 0.018, 0.006), (0.0290, 0.032, 0.010), (0.0370, 0.050, 0.011)], 0.0110)]
+        fingers = [([(-0.0165, 0.034, 0.001), (-0.0198, 0.059, 0.003), (-0.0215, 0.076, 0.009)], 0.0098),
+                   ([(-0.0005, 0.037, 0.0), (-0.0008, 0.064, 0.002), (-0.0010, 0.086, 0.008)], 0.0105),
+                   ([(0.0158, 0.034, 0.001), (0.0188, 0.060, 0.002), (0.0205, 0.080, 0.007)], 0.0102),
+                   ([(0.0110, 0.013, 0.004), (0.0275, 0.030, 0.009), (0.0370, 0.050, 0.011)], 0.0110)]
     else:
-        fingers = [([(x, 0.046, 0.002), (x * 1.02, 0.064, 0.013), (x, 0.058, 0.030), (x * 0.95, 0.040, 0.033)], r)
+        fingers = [([(x, 0.038, 0.000), (x * 1.02, 0.064, 0.013), (x, 0.058, 0.030), (x * 0.95, 0.040, 0.033)], r)
                    for x, r in ((-0.0180, 0.0098), (0.0, 0.0106), (0.0180, 0.0102))]
         fingers.append(([(0.0170, 0.012, 0.010), (0.0240, 0.026, 0.024), (0.0140, 0.036, 0.038)], 0.0108))
     lines = [(np.array(p), r) for p, r in fingers]
     mid, half = np.array([0, 0.030, 0.002]), np.array([0.0275, 0.030, 0.0145])
-    stem = np.array([[0, -0.012, 0], [0, 0.018, 0]])
+    stem = np.array([[0, -0.030, 0], [0, 0.018, 0]])
 
     def shape(p):
         k = (p - mid) / half
@@ -688,23 +700,26 @@ def arm(clay, look, s, hand):
             c = mix(c, look['blush'], tip * 0.45)
         w = wrist + q @ base.T
         clay.grid(w, paint(c, w, seed), 'hand' + side)
-    q = ball((0, 0, 0), (1, 1, 1), 6, 5)
+    clay.smooth = 1
+    q = ball((0, 0, 0), (1, 1, 1), *pick((6, 5), (14, 9)))
     c = np.array([0, 0.022, 0.001])
     r = wrap(np.broadcast_to(c, q.shape), unit(q * half), lambda p: soft([shape(p)], 1), 0.06)
     flat = 1 / np.linalg.norm(unit(q * half) / (half * 0.92), axis=-1)
     r = np.where(np.isnan(r), flat, np.minimum(r, np.linalg.norm(unit(q * half) * half * 1.35, axis=-1) + 0.004))
     put(c + unit(q * half) * r[..., None], 70)
     for i, (line, r) in enumerate(lines):
-        n = 3 if len(line) == 3 else 4
+        n = pick(3 if len(line) == 3 else 4, 6 if len(line) == 3 else 8)
         path = curve(line, np.linspace(0, 1, n) ** 0.9)
-        ring = sweep(path, np.ones(n), np.ones(n), [0, 0, -1.0], 5)
+        ring = sweep(path, np.ones(n), np.ones(n), [0, 0, -1.0], pick(5, 8))
         way = ring - path[:, None]
         hit = wrap(np.broadcast_to(path[:, None], way.shape), way, shape, 0.03)
         hit = np.where(np.isnan(hit), r, np.minimum(hit, r * 1.35))
         q = path[:, None] + way * hit[..., None]
         ahead = unit(path[-1] - path[-2])
-        q = np.concatenate([q, (path[-1] + ahead * r * 0.62 + way[-1] * r * 0.72)[None], (path[-1] + ahead * r * 0.98 + way[-1] * 0)[None]])
-        put(q, 72 + i, np.linspace(0, 1, len(q))[:, None] ** 2 * np.ones(5))
+        tip = pick(((0.62, 0.72), (0.98, 0.0)), ((0.40, 0.90), (0.72, 0.66), (0.93, 0.32), (1.0, 0.0)))
+        q = np.concatenate([q] + [(path[-1] + ahead * r * a + way[-1] * r * b)[None] for a, b in tip])
+        put(q, 72 + i, np.linspace(0, 1, len(q))[:, None] ** 2 * np.ones(pick(5, 8)))
+    clay.smooth, clay.off = pick(1, 2), 0.0025
 
 
 def legs(clay, look):
@@ -714,18 +729,19 @@ def legs(clay, look):
         t = np.arange(7) / 7 * 2 * math.pi
         clay.space = P.trunk
         # Shorts with a turned up hem.
-        rows = [(0.430, 0.046, 0.056, 0.078, 0.004), (0.390, 0.054, 0.062, 0.088, 0.003), (0.350, 0.0570, 0.063, 0.087, 0.0),
+        rows = [(0.430, 0.046, 0.056, 0.078, 0.004), *pick((), ((0.390, 0.054, 0.062, 0.088, 0.003),)), (0.350, 0.0570, 0.063, 0.087, 0.0),
                 (0.268, 0.0600, 0.0655, 0.074, 0.002), (0.268 - 1e-6, 0.0600, 0.0700, 0.079, 0.002),
                 (0.240, 0.0610, 0.0725, 0.081, 0.002), (0.236, 0.0610, 0.0670, 0.075, 0.002), (0.252, 0.0600, 0.0560, 0.064, 0.002)]
         q = np.array([np.stack([x + np.cos(t) * rx * (1 + 0.035 * np.sin(3 * t + y * 60)), np.full(7, y), z + np.sin(t) * rz * (1 + 0.03 * np.sin(4 * t + y * 90))], -1)
                       for y, x, rx, rz, z in rows]) * m
         q = q + (noise(q, 26, 4) * 0.002)[..., None] * np.array([1, 0, 1])
-        hem = np.arange(len(rows)) >= 5
+        hem = np.arange(len(rows)) >= len(rows) - 4
         w = ramp(-q[..., 1], -0.405, -0.315)
         clay.grid(q, paint(np.where(hem[:, None, None], look['hem'], look['shorts']) * np.ones(q.shape), q, 80 + s), {'hips': 1 - w, 'upperleg' + side: w})
         # Leg.
-        rows = [(0.262, 0.053, 0.0430, 0.0450, 0.0), (0.234, 0.053, 0.0415, 0.0430, 0.002), (0.205, 0.053, 0.0380, 0.0400, 0.007), (0.142, 0.0545, 0.0375, 0.0400, -0.006),
-                (0.078, 0.055, 0.0280, 0.0290, -0.010), (0.045, 0.055, 0.0280, 0.0310, -0.010)]
+        clay.off = 0.008
+        rows = [(0.262, 0.053, 0.0430, 0.0450, 0.0), *pick((), ((0.234, 0.053, 0.0415, 0.0430, 0.002),)), (0.205, 0.053, 0.0380, 0.0400, 0.007), (0.142, 0.0545, 0.0375, 0.0400, -0.006),
+                (0.090, 0.055, 0.0294, 0.0298, -0.010), (0.066, 0.055, 0.0287, 0.0291, -0.0105)]
         t8 = np.arange(6) / 6 * 2 * math.pi
         q = np.array([np.stack([x + np.cos(t8) * rx, np.full(6, y), z + np.sin(t8) * rz], -1) for y, x, rx, rz, z in rows]) * m
         y = q[..., 1]
@@ -738,14 +754,15 @@ def legs(clay, look):
 def foot(clay, look, m, side):
     clay.space = P.ground(m[0])
     toes = [((0.043, 0.0125, 0.080), 0.0140), ((0.0605, 0.0110, 0.0790), 0.0110), ((0.0745, 0.0100, 0.0720), 0.0100), ((0.0860, 0.0095, 0.0620), 0.0092)]
-    heel = np.array([[0.055, 0.030, -0.022], [0.055, 0.060, -0.012]])
+    heel = np.array([[0.055, 0.030, -0.022], [0.055, 0.056, -0.011], [0.055, 0.090, -0.010]])
     sole = np.array([[0.054, 0.020, -0.018], [0.060, 0.019, 0.048]])
     across = np.array([[0.048, 0.017, 0.056], [0.078, 0.014, 0.046]])
 
     def shape(p):
         d = soft([sausage(p, heel, 0.0285), sausage(p, sole, 0.0235), sausage(p, across, 0.0165)], 0.022)
         return np.maximum(d, 0.0012 - p[..., 1])
-    q = ball((0, 0, 0), (1, 1, 1), 8, 5, frame([0, 0.35, 1], [0, 1, 0])[:, [0, 2, 1]])
+    clay.smooth = 1
+    q = ball((0, 0, 0), (1, 1, 1), *pick((7, 5), (14, 10)), frame([0, 0.35, 1], [0, 1, 0])[:, [0, 2, 1]])
     c = np.array([0.057, 0.024, 0.008])
     r = wrap(np.broadcast_to(c, q.shape), unit(q), shape, 0.10, 60)
     q = (c + unit(q) * np.nan_to_num(r, nan=0.03)[..., None])
@@ -759,13 +776,17 @@ def foot(clay, look, m, side):
             size.append(r * 0.55)
         line.append(p)
         size.append(r)
-        after = np.array(toes[k + 1][0]) if k < 3 else p + [r * 1.9, 0, -0.022]
+        after = np.array(toes[k + 1][0]) if k < 3 else p + [r * 1.3, 0, -0.022]
         line.append((p + after) / 2 + [0, 0, -0.003])
         size.append(r * 0.55)
     line, size = np.array(line), np.array(size)
-    q = np.array([line + np.array([0, math.sin(e), math.cos(e) * 1.25]) * size[:, None] + np.array([0, 0, back]) for e, back in ((1.9, -0.014), (0.7, 0), (-0.9, 0))])
+    if FINE:
+        k = np.linspace(0, 1, 33)
+        line, size = curve(line, k), curve(size, k)
+    q = np.array([line + np.array([0, math.sin(e), math.cos(e) * 1.25]) * size[:, None] + np.array([0, 0, back]) for e, back in pick(((1.9, -0.014), (0.7, 0), (-0.9, 0)), ((2.3, -0.022), (1.9, -0.010), (1.3, -0.002), (0.7, 0), (0.1, 0), (-0.5, 0), (-1.1, -0.004)))])
     q[..., 1] = np.maximum(q[..., 1], 0.0008)
-    clay.grid(q * m, paint(mix(look['skin'], look['blush'], 0.5), q, 91), 'foot' + side, round_u=False, facing=(0, 0.3, 1))
+    clay.grid(q * m, paint(mix(look['skin'], look['blush'], 0.35), q, 91), 'foot' + side, round_u=False, facing=(0, 0.3, 1))
+    clay.smooth, clay.off = pick(1, 2), 0.0025
 
 
 # Things people wear and carry --------------------------------------------------------------------------
@@ -812,7 +833,7 @@ def diving_mask(clay):
 def bucket(clay):
     clay.space = P.carried
     clay.part = 'bucket'
-    n = 8
+    n = pick(7, 9)
     t = np.arange(n) / n * 2 * math.pi
     top = GRIP + np.array([0, -0.062, 0])
     sun, coral = rgb('#FFC247'), rgb('#FF6B4A')
@@ -822,5 +843,6 @@ def bucket(clay):
     clay.grid(q, paint(np.array([np.tile(c, (n, 1)) for *_, c in rows]), q, 110), 'prop', GLAZE)
     a = np.linspace(0, math.pi, 5)
     p = top + np.stack([np.zeros(5), np.sin(a) * 0.062, np.cos(a) * 0.052], -1)
-    h = sweep(p, np.full(5, 0.0042), np.full(5, 0.0042), [1, 0, 0], 3)
+    clay.part = 'handle'
+    h = sweep(p, np.full(5, 0.0042), np.full(5, 0.0042), [1, 0, 0], pick(3, 4))
     clay.grid(h, paint(rgb('#FBF4E6'), h, 112), 'prop', GLAZE)

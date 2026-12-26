@@ -96,7 +96,7 @@ def patch(clay, shape, left, right, ys, col, out=0.004, thick=0.004, cols=5, nam
 
 
 def button(clay, shape, a, y, r, col, out=0.007, kind=GLAZE, hem=0.36):
-    clay.space = me().trunk
+    clay.part, clay.space = 'buttons', me().trunk
     p = cloth(shape, math.radians(a), y, out, 1.0, hem)
     q = ball(p, (r, r, r * 0.6), 6, 4, qmat(turn(y=a)))
     clay.grid(q, col, torso_weight(np.broadcast_to(p, q.shape)), kind)
@@ -104,11 +104,18 @@ def button(clay, shape, a, y, r, col, out=0.007, kind=GLAZE, hem=0.36):
 
 def tube_on(clay, pts, wide, thick, col, up, weight, sides=5, n=8, seed=59, kind=CLAY, closed=False):
     """A soft roll through points."""
+    n, sides = pick(n, 2 * n), pick(sides, sides + 1)
     pts = np.asarray(pts, float)
     path = curve(pts, np.linspace(0, 1, n))
-    wide, thick = (curve(np.broadcast_to(w, 3) if np.ndim(w) == 0 else np.asarray(w, float), np.linspace(0, 1, n)) for w in (wide, thick))
+    ring = np.linalg.norm(pts[0] - pts[-1]) < 0.02 and len(pts) > 6
+    if ring:  # The end is the beginning.
+        path = path[:-1]
+        path = np.vstack([path[-1:], path, path[:2]])
+    wide, thick = (curve(np.broadcast_to(w, 3) if np.ndim(w) == 0 else np.asarray(w, float), np.linspace(0, 1, len(path))) for w in (wide, thick))
     up = up(path) if callable(up) else up
     q = sweep(path, wide, thick, up, sides)
+    if ring:
+        q = q[1:-1]
     clay.grid(q, paint(col, q, seed), weight(q) if callable(weight) else weight, kind)
 
 
@@ -171,8 +178,8 @@ def shoes(clay, col, sole, high=0.0, trim=None, cap=None, long=1.0, fat=1.0):
     def shape(p):
         d = soft([sausage(p, heel, 0.034 * fat), sausage(p, body, 0.0335 * fat)], 0.025)
         return np.maximum(d, 0.0005 - p[..., 1])
-    n = 8
-    q = ball((0, 0, 0), (1, 1, 1), n, 7, frame([0, 0.20, 1], [0, 1, 0])[:, [0, 2, 1]])
+    m_ = pick(7, 9)
+    q = ball((0, 0, 0), (1, 1, 1), *pick((7, 6), (8, 7)), frame([0, 0.20, 1], [0, 1, 0])[:, [0, 2, 1]])
     c = np.array([0.057, 0.026, 0.012])
     r = wrap(np.broadcast_to(c, q.shape), unit(q), shape, 0.13, 60)
     q = c + unit(q) * np.nan_to_num(r, nan=0.03)[..., None]
@@ -184,10 +191,10 @@ def shoes(clay, col, sole, high=0.0, trim=None, cap=None, long=1.0, fat=1.0):
         clay.space = me().ground(s)
         clay.grid(q * m, paint(k, q, 90), 'foot' + side)
         # Sole.
-        t = np.arange(9) / 9 * 2 * math.pi
+        t = np.arange(m_) / m_ * 2 * math.pi
         x = 0.0585 + np.cos(t) * 0.0375 * fat * (1 + 0.10 * np.sin(t)) + 0.003 * np.sin(t)
         z = 0.018 * long + np.sin(t) * (0.082 * long + 0.002)
-        band = np.array([np.stack([(x - 0.058) * g + 0.058, np.full(9, y), (z - 0.018) * g + 0.018], -1) for y, g in ((0.0008, 0.96), (0.0165, 1.0), (0.0185, 0.90))])
+        band = np.array([np.stack([(x - 0.058) * g + 0.058, np.full(m_, y), (z - 0.018) * g + 0.018], -1) for y, g in ((0.0008, 0.96), (0.0165, 1.0), (0.0185, 0.90))])
         clay.grid(band * m, paint(sole, band, 92), 'foot' + side)
         if high:
             rows = [(0.050, 0.034, 0.038, -0.010), (0.085, 0.034, 0.038, -0.012), (0.052 + high, 0.039, 0.043, -0.010),
@@ -212,6 +219,13 @@ def shell(clay, line, lifts, col, top=(180, 86), n=18, name='hat', seed=120, kin
     yaw = np.arange(n) / n * 360
     rim = aim(yaw, line(yaw))
     peak = aim(*top)
+    if not FINE:
+        # More rows, for a round outline.
+        far = np.array([t for t, _ in lifts])
+        more = np.concatenate([[t] if i == 0 or t - far[i - 1] < 0.2 else np.linspace(far[i - 1], t, 1 + int(math.ceil((t - far[i - 1]) / 0.19)))[1:] for i, t in enumerate(far)])
+        high = np.array([l for _, l in lifts])
+        k = np.append(0, np.cumsum(np.maximum(np.diff(far), 1e-9)))
+        lifts = [(t, high[i] if i < 2 else np.interp(t, k[1:], high[1:])) for i, t in enumerate(more)]
     rows = []
     for t, lift in lifts:
         d = unit(rim * (1 - t) + peak * t) if t < 1 else np.tile(peak, (n, 1))
@@ -224,9 +238,10 @@ def shell(clay, line, lifts, col, top=(180, 86), n=18, name='hat', seed=120, kin
     clay.grid(q, paint(c, q, seed), 'head', kind, ao=ao)
 
 
-def combed(clay, look, line, tie, locks=9, per=2, cols=5, lift=0.020, ridge=0.013, name='hair', seed=12, puff=0.0, reach=1.0):
+def combed(clay, look, line, tie, locks=9, per=2, cols=5, light=7, lift=0.020, ridge=0.013, name='hair', seed=12, puff=0.0, reach=1.0):
     """Hair combed from a line round the face and neck to one place. `line`: yaw and pitch from the front to the back."""
     clay.part, clay.space = name, me().skullward
+    cols = pick(light, cols)
     n = locks * per * 2
     half = curve(np.array(line, float), np.linspace(0, 1, n // 2 + 1))
     points = np.vstack([half, (half * [-1, 1])[1:-1][::-1]])
@@ -257,12 +272,14 @@ def lock(clay, look, yaws, pitches, wide, lift=0.012, high=0.012, seed=20, sides
 def curls(clay, look, places, size=0.036, name='hair', seed=30, col=None, n=6):
     """Round curls stuck side by side."""
     clay.part, clay.space = name, me().skullward
+    base = n
     for i, (y, p, k) in enumerate(places):
+        n = base + 2 * (not FINE and abs(y) < 60 and p < 60)
         d = aim(y, p)
         spin = qmat(turn(x=i * 37 % 60 - 30, y=y + i * 50 % 40, z=i * 71 % 80 - 40))
         q = ball(on_head(d, size * 0.35 * k), np.array([1.05, 0.9, 1.0]) * size * k, n, 5, spin)
         t = q - on_head(d, 0.0)
-        q = q + unit(t) * (0.12 * size * np.sin(np.arange(n) / n * 4 * math.pi + np.arange(5)[:, None] * 1.5))[..., None]
+        q = q + unit(t) * (0.12 * size * np.sin(np.arange(n) / n * 4 * math.pi + np.arange(5)[:, None] * 1.5) * np.sin(np.linspace(0, math.pi, 5))[:, None])[..., None]
         c = (look['hair'] if col is None else col) * (0.80 + 0.35 * np.linspace(1, 0, 5)[:, None, None])
         clay.grid(q, paint(np.clip(np.broadcast_to(c, q.shape), 0, 1), q, seed + i), 'head')
 
@@ -294,7 +311,7 @@ def beard(clay, look, col, long=0.045, n=19, ridges=8, side=(76, 14)):
             wave = 1 + 0.16 * np.cos(np.arange(n) * math.pi)
             high = (0.012 + (long - 0.012) * down ** 1.5) * thick * wave
             d = near((0, me().mouth), a, b)
-            q = on_head(d, high + cheeks(d, p))
+            q = on_head(d, high + cheeks(d, p) + p['push'] * np.interp(rho, [r[0] for r in RINGS], [r[3] for r in RINGS]))
             q[:, 1] -= long * 0.75 * down ** 2 * k
             rows.append(q)
         return np.array(rows)
@@ -310,7 +327,7 @@ def moustache(clay, look, col, half=15.0, wide=0.012, droop=3.0, up=6.2, curl=0.
     w = wide * np.array([0.75, 1.1, 1.15, 0.9, 0.55, 0.06])
     for s in (1, -1):
         def shape(p):
-            a = s * (0.4 + t * half * (0.55 + 0.45 * p['w']))
+            a = s * (0.4 + t * half * (0.80 + 0.20 * p['w']))
             b = up - 1.4 * t - droop * t ** 2 + curl * t ** 4 + p['up'] * 0.75 * (1 - 0.6 * t) + p['smile'] * (t ** 2 * 0.75 - 0.35)
             d = near((0, me().mouth), a, b)
             return sweep(on_head(d, 0.0085 + p['push'] * (1 - t)), w, w * 0.8, d, 5)
@@ -361,7 +378,7 @@ def fish(clay):
     y = np.array([0.030, 0.012, -0.004, -0.030, -0.075, -0.120, -0.150, -0.166])
     wide = np.array([0.004, 0.006, 0.008, 0.017, 0.026, 0.024, 0.014, 0.0])
     deep = np.array([0.030, 0.016, 0.009, 0.026, 0.042, 0.038, 0.022, 0.0])
-    n = 8
+    n = pick(7, 8)
     t = np.arange(n) / n * 2 * math.pi
     bend = 0.012 * np.sin((y + 0.02) * 22)
     q = np.array([GRIP + np.stack([np.cos(t) * w + b, np.full(n, h), np.sin(t) * d], -1) for h, w, d, b in zip(y, wide, deep, bend)])
