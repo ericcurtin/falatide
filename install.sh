@@ -131,11 +131,14 @@ linux_install() {
   (cd "$work" && "./$package" --appimage-extract >/dev/null) || stop "the package cannot be unpacked"
   program=usr/lib/falatide/falatide
   if ! version=$("$work/squashfs-root/$program" --version 2>"$work/error"); then
-    missing=$(ldd "$work/squashfs-root/$program" 2>&1 | awk '/not found/ { print $1 }' | sort -u | tr '\n' ' ')
+    if ldd --version 2>&1 | grep -qi musl; then
+      stop "this Linux is built on musl (such as Alpine), and Falatide needs one with glibc."
+    fi
+    missing=$(ldd "$work/squashfs-root/$program" 2>&1 | awk '/not found/ { print $1 }' | sort -u | xargs)
     case $(cat "$work/error") in
       *GLIBC*) stop "this Linux is too old. It needs glibc 2.35, as in Ubuntu 22.04, Debian 12 or Fedora 36." ;;
     esac
-    [ -z "$missing" ] || stop "these libraries are missing: $missing. Install them with your package manager and run this again."
+    [ -z "$missing" ] || stop "this system lacks $missing. Install that with your package manager and run this again."
     stop "the program does not start here: $(cat "$work/error")"
   fi
   [ ! -e "$home" ] || mv "$home" "$work/old"
