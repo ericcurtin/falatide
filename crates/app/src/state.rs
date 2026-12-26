@@ -8,12 +8,12 @@ use crate::{
 use dioxus::{core::spawn_forever, prelude::*};
 use falatide_core::{
     content::{a1, Ending},
-    path::{open_stops, stops, Game, Stop, CHECKPOINT, PASS},
-    progress::{Look, Now, Report, Save, Tally},
+    path::{open_stops, stops, Game, Stop, CHECKPOINT, PASS, STAGES},
+    progress::{sample, Look, Now, Report, Save, Tally},
     rng::Rng,
     round::{grade, Cue, Maker, Meet, Round, Task},
     store::Store,
-    Direction,
+    Direction, Lang,
 };
 use std::{
     sync::{Arc, Mutex},
@@ -109,8 +109,16 @@ pub fn now() -> Now {
 
 impl App {
     pub fn create(options: &Options) -> App {
-        let store = Store::at(options.data_dir.clone().unwrap_or_else(crate::files::data_dir));
-        let save = store.load();
+        let direction = Direction::new(options.from.unwrap_or(Lang::En), options.to.unwrap_or(Lang::Pt));
+        let direction = direction.unwrap_or(Direction::DEFAULT);
+        let (store, save) = match options.sample {
+            Some(count) => (Store::memory(), sample(direction, &stops(a1(), direction), count, now())),
+            None => {
+                let store = Store::at(options.data_dir.clone().unwrap_or_else(crate::files::data_dir));
+                let save = store.load();
+                (store, save)
+            }
+        };
         let started = save.started;
         let save = Signal::new(save);
         let stops = Memo::new(move || {
@@ -130,6 +138,15 @@ impl App {
             writer: Signal::new(Arc::new(Mutex::new(store))),
         };
         app.stop.set(app.open_stops() - 1);
+        match (options.play, options.screen.as_deref()) {
+            (Some((stop, stage)), _) if stop < app.stops.peek().len() && stage < STAGES => app.play_stage(stop, stage),
+            (_, Some("practise")) => app.screen.set(Screen::Practise),
+            (_, Some("album")) => app.screen.set(Screen::Album),
+            (_, Some("me")) => app.screen.set(Screen::Me),
+            (_, Some("tide")) => app.play_tide(),
+            (_, Some("exam")) => app.play_exam(),
+            _ => {}
+        }
         app
     }
 

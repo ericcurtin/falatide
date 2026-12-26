@@ -6,7 +6,8 @@ use crate::{
 };
 use dioxus::prelude::*;
 use falatide_core::{
-    progress::{level, Look, Settings},
+    plan,
+    progress::{level, Level, Look, Settings},
     Lang,
 };
 
@@ -39,6 +40,7 @@ pub fn Me() -> Element {
                 p { b { {fill(tr("calm"), "n", save.streak.calm)} } }
                 p { class: "quiet", {tr("calm.text")} }
             }
+            Plan {}
             section { class: "panel",
                 h2 { {tr("settings")} }
                 fieldset { legend { {tr("set.look")} }
@@ -79,6 +81,52 @@ pub fn Me() -> Element {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/// The way to a level: what it usually takes, and what the player's own pace makes of it.
+#[component]
+fn Plan() -> Element {
+    let mut app = use_context::<App>();
+    let save = app.save.read();
+    let direction = save.direction();
+    let (target, minutes) = (save.settings.target, save.settings.minutes);
+    let done = plan::hours_done(&save);
+    let pace = plan::pace(&save, now());
+    let when = plan::months(target, direction, done, pace.unwrap_or(f64::from(minutes)));
+    rsx! {
+        section { class: "panel",
+            h2 { {tr("plan")} }
+            if let Some(hours) = plan::hours(target, direction) {
+                fieldset { legend { {tr("plan.goal")} }
+                    div { class: "four",
+                        for level in [Level::A1, Level::A2, Level::B1, Level::B2] {
+                            button { key: "{level:?}", class: "button", "aria-pressed": level == target,
+                                onclick: move |_| app.change(|s| s.settings.target = level), "{level:?}"
+                            }
+                        }
+                    }
+                }
+                fieldset { legend { {tr("plan.minutes")} }
+                    div { class: "four",
+                        for n in [10, 20, 45, 90] {
+                            button { key: "{n}", class: "button", "aria-pressed": n == minutes,
+                                onclick: move |_| app.change(|s| s.settings.minutes = n), "{n}"
+                            }
+                        }
+                    }
+                }
+                p { {fill(&fill(tr("plan.need"), "level", format!("{target:?}")), "n", hours)} }
+                if let Some(pace) = pace { p { {fill(tr("plan.real"), "n", pace.round())} } }
+                p { b { {match when {
+                    Some(months) => fill(tr("plan.when"), "n", months.max(1)),
+                    None => tr("plan.long").to_string(),
+                }} } }
+                p { class: "quiet", {tr("plan.truth")} }
+            } else {
+                p { {tr("plan.contrast")} }
             }
         }
     }

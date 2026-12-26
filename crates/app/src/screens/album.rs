@@ -25,7 +25,7 @@ pub fn Album() -> Element {
                 }
             }
             section { class: "panel",
-                h2 { {tr("record")} }
+                h2 { {tr("records")} }
                 if save.records.is_empty() { p { class: "quiet", {tr("record.none")} } }
                 ul { class: "points",
                     for record in records {

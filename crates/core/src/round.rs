@@ -135,7 +135,7 @@ impl Maker<'_> {
         let mut tasks = match game {
             Game::Catch => self.catch(&fresh, at),
             Game::Lookout => self.lookout(&fresh, at),
-            Game::Odd => self.odd(&fresh, at),
+            Game::Odd => self.odd(&fresh, at, stage),
             Game::Causeway => self.causeway(stop, &fresh, 9),
             Game::Counter => self.counter(stop, &fresh, at),
             Game::Echo => self.echo(stop),
@@ -237,18 +237,27 @@ impl Maker<'_> {
     }
 
     fn lookout(&mut self, fresh: &[&'static Word], at: usize) -> Vec<Task> {
-        let mut tasks: Vec<Task> = fresh.iter().map(|word| self.pick(word, at, true)).collect();
-        let mut drawn: Vec<_> = self.stops[at].words.iter().copied().filter(|w| w.drawn).collect();
-        self.rng.shuffle(&mut drawn);
-        for word in drawn.into_iter().take(8) {
-            tasks.push(self.find(word, at));
+        let (drawn, rest): (Vec<_>, Vec<_>) = fresh.iter().copied().partition(|w| w.drawn);
+        let words: Vec<Task> = rest.into_iter().map(|word| self.pick(word, at, true)).collect();
+        // Once for each new thing, then things met before, here or in other places.
+        let mut old: Vec<&'static Word> =
+            self.stops[..=at].iter().rev().flat_map(|s| s.words.iter().copied()).collect();
+        old.retain(|w| w.drawn && !drawn.contains(w) && self.has_met(w, at, 1));
+        old.truncate(16);
+        self.rng.shuffle(&mut old);
+        old.truncate(10usize.saturating_sub(drawn.len()));
+        let mut finds: Vec<Task> = Vec::new();
+        for word in drawn.into_iter().chain(old) {
+            finds.push(self.find(word, at));
         }
-        tasks
+        weave(words, finds)
     }
 
-    fn odd(&mut self, fresh: &[&'static Word], at: usize) -> Vec<Task> {
-        let mut tasks: Vec<Task> = fresh.iter().map(|word| self.pick(word, at, true)).collect();
-        let pool: Vec<&'static Word> = self.stops[..=at].iter().flat_map(|s| s.words.iter().copied()).collect();
+    fn odd(&mut self, fresh: &[&'static Word], at: usize, stage: usize) -> Vec<Task> {
+        let words: Vec<Task> = fresh.iter().map(|word| self.pick(word, at, true)).collect();
+        let mut tasks: Vec<Task> = Vec::new();
+        let mut pool: Vec<&'static Word> = self.stops[..=at].iter().flat_map(|s| s.words.iter().copied()).collect();
+        pool.retain(|w| self.has_met(w, at, stage));
         let mut groups: Vec<&str> = Vec::new();
         for group in pool.iter().rev().filter_map(|w| w.group.as_deref()) {
             if !groups.contains(&group) {
@@ -273,31 +282,41 @@ impl Maker<'_> {
             options.insert(right, odd);
             tasks.push(Task::Odd { options, right });
         }
-        tasks
+        weave(words, tasks)
+    }
+
+    /// Whether a word has come up by the end of `stage` at stop `at`.
+    fn has_met(&self, word: &Word, at: usize, stage: usize) -> bool {
+        let here = &self.stops[at];
+        let new = (0..=stage.min(3)).any(|s| here.new_words(s).iter().any(|w| w.id == word.id));
+        new || self.journey.knows(&word.id) || self.stops[..at].iter().any(|s| s.words.iter().any(|w| w.id == word.id))
     }
 
     fn causeway(&mut self, stop: &Stop, fresh: &[&'static Word], n: usize) -> Vec<Task> {
-        let mut tasks: Vec<Task> = Vec::new();
         let at = self.stops.iter().position(|s| s.id == stop.id).unwrap_or(0);
-        for word in fresh {
-            tasks.push(self.pick(word, at, true));
-        }
+        let words: Vec<Task> = fresh.iter().map(|word| self.pick(word, at, true)).collect();
         let mut lines = stop.lines.clone();
         self.rng.shuffle(&mut lines);
-        // Lines with today's words first, short before long.
-        let fits = |l: &Line| l.uses.iter().filter(|u| fresh.iter().any(|w| w.id == **u)).count();
-        lines.sort_by_key(|l| std::cmp::Reverse(fits(l).min(2)));
         lines.retain(|l| pieces(l.text().get(self.to())).len() >= 2);
+        // Lines without unmet words first, then those with today's words; short before long.
+        let unmet = |l: &Line| {
+            let new = |id: &String| stop.words.iter().any(|w| w.id == *id && !self.has_met(w, at, 2));
+            l.uses.iter().filter(|id| new(id)).count()
+        };
+        let today = |l: &Line| l.uses.iter().any(|u| fresh.iter().any(|w| w.id == **u));
+        lines.sort_by_key(|l| (unmet(l), !today(l)));
         lines.truncate(n);
         lines.sort_by_key(|l| pieces(l.text().get(self.to())).len());
+        let mut builds: Vec<Task> = Vec::new();
         for line in lines {
-            tasks.push(self.build(line));
+            builds.push(self.build(line));
         }
-        tasks
+        weave(words, builds)
     }
 
     fn counter(&mut self, stop: &Stop, fresh: &[&'static Word], at: usize) -> Vec<Task> {
-        let mut tasks: Vec<Task> = fresh.iter().map(|word| self.pick(word, at, true)).collect();
+        let words: Vec<Task> = fresh.iter().map(|word| self.pick(word, at, true)).collect();
+        let mut tasks: Vec<Task> = Vec::new();
         let mut orders: Vec<&'static Order> = stop.units.iter().flat_map(|u| &u.orders).collect();
         if let Some(first) = self.stops.iter().position(|s| s.id == stop.id) {
             let mut earlier: Vec<_> =
@@ -321,7 +340,7 @@ impl Maker<'_> {
             self.rng.shuffle(&mut shelf);
             tasks.push(Task::Serve { order, shelf });
         }
-        tasks
+        weave(words, tasks)
     }
 
     fn echo(&mut self, stop: &Stop) -> Vec<Task> {
@@ -510,6 +529,21 @@ impl Maker<'_> {
     }
 }
 
+/// Puts single words between the main tasks of a game, starting with a word, so that a round has
+/// one rhythm from start to end and words come up before the tasks that need them pile up.
+fn weave(words: Vec<Task>, main: Vec<Task>) -> Vec<Task> {
+    let (n, m) = (words.len(), main.len());
+    let mut out = Vec::with_capacity(n + m);
+    let (mut words, mut main) = (words.into_iter(), main.into_iter());
+    for i in 0..n + m {
+        // Word k of n goes to its even share of the round.
+        let share = (i * n).div_ceil(n + m) < ((i + 1) * n).div_ceil(n + m) || (i == 0 && n > 0);
+        let next = if share { words.next().or_else(|| main.next()) } else { main.next().or_else(|| words.next()) };
+        out.extend(next);
+    }
+    out
+}
+
 /// Words due for review in a journey.
 pub fn count_due(stops: &[Stop], journey: &Journey, now: Now) -> usize {
     let due = |w: &&&Word| journey.is_due(&w.id, now) || journey.is_due(&format!("{}!", w.id), now);
@@ -686,6 +720,33 @@ mod tests {
             }
             Task::Fill { answers, .. } => assert!(!answers.is_empty(), "{at}"),
             Task::Write { .. } | Task::Say { .. } => {}
+        }
+    }
+
+    #[test]
+    fn new_words_come_before_the_tasks_that_need_them() {
+        let direction = Direction::DEFAULT;
+        for (at, stop) in stops(a1(), direction).iter().enumerate() {
+            for stage in 1..4 {
+                let round = with_maker(direction, &Journey::default(), 5, |m| m.stage(at, stage));
+                let met: BTreeSet<&str> = (0..=stage).flat_map(|s| stop.new_words(s)).map(|w| w.id.as_str()).collect();
+                let new = |id: &str| stop.words.iter().any(|w| w.id == id) && !met.contains(id);
+                for task in &round.tasks {
+                    match task {
+                        Task::Find { word, .. } | Task::Pick { word, .. } => {
+                            assert!(!new(&word.id), "{} {stage}: {}", stop.id, word.id)
+                        }
+                        _ => {}
+                    }
+                }
+                let kinds: BTreeSet<_> =
+                    round.tasks.iter().map(std::mem::discriminant).map(|d| format!("{d:?}")).collect();
+                assert!(
+                    round.game == Game::Catch || kinds.len() >= 2 || stop.new_words(stage).iter().all(|w| w.drawn),
+                    "{} {stage}: one game after another",
+                    stop.id
+                );
+            }
         }
     }
 

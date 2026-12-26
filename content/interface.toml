@@ -154,3 +154,6 @@
 "who.nuno" = { en = "Nuno, bus and boat driver", pt = "Nuno, motorista de autocarro e de barco", br = "Nuno, motorista de ônibus e de barco", es = "Nuno, conductor de autobús y de barco" }
 "who.teo" = { en = "Teo, fishmonger and tenor", pt = "Teo, peixeiro e tenor", br = "Teo, peixeiro e tenor", es = "Teo, pescadero y tenor" }
 "who.you" = { en = "You", pt = "Tu", br = "Você", es = "Tú" }
+"plan.long" = { en = "At this pace: more than ten years. A little more each day changes that a lot.", pt = "A este ritmo: mais de dez anos. Um pouco mais por dia muda muito.", br = "Nesse ritmo: mais de dez anos. Um pouco mais por dia muda muito.", es = "A este ritmo: más de diez años. Un poco más al día lo cambia mucho." }
+"plan.contrast" = { en = "You already speak Portuguese. This course covers only what is different on the other side of the Atlantic.", pt = "Já falas português. Este curso trata só do que é diferente do outro lado do Atlântico.", br = "Você já fala português. Este curso trata só do que é diferente do outro lado do Atlântico.", es = "Ya hablas portugués. Este curso trata solo lo que cambia al otro lado del Atlántico." }
+"records" = { en = "Personal bests", pt = "Os teus recordes", br = "Seus recordes", es = "Tus récords" }

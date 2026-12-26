@@ -97,12 +97,12 @@ fn Plot(at: usize) -> Element {
                         li { key: "{i}",
                             button {
                                 class: match (journey.finished(stop.id, i), next == Some(i)) {
-                                    (true, _) => "stage finished",
+                                    (true, _) => "stage over",
                                     (_, true) => "stage now",
                                     _ => "stage",
                                 },
                                 disabled: !stop.is_open(journey, i),
-                                title: game_name(game), "aria-label": game_name(game),
+                                "aria-label": game_name(game),
                                 onclick: move |_| app.play_stage(at, i),
                                 Glyph { icon: if journey.finished(stop.id, i) { Icon::Check } else if i == CHECKPOINT { Icon::Flag } else { Icon::Wave } }
                             }

@@ -450,6 +450,50 @@ impl Save {
     }
 }
 
+/// Made-up progress for screenshots, demos and tests: the first `count` stops are done.
+pub fn sample(direction: Direction, stops: &[crate::path::Stop], count: usize, now: Now) -> Save {
+    let mut save = Save { started: true, ..Save::default() };
+    (save.settings.from, save.settings.to) = (direction.from(), direction.to());
+    let days = 12;
+    for ago in (1..=days).rev() {
+        let at = Now { secs: now.secs - ago * 86_400, day: now.day - ago };
+        let n = ago as u32;
+        let tally = Tally {
+            right: 40 + n * 7 % 23,
+            wrong: 4,
+            combo: 9 + n % 5,
+            heard: 14,
+            typed: 5,
+            met: 14,
+            reviewed: 10,
+            seconds: 900 + n * 61 % 400,
+        };
+        save.finish_round(&tally, true, at);
+    }
+    let journey = save.journey_mut();
+    for (i, stop) in stops.iter().enumerate().take(count + 1) {
+        let stages = if i < count { crate::path::STAGES } else { 3 };
+        for stage in 0..stages {
+            journey.finish(stop.id, stage);
+        }
+        if i == count {
+            break;
+        }
+        journey.passed.insert(stop.id.into(), 88);
+        for (k, word) in stop.words.iter().enumerate() {
+            let at = |ago: i64| Now { secs: now.secs - ago * 86_400, day: now.day - ago };
+            journey.learn(&word.id, Grade::Good, at(9));
+            journey.learn(&word.id, if k % 9 == 0 { Grade::Again } else { Grade::Good }, at(5));
+        }
+        for unit in &stop.units {
+            if let Some(step) = unit.talk.steps.iter().find(|s| s.ending.is_some()) {
+                journey.endings.insert(format!("{}-{}", unit.id, step.id));
+            }
+        }
+    }
+    save
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

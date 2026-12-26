@@ -67,7 +67,12 @@ impl Stop {
             Game::Catch,
             if drawn >= 4 { Game::Lookout } else { Game::Odd },
             Game::Causeway,
-            if orders { Game::Counter } else { Game::Catch },
+            match (orders, drawn >= 4) {
+                (true, _) => Game::Counter,
+                // Not the same game twice in one place.
+                (false, true) => Game::Odd,
+                (false, false) => Game::Catch,
+            },
             Game::Talk,
             Game::Echo,
             Game::Letter,

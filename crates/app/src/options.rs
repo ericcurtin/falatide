@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+use falatide_core::Lang;
 use std::path::PathBuf;
 
 pub const HELP: &str = "Falatide: a seaside game that teaches languages
 
 Usage: falatide [options]
 
+  --sample N         Start with the first N places restored. Nothing is saved.
+  --screen NAME      Open on town, practise, album, me, tide or exam.
+  --play N.S         Open stage S (1 to 8) of place N.
+  --from KEY         The language spoken: en, pt, br or es.
+  --to KEY           The language learned.
   --theme NAME       Use light or dark for this run.
   --size WxH         Window size, such as 1440x900, or full.
   --data-dir PATH    Keep saves in this folder.
@@ -19,6 +25,13 @@ pub enum Theme {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Options {
+    /// Places restored in made-up progress.
+    pub sample: Option<usize>,
+    pub screen: Option<String>,
+    /// Place and stage, counted from 0.
+    pub play: Option<(usize, usize)>,
+    pub from: Option<Lang>,
+    pub to: Option<Lang>,
     pub theme: Option<Theme>,
     pub size: Option<(f64, f64)>,
     pub full: bool,
@@ -54,6 +67,17 @@ impl Options {
         let mut options = Options::default();
         while let Some(arg) = args.next() {
             match arg.as_str() {
+                "--sample" => options.sample = args.next().and_then(|n| n.parse().ok()),
+                "--screen" => options.screen = args.next(),
+                "--play" => {
+                    options.play = args.next().and_then(|s| {
+                        let (stop, stage) = s.split_once('.')?;
+                        let count = |n: &str| n.parse::<usize>().ok()?.checked_sub(1);
+                        Some((count(stop)?, count(stage)?))
+                    })
+                }
+                "--from" => options.from = args.next().and_then(|k| Lang::from_key(&k)),
+                "--to" => options.to = args.next().and_then(|k| Lang::from_key(&k)),
                 "--theme" => {
                     options.theme = match args.next().as_deref() {
                         Some("light") => Some(Theme::Light),
@@ -86,9 +110,10 @@ mod tests {
 
     #[test]
     fn reads_arguments() {
-        let text = "--size 393x895 --theme dark --unknown --data-dir saves";
+        let text = "--size 393x895 --theme dark --unknown --data-dir saves --play 3.8 --to es";
         let o = Options::parse(text.split(' ').map(str::to_string));
         assert_eq!((o.size, o.theme), (Some((393.0, 895.0)), Some(Theme::Dark)));
+        assert_eq!((o.play, o.to, o.sample), (Some((2, 7)), Some(Lang::Es), None));
         assert_eq!(o.data_dir, Some(PathBuf::from("saves")));
     }
 }
