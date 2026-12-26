@@ -284,6 +284,10 @@ fn walk(
         if let Some(from) = w.from {
             place.translation = home.translation.lerp(from, far);
             let way = home.translation - from;
+            // A long way back is a leap: there may be water below.
+            if way.length() > 1.0 {
+                place.translation.y += (k * std::f32::consts::PI).sin() * 0.8;
+            }
             let ahead = Quat::from_rotation_y(way.x.atan2(way.z));
             place.rotation = ahead.slerp(home.rotation, ((0.3 - far) / 0.3).clamp(0.0, 1.0));
             if k >= 1.0 {

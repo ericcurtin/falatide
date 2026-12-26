@@ -253,10 +253,13 @@ fn asked(
     book: Res<Book>,
     toys: Toys,
     mut gaze: ResMut<Gaze>,
+    mut people: Query<&mut Person>,
 ) {
     if on.0 != Exercise::Causeway {
         return;
     }
+    // Whoever came over the way before goes back, or they would stand on the next words.
+    people.iter_mut().for_each(|mut p| p.led = None);
     gaze.want = if here.has_water() {
         SHOTS
     } else {
