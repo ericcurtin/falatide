@@ -9,18 +9,19 @@ English, European Portuguese, Brazilian Portuguese and Spanish, each from any of
 account, no adverts, no tracking, no server.
 
 Everything works without internet. Phones carry all recorded voices of European Portuguese and those of the
-first three units of the other languages. The rest of a language is one file of about 13 MB, which the game
-downloads from this project's releases when you press the button for it, and at no other time. It asks the
-internet for nothing else and sends nothing about you.
+first three units of the other languages. The rest of a language is one file, which the game downloads from
+this project's releases when you press the button for it, and at no other time. It asks the internet for
+nothing else and sends nothing about you.
 
 > **In development.** The town is being built as a real-time 3D miniature. The first place, the harbour,
 > can be played: catch the bottle with the word you hear, while the colour comes back. Rounds go on through
 > the 700 words of the A1 course, explain new words first and bring back words that begin to fade.
 >
 > Ready: the text of the A1 course, 24 units in all four languages, checked twice; grammar tips for every
-> pair of languages; recorded voices; spaced repetition; a plan page that says honestly how long a level takes; settings.
-> In work: more places and mini-games. No native speaker has reviewed the
-> course yet.
+> pair of languages; spaced repetition; a plan page that says honestly how long a level takes; settings.
+> In work: more places and mini-games, and the voices. Every person gets a voice of their own, a woman's for women
+> and a man's for men. In European Portuguese Lia, who says all the words, has hers. Whoever has none yet is shown as
+> text, and in the other languages that is still most of the course. No native speaker has reviewed the course yet.
 >
 > Measured on a real phone, a Redmi 13: 55 to 58 pictures a second on average, also over fifteen minutes. About
 > two in a thousand still take longer than a thirtieth of a second. The goal is none.
