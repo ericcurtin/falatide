@@ -2,7 +2,7 @@
 //! The eye of the player. The world is drawn into a picture of its own, as large as the device can
 //! afford at this moment, and the interface goes on top at full size.
 
-use crate::{args::Args, passes};
+use crate::{args::Args, passes, warm::Lifted};
 use bevy::{
     camera::{ImageRenderTarget, RenderTarget, Viewport},
     core_pipeline::tonemapping::{DebandDither, Tonemapping},
@@ -65,9 +65,12 @@ pub struct Sharp {
     good: f32,
     /// Seconds without a late picture before there are more pixels.
     wait: f32,
+    /// Seconds since there were more, and the most that did no harm.
+    tried: f32,
+    most: f32,
 }
 
-const LEAST: f32 = 0.5;
+const LEAST: f32 = 0.62;
 
 pub struct CameraPlugin;
 
@@ -75,7 +78,7 @@ impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Gaze>()
             .add_systems(PreStartup, spawn)
-            .add_systems(Update, (resize, adapt, drag))
+            .add_systems(Update, (resize, adapt.run_if(resource_exists::<Lifted>), drag))
             .add_systems(PostUpdate, glide.before(TransformSystems::Propagate));
     }
 }
@@ -131,7 +134,7 @@ fn spawn(
         Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
         Pickable::IGNORE,
     ));
-    commands.insert_resource(Sharp { picture, size, share: 1.0, late: 0, good: 0.0, wait: 8.0 });
+    commands.insert_resource(Sharp::new(picture, size));
 }
 
 fn resize(
@@ -153,13 +156,21 @@ fn resize(
 /// Milliseconds that are close to being late, and those that are.
 const CLOSE: f32 = 24.0;
 const LATE: f32 = 30.0;
+const STEP: f32 = 0.04;
 
 impl Sharp {
+    fn new(picture: Handle<Image>, size: UVec2) -> Self {
+        // Phones begin with what they can hold. Trying more costs a late picture, so it is done late and carefully.
+        let share = if PHONE { 0.66 } else { 1.0 };
+        Self { picture, size, share, late: 0, good: 0.0, wait: 8.0, tried: f32::MAX, most: 1.0 }
+    }
+
     /// Takes the time of a picture and settles how many pixels the next one has. Two late ones soon after each
-    /// other are enough for fewer pixels, and very late ones for many fewer. They come back slowly, and more
-    /// slowly each time that it was too early.
+    /// other are enough for fewer pixels, and very late ones for many fewer. They come back slowly, but never to
+    /// a share that proved too much.
     fn judge(&mut self, ms: f32) {
-        self.good += ms / 1000.0;
+        let dt = ms / 1000.0;
+        (self.good, self.tried) = (self.good + dt, self.tried + dt);
         if ms > CLOSE {
             self.late += if ms > LATE { 2 } else { 1 };
             self.good = 0.0;
@@ -167,11 +178,14 @@ impl Sharp {
             self.late = 0;
         }
         if self.late >= 3 && self.share > LEAST {
-            let step = if ms > LATE * 1.5 { 0.16 } else { 0.08 };
+            if self.tried < 10.0 {
+                self.most = (self.share - STEP).max(LEAST);
+            }
+            let step = if ms > LATE * 1.5 { 4.0 * STEP } else { 2.0 * STEP };
             (self.share, self.late) = ((self.share - step).max(LEAST), 0);
             self.wait = (self.wait * 1.5).min(60.0);
-        } else if self.good > self.wait && self.share < 1.0 {
-            (self.share, self.good) = ((self.share + 0.04).min(1.0), 0.0);
+        } else if self.good > self.wait && self.share < self.most {
+            (self.share, self.good, self.tried) = ((self.share + STEP).min(self.most), 0.0, 0.0);
         }
     }
 }
@@ -261,7 +275,7 @@ mod tests {
 
     #[test]
     fn late_pictures_bring_relief_at_once() {
-        let new = || Sharp { picture: Handle::default(), size: UVec2::ONE, share: 1.0, late: 0, good: 0.0, wait: 8.0 };
+        let new = || Sharp { share: 1.0, ..Sharp::new(Handle::default(), UVec2::ONE) };
         let mut s = new();
         s.judge(45.0);
         (0..60).for_each(|_| s.judge(16.0));
@@ -271,9 +285,18 @@ mod tests {
         (0..12).for_each(|_| s.judge(40.0));
         assert_eq!(s.share, LEAST, "half a second of trouble takes it to the least");
         (0..60 * 20).for_each(|_| s.judge(16.0));
-        assert!(s.share < 0.6, "it comes back slowly");
+        assert!(s.share < 0.75, "it comes back slowly");
         (0..60 * 900).for_each(|_| s.judge(16.0));
         assert_eq!(s.share, 1.0);
+        // A card that is late as soon as it draws more than 0.8 of the picture.
+        let mut s = Sharp { share: 0.66, ..new() };
+        let mut late = 0;
+        for _ in 0..60 * 1200 {
+            let ms = if s.share > 0.8 { 33.3 } else { 16.6 };
+            late += usize::from(ms > 30.0);
+            s.judge(ms);
+        }
+        assert!((0.7..=0.8).contains(&s.share) && late <= 3, "{} {late}", s.share);
     }
 
     #[test]

@@ -4,13 +4,18 @@
 
 use crate::{
     camera::Eye,
-    paint::Paints,
+    paint::{Paint, Paints},
     stage::{Built, Kind, Models, tree},
     ui::{Fonts, INK, label},
 };
 use bevy::{
     gltf::{Gltf, GltfMesh, GltfNode},
     prelude::*,
+    render::{Render, RenderApp, render_resource::PipelineCache},
+};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering::Relaxed},
 };
 
 /// Every size of letters in the game, bold and plain. A new size is a new texture, so there are few.
@@ -19,8 +24,9 @@ pub const PLAIN: [f32; 3] = [19.0, 17.0, 15.0];
 const LETTERS: &str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\
     \u{e1}\u{e0}\u{e2}\u{e3}\u{e7}\u{e9}\u{ea}\u{ed}\u{f3}\u{f4}\u{f5}\u{fa}\u{fc}\u{f1}\u{c1}\u{c0}\u{c9}\u{ca}\u{cd}\u{d3}\u{da}\u{d1}\
     .,:;!?\u{bf}\u{a1}'\u{2019}\"\u{ab}\u{bb}()-+/%\u{b7}\u{203a}\u{20ac}\u{2026}";
-/// Letters for one picture.
-const FEW: usize = 6;
+/// Letters for one picture. Each picture with new letters sends their whole texture to the card again, so they come in
+/// few portions.
+const FEW: usize = 40;
 /// Pictures in which the small things stay before the eye. Shaders are prepared beside the game and need a while.
 const STAY: u32 = 90;
 
@@ -40,13 +46,43 @@ struct Done {
     letters: usize,
 }
 
+/// How many shaders are still being prepared.
+#[derive(Resource, Clone, Default)]
+struct Waiting(Arc<AtomicUsize>);
+
+/// The mist has lifted. Before that no picture counts as late.
+#[derive(Resource)]
+pub struct Lifted;
+
+/// Mist over the world until all of it is there, so that nobody sees a town without houses.
+#[derive(Component)]
+struct Mist {
+    /// Pictures in a row in which nothing was missing.
+    calm: u32,
+    /// Seconds since the start.
+    age: f32,
+    left: f32,
+}
+
+/// The colour of the grey sky.
+const GREY: Color = Color::srgb(0.70, 0.71, 0.72);
+/// It lifts then even if something never arrives.
+const LONGEST: f32 = 12.0;
+
 pub struct WarmPlugin;
 
 impl Plugin for WarmPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Done>()
-            .add_systems(Startup, paper)
-            .add_systems(Update, (show.run_if(resource_added::<Built>), write.run_if(resource_exists::<Built>)));
+        let waiting = Waiting::default();
+        app.insert_resource(waiting.clone())
+            .init_resource::<Done>()
+            .add_systems(Startup, (paper, cover))
+            .add_systems(Update, lift)
+            .add_systems(Update, (show.run_if(resource_added::<Built>), write));
+        if let Some(render) = app.get_sub_app_mut(RenderApp) {
+            let count = |w: Res<Waiting>, c: Res<PipelineCache>| w.0.store(c.waiting_pipelines().count(), Relaxed);
+            render.insert_resource(waiting).add_systems(Render, count);
+        }
     }
 }
 
@@ -58,6 +94,51 @@ fn paper(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>) {
         let count = mesh.count_vertices();
         meshes.add(mesh.with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, vec![[c.red, c.green, c.blue, 1.0]; count]))
     })));
+}
+
+fn cover(mut commands: Commands) {
+    let hidden = Node { position_type: PositionType::Absolute, ..default() };
+    commands.spawn((Letters, hidden, Visibility::Hidden, Text::default(), TextFont::default(), Pickable::IGNORE));
+    commands.spawn((
+        Mist { calm: 0, age: 0.0, left: 1.0 },
+        BackgroundColor(GREY),
+        // Over the world and under every word.
+        GlobalZIndex(i32::MIN + 1),
+        Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
+        Pickable::IGNORE,
+    ));
+}
+
+fn lift(
+    mut commands: Commands,
+    time: Res<Time>,
+    waiting: Res<Waiting>,
+    built: Option<Res<Built>>,
+    paints: Option<Res<Paints>>,
+    all: Res<Assets<Paint>>,
+    server: Res<AssetServer>,
+    letters: Query<(), With<Letters>>,
+    mut mist: Query<(Entity, &mut Mist, &mut BackgroundColor)>,
+) {
+    let Ok((e, mut m, mut colour)) = mist.single_mut() else { return };
+    m.age += time.delta_secs();
+    let light = paints.and_then(|p| {
+        let place = all.get(&p.place)?;
+        Some([&place.light, &place.lamps].into_iter().flatten().all(|h| server.is_loaded(h)))
+    });
+    let there = built.is_some() && letters.is_empty() && light == Some(true) && waiting.0.load(Relaxed) == 0;
+    m.calm = if there { m.calm + 1 } else { 0 };
+    if m.calm < 5 && m.age < LONGEST && m.left == 1.0 {
+        return;
+    }
+    // Long pictures while it lifts must not make it jump.
+    m.left -= time.delta_secs().min(0.05) * 1.6;
+    if m.left <= 0.0 {
+        commands.insert_resource(Lifted);
+        commands.entity(e).despawn();
+    } else {
+        colour.0 = GREY.with_alpha(m.left * m.left * (3.0 - 2.0 * m.left));
+    }
 }
 
 /// One of everything that comes later, before the eye.
@@ -81,8 +162,6 @@ fn show(
                 .with_children(|c| tree(c, b, Kind::Alive, &paints, &nodes, &meshes));
         }
     });
-    let hidden = Node { position_type: PositionType::Absolute, ..default() };
-    commands.spawn((Letters, hidden, Visibility::Hidden, Text::default(), TextFont::default(), Pickable::IGNORE));
 }
 
 /// Which letters come at a step, in which size, and whether they are bold.
@@ -97,14 +176,20 @@ fn write(
     mut commands: Commands,
     mut done: ResMut<Done>,
     fonts: Res<Fonts>,
+    server: Res<AssetServer>,
     small: Query<Entity, With<Small>>,
     letters: Query<Entity, With<Letters>>,
 ) {
-    done.pictures = done.pictures.saturating_add(1);
-    if done.pictures == STAY {
-        small.iter().for_each(|e| commands.entity(e).despawn());
+    if !small.is_empty() {
+        done.pictures += 1;
+        if done.pictures == STAY {
+            small.iter().for_each(|e| commands.entity(e).despawn());
+        }
     }
     let Ok(e) = letters.single() else { return };
+    if !server.is_loaded(&fonts.bold) || !server.is_loaded(&fonts.text) {
+        return;
+    }
     match portion(done.letters) {
         Some((text, size, bold)) => {
             commands.entity(e).insert(label(text, if bold { &fonts.bold } else { &fonts.text }, size, INK));
@@ -125,7 +210,7 @@ mod tests {
             let text: String = all.iter().filter(|(_, s, _)| s == size).map(|(t, ..)| t.as_str()).collect();
             assert!(LETTERS.chars().all(|c| text.contains(c)), "{size}");
         }
-        assert!(all.len() < 200, "{} pictures", all.len());
+        assert!(all.len() < 30, "{} pictures", all.len());
     }
 
     #[test]
