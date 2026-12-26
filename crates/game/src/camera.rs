@@ -70,7 +70,9 @@ pub struct Sharp {
     most: f32,
 }
 
-const LEAST: f32 = 0.62;
+/// The least share of the picture. A phone begins above it, so that there is room for relief when something else on
+/// the device needs the card.
+const LEAST: f32 = 0.5;
 
 pub struct CameraPlugin;
 
@@ -161,7 +163,7 @@ const STEP: f32 = 0.04;
 impl Sharp {
     fn new(picture: Handle<Image>, size: UVec2) -> Self {
         // Phones begin with what they can hold. Trying more costs a late picture, so it is done late and carefully.
-        let share = if PHONE { 0.66 } else { 1.0 };
+        let share = if PHONE { 0.62 } else { 1.0 };
         Self { picture, size, share, late: 0, good: 0.0, wait: 8.0, tried: f32::MAX, most: 1.0 }
     }
 

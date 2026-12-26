@@ -20,7 +20,10 @@ internet for nothing else and sends nothing about you.
 > Ready: the text of the A1 course, 24 units in all four languages, checked twice; grammar tips for every
 > pair of languages; recorded voices; spaced repetition; a plan page that says honestly how long a level takes; settings.
 > In work: more places and mini-games. No native speaker has reviewed the
-> course yet, and the speed on a real phone has not been measured.
+> course yet.
+>
+> Measured on a real phone, a Redmi 13: 55 to 58 pictures a second on average, also over fifteen minutes. About
+> two in a thousand still take longer than a thirtieth of a second. The goal is none.
 
 ## Build it
 
