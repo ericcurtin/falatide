@@ -68,6 +68,12 @@ def heart(w, x=0, y=0, n=20):
     return out[::-1]
 
 
+def fish_mark(w, x=0, y=0):
+    """The outline of a fish that swims to the left."""
+    pts = [(-0.10 + 0.40 * math.cos(a), 0.24 * math.sin(a)) for a in np.linspace(0.42, 2 * PI - 0.42, 13)] + [(0.5, -0.24), (0.42, 0.0), (0.5, 0.24)]
+    return [(x + w * p, y + w * q) for p, q in pts]
+
+
 def arc(x, z, r, a0, a1, n=8, y=0.0, rz=None):
     """Points of a bow that faces the viewer, for handles and wires. Angles in turns of 360."""
     return [(x + r * math.cos(math.radians(a)), y, z + (rz or r) * math.sin(math.radians(a))) for a in np.linspace(a0, a1, n)]

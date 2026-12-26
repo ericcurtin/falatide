@@ -12,6 +12,7 @@ from mathutils.bvhtree import BVHTree
 
 # Directions a thing is looked at from: (degrees round it from the front, degrees up).
 FRONT = [(a, h) for h in (4, 28, 58) for a in (-100, -70, -45, -20, 0, 20, 45, 70, 100)] + [(0, 88)]
+BELOW = [(a, h) for h in (-14, -35) for a in (-70, -25, 25, 70)]
 BACK = [(a, h) for h in (10, 45) for a in (130, 180, 230)]
 
 
@@ -23,10 +24,10 @@ def _ways(angles):
     return out
 
 
-def sight(v, tris, reach):
+def sight(v, tris, reach, below=False):
     """For each triangle 1 when it is seen from the front half, less when only from behind, 0 when never."""
     tree = BVHTree.FromPolygons(v.tolist(), tris.tolist())
-    front, back = _ways(FRONT), _ways(BACK)
+    front, back = _ways(FRONT), _ways(BACK + BELOW if below else BACK)
     out = np.zeros(len(tris))
     p = v[tris]
     n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
@@ -36,22 +37,34 @@ def sight(v, tris, reach):
     many = np.array([[i + .15, j + .15, 6 - i - j + .15] for i in range(7) for j in range(7 - i)])
     few, many = (w / w.sum(1)[:, None] for w in (few, many))
     big = (reach * 0.12) ** 2
-    for i in range(len(tris)):
-        if size[i] < 1e-14:
-            continue
-        a = Vector(n[i])
-        spots = [Vector(q) for q in (many if size[i] > big else few) @ p[i] + n[i] * reach * 4e-4]
+    r = np.sqrt(np.random.default_rng(3).random((160, 2)))
+    # Large faces are looked at again closely: a slit between two doors is enough to be seen.
+    more = np.stack([1 - r[:, 0], r[:, 0] * (1 - r[:, 1] ** 2), r[:, 0] * r[:, 1] ** 2], 1)
+
+    def look(i, weights, side=1):
+        a = Vector(n[i] * side)
+        spots = [Vector(q) for q in weights @ p[i] + n[i] * side * reach * 4e-4]
         for ways, worth in ((front, 1.0), (back, 0.2)):
             ways = [w for w in ways if w.dot(a) > 0.03]
             if any(tree.ray_cast(q, w, reach * 3)[0] is None for w in ways for q in spots):
-                out[i] = worth
-                break
-    return out
+                return worth
+        return 0
+
+    wrong = np.zeros(len(tris))
+    for i in range(len(tris)):
+        if size[i] < 1e-14:
+            continue
+        large = size[i] > big
+        out[i] = look(i, many if large else few) or (look(i, more) if large else 0)
+        if not out[i] and look(i, few, -1):
+            wrong[i] = size[i]
+    return out, wrong
 
 
-def thin(mesh, most, slack):
+def thin(mesh, most, slack, fair=600, below=False):
     """Thins a painted Mesh to at most `most` triangles, and further while a merge moves the surface by less than
-    slack. Returns the largest move it needed."""
+    slack: half as much again where there are more than is fair, half of it where there are few. Returns the largest
+    move it needed."""
     g = mesh.geo
     v = mesh.v
     tri, cor = [], []
@@ -62,8 +75,21 @@ def thin(mesh, most, slack):
             cor.append((s, s + k, s + k + 1))
     tri = np.array(tri)
     reach = (v.max(0) - v.min(0)).max()
-    seen = sight(v, tri, reach)
+    whole_size = np.ptp(np.concatenate(g.v), 0).max()
+    seen, wrong = sight(v, tri, reach, below)
     shell_of = np.repeat(np.arange(len(g.v)), [len(x) for x in g.v])
+    for s in set(shell_of[tri[wrong > 0, 0]].tolist()):
+        mine = shell_of[tri[:, 0]] == s
+        if wrong[mine].sum() > 5e-4 * reach ** 2 and not seen[mine].any():
+            print(f"{g.name}: a piece in {np.round(g.c[s][0], 2)} is inside out")
+    # Pieces of the same paint count as one where they meet, such as a board and its edge.
+    paints = {}
+    same = []
+    for i, c in enumerate(g.c):
+        one = i not in g.kept and np.ptp(c, 0).max() < 1e-9 and np.ptp(g.glow[i]) < 1e-9
+        same.append(paints.setdefault((*np.round(c[0], 6), g.kind[i][0], g.glow[i][0]) if one else i, i))
+    size = [max(np.ptp(x, 0).max() * reach / whole_size, 1e-9) for x in g.v]
+    piece = np.array(same)[shell_of]
     _, spot = np.unique(np.round(v, 5), axis=0, return_inverse=True)
     spot = spot.ravel()
     place = {}
@@ -73,13 +99,13 @@ def thin(mesh, most, slack):
     offer = {}
     for t, c in zip(tri, cor):
         for a, b in zip(t, c):
-            offer.setdefault((int(shell_of[a]), int(spot[a])), []).append((int(a), tuple(mesh.corner[b])))
+            offer.setdefault((int(piece[a]), int(spot[a])), []).append((int(a), tuple(mesh.corner[b])))
 
     faces, shell, around = {}, {}, {}
     for i, t in enumerate(tri):
         q = tuple(int(x) for x in spot[t])
         if seen[i] and len(set(q)) == 3:
-            faces[i], shell[i] = q, int(shell_of[t[0]])
+            faces[i], shell[i] = q, int(piece[t[0]])
             for p in q:
                 around.setdefault(p, set()).add(i)
 
@@ -133,12 +159,27 @@ def thin(mesh, most, slack):
         s = shared(a, b)
         return len(s) != 2 or len({shell[i] for i in s}) != 1
 
+    # A bead may move less than a wall.
+    strict = {}
+    for i, q in faces.items():
+        k = max(1.0, (slack / (0.2 * size[shell_of[tri[i][0]]])) ** 2)
+        for p in q:
+            strict[p] = max(strict.get(p, 1.0), k)
+
+    # Where paint runs from one colour to another, a merge may not wipe it out.
+    tones = {}
+    for (s, p), o in offer.items():
+        if s not in g.kept and np.ptp(g.c[s], 0).max() > 0.02:
+            tones.setdefault(p, []).append(tuple(mesh.c[o[0][0]]))
+
     def cost(a, b):
         x, y, z = place[b]
         q = quad[a] + quad[b] * 0.5
         e = q[0] * x * x + 2 * q[1] * x * y + 2 * q[2] * x * z + 2 * q[3] * x + q[4] * y * y + 2 * q[5] * y * z + 2 * q[6] * y + q[7] * z * z + 2 * q[8] * z + q[9]
         # Of equal merges the shortest first, which keeps triangles compact.
-        return max(e, 0.0) + 2e-5 * sum((place[a][k] - place[b][k]) ** 2 for k in range(3))
+        if a in tones:
+            e += (0.02 * reach) ** 2 * min((sum((p - q) ** 2 for p, q in zip(s, t)) for s in tones[a] for t in tones.get(b, tones[a])), default=0)
+        return max(e, 0.0) * strict[a] + 2e-5 * sum((place[a][k] - place[b][k]) ** 2 for k in range(3))
 
     def allowed(a, b):
         s = shared(a, b)
@@ -176,7 +217,8 @@ def thin(mesh, most, slack):
         c, a, b, sa, sb = heapq.heappop(heap)
         if a not in around or b not in around or stamp[a] != sa or stamp[b] != sb:
             continue
-        if c > slack2 and len(faces) <= most:
+        n = len(faces)
+        if n <= most and c > slack2 * (2.25 if n > fair else 1 if n > fair * 0.75 else 0.2):
             break
         if not allowed(a, b):
             continue
@@ -213,7 +255,8 @@ def thin(mesh, most, slack):
         for p in faces[i]:
             at, soft = max(offer[shell[i], p], key=lambda o: o[1][0] * n[0] + o[1][1] * n[1] + o[1][2] * n[2])
             loop.append(at)
-            corner.append(soft if soft[0] * n[0] + soft[1] * n[1] + soft[2] * n[2] > 0.35 else n)
+            # On matt flat boards the shading of a lost bevel would show; on glaze a hard corner would flash.
+            corner.append(soft if soft[0] * n[0] + soft[1] * n[1] + soft[2] * n[2] > (0.75 if mesh.kind[at] == 0 else 0.35) else n)
     mesh.loop, mesh.corner = np.array(loop), np.array(corner)
     mesh.faces = [loop[k:k + 3] for k in range(0, len(loop), 3)]
     mesh.start = np.arange(0, len(loop) + 1, 3)

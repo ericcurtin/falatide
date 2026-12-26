@@ -92,12 +92,12 @@ def money(g):
                 g.plate(rect(0.92, 0.48, 0.02, 0, 0.25), -0.012, 0.012, c, bev=0.005)
                 if i == 2:
                     for q in (0.205, -0.205):
-                        g.plate(rect(0.82, 0.022, 0, 0, 0.25 + q * 0.9), -0.022, 0, "#E4F3E2", bev=0.004, hidden=True)
+                        g.plate(rect(0.82, 0.026, 0, 0, 0.25 + q * 0.88), -0.036, 0, "#E4F3E2", bev=0.004, hidden=True)
                     for q in (-1, 1):
-                        g.plate(rect(0.022, 0.37, 0, q * 0.40, 0.25), -0.022, 0, "#E4F3E2", bev=0.004, hidden=True)
-                        g.plate(star(0.05, 0.022, 5, q * 0.29, 0.25), -0.024, 0, "#E4F3E2", bev=0.004, hidden=True)
-                    g.disc(0, 0.25, -0.022, 0.13, "#E4F3E2", n=16)
-                    g.plate(star(0.095, 0.045, 5, 0, 0.25), -0.034, -0.01, "#3F7A4C", bev=0.006, hidden=True)
+                        g.plate(rect(0.022, 0.37, 0, q * 0.40, 0.25), -0.028, 0, "#E4F3E2", bev=0.004, hidden=True)
+                        g.plate(star(0.05, 0.022, 5, q * 0.29, 0.25), -0.030, 0, "#E4F3E2", bev=0.004, hidden=True)
+                    g.disc(0, 0.25, -0.030, 0.13, "#E4F3E2", n=18)
+                    g.plate(star(0.095, 0.045, 5, 0, 0.25), -0.040, -0.01, "#3F7A4C", bev=0.006, hidden=True)
     coin_up(g, 0.28, -0.22, 0.0, 0.145, lean=20, rz=-0.2)
     for i in range(4):
         coin(g, -0.27 + 0.01 * (i % 2), -0.25, 0.048 * i, 0.125, "#F2B632" if i % 2 else "#E3A32F")
@@ -154,13 +154,15 @@ def postcard(g):
 
 @thing("photo")
 def photo(g):
-    """An instant picture of two people."""
+    """A print of two people, another behind it."""
     g.easel(0.5)
     with g.lean(17, 0, 0, 0.055):
-        g.plate(rect(0.76, 0.92, 0.015, 0, 0.46), -0.015, 0.015, WHITE, bev=0.006)
-        g.plate(rect(0.64, 0.62, 0, 0, 0.55), -0.024, 0, "#8FD2D8", bev=0.004, hidden=True)
-        for x, z, r, skin, hair, coat in ((-0.13, 0.55, 0.12, "#E2AC82", "#6A3A2A", CORAL), (0.15, 0.51, 0.105, "#A96A44", "#2B1D1B", SUNNY)):
-            g.plate([(x - 0.17, 0.245), (x + 0.17, 0.245), (x + 0.14, 0.36), (x + 0.05, 0.42), (x - 0.05, 0.42), (x - 0.14, 0.36)], -0.045, 0, coat, bev=0.012, hidden=True)
+        with g.at(0.03, 0.025, 0.01, ry=0.10):
+            g.plate(rect(0.72, 0.80, 0.01, 0, 0.43), -0.008, 0.010, "#E9E2D2", bev=0.004)
+        g.plate(rect(0.74, 0.80, 0.01, 0, 0.42), -0.015, 0.012, WHITE, bev=0.006)
+        g.plate(rect(0.64, 0.70, 0, 0, 0.42), -0.024, 0, "#8FD2D8", bev=0.004, hidden=True)
+        for x, z, r, skin, hair, coat in ((-0.13, 0.42, 0.13, "#E2AC82", "#6A3A2A", CORAL), (0.15, 0.37, 0.115, "#A96A44", "#2B1D1B", SUNNY)):
+            g.plate([(x - 0.165, 0.075), (x + 0.165, 0.075), (x + 0.14, 0.20), (x + 0.05, 0.27), (x - 0.05, 0.27), (x - 0.14, 0.20)], -0.045, 0, coat, bev=0.012, hidden=True)
             g.ball(x, -0.038, z + 0.02, (r * 1.10, 0.035, r * 1.12), hair, n=10, rings=5, rough=0)
             g.ball(x, -0.055, z - 0.01, (r * 0.92, 0.035, r * 0.95), skin, n=10, rings=5, rough=0)
             for s in (-1, 1):
@@ -238,7 +240,8 @@ def map_(g):
             if abs(z - river) < 0.055:
                 return lin("#5BB8DE")
             return lin("#A9CF7C") if z < river else lin("#C9DC98")
-        g.grid(panel, 4, 14, paint)
+        with g.firm():
+            g.grid(panel, 3, 11, paint)
         g.grid(lambda u, v: panel(u, v, -0.012), 1, 1, "#D8D2BE", flip=True)
         g.rod([panel(0, 1, 0.0), panel(1, 1, 0.0)], 0.008, WHITE, n=3)
     def at(x, z, lift):
@@ -253,9 +256,9 @@ def map_(g):
     for s in (-1, 1):
         g.rod([at(-0.45, 0.12 - s * 0.045, 0.014), at(-0.36, 0.12 + s * 0.045, 0.014)], 0.013, RED, n=4)
     x, y, z = at(0.26, 0.46, 0.04)
-    g.cone(x, y, z, 0.012, 0.13, RED, n=9, tip=0.075)
-    g.ball(x, y, z + 0.17, 0.105, RED, n=11, rings=7, rough=0, kind=GLAZE)
-    g.ball(x, y - 0.075, z + 0.18, 0.045, WHITE, n=8, rings=5, rough=0)
+    g.rod([(x, y + 0.02, z), (x, y - 0.03, z + 0.36)], 0.016, TIMBER, n=6, kind=WOOD)
+    g.ball(x, y - 0.03, z + 0.37, 0.028, SUNNY, n=7, rings=4, rough=0)
+    g.plate([(x + 0.01, z + 0.16), (x + 0.26, z + 0.255), (x + 0.01, z + 0.35)], y - 0.035, y - 0.010, CORAL, bev=0.006)
 
 
 @thing("book")
@@ -272,7 +275,7 @@ def book(g):
             for z in (0.12, 0.70):
                 g.lathe([(0.12, z), (0.128, z + 0.01), (0.128, z + 0.04), (0.12, z + 0.05)], SUNNY, n=14, caps=False)
         g.b(0.02, -0.03, 0.50, 0.38, 0.02, 0.20, SUNNY, r=0.008)
-        g.plate(star(0.075, 0.035, 5, 0.02, 0.60), -0.052, -0.03, CORAL, bev=0.006, hidden=True)
+        g.plate(star(0.075, 0.035, 5, 0.02, 0.60), -0.052, -0.03, NAVY, bev=0.006, hidden=True)
         g.plate(rect(0.38, 0.022, 0, 0.02, 0.30), -0.035, 0, SUNNY, bev=0.004, hidden=True)
         g.plate([(0.10, -0.0), (0.19, 0.0), (0.19, 0.05), (0.10, 0.05)], 0.05, 0.07, CORAL)
         g.rod([(0.16, 0.09, 0.85), (0.16, 0.04, 0.90), (0.17, -0.05, 0.86), (0.17, -0.055, 0.70)], 0.018, CORAL, n=4)
@@ -440,10 +443,11 @@ def medicine(g):
     amber = "#C46A22"
     with g.at(-0.13, 0.05, 0):
         g.lathe([(0.23, 0), (0.24, 0.02), (0.24, 0.46), (0.20, 0.54), (0.12, 0.58), (0.12, 0.61)], amber, n=18, caps=False, kind=GLASS)
-        g.lathe([(0.15, 0.60), (0.16, 0.61), (0.16, 0.76), (0.14, 0.78), (0, 0.78)], WHITE, n=16, caps=False)
-        for i in range(12):
-            a = 2 * PI * i / 12
-            g.rod([(0.16 * math.cos(a), 0.16 * math.sin(a), 0.625), (0.16 * math.cos(a), 0.16 * math.sin(a), 0.75)], 0.012, "#D9DEEA", n=3, caps=False)
+        first = len(g.c)
+        with g.firm():
+            g.lathe([(0.15, 0.60), (0.162, 0.61), (0.162, 0.76), (0.14, 0.78), (0, 0.78)], WHITE, n=24, caps=False)
+        flute = np.tile(np.arange(25) % 2, 5) * np.repeat([1, 1, 1, 0.3, 0], 25)
+        g.c[first] = g.c[first] * (1 - 0.25 * flute)[:, None]
         g.lathe([(0.24, 0.09), (0.248, 0.10), (0.248, 0.42), (0.24, 0.43)], WHITE, n=18, caps=False)
         g.plate(cross(0.19, 0.07, 0, 0.26), -0.275, -0.22, "#2F9E5B", bev=0.008, hidden=True)
     with g.at(0.24, -0.20, 0.075, rz=0.5):

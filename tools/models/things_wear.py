@@ -41,7 +41,8 @@ def shirt(g):
 def t_shirt(g):
     felt(g, both([(0.29, 0.02), (0.28, 0.46), (0.36, 0.40), (0.53, 0.52), (0.40, 0.74), (0.24, 0.84), (0.13, 0.86), (0.07, 0.79), (0.0, 0.765)]), SUNNY)
     g.rod(smooth([(-0.135, -0.075, 0.85), (-0.07, -0.10, 0.775), (0, -0.108, 0.755), (0.07, -0.10, 0.775), (0.135, -0.075, 0.85)], 9), 0.022, CORAL, n=5)
-    g.plate(star(0.15, 0.072, 5, 0, 0.42), -0.128, -0.08, CORAL, bev=0.012, hidden=True)
+    g.plate(fish_mark(0.34, 0, 0.42), -0.128, -0.08, SEA, bev=0.012, hidden=True)
+    g.disc(-0.115, 0.44, -0.136, 0.018, WHITE, n=7)
     for s in (-1, 1):
         with g.at(s * 0.44, 0, 0.47, ry=-s * 0.62):
             g.b(0, 0, -0.02, 0.22, 0.17, 0.045, CORAL, r=0.02)
@@ -116,9 +117,9 @@ def shoe(g):
             g.deck(circle(0.155, 14, ry=0.115), 0.0, 0.03, "#3C2115", bev=0.01)
             g.rod([(0.165 * math.cos(2 * PI * i / 14), 0.125 * math.sin(2 * PI * i / 14), 0.012) for i in range(14)], 0.028, "#7C3F1D", n=5, closed=True)
         sole = [(-0.46, -0.10), (-0.30, -0.17), (0.0, -0.165), (0.25, -0.20), (0.42, -0.16), (0.51, 0.0), (0.42, 0.16), (0.25, 0.20), (0.0, 0.165), (-0.30, 0.17), (-0.46, 0.10)]
-        g.deck(sole, 0.02, 0.085, "#E9CFA0", bev=0.012)
+        g.deck([(x * 1.03, y * 1.10) for x, y in sole], 0.02, 0.105, "#E9CFA0", bev=0.014)
         g.b(-0.32, 0, -0.03, 0.27, 0.30, 0.07, "#3C2115", r=0.015)
-        g.deck([(x * 0.98, y * 0.95) for x, y in sole if x > -0.1], -0.03, 0.03, "#3C2115")
+        g.deck([(x, y * 1.04) for x, y in sole if x > -0.1], -0.03, 0.03, "#3C2115")
         for i in range(4):
             x = -0.02 + 0.068 * i
             z = 0.355 - 0.050 * i
@@ -203,9 +204,9 @@ def umbrella(g):
                 e = 0.02 + (PI / 2 - 0.12) * v
                 r = 0.50 * math.sin(e) * (1 - 0.045 * math.sin(PI * u) * v)
                 z = 0.50 + 0.46 * math.cos(e) ** 0.9 + 0.05 * math.sin(PI * u) * v ** 3 - 0.01
-                return (r * math.cos(a), r * math.sin(a), z - lift)
+                return ((r - lift) * math.cos(a), (r - lift) * math.sin(a), z - lift)
             g.grid(fn, 3, 5, c, flip=True)
-            g.grid(lambda u, v: fn(u, v, 0.012), 3, 4, mix(c, NAVY, 0.25))
+            g.grid(lambda u, v: fn(u, v, 0.014), 3, 5, mix(c, NAVY, 0.25))
             g.ball(0.505 * math.cos(a0), 0.505 * math.sin(a0), 0.545, 0.02, SUNNY, n=5, rings=3, rough=0)
         g.cone(0, 0, 0.93, 0.03, 0.10, TIMBER, n=7)
 
@@ -219,7 +220,7 @@ def boot(g):
         g.ball(0.0, 0, 0.19, (0.185, 0.175, 0.17), c, n=14, rings=7, rough=0, kind=GLAZE)
         g.ball(0.20, 0, 0.14, (0.27, 0.165, 0.135), c, n=15, rings=8, rough=0, kind=GLAZE)
         sole = [(-0.21, -0.11), (-0.10, -0.18), (0.10, -0.15), (0.30, -0.19), (0.44, -0.12), (0.50, 0), (0.44, 0.12), (0.30, 0.19), (0.10, 0.15), (-0.10, 0.18), (-0.21, 0.11)]
-        g.deck(sole, 0.015, 0.075, CORAL, bev=0.015)
+        g.deck([(x * 1.03, y * 1.08) for x, y in sole], 0.015, 0.105, CORAL, bev=0.015)
         g.b(-0.09, 0, -0.03, 0.22, 0.30, 0.06, "#B9432C", r=0.012)
         g.deck([(x * 0.98, y * 0.94) for x, y in sole if x > 0.05], -0.03, 0.03, "#B9432C")
 
@@ -232,7 +233,7 @@ def glasses(g):
             with g.facing(x, 0, 0.24):
                 g.rod([(0.21 * math.cos(2 * PI * i / 18), 0.20 * math.sin(2 * PI * i / 18), 0) for i in range(18)], 0.042, CORAL, n=6, closed=True, kind=GLAZE)
                 g.lathe([(0.20, -0.01), (0.12, 0.015), (0, 0.025)], "#A9DCE6", n=16, caps=False, kind=GLASS)
-                g.lathe([(0.20, -0.012), (0, -0.02)], "#8CC5D2", n=12, caps=False, kind=GLASS)
+                g.lathe([(0, -0.02), (0.20, -0.012)], "#8CC5D2", n=12, caps=False, kind=GLASS)
             g.rod(smooth([(s * 0.47, 0, 0.30), (s * 0.50, 0.05, 0.31), (s * 0.47, 0.42, 0.28), (s * 0.45, 0.62, 0.12)], 8), [0.036, 0.036, 0.03, 0.028, 0.028, 0.028, 0.032, 0.036], "#D9492F", n=6, kind=GLAZE)
             g.rod([(x - 0.09, -0.032, 0.20), (x + 0.03, -0.032, 0.34)], [0.022, 0.016], WHITE, n=5)
         g.rod(arc(0, 0.25, 0.085, 0, 180, 6), 0.036, CORAL, n=6, kind=GLAZE)

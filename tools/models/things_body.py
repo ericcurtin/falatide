@@ -62,7 +62,9 @@ def coiffure(g, r, hair, style, fine=True):
         g.ball(0, r * 0.72, -r * 0.05, (r * 0.75, r * 0.32, r * 0.34), hair, n=9, rings=5, rough=0.06)
         return
     if style == "tuft":
-        g.rod([(0, -r * 0.1, r * 0.95), (r * 0.05, -r * 0.25, r * 1.15), (r * 0.18, -r * 0.22, r * 1.12)], [r * 0.10, r * 0.08, r * 0.02], hair, n=5)
+        with g.firm():
+            for a in (-0.5, 0.1, 0.7):
+                g.rod(smooth([(0, -r * 0.05, r * 0.95), (r * 0.10 * a, -r * 0.20, r * 1.14), (r * (0.10 + 0.30 * a), -r * 0.34, r * 1.10)], 4), [r * 0.08, r * 0.075, r * 0.05, r * 0.01], hair, n=5, caps=False)
         return
     cap()
     if style == "long":
@@ -346,9 +348,11 @@ def eye(g):
     g.base(0.24, 0.05)
     g.rod([(0, 0.05, 0.04), (0, 0.05, 0.30)], 0.030, TIMBER, n=7, kind=WOOD)
     with g.at(0, 0, 0.52):
-        g.ball(0, 0.02, 0, (0.40, 0.17, 0.235), WHITE, n=18, rings=9, rough=0, kind=GLAZE)
+        g.ball(0, 0.0, 0, (0.395, 0.155, 0.225), WHITE, n=18, rings=9, rough=0, kind=GLAZE)
+        g.ball(0, 0.075, 0.004, (0.41, 0.15, 0.245), "#C98A62", n=14, rings=7, rough=0)
         with g.facing(0, -0.142, 0.0):
-            g.lathe([(0.165, -0.02), (0.16, 0.012), (0.10, 0.030), (0.085, 0.031), (0, 0.036)], [DEEP, SEA, SEA, INK], n=18, caps=False, kind=GLAZE)
+            with g.firm():
+                g.lathe([(0.165, -0.02), (0.16, 0.012), (0.085, 0.031), (0, 0.036)], [DEEP, SEA, INK], n=18, caps=False, kind=GLAZE)
         g.ball(-0.055, -0.185, 0.065, (0.032, 0.012, 0.036), "#FFFFFF", n=8, rings=4, rough=0)
         lid = lambda q, lift: [(0.42 * math.cos(a), -0.05 - 0.115 * math.sin(a) ** 0.8, q * 0.245 * math.sin(a) + lift) for a in np.linspace(0, PI, 11)]
         g.rod(lid(1, 0.0), [0.018] + [0.044] * 9 + [0.018], "#C98A62", n=7)
@@ -432,14 +436,15 @@ def finger(g):
 @thing("foot")
 def foot(g):
     k = dict(kind=WOOD)
-    with g.at(rz=-0.55):
+    with g.at(rz=-0.80):
         g.deck(rect(0.95, 0.46, 0.10, k=4, x=0.09), 0, 0.05, TIMBER, bev=0.015, **k)
         with g.at(-0.17, 0, 0.05):
             g.lathe([(0.125, 0.24), (0.115, 0.32), (0.145, 0.52), (0.15, 0.66), (0.13, 0.70), (0, 0.71)], WOODEN, n=13, caps=False, **k)
             g.ball(0, 0, 0.225, 0.125, JOINT, n=11, rings=6, rough=0, **k)
             g.ball(-0.03, 0, 0.11, (0.155, 0.125, 0.115), CORAL, n=12, rings=6, rough=0)
             g.rod(smooth([(0.0, 0, 0.16), (0.17, 0.0, 0.135), (0.34, 0.0, 0.080)], 6), [0.115, 0.12, 0.12, 0.112, 0.10, 0.078], CORAL, n=11)
-            for i, (y, r, x) in enumerate(((-0.095, 0.056, 0.46), (-0.02, 0.046, 0.475), (0.045, 0.041, 0.455), (0.10, 0.037, 0.425), (0.145, 0.033, 0.38))):
-                g.ball(x, y, r + 0.002, (r * 1.45, r, r), CORAL, n=8, rings=5, rough=0)
-                g.ball(x + r * 0.95, y, r * 1.55, (r * 0.45, r * 0.62, r * 0.22), "#FFD9C9", n=6, rings=3, rough=0)
-            g.ball(0.33, 0.02, 0.055, (0.13, 0.155, 0.055), CORAL, n=11, rings=5, rough=0)
+            for y, r, x in ((-0.110, 0.060, 0.455), (-0.020, 0.048, 0.475), (0.052, 0.043, 0.450), (0.115, 0.039, 0.410), (0.168, 0.035, 0.355)):
+                g.ball(x, y, r + 0.002, (r * 1.7, r * 0.93, r), CORAL, n=9, rings=5, rough=0)
+                with g.firm(), g.at(x + r * 0.85, y, r * 1.72, ry=0.50):
+                    g.deck(circle(r * 0.58, 8, ry=r * 0.58), 0, r * 0.22, "#FFE3D8", bev=r * 0.10, hidden=True)
+            g.ball(0.31, 0.02, 0.055, (0.13, 0.170, 0.060), CORAL, n=12, rings=5, rough=0)

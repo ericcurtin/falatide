@@ -15,6 +15,7 @@ import traceback
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
+from mathutils.geometry import convex_hull_2d
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -44,13 +45,46 @@ def words(chapter):
     return out
 
 
+# What people lift from the counter is seen from below for a moment.
+LIFTED = {*words(2), "bottle", "glass-of-water", "olive", "packet", "basket"}
 # No thing has more triangles than this; most need far fewer.
 MOST = 990
-SLACK = 0.0014
+SLACK = 0.0020
 
 
-def finish(g, size=None, hand=0.35):
+def evening(g):
+    """Pale things would take on the cold of the evening sky, so they get a trace of lamp light of their own.
+    What shines by itself is held back, most of all what is red, green or blue: the light added is yellow."""
+    for c, glow, kind in zip(g.c, g.glow, g.kind):
+        warm = np.clip((np.minimum(c[:, 0], c[:, 1]) / np.maximum(c.max(1), 1e-3) - 0.38) / 0.15, 0, 1)
+        warm[(kind == kit.GLASS) & (glow <= 0.6)] = 1
+        glow *= 0.035 + 0.17 * warm
+        glow += 0.055 * np.clip((c.min(1) - 0.35) / 0.4, 0, 1) * (glow < 0.05)
+
+
+def close_foot(g):
+    """A floor under everything open that touches the table."""
+    low = min(v[:, 2].min() for v in g.v)
+    near = low + 0.012
+    first = 0
+    whole = np.concatenate(g.v)
+    closed = {f[0] for f in g.f if (whole[f, 2] < near).all()}
+    for v, c in list(zip(g.v, g.c)):
+        mine = range(first, first + len(v))
+        first += len(v)
+        ring = v[:, 2] < near
+        if ring.sum() < 5 or closed & set(mine):
+            continue
+        p = v[ring]
+        hull = [p[i] for i in convex_hull_2d([tuple(q[:2]) for q in p.tolist()])]
+        g.add([(q[0], q[1], low + 0.001) for q in hull], [[0, i, i + 1] for i in range(1, len(hull) - 1)], c[ring].mean(0), face=(0, 0, -1))
+
+
+def finish(g, size=None, hand=0.35, lifted=False):
     """Brings a thing to its size, with its foot at the origin, and paints it."""
+    evening(g)
+    if lifted:
+        close_foot(g)
     v = np.concatenate(g.v)
     lo, hi = v.min(0), v.max(0)
     k = BIG if size is None else BIG * size / (hi - lo).max()
@@ -59,7 +93,8 @@ def finish(g, size=None, hand=0.35):
     m = kit.Mesh(g, hand=hand, rays=28, ground=0.0)
     m.v = m.v / BIG
     full = m.tris()
-    moved = thin(m, MOST, SLACK)
+    moved = thin(m, MOST, SLACK, below=lifted)
+    m.v[:, 2] -= m.v[m.loop, 2].min()
     print(f"thin {g.name}: {full} to {m.tris()}, {moved * 1000:.1f} mm", flush=True)
     m.geo = None
     return m
@@ -72,7 +107,7 @@ def make(name):
         PIECES[g.name](g)
         return finish(g, None, 0.2)
     THINGS[name](g)
-    return finish(g, SIZE)
+    return finish(g, SIZE, lifted=name in LIFTED)
 
 
 def attempt(name):

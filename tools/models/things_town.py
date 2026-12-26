@@ -30,7 +30,7 @@ def hull(g, half, wide, high, color, rim, z=0.03):
     for i in range(len(prof) - 1):
         for j in range(m - 1):
             a = i * m + j
-            f.append([a, a + 1, a + m + 1, a + m][::-1])
+            f.append([a, a + 1, a + m + 1, a + m])
     g.add(v, f, color, kind=WOOD)
     e = (len(prof) - 1) * m
     g.add(v[e:] + [tuple(np.mean(v[e:], 0))], [[j, j + 1, m] for j in range(m - 1)] + [[m - 1, 0, m]], color, face=(1, 0, 0), kind=WOOD)
@@ -496,7 +496,7 @@ def hospital(g):
     g.pulse(0, 0.87, -0.034, 0.34, r=0.016)
     with g.at(0.31, -0.22, 0.045):
         g.b(0, 0, 0.025, 0.20, 0.085, 0.09, WHITE, r=0.015)
-        g.b(0, 0, 0.05, 0.203, 0.088, 0.02, SEA, r=0.004)
+        g.b(0, 0, 0.05, 0.212, 0.097, 0.02, SEA, r=0.004)
         for q in (-0.06, 0.06):
             g.ball(q, -0.04, 0.025, (0.026, 0.012, 0.026), INK, n=7, rings=4, rough=0)
         g.bead(-0.04, 0, 0.125, 0.016, "#3E8FE0")

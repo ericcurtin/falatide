@@ -70,7 +70,7 @@ def bed(g):
 def lamp(g):
     g.lathe([(0.20, 0), (0.205, 0.03), (0.17, 0.05), (0.06, 0.07), (0.05, 0.10), (0.14, 0.20), (0.15, 0.30), (0.06, 0.41), (0.035, 0.47), (0.035, 0.56)], [TIMBER, TIMBER, TIMBER, CORAL, CORAL, CORAL, CORAL, CORAL, SUNNY], n=18, caps=False, kind=GLAZE)
     g.lathe([(0.37, 0.52), (0.375, 0.545), (0.215, 0.93), (0.205, 0.95), (0.20, 0.93), (0.35, 0.54)], ["#E8A632", "#FFD873", "#E8A632", "#FFF0C0", "#FFF0C0"], n=20, caps=False, glow=0.8)
-    g.lathe([(0.0, 0.60), (0.32, 0.60)], "#FFF0C0", n=14, caps=False, glow=1.0)
+    g.lathe([(0.32, 0.60), (0.0, 0.60)], "#FFF0C0", n=14, caps=False, glow=1.0)
     g.rod([(0.13, -0.06, 0.56), (0.13, -0.06, 0.42)], 0.007, STEEL, n=4)
     g.ball(0.13, -0.06, 0.40, 0.022, SUNNY, n=6, rings=4, rough=0)
 
@@ -309,9 +309,9 @@ def towel(g):
             return (x, r * math.sin(a), 0.80 + r * math.cos(a))
         q = 1 if s > 0 else -1
         return (x, q * r + fold, 0.80 - (abs(s) - 0.05))
-    tint = lambda x, y, z: lin(SUNNY) if (0.26 < z < 0.35 or 0.40 < z < 0.44) else lin("#4DBDB4")
-    vs = np.array([0, .04, .09, .13, .2255, .23, .298, .302, .33, .335, .45, .49, .51, .532, .555, .575, .75, .9, 1.0])
-    g.grid(lambda u, v: cloth(u, v), 14, vs, tint)
+    # Two bands of another colour are woven in near the hem.
+    for vs, c in (((0, 0.056), SEA), ((0.056, 0.129), SUNNY), ((0.129, 0.169), SEA), ((0.169, 0.202), SUNNY), ((0.202, 0.32, 0.45, 0.49, 0.51, 0.532, 0.555, 0.575, 0.75, 1.0), SEA)):
+        g.grid(cloth, 14, np.array(vs), "#4DBDB4" if c == SEA else c)
     g.grid(lambda u, v: cloth(u, v, lift=-0.014), 14, 14, "#2E8F88", flip=True)
     for i in range(12):
         x = -0.285 + 0.57 * i / 11
@@ -463,7 +463,7 @@ def rope(g):
                     o, q = i * n, (i + 1) % m * n
                     a, b = j, (j + 1) % n
                     f += [[o + a, q + a, o + b], [o + b, q + a, q + b]] if i % 2 == 0 else [[o + a, q + b, o + b], [o + a, q + a, q + b]]
-            g.add(v, [t[::-1] for t in f], c)
+            g.add(v, f, c)
     with g.firm():
         for i, (z, r) in enumerate(((0.065, 0.42), (0.180, 0.40), (0.295, 0.415))):
             strand([(r * math.cos(a), r * math.sin(a) * 0.92, z) for a in np.linspace(0.3 * i, 2 * PI + 0.3 * i, 19)[:-1]], 0.066, closed=True)
@@ -554,6 +554,6 @@ def mobile(g):
         g.plate([(-0.17, 0.60), (0.17, 0.60), (0.17, 0.80), (-0.17, 0.80)], -0.066, -0.04, SEA, bev=0.012, hidden=True)
         g.plate([(-0.10, 0.60), (-0.03, 0.60), (-0.12, 0.55)], -0.064, -0.04, SEA, bev=0.003, hidden=True)
         g.lines(-0.12, 0.735, -0.074, (0.24, 0.15), WHITE, gap=0.065, h=0.026)
-        for i, c in enumerate((CORAL, SUNNY, LEAF, BLUE)):
-            g.plate(rect(0.14, 0.14, 0.035, -0.095 + 0.19 * (i % 2), 0.415 - 0.19 * (i // 2)), -0.068, -0.04, c, bev=0.012, hidden=True)
+        for i, c in enumerate((CORAL, SUNNY, PLUM, WHITE, BLUE, SEA)):
+            g.plate(circle(0.052, 9, -0.135 + 0.135 * (i % 3), 0.42 - 0.16 * (i // 3)), -0.068, -0.04, c, bev=0.012, hidden=True)
         g.disc(0, 0.045, -0.058, 0.022, STEEL, n=9)

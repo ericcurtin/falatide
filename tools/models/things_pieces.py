@@ -26,16 +26,24 @@ def tray(g):
 @piece("stone")
 def stone(g):
     """A stepping stone, 0.62 by 0.42, flat on top."""
-    n = 18
+    n = 24
     r = g.rng
-    k = [1 + r.uniform(-0.05, 0.05) for _ in range(n)]
-    ring = lambda f, z, d=0.0: [(0.31 * f * k[i] * math.cos(2 * PI * i / n) * (1 - 0.12 * abs(math.sin(4 * PI * i / n)) * -1), 0.21 * f * k[(i + 5) % n] * math.sin(2 * PI * i / n) * (1 + 0.12 * abs(math.sin(4 * PI * i / n))), z) for i in range(n)]
-    v = ring(0.86, 0.0) + ring(0.97, 0.03) + ring(1.0, 0.075) + ring(0.965, 0.108) + ring(0.88, 0.122) + ring(0.45, 0.126) + [(0, 0, 0.126)]
+    k = smooth([(i, 1 + r.uniform(-0.06, 0.04), 0) for i in range(9)], n + 1)
+    k = [q[1] for q in k[:-4]] + [k[-4][1] + (k[0][1] - k[-4][1]) * i / 3 for i in range(3)]
+
+    def ring(f, z):
+        out = []
+        for i in range(n):
+            c, s = math.cos(2 * PI * i / n), math.sin(2 * PI * i / n)
+            out.append((0.32 * f * k[i] * math.copysign(abs(c) ** 0.8, c), 0.21 * f * k[i] * math.copysign(abs(s) ** 0.8, s), z))
+        return out
+
+    v = ring(0.88, 0.0) + ring(0.98, 0.035) + ring(1.0, 0.075) + ring(0.96, 0.108) + ring(0.87, 0.122) + ring(0.45, 0.126) + [(0, 0, 0.126)]
     f = [[a * n + i, a * n + (i + 1) % n, (a + 1) * n + (i + 1) % n, (a + 1) * n + i] for a in range(5) for i in range(n)]
     f += [[5 * n + i, 5 * n + (i + 1) % n, 6 * n] for i in range(n)]
     g.add(v, f, "#C3BCC6", relief="rock")
-    for x, y, q in ((-0.24, -0.115, 0.035), (0.225, 0.095, 0.03), (0.27, -0.03, 0.022)):
-        g.ball(x, y, 0.088, (q * 1.5, q, q * 0.55), "#8FAE6A", n=7, rings=4, rough=0.2, relief="leaf")
+    for x, y, q in ((-0.20, -0.165, 0.040), (-0.13, -0.195, 0.028), (0.245, 0.115, 0.036)):
+        g.ball(x, y, 0.085, (q * 1.5, q, q * 0.75), "#8FAE6A", n=8, rings=4, rough=0.15, relief="leaf")
 
 
 @piece("plank")
@@ -43,7 +51,8 @@ def plank(g):
     """0.62 by 0.20, to walk on."""
     g.deck([(-0.31, -0.092), (0.305, -0.10), (0.31, 0.02), (0.30, 0.098), (-0.302, 0.10), (-0.31, 0.03)], 0.0, 0.034, "#C29058", bev=0.008, kind=WOOD, relief="woodx")
     for y, a, b in ((-0.045, -0.26, 0.12), (0.03, -0.10, 0.28), (0.062, -0.27, -0.02)):
-        g.rod([(a, y, 0.0335), ((a + b) / 2, y + 0.006, 0.0338), (b, y, 0.0335)], [0.001, 0.0028, 0.001], "#8A5E34", n=4)
+        with g.firm():
+            g.add([(a, y, 0.0346), ((a + b) / 2, y - 0.002, 0.0346), (b, y, 0.0346), ((a + b) / 2, y + 0.004, 0.0346)], [[0, 1, 2, 3]], "#8A5E34", face=(0, 0, 1))
     for x in (-0.275, 0.272):
         for y in (-0.06, 0.06):
             g.ball(x, y, 0.034, (0.0095, 0.0095, 0.005), STEEL, n=7, rings=3, rough=0, kind=METAL)
@@ -99,10 +108,10 @@ def shell_horn(g):
             along = np.repeat(p[:, 1], 21)
             g.c[first] = np.array([mix(cream, blush, 0.5 + 0.5 * math.sin(a * 95 + 1.1 * math.sin(3 * b))) for a, b in zip(along, np.tile(np.linspace(0, 2 * PI, 21), len(p)))])
     # The mouth: a wide lip round a pink hollow.
-    with g.at(0.075, -0.070, 0.128, rx=-0.10, rz=0.10):
+    with g.at(0.092, -0.094, 0.126, rx=-0.10, rz=0.16):
         n = 20
         ring = lambda w, h, y: [(w * math.cos(a) * (1 + 0.20 * math.sin(a)), y, h * math.sin(a) - 0.012 * math.cos(a)) for a in np.linspace(0, 2 * PI, n + 1)[:-1]]
-        rows = [ring(0.082, 0.070, 0.05), ring(0.108, 0.092, -0.030), ring(0.112, 0.096, -0.046), ring(0.100, 0.085, -0.054), ring(0.080, 0.066, -0.040), ring(0.050, 0.042, 0.0), [(0, 0.02, 0)] * n]
+        rows = [ring(0.082, 0.070, 0.05), ring(0.108, 0.092, -0.030), ring(0.112, 0.096, -0.046), ring(0.100, 0.085, -0.054), ring(0.082, 0.068, -0.045), ring(0.054, 0.046, -0.034), [(0.004, -0.034, 0)] * n]
         colors = [cream, cream, "#FFF3E2", "#FFC3AE", "#F08F7C", "#A8443C"]
         with g.welded():
             for k, c in enumerate(colors):

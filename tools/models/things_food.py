@@ -45,7 +45,6 @@ def tea(g):
 def water(g):
     g.lathe([(0.0, 0.0), (0.40, 0.0), (0.42, 0.03), (0.34, 0.055), (0.30, 0.035), (0, 0.04)], WATER, n=18, caps=False, kind=GLASS)
     g.lathe([(0, 0.03), (0.16, 0.06), (0.27, 0.17), (0.30, 0.30), (0.25, 0.46), (0.15, 0.64), (0.06, 0.80), (0, 0.92)], "#58B6E0", n=18, caps=False, kind=GLASS)
-    g.ball(-0.12, -0.235, 0.36, (0.035, 0.02, 0.085), WHITE, n=7, rings=4, rough=0, ry=0.25)
     g.ball(0.36, -0.10, 0.09, 0.055, "#58B6E0", kind=GLASS, n=8, rings=5, rough=0)
     g.ball(-0.36, 0.05, 0.075, 0.04, "#58B6E0", kind=GLASS, n=7, rings=4, rough=0)
 
@@ -152,7 +151,7 @@ def sandwich(g):
     for z in (0.0, 0.31):
         g.deck(tri(1.0), z, z + 0.11, "#F6DFB0" if z else CRUST, bev=0.02, side=CREAM)
         for s in (-1, 1):
-            g.rod([(s * 0.49, -0.215, z + 0.055), (s * 0.06, 0.30, z + 0.055)], 0.052, CRUST, n=6)
+            g.deck([(s * 0.485, -0.225), (s * 0.545, -0.225), (s * 0.095, 0.335), (s * 0.055, 0.30)], z - 0.004, z + 0.114, CRUST, bev=0.022)
     g.deck(tri(0.99), 0.11, 0.16, PINK, bev=0.015)
     g.deck(tri(0.98), 0.155, 0.195, "#FFC93C", bev=0.012)
     for x in (-0.24, 0.02, 0.27):
@@ -190,16 +189,17 @@ def ham(g):
 
 @thing("butter")
 def butter(g):
-    """A block on its dish, one slice cut, the paper folded back."""
-    g.dish(0.52, SEA, ry=0.34, n=22)
-    z, y = 0.06, "#FFDC5E"
-    g.b(0.06, 0.02, z, 0.50, 0.27, 0.26, y, r=0.03)
-    with g.at(-0.285, 0.02, z, ry=-0.30):
-        g.b(0, 0, 0, 0.055, 0.27, 0.26, "#FFE687", r=0.018)
-    g.b(0.20, 0.02, z - 0.002, 0.28, 0.295, 0.285, "#EEF1F8", r=0.03)
-    g.b(0.215, 0.02, z + 0.07, 0.24, 0.303, 0.10, BLUE, r=0.012)
-    # The turned-down edge of the paper.
-    g.b(0.055, 0.02, z - 0.004, 0.035, 0.32, 0.305, WHITE, r=0.015)
+    """A block on its dish with two slices off it, and the knife."""
+    g.dish(0.52, SEA, ry=0.36)
+    z, y = 0.06, "#FFD84F"
+    g.b(0.10, 0.05, z, 0.48, 0.27, 0.25, y, r=0.035)
+    for x, a, c in ((-0.205, -0.26, "#FFE587"), (-0.30, -0.62, "#FFEBA0")):
+        with g.at(x, 0.05, z + 0.005, ry=a):
+            g.b(0, 0, 0, 0.055, 0.265, 0.245, c, r=0.018)
+    # The knife lies over the rim, a curl on its tip.
+    with g.at(-0.02, -0.24, 0.105, rz=-0.08, rx=-0.10):
+        g.deck([(-0.30, -0.035), (0.10, -0.035), (0.10, 0.030), (-0.22, 0.045), (-0.30, 0.02)], 0, 0.018, "#C6CDDC", bev=0.006, kind=METAL)
+        g.rod([(0.08, -0.002, 0.012), (0.20, -0.002, 0.014), (0.46, -0.002, 0.016)], [0.026, 0.032, 0.040], CORAL, n=8, kind=GLAZE)
 
 
 @thing("cup")
@@ -213,8 +213,15 @@ def cup(g):
 
 @thing("glass")
 def glass(g):
-    tumbler(g, 0.31, 0.74)
-    g.rod(smooth([(-0.215, -0.215, 0.60), (-0.205, -0.205, 0.42), (-0.196, -0.196, 0.30)], 4), [0.010, 0.022, 0.020, 0.008], WHITE, n=5, kind=GLASS)
+    """A fluted tumbler, as every bar has it."""
+    first = len(g.c)
+    with g.firm():
+        tumbler(g, 0.31, 0.74)
+    # Light and shade from flute to flute on the lower part.
+    v, c = g.v[first], g.c[first]
+    turn = np.round(np.arctan2(v[:, 1], v[:, 0]) / (2 * PI) * 24).astype(int) % 2
+    low = np.clip((0.66 - v[:, 2]) / 0.05, 0, 1) * (v[:, 2] > 0.01)
+    g.c[first] = c * (1 - (0.42 * turn * low)[:, None] * (1 - lin("#8FC4CC")))
 
 
 @thing("glass-of-water")
@@ -224,7 +231,6 @@ def glass_of_water(g):
         g.bead(x, -math.sqrt(max((0.245 + 0.075 * z) ** 2 - x * x, 0)), z, r, "#D6F1FA")
     with g.at(0.03, -0.02, 0.60, 0.3, 0.2, 0.5):
         g.b(0, 0, -0.06, 0.17, 0.17, 0.15, "#E8F6FB", r=0.03, kind=GLASS)
-    g.rod([(-0.21, -0.20, 0.50), (-0.19, -0.185, 0.20)], [0.02, 0.012], WHITE, n=5)
 
 
 @thing("bill")
@@ -280,7 +286,7 @@ def meat(g):
         g.plate(k(0.86), -0.095, 0.0, "#C92F38", bev=0.02, hidden=True, kind=GLAZE)
         g.rod(smooth([(-0.02, -0.10, 0.58), (0.02, -0.10, 0.42), (-0.10, -0.10, 0.30), (-0.30, -0.10, 0.28)], 7), [0.05, 0.045, 0.05, 0.05, 0.045, 0.04, 0.045], "#F6DCCB", n=6)
         g.rod(smooth([(0.02, -0.095, 0.42), (0.12, -0.095, 0.30), (0.26, -0.095, 0.30)], 5), [0.04, 0.03, 0.022, 0.018, 0.01], "#F6DCCB", n=5)
-        for a, b in (((-0.34, 0.50), (-0.20, 0.44)), ((0.20, 0.50), (0.34, 0.42)), ((0.10, 0.16), (0.24, 0.18))):
+        for a, b in (((-0.34, 0.50), (-0.20, 0.44)), ((0.20, 0.50), (0.34, 0.42)), ((0.12, 0.19), (0.26, 0.21))):
             g.rod([(a[0], -0.094, a[1]), (b[0], -0.094, b[1])], [0.016, 0.006], "#F3B5AC", n=4)
 
 
@@ -443,7 +449,7 @@ def ribs(g, x, y, z, r, h, color, k, n=24, deep=0.05, kind=GLAZE, rings=8):
 
 @thing("onion")
 def onion(g):
-    g.lathe([(0, 0.05), (0.12, 0.05), (0.28, 0.14), (0.37, 0.30), (0.34, 0.45), (0.20, 0.57), (0.09, 0.67), (0.06, 0.80), (0.075, 0.90), (0, 0.88)], "#C97F33", n=18, caps=False, kind=GLAZE)
+    g.lathe([(0, 0.05), (0.12, 0.05), (0.28, 0.14), (0.37, 0.30), (0.34, 0.45), (0.20, 0.57), (0.09, 0.67), (0.06, 0.80), (0.075, 0.90), (0, 0.88)], "#C97F33", n=22, caps=False, kind=GLAZE)
     for i in range(9):
         a = 2 * PI * i / 9 + 0.17
         g.rod([(r * math.cos(a), r * math.sin(a), z) for r, z in ((0.125, 0.05), (0.283, 0.14), (0.372, 0.30), (0.342, 0.45), (0.203, 0.57), (0.092, 0.67))], [0.004, 0.009, 0.011, 0.010, 0.008, 0.004], "#8E4F1C", n=3, caps=False)
@@ -456,10 +462,9 @@ def onion(g):
 
 @thing("apple")
 def apple(g):
-    g.lathe([(0, 0.05), (0.10, 0.0), (0.22, 0.03), (0.34, 0.20), (0.40, 0.42), (0.36, 0.60), (0.22, 0.69), (0.10, 0.665), (0, 0.60)], "#C9302C", n=20, caps=False, kind=GLAZE)
+    g.lathe(smooth([(0, 0.05), (0.10, 0.0), (0.22, 0.03), (0.34, 0.20), (0.40, 0.42), (0.36, 0.60), (0.22, 0.69), (0.10, 0.665), (0, 0.60)], 14)[:-1] + [(0, 0.60)], "#C9302C", n=26, caps=False, kind=GLAZE)
     g.rod(smooth([(0, 0, 0.60), (0.01, 0, 0.74), (0.07, 0, 0.86)], 5), [0.022, 0.02, 0.02, 0.022, 0.03], BROWN, n=6)
     g.leaf(0.02, 0, 0.74, 0.34, 0.19, LEAF, rx=0.25, ry=1.15)
-    g.ball(-0.20, -0.315, 0.50, (0.045, 0.02, 0.075), "#FBE3D6", n=7, rings=4, rough=0, ry=0.3, rz=-0.5)
 
 
 @thing("orange")
@@ -494,7 +499,7 @@ def banana(g):
 def lemon(g):
     with g.at(-0.06, 0.05, 0.26, ry=-0.22):
         with g.aside():
-            g.lathe([(0, -0.44), (0.055, -0.42), (0.085, -0.35), (0.19, -0.26), (0.265, -0.09), (0.265, 0.09), (0.19, 0.26), (0.08, 0.35), (0.06, 0.41), (0, 0.42)], "#FFD92E", n=18, caps=False)
+            g.lathe([(0, -0.44), (0.055, -0.42), (0.085, -0.35), (0.19, -0.26), (0.265, -0.09), (0.265, 0.09), (0.19, 0.26), (0.08, 0.35), (0.06, 0.41), (0, 0.42)], "#FFD92E", n=22, caps=False)
     g.leaf(0.33, 0.05, 0.35, 0.28, 0.14, GREEN, ry=-0.4, rx=-0.2)
     with g.lean(20, 0.24, -0.26, 0.0, rz=-0.3):
         g.plate(circle(0.185, 16, 0, 0.18), -0.03, 0.05, "#FFD92E", bev=0.02)
@@ -555,12 +560,14 @@ def wine(g):
 def bottle_shape(g, x, y, h, color, label=None, cap=None, n=16, r=0.145):
     with g.at(x, y, 0, s=h):
         r = r / h
-        g.lathe([(r * 0.92, 0), (r, 0.02), (r, 0.56), (r * 0.86, 0.66), (r * 0.42, 0.76), (r * 0.36, 0.80), (r * 0.36, 0.93)], color, n=n, kind=GLASS, caps=False)
+        # Bottle and label keep the same corners, so that neither cuts through the other.
+        with g.firm():
+            g.lathe([(r * 0.92, 0), (r, 0.02), (r, 0.56), (r * 0.86, 0.66), (r * 0.42, 0.76), (r * 0.36, 0.80), (r * 0.36, 0.93)], color, n=n, kind=GLASS, caps=False)
+            if label is not None:
+                g.lathe([(r * 1.0, 0.14), (r * 1.035, 0.15), (r * 1.035, 0.45), (r * 1.0, 0.46)], label, n=n, caps=False)
         g.lathe([(r * 0.46, 0.92), (r * 0.46, 0.96), (r * 0.40, 1.0), (0, 1.0)], cap or color, n=10, kind=GLAZE, caps=False)
         if cap:
             g.lathe([(r * 0.40, 0.80), (r * 0.42, 0.92)], cap, n=10, caps=False, kind=GLAZE)
-        if label is not None:
-            g.lathe([(r * 1.0, 0.14), (r * 1.035, 0.15), (r * 1.035, 0.45), (r * 1.0, 0.46)], label, n=n, caps=False)
 
 
 @thing("beer")
@@ -604,8 +611,10 @@ def menu(g):
 def bottle(g):
     bottle_shape(g, 0, 0, 1.0, "#3FA88A", r=0.19, n=18)
     g.lathe([(0.055, 0.94), (0.065, 1.0), (0.068, 1.07), (0.06, 1.08), (0, 1.08)], "#D0A061", n=10, caps=False)
-    g.rod([(-0.115, -0.145, 0.14), (-0.115, -0.145, 0.50)], [0.02, 0.012], "#D6F3E6", n=5, kind=GLASS)
-    g.rod([(-0.05, -0.09, 0.73), (-0.03, -0.062, 0.80)], [0.014, 0.01], "#D6F3E6", n=5, kind=GLASS)
+    # A paper label with a wave, so that it is a bottle of something.
+    g.plate(rect(0.21, 0.24, 0.03, 0, 0.30), -0.205, -0.15, CREAM, bev=0.006, hidden=True)
+    for i in (0, 1):
+        g.rod([(x, -0.208, 0.275 + 0.055 * i + 0.014 * math.sin(x * 42)) for x in np.linspace(-0.075, 0.075, 7)], 0.009, (SEA, BLUE)[i], n=4, caps=False)
 
 
 @thing("bag")
@@ -668,14 +677,18 @@ def packet(g):
 
 @thing("carrot")
 def carrot(g):
-    with g.at(0.0, 0, 0.13, rz=0.12):
-        with g.at(ry=-0.12):
-            p = [(0.40, 0, 0.02), (0.36, 0, 0.02), (0.25, 0, 0.01), (0.02, 0, 0), (-0.22, 0, -0.01), (-0.42, 0, -0.02), (-0.56, 0, -0.03)]
-            g.rod(p, [0.05, 0.105, 0.125, 0.105, 0.075, 0.042, 0.006], "#F07C22", n=12)
-            for x, r, a in ((0.24, 0.124, 0.4), (0.06, 0.107, -0.5), (-0.10, 0.09, 0.2), (-0.26, 0.068, -0.3)):
-                g.rod([(x, -r * math.cos(a + t), r * math.sin(a + t)) for t in (-0.5, 0, 0.5)], [0.004, 0.010, 0.004], "#B9500A", n=4)
-            for i, (rx, ry, long) in enumerate(((0.0, 1.15, 0.36), (0.5, 1.35, 0.34), (-0.5, 1.35, 0.34), (0.25, 0.75, 0.30), (-0.25, 0.85, 0.30))):
-                g.leaf(0.38, 0, 0.03, long, 0.13, (GREEN, LEAF)[i % 2], rx=rx, ry=ry)
+    """One lies, one leans on it."""
+    def one():
+        p = [(0.40, 0, 0.02), (0.36, 0, 0.02), (0.25, 0, 0.01), (0.02, 0, 0), (-0.22, 0, -0.01), (-0.42, 0, -0.02), (-0.56, 0, -0.03)]
+        g.rod(p, [0.05, 0.105, 0.125, 0.105, 0.075, 0.042, 0.006], "#F07C22", n=12)
+        for x, r, a in ((0.24, 0.124, 0.4), (0.06, 0.107, -0.5), (-0.10, 0.09, 0.2), (-0.26, 0.068, -0.3)):
+            g.rod([(x, -r * math.cos(a + t), r * math.sin(a + t)) for t in (-0.5, 0, 0.5)], [0.004, 0.010, 0.004], "#B9500A", n=4)
+        for i, (rx, ry, long) in enumerate(((0.0, 1.15, 0.36), (0.5, 1.35, 0.34), (-0.5, 1.35, 0.34), (0.0, 0.70, 0.28))):
+            g.leaf(0.38, 0, 0.03, long, 0.14, (GREEN, LEAF)[i % 2], rx=rx, ry=ry)
+    with g.at(0.06, 0.13, 0.125, ry=-0.08, rz=-0.25):
+        one()
+    with g.at(-0.03, -0.12, 0.27, ry=-0.50, rz=0.32):
+        one()
 
 
 @thing("grape")

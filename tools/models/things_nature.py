@@ -100,12 +100,22 @@ def star_(g):
 
 @thing("moon")
 def moon(g):
+    """A crescent, thick in the middle, with craters, and a small star on a wire."""
     on_wire(g, 0.24)
-    out = [(0.36 * math.cos(a), 0.56 + 0.36 * math.sin(a)) for a in np.linspace(math.radians(62), math.radians(298), 17)]
-    inn = [(0.115 + 0.285 * math.cos(a), 0.56 + 0.30 * math.sin(a)) for a in np.linspace(math.radians(281), math.radians(79), 14)]
-    g.plate(out + inn, -0.085, 0.085, "#FFE08A", bev=0.045)
-    for x, z, r in ((-0.24, 0.66, 0.045), (-0.27, 0.47, 0.055), (-0.16, 0.34, 0.035)):
-        g.disc(x, z, -0.092, r, "#EDC25C", n=10)
+    v, m, n = [], 17, 8
+    for i in range(m):
+        t = i / (m - 1)
+        a, b = math.radians(58 + 244 * t), math.radians(76 + 208 * t)
+        o = np.array([0.36 * math.cos(a), 0.0, 0.56 + 0.36 * math.sin(a)])
+        q = np.array([0.120 + 0.285 * math.cos(b), 0.0, 0.56 + 0.30 * math.sin(b)])
+        full = 0.10 * math.sin(PI * min(max(t, 0.03), 0.97)) ** 0.6
+        for j in range(n):
+            e = 2 * PI * j / n
+            v.append((o + q) / 2 + (o - q) / 2 * math.cos(e) + np.array([0, -full * math.sin(e), 0]))
+    f = [[i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j][::-1] for i in range(m - 1) for j in range(n)]
+    g.add(v, f, "#FFE08A")
+    for x, z, r, y in ((-0.235, 0.68, 0.042, -0.092), (-0.25, 0.50, 0.055, -0.098), (-0.155, 0.345, 0.034, -0.090)):
+        g.ball(x, y, z, (r, 0.014, r), "#EDC25C", n=10, rings=4, rough=0)
     g.plate(star(0.085, 0.038, 5, 0.16, 0.62), -0.03, 0.03, SUNNY, bev=0.015)
     g.rod([(0.16, 0, 0.54), (0.10, 0, 0.30), (0.0, 0, 0.20)], 0.006, WIRE, n=4)
 
@@ -118,7 +128,7 @@ def mountain(g):
     peak(g, -0.10, 0.0, 0.44, 0.92, "#8F9CC4", seed=1)
     for x, y, h in ((-0.42, -0.26, 0.17), (-0.30, -0.36, 0.20), (0.24, -0.34, 0.20), (0.36, -0.24, 0.16), (0.12, -0.40, 0.15)):
         g.fir(x, y, 0.03, h)
-    g.deck(circle(0.54, 18, 0.02, 0.0, ry=0.46), 0, 0.045, LEAF, bev=0.02)
+    g.deck(circle(0.60, 20, 0.02, 0.0, ry=0.52), 0, 0.05, LEAF, bev=0.02)
 
 
 def peak(g, x, y, r, h, color, snow=0.62, seed=0, n=9):
@@ -548,8 +558,9 @@ def shell(g):
             return (r * math.cos(a) * 1.02, -side * (bulge + 0.020 * fold * v), 0.13 + r * math.sin(a) * 1.0 + 0.0)
         return f
     tint = lambda x, y, z: mix("#FF9C82", "#FFE0CE", 0.5 + 0.5 * math.cos(math.hypot(x, z - 0.13) * 42))
-    g.grid(fn(1), n, 6, tint, kind=GLAZE)
-    g.grid(fn(-0.8), n, 4, "#F7B8A2", kind=GLAZE, flip=True)
+    with g.firm():
+        g.grid(fn(1), n, 5, tint, kind=GLAZE, flip=True)
+    g.grid(fn(-0.8), n, 4, "#F7B8A2", kind=GLAZE)
     for s in (-1, 1):
         g.plate([(0, 0.02), (s * 0.19, 0.06), (s * 0.20, 0.15), (s * 0.05, 0.17)], -0.055, 0.045, "#FFB79F", bev=0.018)
     g.ball(0, -0.005, 0.10, (0.085, 0.075, 0.095), "#FF9C82", n=9, rings=6, rough=0)
