@@ -148,7 +148,7 @@
 "ending.fine" = { en = "That went fine", pt = "Correu bem", br = "Deu certo", es = "Ha ido bien" }
 "ending.odd" = { en = "Well, that was odd", pt = "Bem, isto foi estranho", br = "Bem, isso foi estranho", es = "Vaya, qué raro" }
 "ending.more" = { en = "This chat has {n} endings. You have seen {seen}.", pt = "Esta conversa tem {n} finais. Já viste {seen}.", br = "Esta conversa tem {n} finais. Você já viu {seen}.", es = "Esta charla tiene {n} finales. Has visto {seen}." }
-"plan" = { en = "Your year", pt = "O teu ano", br = "O seu ano", es = "Tu año" }
+"plan" = { en = "Your plan", pt = "O teu plano", br = "O seu plano", es = "Tu plan" }
 "plan.goal" = { en = "Goal", pt = "Objetivo", br = "Objetivo", es = "Objetivo" }
 "plan.minutes" = { en = "Minutes a day", pt = "Minutos por dia", br = "Minutos por dia", es = "Minutos al día" }
 "plan.need" = { en = "{level} takes about {n} hours in all.", pt = "O {level} pede cerca de {n} horas no total.", br = "O {level} pede cerca de {n} horas no total.", es = "El {level} pide unas {n} horas en total." }

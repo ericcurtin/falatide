@@ -14,14 +14,16 @@ use crate::{
     args::Args,
     book::{Book, now},
     camera::{Eye, Gaze},
+    labels,
     paint::Colour,
     person::{Cast, Mood, Person, tall},
-    stage::{Here, PLACES, Trip, chapter, host},
+    pictures::{Picture, Pictures},
+    stage::{Built, Here, PLACES, Trip, chapter, host},
     things::{Flies, Things},
     touch::{Touchable, covers},
     ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label, paper},
     voice::{self, Effect, Say},
-    warm::{Lifted, Ready, STUCK, Shaders},
+    warm::{Lifted, STUCK, Shaders},
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
@@ -327,10 +329,13 @@ impl Plugin for FramePlugin {
             .add_observer(begin)
             .add_observer(give)
             .add_observer(speak)
-            .add_systems(Update, start.run_if(resource_added::<Ready>))
+            .add_systems(Update, start.run_if(resource_added::<Built>))
             .add_systems(OnEnter(Scene::Round), enter)
             .add_systems(OnExit(Scene::Round), leave)
-            .add_systems(Update, ((listen, run, level).chain().run_if(in_state(Scene::Round)), (bubble, dots).chain()));
+            .add_systems(
+                Update,
+                ((listen, run, level).chain().run_if(in_state(Scene::Round)), (bubble, dots, aside).chain()),
+            );
         for s in [Scene::Arrival, Scene::Way, Scene::Round, Scene::Festival] {
             app.add_systems(OnExit(s), move |mut commands: Commands, all: Query<(Entity, &Only)>| {
                 all.iter().filter(|(_, o)| o.0 == s).for_each(|(e, _)| commands.entity(e).try_despawn());
@@ -603,7 +608,7 @@ fn longest(round: &mut Round, book: &Book) {
 
 fn enter(
     mut commands: Commands,
-    fonts: Res<Fonts>,
+    (fonts, pictures): (Res<Fonts>, Res<Pictures>),
     here: Res<Here>,
     trip: Res<Trip>,
     mut colour: ResMut<Colour>,
@@ -620,7 +625,7 @@ fn enter(
     }
     running.step = Step::Coming;
     running.exercise = Exercise::None;
-    board(&mut commands, &fonts, &running);
+    board(&mut commands, &fonts, &pictures, &running);
 }
 
 fn leave(mut next: ResMut<NextState<Exercise>>, mut commands: Commands, all: Query<Entity, With<OfTask>>) {
@@ -651,8 +656,26 @@ struct Row;
 #[derive(Component)]
 pub struct GoOn;
 
+/// Holds the dots and the buttons.
+#[derive(Component)]
+struct Controls;
+
+/// On a wide screen they move to the corner, because what can be touched reaches down to the edge in the middle.
+fn aside(windows: Query<&Window, With<PrimaryWindow>>, ui: Res<UiScale>, mut all: Query<&mut Node, With<Controls>>) {
+    let Ok(w) = windows.single() else { return };
+    let (side, margin) = match labels::aside(w.size() / ui.0) {
+        Some(left) => (AlignItems::FlexStart, px(left)),
+        None => (AlignItems::Center, px(0)),
+    };
+    for mut n in &mut all {
+        if n.align_items != side {
+            (n.align_items, n.margin.left) = (side, margin);
+        }
+    }
+}
+
 /// Dots and buttons at the bottom, so that nothing covers the place.
-fn board(commands: &mut Commands, fonts: &Fonts, running: &Running) {
+fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &Running) {
     let count = running.play.as_ref().map_or(0, |p| p.progress().1);
     let whole = Node {
         width: percent(100),
@@ -661,7 +684,7 @@ fn board(commands: &mut Commands, fonts: &Fonts, running: &Running) {
         align_items: AlignItems::Center,
         ..default()
     };
-    commands.spawn((Only(Scene::Round), Free, whole, Pickable::IGNORE)).with_children(|p| {
+    commands.spawn((Only(Scene::Round), Free, Controls, whole, Pickable::IGNORE)).with_children(|p| {
         p.spawn((
             Row,
             Moves::up(0.2),
@@ -706,23 +729,24 @@ fn board(commands: &mut Commands, fonts: &Fonts, running: &Running) {
                     e.insert((Level, BackgroundGradient::default()));
                 }
                 e.with_children(|p| {
-                    // A little sound wave, wider apart when slow.
+                    // A little sound wave, and a snail for the slow one.
                     let bars: &[f32] = match wish {
                         Wish::Again => &[0.14, 0.30, 0.44, 0.26, 0.14],
-                        Wish::Slowly => &[0.16, 0.34, 0.16],
+                        Wish::Slowly => {
+                            p.spawn(pictures.show(Picture::Snail, false, 40.0));
+                            &[]
+                        }
                         Wish::Help => {
                             p.spawn(label("?", &fonts.bold, 25.0, INK));
                             &[]
                         }
                     };
-                    let slow = wish == Wish::Slowly;
                     for h in bars {
                         p.spawn((
-                            BackgroundColor(if slow { INK } else { PAPER }),
+                            BackgroundColor(PAPER),
                             Node {
                                 width: px(size * 0.065),
                                 height: px(size * h),
-                                margin: UiRect::horizontal(px(if slow { 2.0 } else { 0.0 })),
                                 border_radius: BorderRadius::all(px(4)),
                                 ..default()
                             },

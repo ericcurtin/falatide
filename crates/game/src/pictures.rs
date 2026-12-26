@@ -1,0 +1,355 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Small pictures for people who cannot read yet: one for each kind of round, and signs for buttons. They are
+//! painted once at the start, from a few soft shapes each.
+
+use crate::ui::{CORAL, INK, PAPER, SEA, SUN};
+use bevy::{
+    asset::RenderAssetUsages,
+    prelude::*,
+    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+};
+use falatide_core::path::Game;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Picture {
+    Bottle,
+    Lens,
+    Bell,
+    Crab,
+    Stones,
+    Bubble,
+    Shell,
+    Letter,
+    Lighthouse,
+    Tide,
+    Medal,
+    Snail,
+    Arrow,
+}
+
+const ALL: [Picture; 13] = [
+    Picture::Bottle,
+    Picture::Lens,
+    Picture::Bell,
+    Picture::Crab,
+    Picture::Stones,
+    Picture::Bubble,
+    Picture::Shell,
+    Picture::Letter,
+    Picture::Lighthouse,
+    Picture::Tide,
+    Picture::Medal,
+    Picture::Snail,
+    Picture::Arrow,
+];
+
+pub fn of(game: Game) -> Picture {
+    match game {
+        Game::Catch => Picture::Bottle,
+        Game::Lookout => Picture::Lens,
+        Game::Counter => Picture::Bell,
+        Game::Odd => Picture::Crab,
+        Game::Causeway => Picture::Stones,
+        Game::Talk => Picture::Bubble,
+        Game::Echo => Picture::Shell,
+        Game::Letter => Picture::Letter,
+        Game::Checkpoint => Picture::Lighthouse,
+        Game::HighTide => Picture::Tide,
+        Game::Exam => Picture::Medal,
+    }
+}
+
+const WOOD: Color = Color::srgb(0.76, 0.53, 0.32);
+const GLASS: Color = Color::srgb(0.55, 0.84, 0.80);
+const WATER: Color = Color::srgb(0.25, 0.65, 0.70);
+const STONE: Color = Color::srgb(0.68, 0.65, 0.60);
+const GOLD: Color = Color::srgb(0.90, 0.60, 0.16);
+const ROSE: Color = Color::srgb(1.0, 0.66, 0.56);
+
+/// Pixels to a side. Enough for the largest one on a sharp phone.
+const SIZE: usize = 128;
+
+/// From -1 to 1 across the picture, downwards as on the screen.
+enum Shape {
+    Oval(Vec2, Vec2, f32),
+    /// Middle, half its size, how round the corners are, and its turn.
+    Block(Vec2, Vec2, f32, f32),
+    Line(Vec<Vec2>, f32),
+}
+
+impl Shape {
+    /// How far a point is outside.
+    fn away(&self, p: Vec2) -> f32 {
+        let own = |at: Vec2, turn: f32| Vec2::from_angle(-turn).rotate(p - at);
+        match self {
+            Shape::Oval(at, half, turn) => {
+                let q = own(*at, *turn);
+                let (a, b) = ((q / half).length(), (q / (half * half)).length());
+                if b < 1e-4 { -half.min_element() } else { a * (a - 1.0) / b }
+            }
+            Shape::Block(at, half, round, turn) => {
+                let q = own(*at, *turn).abs() - *half + *round;
+                q.max(Vec2::ZERO).length() + q.max_element().min(0.0) - round
+            }
+            Shape::Line(all, wide) => {
+                let part = |w: &[Vec2]| {
+                    let (a, b) = (p - w[0], w[1] - w[0]);
+                    (a - b * (a.dot(b) / b.length_squared()).clamp(0.0, 1.0)).length()
+                };
+                all.windows(2).map(part).fold(f32::MAX, f32::min) - wide / 2.0
+            }
+        }
+    }
+}
+
+/// Shapes in the order in which they are painted, all turned round the middle.
+struct Easel {
+    turn: f32,
+    all: Vec<(Shape, Color)>,
+}
+
+impl Easel {
+    fn oval(&mut self, c: Color, x: f32, y: f32, w: f32, h: f32, turn: f32) {
+        self.all.push((Shape::Oval(Vec2::new(x, y), Vec2::new(w, h), turn), c));
+    }
+
+    fn block(&mut self, c: Color, x: f32, y: f32, w: f32, h: f32, round: f32) {
+        self.all.push((Shape::Block(Vec2::new(x, y), Vec2::new(w, h), round, 0.0), c));
+    }
+
+    fn line(&mut self, c: Color, wide: f32, all: &[(f32, f32)]) {
+        self.all.push((Shape::Line(all.iter().map(|p| Vec2::from(*p)).collect(), wide), c));
+    }
+
+    /// A part of a circle, from one angle to another.
+    fn arc(&mut self, c: Color, wide: f32, at: (f32, f32), r: f32, from: f32, to: f32) {
+        let point = |i: usize| Vec2::from(at) + Vec2::from_angle(from + (to - from) * i as f32 / 12.0) * r;
+        self.all.push((Shape::Line((0..=12).map(point).collect(), wide), c));
+    }
+
+    fn paint(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(SIZE * SIZE * 4);
+        for i in 0..SIZE * SIZE {
+            let p = (Vec2::new((i % SIZE) as f32, (i / SIZE) as f32) + 0.5) / SIZE as f32 * 2.0 - 1.0;
+            let p = Vec2::from_angle(-self.turn).rotate(p);
+            let mut c = Vec4::ZERO;
+            for (shape, colour) in &self.all {
+                let new = colour.to_srgba();
+                let a = (0.5 - shape.away(p) * SIZE as f32 / 2.0).clamp(0.0, 1.0) * new.alpha;
+                let whole = a + c.w * (1.0 - a);
+                if whole > 0.0 {
+                    let mix = (Vec3::new(new.red, new.green, new.blue) * a + c.xyz() * c.w * (1.0 - a)) / whole;
+                    c = mix.extend(whole);
+                }
+            }
+            out.extend((c * 255.0).to_array().map(|v| v.round() as u8));
+        }
+        out
+    }
+}
+
+/// The tide took the colour of what cannot be played yet.
+fn pale(all: &[u8]) -> Vec<u8> {
+    let one = |c: &[u8]| {
+        let grey = (c[0] as f32 * 0.30 + c[1] as f32 * 0.59 + c[2] as f32 * 0.11) * 0.55 + 84.0;
+        [grey as u8, grey as u8, grey as u8, c[3]]
+    };
+    all.chunks(4).flat_map(one).collect()
+}
+
+fn draw(what: Picture) -> Easel {
+    let mut e = Easel { turn: 0.0, all: vec![] };
+    let shine = Color::WHITE.with_alpha(0.7);
+    match what {
+        Picture::Bottle => {
+            e.turn = 0.65;
+            e.block(WOOD, 0.0, -0.80, 0.11, 0.14, 0.04);
+            e.block(GLASS, 0.0, -0.48, 0.15, 0.26, 0.06);
+            e.block(SEA, 0.0, -0.66, 0.19, 0.06, 0.05);
+            e.block(GLASS, 0.0, 0.22, 0.38, 0.62, 0.30);
+            e.block(PAPER, 0.03, 0.24, 0.18, 0.40, 0.04);
+            e.block(CORAL, 0.03, 0.24, 0.19, 0.07, 0.02);
+            e.line(shine, 0.07, &[(-0.26, -0.05), (-0.26, 0.45)]);
+        }
+        Picture::Lens => {
+            e.line(WOOD, 0.24, &[(0.32, 0.32), (0.76, 0.76)]);
+            e.oval(GOLD, -0.16, -0.16, 0.66, 0.66, 0.0);
+            e.oval(Color::srgb(0.80, 0.93, 0.95), -0.16, -0.16, 0.51, 0.51, 0.0);
+            e.oval(CORAL, -0.26, -0.08, 0.21, 0.24, 0.0);
+            e.oval(CORAL, -0.06, -0.08, 0.21, 0.24, 0.0);
+            e.line(WOOD, 0.06, &[(-0.16, -0.24), (-0.12, -0.42)]);
+            e.oval(SEA, 0.02, -0.40, 0.13, 0.07, -0.4);
+            e.arc(shine, 0.07, (-0.16, -0.16), 0.40, 3.4, 4.3);
+        }
+        Picture::Bell => {
+            e.block(WOOD, 0.0, 0.66, 0.88, 0.11, 0.10);
+            e.oval(GOLD, 0.0, -0.34, 0.12, 0.12, 0.0);
+            e.block(SUN, 0.0, 0.12, 0.54, 0.40, 0.38);
+            e.block(SUN, 0.0, 0.32, 0.54, 0.16, 0.05);
+            e.block(GOLD, 0.0, 0.48, 0.66, 0.08, 0.07);
+            e.arc(shine, 0.08, (0.0, 0.14), 0.36, 3.4, 4.2);
+            for x in [-1.0, 1.0] {
+                e.line(CORAL, 0.09, &[(x * 0.58, -0.36), (x * 0.74, -0.54)]);
+                e.line(CORAL, 0.09, &[(x * 0.72, -0.10), (x * 0.92, -0.18)]);
+            }
+        }
+        Picture::Crab => {
+            let dark = Color::srgb(0.85, 0.29, 0.18);
+            for x in [-1.0, 1.0] {
+                e.line(dark, 0.10, &[(x * 0.40, 0.34), (x * 0.70, 0.40), (x * 0.82, 0.64)]);
+                e.line(dark, 0.10, &[(x * 0.30, 0.44), (x * 0.52, 0.56), (x * 0.58, 0.80)]);
+                e.line(dark, 0.13, &[(x * 0.44, 0.14), (x * 0.72, 0.02), (x * 0.70, -0.20)]);
+                e.oval(CORAL, x * 0.60, -0.38, 0.12, 0.23, x * 0.35);
+                e.oval(CORAL, x * 0.83, -0.36, 0.10, 0.21, -x * 0.20);
+                e.line(CORAL, 0.09, &[(x * 0.17, 0.0), (x * 0.19, -0.26)]);
+            }
+            e.oval(CORAL, 0.0, 0.24, 0.56, 0.36, 0.0);
+            for x in [-0.19, 0.19] {
+                e.oval(Color::WHITE, x, -0.32, 0.15, 0.16, 0.0);
+                e.oval(INK, x * 0.85, -0.30, 0.075, 0.085, 0.0);
+            }
+            e.arc(INK, 0.06, (0.0, 0.18), 0.20, 0.5, 2.64);
+        }
+        Picture::Stones => {
+            e.block(Color::srgb(0.62, 0.87, 0.89), 0.0, 0.40, 0.92, 0.50, 0.26);
+            for (x, y) in [(-0.56, 0.62), (0.0, 0.40), (0.56, 0.18)] {
+                e.oval(Color::srgb(0.36, 0.35, 0.36), x, y + 0.08, 0.26, 0.15, 0.0);
+                e.oval(STONE, x, y, 0.26, 0.14, 0.0);
+            }
+            // The leaps of whoever comes over.
+            for (x, y) in [(-0.56, 0.26), (-0.32, -0.12), (0.0, 0.02), (0.28, -0.36), (0.56, -0.20)] {
+                e.oval(CORAL, x, y, 0.09, 0.09, 0.0);
+            }
+        }
+        Picture::Bubble => {
+            e.line(SEA, 0.24, &[(-0.40, 0.30), (-0.56, 0.70)]);
+            e.block(SEA, 0.0, -0.10, 0.84, 0.56, 0.36);
+            for x in [-0.38, 0.0, 0.38] {
+                e.oval(PAPER, x, -0.10, 0.12, 0.12, 0.0);
+            }
+        }
+        Picture::Shell => {
+            // A scallop: ribs that open like a fan.
+            for i in [-2.0f32, 2.0, -1.0, 1.0, 0.0] {
+                let turn = i * 0.33;
+                let c = if i as i32 % 2 == 0 { CORAL } else { ROSE };
+                let at = Vec2::new(0.0, 0.62) + Vec2::from_angle(turn).rotate(Vec2::new(0.0, -0.64));
+                e.oval(c, at.x, at.y, 0.25, 0.62, turn);
+                let rib = |k: f32| (at + Vec2::from_angle(turn).rotate(Vec2::new(0.0, k))).into();
+                e.line(PAPER.with_alpha(0.75), 0.05, &[rib(-0.36), rib(0.36)]);
+            }
+            e.block(CORAL, 0.0, 0.66, 0.36, 0.14, 0.10);
+        }
+        Picture::Letter => {
+            e.turn = -0.12;
+            e.block(Color::srgb(0.80, 0.70, 0.52), -0.10, 0.02, 0.62, 0.80, 0.09);
+            e.block(PAPER, -0.10, 0.0, 0.58, 0.76, 0.07);
+            for (y, x) in [(-0.44, 0.26), (-0.18, 0.18), (0.08, 0.02)] {
+                e.line(INK, 0.09, &[(-0.48, y), (x, y)]);
+            }
+            e.line(SUN, 0.20, &[(0.24, 0.26), (0.66, -0.36)]);
+            e.line(CORAL, 0.20, &[(0.66, -0.36), (0.74, -0.48)]);
+            e.line(INK, 0.09, &[(0.10, 0.46), (0.17, 0.36)]);
+        }
+        Picture::Lighthouse => {
+            e.block(STONE, 0.0, 0.80, 0.62, 0.13, 0.10);
+            e.line(SUN.with_alpha(0.75), 0.16, &[(-0.30, -0.50), (-0.86, -0.62)]);
+            e.line(SUN.with_alpha(0.75), 0.16, &[(0.30, -0.50), (0.86, -0.62)]);
+            for (i, y) in [-0.16, 0.12, 0.40, 0.66].into_iter().enumerate() {
+                let c = if i % 2 == 0 { CORAL } else { PAPER };
+                e.block(c, 0.0, y, 0.22 + 0.05 * i as f32, 0.15, 0.02);
+            }
+            e.block(INK, 0.0, -0.32, 0.30, 0.05, 0.03);
+            e.block(SUN, 0.0, -0.50, 0.17, 0.15, 0.03);
+            e.oval(CORAL, 0.0, -0.68, 0.25, 0.15, 0.0);
+        }
+        Picture::Tide => {
+            for (y, c) in [(-0.18, GLASS), (0.14, WATER), (0.46, SEA)] {
+                e.block(c, 0.0, y + 0.26, 0.90, 0.20, 0.10);
+                for x in [-0.68, -0.23, 0.23, 0.68] {
+                    e.oval(c, x, y + 0.06, 0.25, 0.17, 0.0);
+                }
+            }
+            e.line(CORAL, 0.15, &[(0.0, -0.86), (0.0, -0.40)]);
+            e.line(CORAL, 0.15, &[(-0.20, -0.62), (0.0, -0.86), (0.20, -0.62)]);
+        }
+        Picture::Medal => {
+            e.line(CORAL, 0.26, &[(-0.20, 0.20), (-0.36, 0.82)]);
+            e.line(CORAL, 0.26, &[(0.20, 0.20), (0.36, 0.82)]);
+            e.oval(GOLD, 0.0, -0.20, 0.62, 0.62, 0.0);
+            e.oval(SUN, 0.0, -0.20, 0.48, 0.48, 0.0);
+            e.line(PAPER, 0.15, &[(-0.22, -0.20), (-0.04, 0.0), (0.24, -0.38)]);
+        }
+        Picture::Snail => {
+            e.line(GOLD, 0.24, &[(-0.70, 0.02), (-0.62, 0.52), (0.10, 0.58), (0.80, 0.60)]);
+            e.oval(GOLD, -0.68, -0.02, 0.19, 0.19, 0.0);
+            for x in [-0.80, -0.56] {
+                e.line(GOLD, 0.07, &[(-0.68, -0.04), (x, -0.42)]);
+                e.oval(INK, x, -0.44, 0.075, 0.075, 0.0);
+            }
+            e.oval(CORAL, 0.16, 0.02, 0.50, 0.50, 0.0);
+            let spiral: Vec<(f32, f32)> = (0..=26)
+                .map(|i| {
+                    let p = Vec2::from_angle(i as f32 * 0.42 + 1.2) * (0.03 + i as f32 * 0.0135);
+                    (0.16 + p.x, 0.02 + p.y)
+                })
+                .collect();
+            e.line(PAPER, 0.09, &spiral);
+        }
+        Picture::Arrow => e.line(INK, 0.30, &[(-0.22, -0.50), (0.28, 0.0), (-0.22, 0.50)]),
+    }
+    e
+}
+
+/// Every picture, in its colours and as the tide left it.
+#[derive(Resource)]
+pub struct Pictures(Vec<[Handle<Image>; 2]>);
+
+impl FromWorld for Pictures {
+    fn from_world(world: &mut World) -> Self {
+        let mut images = world.resource_mut::<Assets<Image>>();
+        let mut add = |data: Vec<u8>| {
+            let size = Extent3d { width: SIZE as u32, height: SIZE as u32, depth_or_array_layers: 1 };
+            // Only the graphics card keeps it.
+            let kept = RenderAssetUsages::RENDER_WORLD;
+            let form = TextureFormat::Rgba8UnormSrgb;
+            images.add(Image::new(size, TextureDimension::D2, data, form, kept))
+        };
+        let both = |p: Picture| {
+            let bright = draw(p).paint();
+            let grey = pale(&bright);
+            [bright, grey].map(&mut add)
+        };
+        Pictures(ALL.map(both).to_vec())
+    }
+}
+
+impl Pictures {
+    /// A picture of this width in the interface.
+    pub fn show(&self, what: Picture, pale: bool, size: f32) -> impl Bundle + use<> {
+        (
+            ImageNode::new(self.0[what as usize][usize::from(pale)].clone()),
+            Node { width: px(size), height: px(size), flex_shrink: 0.0, ..default() },
+            Pickable::IGNORE,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_picture_is_whole_and_unlike_the_others() {
+        let all = ALL.map(|p| draw(p).paint());
+        for (i, a) in all.iter().enumerate() {
+            assert_eq!(ALL[i] as usize, i);
+            let filled = a.chunks(4).filter(|p| p[3] > 128).count() as f32 / (SIZE * SIZE) as f32;
+            assert!((0.1..0.9).contains(&filled), "{:?} fills {filled}", ALL[i]);
+            // Nothing is cut off at the edge.
+            let edge = |k: usize| k % SIZE == 0 || k % SIZE == SIZE - 1 || k / SIZE == 0 || k / SIZE == SIZE - 1;
+            assert!(a.chunks(4).enumerate().all(|(k, p)| !edge(k) || p[3] == 0), "{:?} is cut", ALL[i]);
+            assert!(all[..i].iter().all(|b| b != a));
+        }
+    }
+}

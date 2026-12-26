@@ -10,6 +10,7 @@ use crate::{
     frame::{Begin, GoOn, Goal, Only, Running, Scene, life, paper_button, tr},
     leave::leave,
     paint::Colour,
+    pictures::{self, Picture, Pictures},
     stage::{Here, PLACES, chapter},
     ui::{self, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label},
     voice::{self, Effect},
@@ -32,6 +33,15 @@ struct Page {
 #[derive(Component)]
 struct Panel;
 
+/// The picture of what comes next breathes a little, so that it is found without reading.
+#[derive(Component)]
+struct Beckons;
+
+fn beckon(time: Res<Time>, mut all: Query<&mut UiTransform, With<Beckons>>) {
+    let size = 1.06 + (time.elapsed_secs() * 3.2).sin() * 0.09;
+    all.iter_mut().for_each(|mut t| t.scale = Vec2::splat(size));
+}
+
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 enum Choice {
     /// Other chapters.
@@ -47,8 +57,9 @@ pub struct WayPlugin;
 impl Plugin for WayPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Page>()
+            .init_resource::<Pictures>()
             .add_systems(OnEnter(Scene::Way), way)
-            .add_systems(Update, ((choose, fill).chain().run_if(in_state(Scene::Way)), go_on, back));
+            .add_systems(Update, ((choose, fill, beckon).chain().run_if(in_state(Scene::Way)), go_on, back));
     }
 }
 
@@ -148,6 +159,11 @@ fn next(all: &[Stop], journey: &Journey, last: Option<Game>, exam: Exam) -> Goal
     }
 }
 
+/// Grounds of stages that are done, that can be played, and that cannot be played yet.
+pub const DONE: Color = Color::srgb(0.74, 0.90, 0.86);
+pub const OPEN: Color = Color::srgb(0.90, 0.93, 0.92);
+pub const LOCKED: Color = Color::srgb(0.955, 0.945, 0.92);
+
 fn key(game: Game) -> &'static str {
     match game {
         Game::Catch => "game.catch",
@@ -215,6 +231,7 @@ fn fill(
     fonts: Res<Fonts>,
     book: Res<Book>,
     running: Res<Running>,
+    pictures: Res<Pictures>,
     page: Res<Page>,
     panels: Query<(Entity, Ref<Panel>)>,
 ) {
@@ -238,21 +255,21 @@ fn fill(
             ..default()
         };
         p.spawn((column.clone(), Pickable::IGNORE)).with_children(|p| {
-            head(p, &fonts, tr(&book, &format!("place.{}", PLACES[page.chapter])), page.chapter, first);
+            head(p, &fonts, &pictures, tr(&book, &format!("place.{}", PLACES[page.chapter])), page.chapter, first);
             for (n, at) in mine.iter().enumerate() {
                 let wait = first + 0.08 * n as f32;
-                stop(p, &fonts, &book, &all, *at, journey, *at == page.stop, goal, wait);
+                stop(p, &fonts, &pictures, &book, &all, *at, journey, *at == page.stop, goal, wait);
             }
         });
         p.spawn((column, Pickable::IGNORE)).with_children(|p| {
             // What the rules want next, whatever page is open.
-            let (text, small) = match goal {
-                Goal::Tide => (tr(&book, "game.tide"), String::new()),
-                Goal::Exam => (tr(&book, "game.exam"), String::new()),
+            let (game, small) = match goal {
+                Goal::Tide => (Game::HighTide, String::new()),
+                Goal::Exam => (Game::Exam, String::new()),
                 Goal::Stage(id, stage) => {
                     let game = all.iter().find(|s| s.id == id).map_or(Game::Catch, |s| s.games()[stage]);
                     let n = tr(&book, "stage").replace("{n}", &(stage + 1).to_string());
-                    (tr(&book, key(game)), n.replace("{all}", &STAGES.to_string()))
+                    (game, n.replace("{all}", &STAGES.to_string()))
                 }
             };
             let done = all.iter().all(|s| s.is_passed(journey));
@@ -266,7 +283,7 @@ fn fill(
                 p.spawn((Moves::up(first + 0.2), ui::unseen(), ui::paper(PAPER), pill))
                     .with_child((label(tr(&book, key), &fonts.bold, 15.0, INK), TextLayout::justify(Justify::Center)));
             }
-            main(p, &fonts, text, &small, first + 0.3, goal);
+            main(p, &fonts, &pictures, (game, tr(&book, key(game))), &small, first + 0.3, goal);
             if due > 0 && goal != Goal::Tide {
                 let text = if due == 1 {
                     tr(&book, "due.one").into()
@@ -304,7 +321,7 @@ fn button(colour: Color, wait: f32, high: f32) -> impl Bundle {
 }
 
 /// The name of the place, between the ways to the places before and after it.
-fn head(p: &mut ChildSpawnerCommands, fonts: &Fonts, name: &str, at: usize, wait: f32) {
+fn head(p: &mut ChildSpawnerCommands, fonts: &Fonts, pictures: &Pictures, name: &str, at: usize, wait: f32) {
     p.spawn((
         Node {
             width: px(350),
@@ -341,7 +358,7 @@ fn head(p: &mut ChildSpawnerCommands, fonts: &Fonts, name: &str, at: usize, wait
             };
             p.spawn((Choice::Chapter(to), Tap::default(), Moves::up(wait), ui::unseen(), paper_button(PAPER), round))
                 .with_child((
-                    label("\u{203a}", &fonts.bold, 25.0, INK),
+                    pictures.show(Picture::Arrow, false, 26.0),
                     UiTransform::from_rotation(if back { Rot2::PI } else { Rot2::IDENTITY }),
                 ));
         }
@@ -352,6 +369,7 @@ fn head(p: &mut ChildSpawnerCommands, fonts: &Fonts, name: &str, at: usize, wait
 fn stop(
     p: &mut ChildSpawnerCommands,
     fonts: &Fonts,
+    pictures: &Pictures,
     book: &Book,
     all: &[Stop],
     at: usize,
@@ -412,11 +430,11 @@ fn stop(
             for (s, game) in games.into_iter().enumerate() {
                 let here = Goal::Stage(stop.id, s);
                 let state = stands(all, at, s, journey);
-                let (back, ink) = match state {
-                    _ if here == goal => (SUN, INK),
-                    Stage::Done => (SEA, PAPER),
-                    Stage::Open => (Color::srgb(0.90, 0.93, 0.92), INK),
-                    Stage::Locked => (Color::srgb(0.955, 0.945, 0.92), QUIET.with_alpha(0.62)),
+                let back = match state {
+                    _ if here == goal => SUN,
+                    Stage::Done => DONE,
+                    Stage::Open => OPEN,
+                    Stage::Locked => LOCKED,
                 };
                 p.spawn((
                     if state == Stage::Locked { Choice::Locked } else { Choice::Play(here) },
@@ -424,27 +442,49 @@ fn stop(
                     UiTransform::default(),
                     BackgroundColor(back),
                     Node {
-                        width: px(154),
-                        min_height: px(48),
-                        padding: UiRect::axes(px(8), px(4)),
+                        width: px(72),
+                        height: px(72),
                         align_items: AlignItems::Center,
                         justify_content: JustifyContent::Center,
-                        border_radius: BorderRadius::all(px(16)),
+                        border_radius: BorderRadius::all(px(22)),
                         ..default()
                     },
                 ))
-                .with_child((label(tr(book, key(game)), &fonts.bold, 15.0, ink), TextLayout::justify(Justify::Center)));
+                .with_children(|p| {
+                    let grey = state == Stage::Locked && here != goal;
+                    let mut e = p.spawn((pictures.show(pictures::of(game), grey, 52.0), UiTransform::default()));
+                    if here == goal {
+                        e.insert(Beckons);
+                    }
+                });
             }
         });
     });
 }
 
-fn main(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, small: &str, wait: f32, goal: Goal) {
-    p.spawn((button(SUN, wait, 68.0), Choice::Play(goal), GoOn)).with_children(|p| {
-        p.spawn(label(text, &fonts.bold, 21.0, INK));
-        if !small.is_empty() {
-            p.spawn(label(small, &fonts.text, 15.0, INK));
-        }
+/// The large button that always goes on.
+fn main(
+    p: &mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    pictures: &Pictures,
+    (game, text): (Game, &str),
+    small: &str,
+    wait: f32,
+    goal: Goal,
+) {
+    p.spawn((button(SUN, wait, 80.0), Choice::Play(goal), GoOn)).with_children(|p| {
+        let row = Node { align_items: AlignItems::Center, column_gap: px(14), ..default() };
+        p.spawn((row, Pickable::IGNORE)).with_children(|p| {
+            p.spawn(pictures.show(pictures::of(game), false, 60.0));
+            let words = Node { flex_direction: FlexDirection::Column, max_width: px(190), ..default() };
+            p.spawn((words, Pickable::IGNORE)).with_children(|p| {
+                p.spawn(label(text, &fonts.bold, 21.0, INK));
+                if !small.is_empty() {
+                    p.spawn(label(small, &fonts.text, 15.0, INK));
+                }
+            });
+            p.spawn((pictures.show(Picture::Arrow, false, 30.0), UiTransform::default(), Beckons));
+        });
     });
 }
 

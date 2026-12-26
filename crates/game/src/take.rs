@@ -13,7 +13,7 @@ use crate::{
     table::{self, Prop},
     things::{Bounce, Flies, Toys},
     touch::{Hangs, Nametag, Touchable, Touched, name},
-    ui::{CORAL, Fonts, PAPER, SEA},
+    ui::{self, CORAL, Fonts, PAPER, SEA},
 };
 use bevy::prelude::*;
 use falatide_core::{
@@ -155,7 +155,7 @@ fn came(
             commands.entity(e).insert(Bounce::new(at.scale, -0.35));
         } else if o.0 == chosen {
             clear(&mut commands);
-            let (back, ink) = if things { (CORAL, PAPER) } else { (PAPER, PAPER) };
+            let (back, ink) = if things { (CORAL, ui::on(CORAL)) } else { (PAPER, boards::ink(o.0)) };
             name(&mut commands, &fonts, tag, other, back, ink);
             if things {
                 commands.entity(e).insert(Bounce::new(at.scale, 0.4));

@@ -8,7 +8,7 @@ use crate::{
     table::Prop,
     things::{Flies, Toys},
     touch::{Hangs, Nametag, Touchable, name},
-    ui::{CORAL, Fonts, PAPER, SEA},
+    ui::{CORAL, Fonts, INK, PAPER},
 };
 use bevy::{
     asset::RenderAssetUsages,
@@ -24,6 +24,15 @@ pub const HIGH: [f32; 2] = [0.52, 0.21];
 /// How far a board reaches from its spot to the side, and the highest one up.
 pub const REACH: Vec2 = Vec2::new(0.38, 0.68);
 
+/// The colours of the town: coral, teal, plum and blue. In the sun they are lighter than this.
+pub const PAINT: [Color; 4] =
+    [CORAL, Color::srgb(0.110, 0.640, 0.590), Color::srgb(0.48, 0.24, 0.43), Color::srgb(0.150, 0.300, 0.600)];
+
+/// The colour of the letters on a board.
+pub fn ink(n: usize) -> Color {
+    if n % 4 < 2 { INK } else { PAPER }
+}
+
 /// Four boards in the colours of the town, each with a short and a long peg.
 #[derive(Resource)]
 pub struct Boards([[Handle<Mesh>; 2]; 4]);
@@ -31,8 +40,7 @@ pub struct Boards([[Handle<Mesh>; 2]; 4]);
 impl FromWorld for Boards {
     fn from_world(world: &mut World) -> Self {
         let mut meshes = world.resource_mut::<Assets<Mesh>>();
-        let plum = Color::srgb(0.48, 0.24, 0.43);
-        Boards([CORAL, SEA, plum, Color::srgb(0.184, 0.373, 0.702)].map(|c| HIGH.map(|h| meshes.add(board(c, h)))))
+        Boards(PAINT.map(|c| HIGH.map(|h| meshes.add(board(c, h)))))
     }
 }
 
@@ -208,7 +216,7 @@ impl Boards {
             ))
             .with_child(toys.shadow())
             .id();
-        name(commands, fonts, Nametag::on(e, &touch, Hangs::Inside), text, PAPER, PAPER);
+        name(commands, fonts, Nametag::on(e, &touch, Hangs::Inside), text, PAPER, ink(n));
         commands.entity(e)
     }
 }

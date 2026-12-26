@@ -7,11 +7,12 @@ use crate::{
     camera::Gaze,
     download,
     frame::{Only, Scene, big_button, life, paper_button, tr, whole},
-    paint::Colour,
+    paint::{ALL, Colour},
     person::{Mood, Person},
     stage::Here,
     ui::{self, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label},
     voice::Effect,
+    warm::Ready,
 };
 use bevy::{prelude::*, window::PrimaryWindow};
 use falatide_core::{
@@ -96,8 +97,34 @@ impl Plugin for ArrivalPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Asking>()
             .init_resource::<Silent>()
+            .init_resource::<Promise>()
             .add_systems(OnEnter(Scene::Arrival), arrival)
-            .add_systems(Update, (voices, choose, fill, switches, forecast).chain().run_if(in_state(Scene::Arrival)));
+            .add_systems(
+                Update,
+                // Nobody can go on before there is something to see.
+                (voices, choose, fill, switches, forecast, ebb)
+                    .chain()
+                    .run_if(in_state(Scene::Arrival))
+                    .run_if(resource_exists::<Ready>),
+            );
+    }
+}
+
+/// A new player sees the town in its colours before the tide takes them, all but a little around the one who
+/// waits there: so everybody knows what there is to win back. Seconds since the mist began to lift.
+#[derive(Resource, Default)]
+struct Promise(Option<f32>);
+
+fn ebb(time: Res<Time>, mut promise: ResMut<Promise>, mut colour: ResMut<Colour>) {
+    /// How long the town is whole, and how far around the feet the colour stays.
+    const WHOLE: f32 = 1.9;
+    const LEFT: f32 = 1.5;
+    if let Some(t) = &mut promise.0 {
+        *t += time.delta_secs().min(0.1);
+        if *t > WHOLE {
+            colour.want = LEFT;
+            promise.0 = None;
+        }
     }
 }
 
@@ -112,10 +139,18 @@ fn arrival(
     mut colour: ResMut<Colour>,
     here: Res<Here>,
     mut people: Query<&mut Person>,
+    mut promise: ResMut<Promise>,
 ) {
     gaze.want = here.shot("title");
     colour.aim(args.life.unwrap_or_else(|| life(book.save.journey(), here.place)));
     (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
+    let new = book.save.journey().is_none_or(|j| j.stages.is_empty());
+    *promise = Promise((new && args.life.is_none()).then_some(0.0));
+    if promise.0.is_some() {
+        // Behind the mist the town still has its colour.
+        colour.from = here.spot(false).translation + Vec3::Y * 0.6;
+        (colour.now, colour.want) = (ALL, ALL);
+    }
     for mut p in &mut people {
         p.act = Some("wave");
         p.mood = Mood::Glad;
@@ -306,8 +341,13 @@ fn fill(
                     }
                 }
                 Asking::Learns => {
-                    let head = label(tr(&book, "learn"), &fonts.bold, 25.0, PAPER);
-                    p.spawn((Moves::up(wait), ui::unseen(), head));
+                    let round = Node {
+                        padding: UiRect::axes(px(18), px(8)),
+                        border_radius: BorderRadius::all(px(18)),
+                        ..default()
+                    };
+                    let head = label(tr(&book, "learn"), &fonts.bold, 21.0, INK);
+                    p.spawn((Moves::up(wait), ui::unseen(), ui::paper(PAPER), round)).with_child(head);
                     for (n, l) in others(book.from()).enumerate() {
                         pill(p, &fonts, l.name(), 19.0, late(n + 1), Choice::Learns(l));
                     }

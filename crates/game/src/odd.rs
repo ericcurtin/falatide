@@ -206,9 +206,9 @@ fn came(
         let taken = right && on.outcome.mark == Mark::Right;
         if !taken {
             let (back, ink) = match () {
-                () if !solid => (PAPER, PAPER),
+                () if !solid => (PAPER, boards::ink(t.0)),
                 () if right => (SEA, PAPER),
-                () if wrong => (CORAL, PAPER),
+                () if wrong => (CORAL, INK),
                 () => (PAPER, INK),
             };
             name(&mut commands, &fonts, tag, other, back, ink);

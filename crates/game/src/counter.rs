@@ -11,7 +11,7 @@ use crate::{
     table::{self, Prop, places},
     things::{Bounce, Flies, Toys},
     touch::{Hangs, Nametag, Touchable, Touched, name},
-    ui::{CORAL, Fonts, INK, PAPER, SUN},
+    ui::{CORAL, Fonts, INK, SUN},
     voice::Effect,
 };
 use bevy::prelude::*;
@@ -236,7 +236,7 @@ fn came(
                     .find(|w| w.id == *word)
                     .map_or(String::new(), |w| format!("{}\n{}", w.text().get(book.to()), w.text().get(book.from())));
                 if out.mark == Mark::Wrong {
-                    name(&mut commands, &fonts, Nametag::on(e, touch, Hangs::Below), &text, CORAL, PAPER);
+                    name(&mut commands, &fonts, Nametag::on(e, touch, Hangs::Below), &text, CORAL, INK);
                 }
             }
         }

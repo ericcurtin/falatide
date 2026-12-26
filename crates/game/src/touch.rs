@@ -237,7 +237,9 @@ fn hang(
         let middle = middle.clamp(edge, (screen - edge).max(edge));
         there.push((e, Rect::from_center_size(middle, size), tag.hangs));
         // Nothing is known about its size in the first frame, and what is still on its way has no name.
-        let there = size.x > 1.0 && at.scale().x > 0.7 * scale(tag.on);
+        // A board shows its word once it stands, or words would lie over each other.
+        let stands = tag.hangs != Hangs::Inside || !flights.contains(tag.on);
+        let there = size.x > 1.0 && at.scale().x > 0.7 * scale(tag.on) && stands;
         seen.set_if_neq(if there { Visibility::Inherited } else { Visibility::Hidden });
     }
     apart(&mut there);

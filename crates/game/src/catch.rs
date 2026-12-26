@@ -236,7 +236,7 @@ fn tags(
             Fate::Float if sunk[tag.lane] => (false, PAPER, INK),
             Fate::Float => (game.is_open() || game.t > 0.45 + tag.lane as f32 * 0.1, PAPER, INK),
             Fate::Taken(lane, true) => (lane == tag.lane && game.t < 0.12, SUN, INK),
-            Fate::Taken(lane, false) if lane == tag.lane => (game.t < 2.2, CORAL, PAPER),
+            Fate::Taken(lane, false) if lane == tag.lane => (game.t < 2.2, CORAL, INK),
             _ => (answer && game.t < 2.2, SEA, PAPER),
         };
         let want = if show { Visibility::Inherited } else { Visibility::Hidden };

@@ -8,8 +8,21 @@ pub const INK: Color = Color::srgb(0.106, 0.137, 0.314);
 pub const PAPER: Color = Color::srgb(1.0, 0.984, 0.949);
 pub const CORAL: Color = Color::srgb(1.0, 0.420, 0.290);
 pub const SUN: Color = Color::srgb(1.0, 0.761, 0.278);
-pub const SEA: Color = Color::srgb(0.071, 0.553, 0.533);
+pub const SEA: Color = Color::srgb(0.055, 0.490, 0.475);
 pub const QUIET: Color = Color::srgb(0.36, 0.39, 0.52);
+/// Coral for letters on paper.
+pub const RUST: Color = Color::srgb(0.75, 0.235, 0.130);
+
+/// How well a colour can be told from another one, 1 to 21, as in the guidelines for the web.
+pub fn contrast(a: Color, b: Color) -> f32 {
+    let (a, b) = (a.to_linear().luminance() + 0.05, b.to_linear().luminance() + 0.05);
+    a.max(b) / a.min(b)
+}
+
+/// The colour for letters on a ground: dark or light, whichever is easier to read.
+pub fn on(ground: Color) -> Color {
+    if contrast(ground, INK) > contrast(ground, PAPER) { INK } else { PAPER }
+}
 
 #[derive(Resource, Clone)]
 pub struct Fonts {
@@ -176,4 +189,48 @@ pub fn paper(colour: Color) -> impl Bundle {
         BoxShadow::new(Color::srgba(0.07, 0.09, 0.22, 0.26), px(0), px(5), px(-1), px(14)),
         Pickable::IGNORE,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// So much is asked for letters of any size, and less only for very large ones.
+    const LEAST: f32 = 4.5;
+
+    #[test]
+    fn letters_can_be_read_on_every_ground() {
+        for ground in [PAPER, CORAL, SUN, SEA, INK, QUIET, crate::way::DONE, crate::way::OPEN, crate::way::LOCKED] {
+            assert!(contrast(ground, on(ground)) >= LEAST, "{ground:?}: {}", contrast(ground, on(ground)));
+        }
+        for ink in [INK, QUIET, SEA, RUST] {
+            assert!(contrast(PAPER, ink) >= LEAST, "{ink:?} on paper: {}", contrast(PAPER, ink));
+        }
+        for n in 0..4 {
+            let (paint, ink) = (crate::boards::PAINT[n], crate::boards::ink(n));
+            // The sun makes a board up to 1.8 times as light as its paint, and the evening leaves it as it is.
+            for light in [1.0, 1.4, 1.8] {
+                let c = paint.to_linear();
+                let seen = LinearRgba::rgb(c.red * light, c.green * light, c.blue * light).into();
+                assert!(contrast(seen, ink) >= LEAST, "board {n} at {light}: {}", contrast(seen, ink));
+            }
+        }
+    }
+
+    /// These belong to somebody else at the moment.
+    const OPEN_YET: [&str; 2] = ["letter.rs", "photo.rs"];
+
+    /// Cream letters on coral or yellow, or coral ones on paper, cannot be read.
+    #[test]
+    fn nobody_writes_in_colours_that_cannot_be_read() {
+        let all = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap();
+        for file in all.map(|f| f.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "rs")) {
+            let text = std::fs::read_to_string(&file).unwrap();
+            for bad in [["CORAL,", "PAPER)"].join(" "), ["SUN,", "PAPER)"].join(" ")] {
+                for (n, line) in text.lines().enumerate().filter(|l| l.1.contains(&bad)) {
+                    assert!(OPEN_YET.contains(&&*file.file_name().unwrap().to_string_lossy()), "{file:?} {n}: {line}");
+                }
+            }
+        }
+    }
 }

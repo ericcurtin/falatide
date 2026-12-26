@@ -9,7 +9,7 @@ use crate::{
     paint::{ALL, Colour, Paints},
     person::{Mood, Person},
     stage::Here,
-    ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, label, paper},
+    ui::{self, Fonts, Free, INK, Moves, PAPER, QUIET, RUST, SEA, label, paper},
     voice::Effect,
     warm::Paper,
 };
@@ -123,7 +123,7 @@ fn festival(
                     };
                     // A talk has no tasks to count.
                     if end.percent.is_some() || !firsts.is_empty() {
-                        p.spawn(label(score, &fonts.bold, 34.0, if end.passed { SEA } else { CORAL }));
+                        p.spawn(label(score, &fonts.bold, 34.0, if end.passed { SEA } else { RUST }));
                     }
                     if let Some(text) = result(&book, end) {
                         p.spawn((label(text, &fonts.text, 17.0, INK), TextLayout::justify(Justify::Center)));

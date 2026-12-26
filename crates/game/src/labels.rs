@@ -27,8 +27,17 @@ pub fn covers(place: &Transform, eye: (&Camera, &GlobalTransform), screen: Vec2,
     all
 }
 
+/// How far from the left edge the controls are on a wide screen. On an upright one they are in the middle.
+pub fn aside(screen: Vec2) -> Option<f32> {
+    (screen.x > screen.y * 1.2).then_some(24.0)
+}
+
 /// The buttons at the bottom of a round, which stay free.
 pub fn buttons(screen: Vec2, below: f32) -> Rect {
+    if let Some(left) = aside(screen) {
+        // As wide as the row of dots.
+        return Rect::new(left, screen.y - below - 122.0, left + 290.0, screen.y - below);
+    }
     let half = Vec2::new(104.0, 61.0);
     Rect::from_center_half_size(Vec2::new(screen.x / 2.0, screen.y - below - 61.0), half)
 }
@@ -62,7 +71,13 @@ pub fn above(bottles: &[Rect], sizes: &[Vec2], keep: Rect, screen: Vec2) -> Vec<
         };
         let up = at((b.min.y - GAP - size.y).max(EDGE));
         let down = at(b.max.y + GAP);
-        out[i] = if free(&up) || !free(&down) { up } else { down };
+        // A little to the side is better than below, where it could belong to the next bottle.
+        let aside = [0.0, 12.0, -12.0, 26.0, -26.0, 40.0, -40.0].map(|x| {
+            let r = Rect::from_corners(up.min + Vec2::X * x, up.max + Vec2::X * x);
+            (r.min.x >= EDGE && r.max.x <= screen.x - EDGE).then_some(r)
+        });
+        let best = aside.into_iter().flatten().chain([down]).find(free);
+        out[i] = best.unwrap_or(up);
     }
     out
 }
@@ -135,6 +150,13 @@ mod tests {
         let labels = above(&bottles, &[Vec2::new(120.0, 44.0); 2], keep(), SCREEN);
         assert!(labels[1].min.y > bottles[1].max.y);
         assert!(faults(&bottles, &labels, keep(), SCREEN).is_empty());
+    }
+
+    #[test]
+    fn on_a_wide_screen_the_middle_is_free() {
+        let r = buttons(Vec2::new(1440.0, 900.0), 0.0);
+        assert!(r.max.x < 1440.0 * 0.25 && r.max.y == 900.0, "{r:?}");
+        assert_eq!(keep().center().x, SCREEN.x / 2.0);
     }
 
     #[test]

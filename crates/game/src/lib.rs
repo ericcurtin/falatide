@@ -31,6 +31,7 @@ mod paint;
 mod passes;
 mod person;
 mod photo;
+mod pictures;
 mod shows;
 mod small;
 mod stage;
