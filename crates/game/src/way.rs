@@ -18,9 +18,9 @@ use crate::{
 use bevy::{input::keyboard::Key, prelude::*};
 use falatide_core::{
     content::a1,
-    path::{Game, STAGES, Stop, open_stops, stops},
+    path::{CHECKPOINT, Game, STAGES, Stop, open_stops, stops},
     progress::Journey,
-    round::{Next, can_examine, count_due, what_next},
+    round::{EXAM_LONG, Next, can_examine, count_due, what_next},
 };
 
 /// Which chapter is shown, and which of its stops is unfolded.
@@ -28,6 +28,8 @@ use falatide_core::{
 struct Page {
     chapter: usize,
     stop: usize,
+    /// A test that has not begun: does the player want it?
+    asks: Option<Goal>,
 }
 
 #[derive(Component)]
@@ -49,6 +51,8 @@ enum Choice {
     /// Unfolds a stop.
     Stop(usize),
     Play(Goal),
+    /// Out of the question before a test.
+    Back,
     Locked,
 }
 
@@ -196,7 +200,9 @@ fn way(
     let goal = next(&all, book.save.journey().unwrap_or(&blank), running.last, Exam::of(&book));
     if let Goal::Stage(id, _) = goal {
         let stop = all.iter().position(|s| s.id == id).unwrap_or(0);
-        *page = Page { chapter: chapter(id), stop };
+        *page = Page { chapter: chapter(id), stop, asks: None };
+    } else {
+        page.asks = None;
     }
     commands.spawn((Only(Scene::Way), Free, crate::frame::whole(AlignItems::Stretch), Pickable::IGNORE)).with_child((
         Panel,
@@ -247,6 +253,10 @@ fn fill(
     let first = if panel.is_added() { 0.15 } else { 0.0 };
     let mine: Vec<usize> = (0..all.len()).filter(|i| chapter(all[*i].id) == page.chapter).collect();
     commands.entity(e).despawn_related::<Children>().with_children(|p| {
+        if let Some(goal) = page.asks {
+            question(p, &fonts, &pictures, &book, &all, goal);
+            return;
+        }
         let column = Node {
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
@@ -487,8 +497,58 @@ fn main(
     });
 }
 
+/// Whether a test needs a question before it begins: nobody should get into one by accident. One that was cut
+/// off goes on without.
+fn asks_first(book: &Book, goal: Goal) -> bool {
+    if book.save.round.as_ref().is_some_and(|p| Goal::of(p.round()) == goal) {
+        return false;
+    }
+    match goal {
+        Goal::Exam => true,
+        Goal::Stage(id, CHECKPOINT) => {
+            let learned = |j: &Journey| j.passed.contains_key(id) || (0..CHECKPOINT).all(|s| j.finished(id, s));
+            !book.save.journey().is_some_and(learned)
+        }
+        _ => false,
+    }
+}
+
+/// What a test is, and a way into it and out of it, both as large.
+fn question(p: &mut ChildSpawnerCommands, fonts: &Fonts, pictures: &Pictures, book: &Book, all: &[Stop], goal: Goal) {
+    let (game, text, yes) = match goal {
+        Goal::Stage(id, _) => {
+            let units = all.iter().find(|s| s.id == id).map_or(&[][..], |s| &s.units);
+            let names: Vec<&str> = units.iter().map(|u| u.title.get(book.from())).collect();
+            (Game::Checkpoint, tr(book, "test.ask").replace("{unit}", &names.join(", ")), "place.skip")
+        }
+        _ => (Game::Exam, tr(book, "exam.ask").replace("{n}", &EXAM_LONG.to_string()), "start"),
+    };
+    let card = Node {
+        width: px(350),
+        margin: UiRect::vertical(Val::Auto),
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Stretch,
+        padding: UiRect::axes(px(26), px(24)),
+        row_gap: px(14),
+        border_radius: BorderRadius::all(px(30)),
+        ..default()
+    };
+    p.spawn((Moves::up(0.0), ui::unseen(), ui::paper(PAPER), card)).with_children(|p| {
+        let head = Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, ..default() };
+        p.spawn((head, Pickable::IGNORE)).with_children(|p| {
+            p.spawn(pictures.show(pictures::of(game), false, 72.0));
+            p.spawn(label(tr(book, key(game)), &fonts.bold, 25.0, INK));
+        });
+        p.spawn((label(text, &fonts.text, 17.0, INK), TextLayout::justify(Justify::Center)));
+        let word = |key| (label(tr(book, key), &fonts.bold, 21.0, INK), TextLayout::justify(Justify::Center));
+        p.spawn((button(SUN, 0.15, 64.0), Choice::Play(goal), GoOn)).with_child(word(yes));
+        p.spawn((button(OPEN, 0.22, 64.0), Choice::Back)).with_child(word("back"));
+    });
+}
+
 fn choose(
     mut commands: Commands,
+    book: Res<Book>,
     choices: Query<(&Tap, &Choice, Has<GoOn>)>,
     keys: Res<ButtonInput<KeyCode>>,
     args: Res<Args>,
@@ -515,7 +575,7 @@ fn choose(
         Choice::Chapter(chapter) => {
             // The first stop of that chapter. In the contrast course a stop is a whole chapter.
             let unit = &a1().units[chapter * 3].id;
-            *page = Page { chapter, stop: page.stop };
+            *page = Page { chapter, stop: page.stop, asks: None };
             commands.queue(move |world: &mut World| {
                 let all = stops(a1(), world.resource::<Book>().direction());
                 if let Some(at) = all.iter().position(|s| s.units.iter().any(|u| u.id == *unit)) {
@@ -524,7 +584,9 @@ fn choose(
             });
         }
         Choice::Stop(stop) => page.stop = stop,
+        Choice::Play(goal) if page.asks != Some(goal) && asks_first(&book, goal) => page.asks = Some(goal),
         Choice::Play(goal) => commands.trigger(Begin(goal)),
+        Choice::Back => page.asks = None,
         Choice::Locked => {}
     }
 }
@@ -537,7 +599,7 @@ fn go_on(
     keys: Res<ButtonInput<KeyCode>>,
     args: Res<Args>,
     time: Res<Time>,
-    book: Res<Book>,
+    (book, running): (Res<Book>, Res<Running>),
     at: Res<State<Scene>>,
     mut next: ResMut<NextState<Scene>>,
     mut effects: MessageWriter<Effect>,
@@ -560,6 +622,11 @@ fn go_on(
     }
     *waited = 0.0;
     effects.write(Effect::Tap);
+    // Who did not know it yet begins to learn it at once.
+    if let (Scene::Festival, Some(goal)) = (scene, running.then) {
+        commands.trigger(Begin(goal));
+        return;
+    }
     // The very first time leads straight into the water.
     let new = book.save.journey().is_none_or(|j| j.stages.is_empty());
     if scene == Scene::Arrival && new {
@@ -578,6 +645,7 @@ fn back(
     mut book: ResMut<Book>,
     mut running: ResMut<Running>,
     mut asking: ResMut<Asking>,
+    mut page: ResMut<Page>,
     mut exit: MessageWriter<AppExit>,
 ) {
     // Android has a name for its Back button but no place on a keyboard.
@@ -592,6 +660,7 @@ fn back(
             next.set(Scene::Way);
         }
         Scene::Festival => next.set(Scene::Way),
+        Scene::Way if page.asks.is_some() => page.asks = None,
         Scene::Way => next.set(Scene::Arrival),
         // Out of a question first.
         _ if matches!(*asking, Asking::Settings | Asking::Plan) => *asking = Asking::Nothing,
@@ -652,6 +721,25 @@ mod tests {
                 assert!(falatide_core::content::interface(key, lang).is_some_and(|t| t.len() > 20));
             }
         }
+    }
+
+    #[test]
+    fn nobody_gets_into_a_test_by_accident() {
+        let mut book = Book::open(&Args { auto: true, ..default() });
+        let test = Goal::Stage("u01", CHECKPOINT);
+        assert!(asks_first(&book, test) && asks_first(&book, Goal::Exam));
+        assert!(!asks_first(&book, Goal::Stage("u01", 0)) && !asks_first(&book, Goal::Tide));
+        let direction = book.direction();
+        let finish = |book: &mut Book, all: std::ops::Range<usize>| {
+            all.for_each(|s| _ = book.save.journey_of(direction).finish("u01", s));
+        };
+        finish(&mut book, 0..CHECKPOINT - 1);
+        assert!(asks_first(&book, test), "one stage is missing");
+        finish(&mut book, CHECKPOINT - 1..CHECKPOINT);
+        assert!(!asks_first(&book, test), "all of it was taught");
+        assert!(asks_first(&book, Goal::Stage("u02", CHECKPOINT)));
+        book.save.journey_of(direction).passed.insert("u02".into(), 80);
+        assert!(!asks_first(&book, Goal::Stage("u02", CHECKPOINT)), "passed before");
     }
 
     #[test]

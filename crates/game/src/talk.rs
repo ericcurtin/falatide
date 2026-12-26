@@ -19,7 +19,7 @@ use crate::{
     stage::Here,
     things::{Flies, Toys},
     ui::{self, Fonts, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label, paper, press},
-    voice::{Effect, Say, Speech, heard},
+    voice::{Effect, Say, Speech, heard, hears},
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
@@ -517,14 +517,15 @@ fn offer(
             p.spawn((column, Pickable::IGNORE)).with_children(|p| {
                 for (i, c) in ask.choices.iter().enumerate() {
                     let text = c.choice.text();
-                    one(p, fonts, i, text.get(book.to()), text.get(book.from()), new(i));
+                    let hears = hears(&book.save, &c.clip);
+                    one(p, fonts, i, (text.get(book.to()), text.get(book.from())), hears, new(i));
                 }
             });
         },
     );
 }
 
-fn one(p: &mut ChildSpawnerCommands, fonts: &Fonts, i: usize, text: &str, meaning: &str, new: bool) {
+fn one(p: &mut ChildSpawnerCommands, fonts: &Fonts, i: usize, (text, meaning): (&str, &str), hears: bool, new: bool) {
     p.spawn((
         (Offer(i), Covers("choice")),
         Tap::default(),
@@ -536,34 +537,38 @@ fn one(p: &mut ChildSpawnerCommands, fonts: &Fonts, i: usize, text: &str, meanin
             min_height: px(60),
             max_width: percent(100),
             column_gap: px(11),
-            padding: UiRect::new(px(9), px(19), px(9), px(10)),
+            padding: UiRect::new(px(if hears { 9 } else { 19 }), px(19), px(9), px(10)),
             border_radius: BorderRadius { bottom_right: px(5).into(), ..BorderRadius::all(px(24)) },
             ..default()
         },
     ))
     .with_children(|p| {
-        p.spawn((
-            Hear(i),
-            Tap::default(),
-            UiTransform::default(),
-            BackgroundColor(SEA.with_alpha(0.13)),
-            Node {
-                width: px(44),
-                height: px(44),
-                flex_shrink: 0.0,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                column_gap: px(2.5),
-                border_radius: BorderRadius::all(px(22)),
-                ..default()
-            },
-        ))
-        .with_children(|p| {
-            for h in [7.0, 15.0, 21.0, 13.0, 7.0] {
-                let bar = Node { width: px(3), height: px(h), border_radius: BorderRadius::all(px(2)), ..default() };
-                p.spawn((Bar(i), BackgroundColor(SEA), bar, Pickable::IGNORE));
-            }
-        });
+        // The sign for listening is only where there is something to hear.
+        if hears {
+            p.spawn((
+                Hear(i),
+                Tap::default(),
+                UiTransform::default(),
+                BackgroundColor(SEA.with_alpha(0.13)),
+                Node {
+                    width: px(44),
+                    height: px(44),
+                    flex_shrink: 0.0,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    column_gap: px(2.5),
+                    border_radius: BorderRadius::all(px(22)),
+                    ..default()
+                },
+            ))
+            .with_children(|p| {
+                for h in [7.0, 15.0, 21.0, 13.0, 7.0] {
+                    let bar =
+                        Node { width: px(3), height: px(h), border_radius: BorderRadius::all(px(2)), ..default() };
+                    p.spawn((Bar(i), BackgroundColor(SEA), bar, Pickable::IGNORE));
+                }
+            });
+        }
         let texts = Node { flex_direction: FlexDirection::Column, flex_shrink: 1.0, row_gap: px(1), ..default() };
         p.spawn((texts, Pickable::IGNORE)).with_children(|p| {
             p.spawn((Ink(i), label(text, &fonts.bold, letters(text, [(44, 21.0), (0, 18.0), (0, 18.0)]), INK)));

@@ -102,7 +102,7 @@ pub enum Goal {
 }
 
 impl Goal {
-    fn of(round: &Round) -> Self {
+    pub fn of(round: &Round) -> Self {
         match round.at {
             Some((stop, stage)) => Goal::Stage(stop, stage),
             None if round.game == path::Game::Exam => Goal::Exam,
@@ -214,6 +214,8 @@ pub struct Running {
     pub own_help: bool,
     /// Plays by itself, and badly.
     pub clumsy: bool,
+    /// What the end of this round leads to, if not to the page with all stages.
+    pub then: Option<Goal>,
     /// The scene says what is asked, and shows what became of it.
     pub own_ask: bool,
     pub asks_help: bool,
@@ -244,6 +246,7 @@ impl Default for Running {
             clip: None,
             own_help: false,
             clumsy: false,
+            then: None,
             own_ask: false,
             asks_help: false,
             said: false,

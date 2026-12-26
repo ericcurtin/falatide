@@ -103,6 +103,8 @@ pub struct Round {
 
 /// Tasks for each skill in the exam.
 const EXAM_EACH: usize = 6;
+/// How many questions the exam has.
+pub const EXAM_LONG: usize = EXAM_EACH * 5;
 
 /// Whether there are enough recordings to test listening. A pass without that would promise too much.
 pub fn can_examine(course: &Course, has: impl Fn(&str) -> bool) -> bool {
@@ -337,7 +339,7 @@ impl Maker<'_> {
         // Top up from words where the course is still short of notices or letters.
         let mut words = self.stops[last].words.clone();
         self.rng.shuffle(&mut words);
-        while tasks.len() < EACH * 5 {
+        while tasks.len() < EXAM_LONG {
             let Some(word) = words.pop() else { break };
             let task = self.pick(word, last, true);
             tasks.push(task);

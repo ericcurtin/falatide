@@ -5,7 +5,7 @@ use crate::{
     book::{Book, now},
     camera::Gaze,
     download,
-    frame::{Only, Running, Scene, big_button, tr},
+    frame::{Goal, Only, Running, Scene, big_button, tr},
     paint::{ALL, Colour, Paints},
     person::{Mood, Person},
     stage::Here,
@@ -16,6 +16,7 @@ use crate::{
 use bevy::prelude::*;
 use falatide_core::{
     content::a1,
+    path::CHECKPOINT,
     play::{End, Exam, HOPELESS},
     progress::Record,
     rng::Rng,
@@ -67,6 +68,12 @@ fn festival(
         book.save.round = None;
         book.keep();
     }
+    // Who failed a test of what was never taught learns it now.
+    let failed = at.filter(|_| end.as_ref().is_some_and(|e| !e.passed));
+    running.then = failed.and_then(|(id, _)| {
+        let stage = (0..CHECKPOINT).find(|s| !book.save.journey().is_some_and(|j| j.finished(id, *s)))?;
+        Some(Goal::Stage(id, stage))
+    });
     if end.as_ref().is_some_and(|e| !e.passed) {
         // Nobody celebrates a test that has to be played again.
         (colour.lamps_want, colour.dusk_want) = (0.6, 0.4);
@@ -138,7 +145,7 @@ fn festival(
                         p.spawn(label(score, &fonts.bold, 34.0, if end.passed { SEA } else { RUST }));
                     }
                     exam.into_iter().for_each(|e| skills(p, &fonts, &book, e));
-                    if let Some(text) = result(&book, end) {
+                    if let Some(text) = result(&book, end, running.then.is_some()) {
                         p.spawn((label(text, &fonts.text, 17.0, INK), TextLayout::justify(Justify::Center)));
                     }
                     p.spawn((label(told(&book, end), &fonts.bold, 18.0, INK), TextLayout::justify(Justify::Center)));
@@ -189,10 +196,11 @@ fn skills(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, exam: &Exam)
 }
 
 /// What a test or the exam came to, in words.
-fn result(book: &Book, end: &End) -> Option<String> {
+fn result(book: &Book, end: &End, learns: bool) -> Option<String> {
     let n = end.percent?.to_string();
     let Some(exam) = &end.exam else {
-        let fail = (!end.passed).then(|| tr(book, "done.fail").replace("{n}", &n));
+        let key = if learns { "test.learn" } else { "done.fail" };
+        let fail = (!end.passed).then(|| tr(book, key).replace("{n}", &n));
         // The result says what it does not stand for.
         let unheard = (!end.listened).then(|| tr(book, "test.unheard").to_string());
         let all: Vec<String> = fail.into_iter().chain(unheard).collect();
@@ -332,7 +340,7 @@ mod tests {
         let end = played(&mut book);
         assert_eq!((end.tally.right, end.tally.half, end.tally.wrong), (8, 2, 2));
         assert!(told(&book, &end).starts_with(&format!("+{} XP", end.report.points.total())));
-        assert_eq!(result(&book, &end), None);
+        assert_eq!(result(&book, &end, false), None);
     }
 
     #[test]
@@ -341,14 +349,15 @@ mod tests {
         let end = played(&mut book);
         let exam = Exam { percent: 60, skills: vec![], weakest: Some(Skill::Writing), repeat: vec!["u01", "u05"] };
         let end = End { percent: Some(60), passed: false, exam: Some(exam), ..end };
-        let text = result(&book, &end).unwrap();
+        let text = result(&book, &end, false).unwrap();
         assert!(text.contains("60%") && text.contains("Writing") && text.contains("Washed ashore, "), "{text}");
         let end = End { exam: None, listened: true, ..end };
-        let test = result(&book, &end).unwrap();
+        let test = result(&book, &end, false).unwrap();
         assert!(test.starts_with("60%") && !test.contains("Listening"), "{test}");
+        assert!(result(&book, &end, true).unwrap().contains("step by step"));
         let passed = End { percent: Some(90), passed: true, ..end };
-        assert_eq!(result(&book, &passed), None);
-        let test = result(&book, &End { listened: false, ..passed }).unwrap();
+        assert_eq!(result(&book, &passed, false), None);
+        let test = result(&book, &End { listened: false, ..passed }, false).unwrap();
         assert!(test.starts_with("Listening was not tested"), "{test}");
     }
 }
