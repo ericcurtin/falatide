@@ -268,7 +268,8 @@ fn asked(
         SHOTS
     } else {
         let all: Vec<Vec3> = (0..8).map(|i| here.slot(i)).collect();
-        table::shot(&here, &running.roles.all(), running.shape, &all, Vec2::new(0.30, 0.12))
+        let shot = table::shot(&here, &running.roles.all(), running.shape, &all, Vec2::new(0.30, 0.12));
+        if running.shape > 1.2 { [near(&here, &running, shot[1]); 2] } else { shot }
     };
     let shot = gaze.want[usize::from(running.shape > 1.2)];
     let Some(all) = build(&running) else { return };
@@ -329,6 +330,19 @@ fn asked(
     });
 }
 
+/// On a wide screen there is no room to waste: the table reaches down to the buttons and the heads up to the edge.
+fn near(here: &Here, running: &Running, shot: Shot) -> Shot {
+    const PART: Rect = Rect { min: Vec2::new(-0.92, -0.66), max: Vec2::new(0.92, 0.74) };
+    let mut all: Vec<Vec3> = [0, 3].map(|i| here.slot(i)).into();
+    all.extend([4, 7].map(|i| here.slot(i) + Vec3::Z * 0.16));
+    for (second, who) in running.roles.all() {
+        let head = here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
+        all.extend([head - Vec3::X * 0.30, head + Vec3::X * 0.30]);
+    }
+    let pitch = here.steepest().unwrap_or(0.74);
+    Shot { pitch, ..shot }.fit_in(&all, running.shape, PART)
+}
+
 /// Once the words are as wide as they are, each piece gets its place. Smaller letters where they do not fit.
 fn measure(
     mut commands: Commands,
@@ -368,6 +382,9 @@ fn measure(
     // The sentence is shorter than all pieces, for some of them are not part of it.
     let own = rows(&widths[..widths.len().saturating_sub(2)], |r| room.free(r)).1;
     if count + own > room.rows() && size + 1 < LETTERS.len() {
+        if LETTERS[size + 1] < 18.0 && running.shape > 1.2 {
+            warn!("small letters: {} rows and {own} in {}", count, room.rows());
+        }
         way.letters = LETTERS[size + 1];
         for c in all.iter().flat_map(|a| a.1) {
             if let Ok((_, mut font)) = texts.get_mut(*c) {
