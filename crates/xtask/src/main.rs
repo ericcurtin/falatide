@@ -28,6 +28,8 @@ const HELP: &str = "Usage: cargo xtask <command>
   licences TRIPLE [FILE]  Write the licence texts of every crate in the program for TRIPLE
   package TARGET          Build a release package in dist for one target:
                             linux, windows, macos, android, ios, ios-sim
+                            windows-setup makes one setup from the programs
+                            for both processors in dist
                             android-emulator is for a computer's processor
   assets fetch            Download what assets.toml names into assets
   assets pack DIR NUMBER  Pack DIR for the release assets-NUMBER into dist

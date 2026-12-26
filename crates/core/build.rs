@@ -79,13 +79,17 @@ fn voices(content: &Path, early: &HashSet<String>, out: &Path) -> String {
     let _ = fs::create_dir_all(&dir);
     println!("cargo:rerun-if-changed={}", dir.display());
     let sources: BTreeMap<Lang, Source> = read(&content.join("voices.toml"));
+    // Windows has one setup for two processors, and the voices are in it once, beside the programs.
+    println!("cargo:rerun-if-env-changed=FALATIDE_VOICES");
+    let apart = std::env::var("FALATIDE_VOICES").is_ok_and(|v| v == "apart");
     let mut packs = String::from("fn embedded(lang: Lang) -> Option<&'static [u8]> {\n    match lang {\n");
     let mut rest = String::from("/// Where the whole pack is, when the program has less.\n");
-    rest += "pub fn remote(lang: Lang) -> Option<Remote> {\n    match lang {\n";
+    rest += "fn published(lang: Lang) -> Option<Remote> {\n    match lang {\n";
     for lang in Lang::ALL {
         let path = dir.join(format!("voices-a1-{}.bin", lang.key()));
         let mut whole = false;
         let pack = match path.canonicalize() {
+            Ok(_) if apart => "None".into(),
             Ok(mut path) => {
                 println!("cargo:rerun-if-changed={}", path.display());
                 // Packages for phones have to stay small, and European Portuguese comes first.

@@ -6,7 +6,7 @@ use crate::{
     assets, dist, fresh,
     icon::Shape,
     images,
-    package::{self, ID, VERSION},
+    package::{self, ID},
     run, write, Result,
 };
 use std::{
@@ -88,8 +88,9 @@ fn version_code(version: &str) -> Result<u32> {
     let core = version.split(['-', '+']).next().unwrap_or_default();
     let parts: Vec<u32> = core.split('.').filter_map(|n| n.parse().ok()).collect();
     match parts[..] {
-        [major, minor, patch] if major < 2000 && minor < 1000 && patch < 1000 => {
-            Ok(major * 1_000_000 + minor * 1000 + patch)
+        // The last part counts the builds, so it has the most room.
+        [major, minor, patch] if major < 200 && minor < 100 && patch < 100_000 => {
+            Ok(major * 10_000_000 + minor * 100_000 + patch)
         }
         _ => Err(format!("version {version} does not fit an Android version code")),
     }
@@ -97,11 +98,12 @@ fn version_code(version: &str) -> Result<u32> {
 
 /// The only permission is for the voices that the player can download. Saves follow to a new phone.
 fn manifest() -> Result<String> {
-    let code = version_code(VERSION)?;
+    let version = package::version();
+    let code = version_code(&version)?;
     Ok(format!(
         r#"<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{ID}"
-    android:versionCode="{code}" android:versionName="{VERSION}">
+    android:versionCode="{code}" android:versionName="{version}">
   <uses-sdk android:minSdkVersion="{MIN_SDK}" android:targetSdkVersion="{TARGET_SDK}" />
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-feature android:name="android.hardware.vulkan.version" android:version="0x400003" android:required="true" />
@@ -276,8 +278,10 @@ mod tests {
 
     #[test]
     fn version_codes_grow() {
-        let codes = ["0.1.0", "0.1.1", "0.2.0", "0.10.0", "1.0.0", "1.0.1"].map(|v| version_code(v).unwrap());
+        let codes = ["0.1.0", "0.1.27", "0.1.1027", "0.1.99999", "0.2.0", "0.10.0", "1.0.0", "1.0.1"]
+            .map(|v| version_code(v).unwrap());
         assert!(codes.windows(2).all(|w| w[0] < w[1]), "{codes:?}");
-        assert!(version_code("1.2").is_err());
+        // The previews had 1000.
+        assert!(codes[0] > 1000 && version_code("1.2").is_err() && version_code("0.1.100000").is_err());
     }
 }

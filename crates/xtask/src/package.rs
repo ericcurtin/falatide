@@ -12,18 +12,23 @@ use std::{
     process::Command,
 };
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const ID: &str = "io.github.ericcurtin.falatide";
 pub const SUMMARY: &str = "A seaside game that teaches languages";
 const MAC_MIN: &str = "13.0";
 const IOS_MIN: &str = "16.0";
 pub const HOME: &str = "https://github.com/ericcurtin/falatide";
 
+/// Published builds get their number from outside, and so does the program.
+pub fn version() -> String {
+    env::var("FALATIDE_VERSION").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| env!("CARGO_PKG_VERSION").into())
+}
+
 pub fn run(target: &str) -> Result {
     let packages = match target {
         #[cfg(target_os = "linux")]
         "linux" => crate::linux::package()?,
         "windows" => vec![windows()?],
+        "windows-setup" => vec![windows_setup()?],
         "macos" => vec![macos()?],
         "android" => vec![android::package(false)?],
         "android-emulator" => vec![android::package(true)?],
@@ -81,7 +86,7 @@ pub fn build(triple: Option<&str>) -> Result<PathBuf> {
     let mut cargo = cargo(triple)?;
     if cfg!(windows) {
         // Nobody has to install the Visual C++ runtime then.
-        cargo.env("RUSTFLAGS", "-C target-feature=+crt-static");
+        cargo.env("RUSTFLAGS", "-C target-feature=+crt-static").env("FALATIDE_VOICES", "apart");
     }
     let program = game()?.program;
     crate::run(cargo.args(["--bin", &program]))?;
@@ -95,29 +100,45 @@ pub fn papers(dir: &Path, triple: &str) -> Result {
     write(&dir.join("CRATES.txt"), licences::text(triple)?.as_bytes())
 }
 
+/// The program for the processor of this machine.
 fn windows() -> Result<PathBuf> {
-    let program = build(None)?;
+    let program = dist().join(windows_program(ARCH));
+    copy(&build(None)?, &program)?;
+    Ok(program)
+}
+
+fn windows_program(arch: &str) -> String {
+    format!("falatide-windows-{arch}.exe")
+}
+
+/// One setup for both processors, from the two programs in dist. This works on Linux too.
+fn windows_setup() -> Result<PathBuf> {
     let stage = dist().join("windows");
     fresh(&stage)?;
-    copy(&program, &stage.join("Falatide.exe"))?;
+    for arch in ["x86_64", "aarch64"] {
+        copy(&dist().join(windows_program(arch)), &stage.join(format!("{arch}.exe")))?;
+    }
     assets::copy(&assets::shipped()?, &stage.join("assets"))?;
-    papers(&stage, "host")?;
+    let voices = root().join("generated");
+    for lang in falatide_core::Lang::ALL {
+        let name = format!("voices-a1-{}.bin", lang.key());
+        if voices.join(&name).is_file() {
+            copy(&voices.join(&name), &stage.join("assets/voices").join(&name))?;
+        } else {
+            eprintln!("warning: this setup has no {name}");
+        }
+    }
+    papers(&stage, "x86_64-pc-windows-msvc aarch64-pc-windows-msvc")?;
     write(&stage.join("falatide.ico"), &images::ico())?;
     // Without this mark the installer tool reads the script in an old code page.
     let script = [b"\xEF\xBB\xBF", include_bytes!("windows.nsi").as_slice()].concat();
     write(&stage.join("setup.nsi"), &script)?;
-    let setup = dist().join(format!("falatide-windows-{ARCH}-setup.exe"));
-    let tool = ["ProgramFiles(x86)", "ProgramFiles"]
-        .iter()
-        .filter_map(env::var_os)
-        .map(|dir| Path::new(&dir).join("NSIS").join("makensis.exe"))
-        .find(|p| p.is_file())
-        .unwrap_or_else(|| "makensis".into());
+    let setup = dist().join("falatide-windows-setup.exe");
     crate::run(
-        Command::new(tool)
+        Command::new("makensis")
             .current_dir(&stage)
             .args(["-V2", "-WX"])
-            .arg(format!("-DVERSION={VERSION}"))
+            .arg(format!("-DVERSION={}", version()))
             .arg(format!("-DHOME={HOME}"))
             .arg(format!("-DOUT={}", setup.display()))
             .arg("setup.nsi"),
@@ -126,6 +147,7 @@ fn windows() -> Result<PathBuf> {
 }
 
 fn plist(entries: &str) -> String {
+    let version = version();
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -135,8 +157,8 @@ fn plist(entries: &str) -> String {
 <key>CFBundleExecutable</key><string>falatide</string>
 <key>CFBundleIdentifier</key><string>{ID}</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>{VERSION}</string>
-<key>CFBundleVersion</key><string>{VERSION}</string>
+<key>CFBundleShortVersionString</key><string>{version}</string>
+<key>CFBundleVersion</key><string>{version}</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>en</string><string>pt-PT</string><string>pt-BR</string><string>es</string></array>

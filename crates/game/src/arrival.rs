@@ -252,6 +252,7 @@ fn fill(
                     p.spawn((Moves::up(wait), card(8.0))).with_children(|p| {
                         Switch::ALL.into_iter().for_each(|s| row(p, &fonts, tr(&book, s.key()), s));
                         download::row(p);
+                        p.spawn(label(format!("Falatide {}", crate::VERSION), &fonts.text, 13.0, QUIET));
                     });
                     let pair = format!("{} \u{203a} {}", book.from().name(), book.to().name());
                     pill(p, &fonts, &pair, 15.0, late(1), Choice::Change);

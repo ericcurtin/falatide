@@ -13,7 +13,7 @@ use falatide_core::{
     Lang,
     content::a1,
     path::stops,
-    voice::{Remote, remote, take_over},
+    voice::{self, Remote, remote, take_over},
 };
 use falatide_fetch::{Download, Rules, State, Trouble, Wanted, begun};
 use std::{
@@ -168,7 +168,14 @@ fn tidy() {
 fn look(book: Res<Book>, mut voices: ResMut<Voices>, mut news: MessageReader<AppLifecycle>) {
     let lang = book.to();
     let back = news.read().any(|n| *n == AppLifecycle::Running);
-    let Some(from) = remote(lang) else { return };
+    let Some(from) = remote(lang) else {
+        // Reading it takes longer than a frame, so it is done before the first word.
+        if voices.here(lang) == Here::Unknown {
+            voices.here[lang as usize].store(Here::Yes as u8, Relaxed);
+            IoTaskPool::get().spawn(async move { _ = voice::pack(lang) }).detach();
+        }
+        return;
+    };
     match voices.here(lang) {
         Here::Unknown => voices.read(lang, from.sha256),
         Here::No if voices.job.is_none() && voices.unwanted != Some(lang) && begun(&place(lang, from.sha256)) => {

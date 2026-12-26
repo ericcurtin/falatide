@@ -5,7 +5,7 @@ use crate::{
     assets, copy, dist, fetch, fresh,
     icon::Shape,
     images,
-    package::{self, HOME, ID, SUMMARY, VERSION},
+    package::{self, HOME, ID, SUMMARY},
     root, target_dir, write, Result,
 };
 use std::{
@@ -64,9 +64,10 @@ fn deb(program: &Path) -> Result<PathBuf> {
     copy(&root().join("NOTICE"), &tree.join("usr/share/doc/falatide/copyright"))?;
     let arch = if ARCH == "aarch64" { "arm64" } else { "amd64" };
     // The window toolkit opens all but the first three by itself, so they are not in the program's own list.
+    let version = package::version();
     let control = format!(
         "Package: falatide
-Version: {VERSION}
+Version: {version}
 Architecture: {arch}
 Maintainer: The Falatide authors <noreply@github.com>
 Depends: libc6 (>= 2.35), libasound2t64 | libasound2, libudev1, libvulkan1, libwayland-client0, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxrandr2

@@ -3,6 +3,8 @@
 Unicode true
 !include "MUI2.nsh"
 !include "WinVer.nsh"
+!include "x64.nsh"
+!include "FileFunc.nsh"
 
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Falatide"
 
@@ -12,6 +14,7 @@ RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\Falatide"
 InstallDirRegKey HKCU "Software\Falatide" "Folder"
 SetCompressor /SOLID lzma
+SetCompressorDictSize 64
 ManifestDPIAware true
 BrandingText "Falatide ${VERSION}"
 VIProductVersion "${VERSION}.0"
@@ -41,6 +44,11 @@ Function .onInit
     MessageBox MB_ICONSTOP "Falatide needs Windows 10 or later." /SD IDOK
     Abort
   ${EndIf}
+  ${IfNot} ${IsNativeAMD64}
+  ${AndIfNot} ${IsNativeARM64}
+    MessageBox MB_ICONSTOP "Falatide needs a 64-bit Windows." /SD IDOK
+    Abort
+  ${EndIf}
 FunctionEnd
 
 Section
@@ -49,7 +57,11 @@ Section
   nsExec::Exec 'taskkill /IM Falatide.exe'
   Pop $0
   Sleep 300
-  File "Falatide.exe"
+  ${If} ${IsNativeARM64}
+    File "/oname=Falatide.exe" "aarch64.exe"
+  ${Else}
+    File "/oname=Falatide.exe" "x86_64.exe"
+  ${EndIf}
   File "LICENSE.txt"
   File "NOTICE.txt"
   File "CRATES.txt"
@@ -70,7 +82,7 @@ Section
   WriteRegStr HKCU "${KEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
   WriteRegDWORD HKCU "${KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
-  SectionGetSize 0 $0
+  ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   WriteRegDWORD HKCU "${KEY}" "EstimatedSize" $0
 SectionEnd
 

@@ -11,7 +11,7 @@ use std::{
     process::Command,
 };
 
-/// `triple` is the target, or `host`.
+/// `triple` is the target, several with spaces between them, or `host`.
 pub fn text(triple: &str) -> Result<String> {
     let mut cargo = Command::new(env!("CARGO"));
     cargo.current_dir(root()).args(["metadata", "--format-version", "1", "--locked"]);
@@ -23,7 +23,7 @@ pub fn text(triple: &str) -> Result<String> {
     } else {
         triple
     };
-    cargo.args(["--filter-platform", triple]);
+    triple.split(' ').for_each(|t| _ = cargo.args(["--filter-platform", t]));
     let meta: Value = serde_json::from_str(&output(&mut cargo)?).map_err(|e| e.to_string())?;
 
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();

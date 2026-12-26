@@ -10,7 +10,8 @@ use ropus::{Channels, DecodeMode, Decoder};
 use std::{
     borrow::Cow,
     collections::HashMap,
-    sync::{Arc, PoisonError, RwLock},
+    path::{Path, PathBuf},
+    sync::{Arc, OnceLock, PoisonError, RwLock},
 };
 
 /// Samples a second in every decoded clip.
@@ -46,12 +47,36 @@ struct Clip {
 type Packs = [Option<Option<Arc<Voices>>>; 4];
 static PACKS: RwLock<Packs> = RwLock::new([const { None }; 4]);
 
-/// The voice of a language, or `None` when the program was built without it.
+/// Whole packs that lie beside the program instead of in it.
+static BESIDE: OnceLock<[Option<PathBuf>; 4]> = OnceLock::new();
+
+/// Tells where to look for packs that are not in the program. Only the first call counts.
+pub fn look_in(folder: &Path) {
+    BESIDE.get_or_init(|| {
+        Lang::ALL.map(|l| Some(folder.join(format!("voices-a1-{}.bin", l.key()))).filter(|p| p.is_file()))
+    });
+}
+
+fn beside(lang: Lang) -> Option<&'static PathBuf> {
+    BESIDE.get()?[lang as usize].as_ref()
+}
+
+/// Where the whole pack can be fetched, when there is less here.
+pub fn remote(lang: Lang) -> Option<Remote> {
+    if beside(lang).is_some() {
+        None
+    } else {
+        published(lang)
+    }
+}
+
+/// The voice of a language, or `None` when there is none.
 pub fn pack(lang: Lang) -> Option<Arc<Voices>> {
     if let Some(found) = &PACKS.read().unwrap_or_else(PoisonError::into_inner)[lang as usize] {
         return found.clone();
     }
-    let found = embedded(lang).and_then(Voices::open).map(Arc::new);
+    let read = || Voices::open(std::fs::read(beside(lang)?).ok()?);
+    let found = embedded(lang).and_then(Voices::open).or_else(read).map(Arc::new);
     // A download may have been faster.
     PACKS.write().unwrap_or_else(PoisonError::into_inner)[lang as usize].get_or_insert(found).clone()
 }

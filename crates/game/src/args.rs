@@ -19,6 +19,7 @@ Usage: falatide [options]
   --long          Use the longest words, to check the labels.
   --page NAME     Start with a page open: settings or plan.
   --pace          Print the slowest frames of every scene.
+  --version       Print the version.
   --help          Print this help.";
 
 #[derive(bevy::prelude::Resource, Clone, Debug, Default, PartialEq)]
@@ -37,6 +38,7 @@ pub struct Args {
     pub page: Option<String>,
     pub pace: bool,
     pub help: bool,
+    pub version: bool,
 }
 
 impl Args {
@@ -56,9 +58,13 @@ impl Args {
     #[cfg(not(target_os = "android"))]
     pub fn read() -> Args {
         let args = Args::parse(std::env::args().skip(1));
-        if args.help {
-            println!("{HELP}");
-        }
+        let text = match args {
+            Args { help: true, .. } => HELP.to_string(),
+            Args { version: true, .. } => format!("falatide {}", crate::VERSION),
+            _ => return args,
+        };
+        // Whoever reads this may stop before the end.
+        let _ = std::io::Write::write_all(&mut std::io::stdout(), (text + "\n").as_bytes());
         args
     }
 
@@ -86,6 +92,7 @@ impl Args {
                 "--page" => a.page = all.next(),
                 "--pace" => a.pace = true,
                 "--help" | "-h" => a.help = true,
+                "--version" | "-V" => a.version = true,
                 _ => {}
             }
         }

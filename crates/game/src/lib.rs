@@ -54,11 +54,18 @@ pub fn assets() -> String {
     found.map_or_else(|| "assets".into(), |p| p.to_string_lossy().into_owned())
 }
 
+/// Published builds get their number from outside, so that no commit has to change it.
+pub const VERSION: &str = match option_env!("FALATIDE_VERSION") {
+    Some(version) if !version.is_empty() => version,
+    _ => env!("CARGO_PKG_VERSION"),
+};
+
 pub fn run() -> AppExit {
     let args = args::Args::read();
-    if args.help {
+    if args.help || args.version {
         return AppExit::Success;
     }
+    falatide_core::voice::look_in(&std::path::Path::new(&assets()).join("voices"));
     let mut card = WgpuSettings::default();
     if !cfg!(windows) {
         // Only DirectX needs this, and it costs a pass.
