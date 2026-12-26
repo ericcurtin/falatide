@@ -17,6 +17,8 @@ use std::{
 pub struct Book {
     pub save: Save,
     store: Arc<Mutex<Store>>,
+    /// How often it had been written when the game began.
+    opened: u64,
 }
 
 pub fn now() -> Now {
@@ -68,7 +70,7 @@ impl Book {
         if let Some(d) = args.to.and_then(|to| Direction::new(save.settings.from, to)) {
             save.settings.to = d.to();
         }
-        Book { save, store: Arc::new(Mutex::new(store)) }
+        Book { opened: save.writes, save, store: Arc::new(Mutex::new(store)) }
     }
 
     pub fn direction(&self) -> Direction {
@@ -99,11 +101,39 @@ impl Book {
             })
             .detach();
     }
+
+    /// The last write, which the end of the program waits for: one that was begun beside the game may not be done.
+    pub fn finish(&self) {
+        if self.save.writes == self.opened {
+            return;
+        }
+        let mut copy = self.save.clone();
+        if let Ok(s) = self.store.lock()
+            && let Err(e) = s.save(&mut copy)
+        {
+            error!("progress was not saved: {e}");
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_was_kept_is_on_the_disk_at_the_end() {
+        let dir = std::env::temp_dir().join(format!("falatide-end-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::at(dir.clone());
+        let mut book = Book { opened: 0, save: store.load(), store: Arc::new(Mutex::new(store)) };
+        book.finish();
+        assert_eq!(Store::at(dir.clone()).load().writes, 0, "nothing happened, nothing is written");
+        // Kept, but the task beside the game never came to its turn.
+        (book.save.started, book.save.writes) = (true, 1);
+        book.finish();
+        assert!(Store::at(dir.clone()).load().started);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_language_from_the_command_line_counts() {

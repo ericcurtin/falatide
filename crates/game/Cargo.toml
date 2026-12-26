@@ -40,10 +40,12 @@ toml.workspace = true
 [target.'cfg(target_os = "android")'.dependencies]
 bevy = { version = "0.20.1", default-features = false, features = ["android-native-activity"] }
 jni = "0.22"
-libc = "0.2"
 
 [[example]]
 name = "falatide"
 path = "android/lib.rs"
 crate-type = ["cdylib"]
 required-features = ["android"]
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

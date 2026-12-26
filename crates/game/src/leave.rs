@@ -8,6 +8,32 @@ pub fn leave(exit: &mut MessageWriter<AppExit>) {
     exit.write(AppExit::Success);
 }
 
+/// Runs after everything else of a picture.
+#[cfg(not(target_os = "android"))]
+#[derive(bevy::ecs::schedule::ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
+struct End;
+
+/// Ends the program as soon as anybody asks for it. Threads beside the game may still prepare shaders, and some
+/// graphics drivers crash when they are tidied away under such a thread. So nothing is tidied, only the save is
+/// written before.
+#[cfg(not(target_os = "android"))]
+pub fn at_once(app: &mut App) {
+    use bevy::app::MainScheduleOrder;
+    app.world_mut().resource_mut::<MainScheduleOrder>().insert_after(Last, End);
+    app.add_systems(End, |mut asked: MessageReader<AppExit>, book: Res<crate::book::Book>| {
+        let Some(exit) = asked.read().next() else { return };
+        book.finish();
+        let code = if let AppExit::Error(code) = exit { i32::from(code.get()) } else { 0 };
+        #[cfg(unix)]
+        // SAFETY: ends the program, nothing runs after it.
+        unsafe {
+            libc::_exit(code)
+        }
+        #[cfg(not(unix))]
+        std::process::exit(code)
+    });
+}
+
 #[cfg(target_os = "android")]
 pub fn leave(_: &mut MessageWriter<AppExit>) {
     android::to_background();
