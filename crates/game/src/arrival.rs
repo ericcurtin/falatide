@@ -6,6 +6,7 @@ use crate::{
     book::{Book, now, speaks},
     camera::{Gaze, Shot},
     catch::{Only, Scene, big_button, paper_button, tr, whole},
+    download,
     person::{Mood, Person},
     ui::{self, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label},
     voice::Effect,
@@ -248,8 +249,10 @@ fn fill(
                     });
                 }
                 Asking::Settings => {
-                    p.spawn((Moves::up(wait), card(8.0)))
-                        .with_children(|p| Switch::ALL.into_iter().for_each(|s| row(p, &fonts, tr(&book, s.key()), s)));
+                    p.spawn((Moves::up(wait), card(8.0))).with_children(|p| {
+                        Switch::ALL.into_iter().for_each(|s| row(p, &fonts, tr(&book, s.key()), s));
+                        download::row(p);
+                    });
                     let pair = format!("{} \u{203a} {}", book.from().name(), book.to().name());
                     pill(p, &fonts, &pair, 15.0, late(1), Choice::Change);
                     pill(p, &fonts, tr(&book, "close"), 19.0, late(2), Choice::Close);

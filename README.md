@@ -6,6 +6,11 @@ the beach, and each word you learn brings a piece of the town back.
 English, European Portuguese, Brazilian Portuguese and Spanish, each from any of the others. No
 account, no adverts, no tracking, no server.
 
+Everything works without internet. Phones carry all recorded voices of European Portuguese and those of the
+first three units of the other languages. The rest of a language is one file of about 13 MB, which the game
+downloads from this project's releases when you press the button for it, and at no other time. It asks the
+internet for nothing else and sends nothing about you.
+
 **[See the harbour in motion](https://github.com/ericcurtin/falatide/releases/tag/progress)**
 
 > **In development.** The town is being built as a real-time 3D miniature. The first place, the harbour,
@@ -42,6 +47,7 @@ Models and music are made by the scripts in [`tools/models`](tools/models/README
 | --- | --- |
 | `content` | The course and the interface texts, as text files. [How to write them](docs/content.md), [what they cover](docs/can-do.md) |
 | `crates/core` | Course, memory model, rounds and [their rules](docs/rules.md), progress, saves and voice packs |
+| `crates/fetch` | The download of voices, the only part that uses the network |
 | `crates/game` | The 3D game, with [Bevy](https://bevy.org) |
 | `crates/xtask` | Packages, icon, voice and model bundles, repository checks |
 

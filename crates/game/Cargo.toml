@@ -28,6 +28,7 @@ bevy = { version = "0.20.1", default-features = false, features = [
 ] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 falatide-core.workspace = true
+falatide-fetch.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 bevy = { version = "0.20.1", default-features = false, features = ["android-native-activity"] }

@@ -7,7 +7,11 @@
 
 use crate::Lang;
 use ropus::{Channels, DecodeMode, Decoder};
-use std::{collections::HashMap, sync::OnceLock};
+use std::{
+    borrow::Cow,
+    collections::HashMap,
+    sync::{Arc, PoisonError, RwLock},
+};
 
 /// Samples a second in every decoded clip.
 pub const RATE: u32 = 24_000;
@@ -17,40 +21,70 @@ const LONGEST: usize = 2_880;
 
 include!(concat!(env!("OUT_DIR"), "/voices.rs"));
 
+/// A published pack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Remote {
+    pub url: &'static str,
+    pub sha256: &'static str,
+    pub bytes: u64,
+}
+
 pub struct Voices {
-    clips: HashMap<&'static str, Clip>,
+    pack: Cow<'static, [u8]>,
+    clips: HashMap<Box<str>, Clip>,
 }
 
 struct Clip {
-    packets: &'static [u8],
+    /// Place in the pack.
+    start: usize,
+    length: usize,
     samples: usize,
     skip: usize,
 }
 
+/// For each language nothing yet, or what was found.
+type Packs = [Option<Option<Arc<Voices>>>; 4];
+static PACKS: RwLock<Packs> = RwLock::new([const { None }; 4]);
+
 /// The voice of a language, or `None` when the program was built without it.
-pub fn pack(lang: Lang) -> Option<&'static Voices> {
-    static PACKS: [OnceLock<Option<Voices>>; 4] = [const { OnceLock::new() }; 4];
-    PACKS[lang as usize].get_or_init(|| Voices::open(embedded(lang)?)).as_ref()
+pub fn pack(lang: Lang) -> Option<Arc<Voices>> {
+    if let Some(found) = &PACKS.read().unwrap_or_else(PoisonError::into_inner)[lang as usize] {
+        return found.clone();
+    }
+    let found = embedded(lang).and_then(Voices::open).map(Arc::new);
+    // A download may have been faster.
+    PACKS.write().unwrap_or_else(PoisonError::into_inner)[lang as usize].get_or_insert(found).clone()
+}
+
+/// Uses a downloaded pack from now on. A damaged one is refused.
+pub fn take_over(lang: Lang, pack: Vec<u8>) -> bool {
+    let Some(new) = Voices::open(pack) else { return false };
+    PACKS.write().unwrap_or_else(PoisonError::into_inner)[lang as usize] = Some(Some(Arc::new(new)));
+    true
 }
 
 impl Voices {
-    pub fn open(pack: &'static [u8]) -> Option<Voices> {
+    pub fn open(pack: impl Into<Cow<'static, [u8]>>) -> Option<Voices> {
+        let pack = pack.into();
         let mut rest = pack.strip_prefix(MAGIC)?;
         let count = u32::from_le_bytes(take(&mut rest)?);
-        let mut index = Vec::new();
+        let mut clips = HashMap::new();
         for _ in 0..count {
             let [length] = take(&mut rest)?;
             let (key, after) = rest.split_at_checked(length.into())?;
             rest = after;
-            let key = std::str::from_utf8(key).ok()?;
-            let [offset, length, samples] = [take(&mut rest)?, take(&mut rest)?, take(&mut rest)?]
+            let [start, length, samples] = [take(&mut rest)?, take(&mut rest)?, take(&mut rest)?]
                 .map(|bytes| usize::try_from(u32::from_le_bytes(bytes)).unwrap_or(usize::MAX));
-            index.push((key, offset, length, samples, u16::from_le_bytes(take(&mut rest)?).into()));
+            let skip = u16::from_le_bytes(take(&mut rest)?).into();
+            clips.insert(std::str::from_utf8(key).ok()?.into(), Clip { start, length, samples, skip });
         }
-        let clip = |(key, offset, length, samples, skip): (_, usize, usize, _, _)| {
-            Some((key, Clip { packets: rest.get(offset..offset.checked_add(length)?)?, samples, skip }))
-        };
-        Some(Voices { clips: index.into_iter().map(clip).collect::<Option<_>>()? })
+        // Until here places count from the end of the index.
+        let index = pack.len() - rest.len();
+        for clip in clips.values_mut() {
+            rest.get(clip.start..clip.start.checked_add(clip.length)?)?;
+            clip.start += index;
+        }
+        Some(Voices { pack, clips })
     }
 
     pub fn has(&self, id: &str) -> bool {
@@ -63,7 +97,7 @@ impl Voices {
         let mut decoder = Decoder::new(RATE, Channels::Mono).ok()?;
         let mut pcm = Vec::new();
         let mut frame = [0; LONGEST];
-        let mut rest = clip.packets;
+        let mut rest = self.pack.get(clip.start..clip.start + clip.length)?;
         while !rest.is_empty() {
             let length = u16::from_le_bytes(take(&mut rest)?);
             let (packet, after) = rest.split_at_checked(length.into())?;
@@ -124,7 +158,7 @@ mod tests {
 
     #[test]
     fn a_clip_decodes_to_its_sound() {
-        let voices = Voices::open(tiny_pack().leak()).unwrap();
+        let voices = Voices::open(tiny_pack()).unwrap();
         let tone = voices.clip("tone", false).unwrap();
         assert_eq!(tone.len(), 2_880);
         assert_eq!(voices.clip("tone", true).unwrap(), tone[..1_000]);
@@ -138,18 +172,19 @@ mod tests {
     #[test]
     fn a_pack_cut_for_phones_sounds_the_same() {
         let less = crate::cut::cut(&tiny_pack(), |id| id == "tone").unwrap();
-        let (less, all) = (Voices::open(less.leak()).unwrap(), Voices::open(tiny_pack().leak()).unwrap());
+        let (less, all) = (Voices::open(less).unwrap(), Voices::open(tiny_pack()).unwrap());
         assert_eq!(less.clip("tone", false).unwrap(), all.clip("tone", false).unwrap());
         assert_eq!(less.clip("tone", true).unwrap(), all.clip("tone", true).unwrap());
-        let none = Voices::open(crate::cut::cut(&tiny_pack(), |_| false).unwrap().leak()).unwrap();
+        let none = Voices::open(crate::cut::cut(&tiny_pack(), |_| false).unwrap()).unwrap();
         assert!(!none.has("tone"));
         // With real recordings, when the program is built with them.
         for lang in Lang::ALL {
-            let (Some(whole), Some(all)) = (embedded(lang), pack(lang)) else { continue };
+            let Some(whole) = embedded(lang) else { continue };
+            let all = Voices::open(whole).unwrap();
             let some = ["hello", "goodbye", "tomorrow"];
             let less = crate::cut::cut(whole, |id| some.contains(&id)).unwrap();
             assert!(less.len() < whole.len() / 2, "{}", lang.key());
-            let less = Voices::open(less.leak()).unwrap();
+            let less = Voices::open(less).unwrap();
             for id in some.into_iter().filter(|id| all.has(id)) {
                 assert_eq!(less.clip(id, false), all.clip(id, false), "{} {id}", lang.key());
                 assert_eq!(less.clip(id, true), all.clip(id, true), "{} {id} slow", lang.key());
@@ -162,13 +197,13 @@ mod tests {
     fn a_damaged_pack_never_panics() {
         let pack = tiny_pack();
         for n in 0..pack.len() {
-            assert!(Voices::open(pack[..n].to_vec().leak()).is_none(), "cut at {n}");
+            assert!(Voices::open(pack[..n].to_vec()).is_none(), "cut at {n}");
         }
         for at in 0..pack.len() {
             for value in [0, 1, 127, 128, 255] {
                 let mut bad = pack.clone();
                 bad[at] = value;
-                if let Some(voices) = Voices::open(bad.leak()) {
+                if let Some(voices) = Voices::open(bad) {
                     voices.clip("tone", false);
                     voices.clip("tone", true);
                 }
@@ -179,7 +214,21 @@ mod tests {
     #[test]
     fn packs_in_the_program_open() {
         for lang in Lang::ALL {
-            assert_eq!(pack(lang).is_some(), embedded(lang).is_some(), "{}", lang.key());
+            assert!(embedded(lang).is_none_or(|p| Voices::open(p).is_some()), "{}", lang.key());
+            // A computer that has a pack has all of it.
+            assert!(embedded(lang).is_none() || remote(lang).is_none());
+        }
+    }
+
+    #[test]
+    fn a_download_takes_over_at_once() {
+        let before = pack(Lang::Br);
+        assert!(!take_over(Lang::Br, b"FALAVOX1 but not really".to_vec()));
+        assert_eq!(pack(Lang::Br).is_some(), before.is_some());
+        assert!(take_over(Lang::Br, tiny_pack()));
+        assert!(pack(Lang::Br).unwrap().clip("tone", false).is_some());
+        if let Some(old) = embedded(Lang::Br) {
+            assert!(take_over(Lang::Br, old.to_vec()));
         }
     }
 }

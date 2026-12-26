@@ -284,3 +284,16 @@
 "group.feel" = { en = "matters of the heart", pt = "coisas do coração", br = "coisas do coração", es = "cosas del corazón" }
 "group.all" = { en = "all or nothing", pt = "tudo ou nada", br = "tudo ou nada", es = "todo o nada" }
 "group.how" = { en = "what something is like", pt = "como uma coisa é", br = "como uma coisa é", es = "cómo es algo" }
+"more" = { en = "All voices", pt = "Todas as vozes", br = "Todas as vozes", es = "Todas las voces" }
+"more.text" = { en = "So far you hear only the first words. Download the rest once, then everything works without internet.", pt = "Por agora só ouves as primeiras palavras. Transfere o resto uma vez e depois tudo funciona sem internet.", br = "Por enquanto você só ouve as primeiras palavras. Baixe o resto uma vez e depois tudo funciona sem internet.", es = "De momento solo oyes las primeras palabras. Descarga el resto una vez y luego todo funciona sin internet." }
+"more.get" = { en = "Download {n} MB", pt = "Transferir {n} MB", br = "Baixar {n} MB", es = "Descargar {n} MB" }
+"more.progress" = { en = "{n} of {all} MB", pt = "{n} de {all} MB", br = "{n} de {all} MB", es = "{n} de {all} MB" }
+"more.cancel" = { en = "Cancel", pt = "Cancelar", br = "Cancelar", es = "Cancelar" }
+"more.wait" = { en = "No connection. It goes on by itself.", pt = "Sem ligação. Continua sozinho.", br = "Sem conexão. Continua sozinho.", es = "Sin conexión. Sigue solo cuando vuelva." }
+"more.check" = { en = "Checking", pt = "A verificar", br = "Verificando", es = "Comprobando" }
+"more.done" = { en = "You have all the voices.", pt = "Já tens todas as vozes.", br = "Você já tem todas as vozes.", es = "Ya tienes todas las voces." }
+"more.network" = { en = "No connection. What has arrived is kept.", pt = "Sem ligação. O que já chegou fica guardado.", br = "Sem conexão. O que já chegou fica guardado.", es = "Sin conexión. Lo que ya ha llegado se guarda." }
+"more.gone" = { en = "The voices are not there any more. A newer version of the game may help.", pt = "As vozes já não estão lá. Uma versão mais recente do jogo pode ajudar.", br = "As vozes não estão mais lá. Uma versão mais nova do jogo pode ajudar.", es = "Las voces ya no están ahí. Una versión más reciente del juego puede ayudar." }
+"more.damaged" = { en = "The file arrived damaged and was deleted.", pt = "O ficheiro chegou danificado e foi apagado.", br = "O arquivo chegou danificado e foi apagado.", es = "El archivo ha llegado dañado y se ha borrado." }
+"more.space" = { en = "There is not enough free space. {n} MB are needed.", pt = "Não há espaço livre suficiente. São precisos {n} MB.", br = "Não há espaço livre suficiente. São necessários {n} MB.", es = "No hay suficiente espacio libre. Hacen falta {n} MB." }
+"more.disk" = { en = "The file could not be saved.", pt = "Não foi possível guardar o ficheiro.", br = "Não foi possível salvar o arquivo.", es = "No se ha podido guardar el archivo." }

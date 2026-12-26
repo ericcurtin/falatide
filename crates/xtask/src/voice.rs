@@ -73,7 +73,7 @@ pub fn pack(dir: &Path) -> Result {
             write(&list, (missing.join("\n") + "\n").as_bytes())?;
         }
         write(&file(lang), &bytes)?;
-        let voices = Voices::open(bytes.leak()).ok_or("the new pack does not open")?;
+        let voices = Voices::open(bytes).ok_or("the new pack does not open")?;
         for key in clips.keys() {
             let (id, slow) = key.strip_suffix('~').map_or((key.as_str(), false), |id| (id, true));
             voices.clip(id, slow).ok_or_else(|| format!("{key} does not decode"))?;
@@ -164,6 +164,7 @@ fn clip(ogg: &[u8]) -> Result<Clip> {
 struct Source {
     url: String,
     sha256: String,
+    bytes: u64,
 }
 
 pub fn fetch() -> Result {
@@ -177,6 +178,11 @@ pub fn fetch() -> Result {
         let path = file(lang);
         if !fetch::file(&source.url, &source.sha256, &path)? {
             println!("{}: already here", lang.key());
+        }
+        // Players see this number before they download.
+        let bytes = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
+        if bytes != source.bytes {
+            return Err(format!("{}: {} bytes, but {} says {}", lang.key(), bytes, table.display(), source.bytes));
         }
     }
     Ok(())

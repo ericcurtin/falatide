@@ -9,6 +9,7 @@ mod book;
 mod camera;
 mod catch;
 mod clock;
+mod download;
 mod insets;
 mod labels;
 mod music;
@@ -111,6 +112,7 @@ pub fn run() -> AppExit {
             ui::UiPlugin,
             catch::CatchPlugin,
             arrival::ArrivalPlugin,
+            download::DownloadPlugin,
             clock::ClockPlugin,
         ));
     passes::few(&mut app);

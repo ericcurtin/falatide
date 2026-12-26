@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-# The voice packs that `cargo xtask voices fetch` downloads.
+# The voice packs that `cargo xtask voices fetch` downloads. Phones carry only a part of some packs, and
+# there the game offers to download the whole file, from the same address and with the same checksum.
 
 [en]
 url = "https://github.com/ericcurtin/falatide/releases/download/assets-3/voices-a1-en.bin"
 sha256 = "de13987dd0b114a37c0e5de814d20d85ea2ef2b75998a235e14332d1ba196986"
+bytes = 13322385
 
 [pt]
 url = "https://github.com/ericcurtin/falatide/releases/download/assets-3/voices-a1-pt.bin"
 sha256 = "9944bc959c4bd90d6b0065cc53e693e3719f4119caa38afcc9de5acc58134443"
+bytes = 16598214
 
 [br]
 url = "https://github.com/ericcurtin/falatide/releases/download/assets-3/voices-a1-br.bin"
 sha256 = "3db0e3bda9135f0875b0cd55fc3fb3676ce6f1fff98da9ac22c8ce626c16e4c8"
+bytes = 14157067
 
 [es]
 url = "https://github.com/ericcurtin/falatide/releases/download/assets-3/voices-a1-es.bin"
 sha256 = "024603f686c7eef62cb892164dcbbdb513e027bea2482151dde5771fac50a06c"
+bytes = 13253569

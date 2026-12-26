@@ -95,7 +95,7 @@ fn version_code(version: &str) -> Result<u32> {
     }
 }
 
-/// Asks for no permissions. Saves follow the player to a new phone.
+/// The only permission is for the voices that the player can download. Saves follow to a new phone.
 fn manifest() -> Result<String> {
     let code = version_code(VERSION)?;
     Ok(format!(
@@ -103,10 +103,13 @@ fn manifest() -> Result<String> {
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{ID}"
     android:versionCode="{code}" android:versionName="{VERSION}">
   <uses-sdk android:minSdkVersion="{MIN_SDK}" android:targetSdkVersion="{TARGET_SDK}" />
+  <uses-permission android:name="android.permission.INTERNET" />
   <uses-feature android:name="android.hardware.vulkan.version" android:version="0x400003" android:required="true" />
   <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
   <application android:label="Falatide" android:icon="@mipmap/icon" android:theme="@style/Game"
-      android:hasCode="false" android:extractNativeLibs="true" android:appCategory="game" android:allowBackup="true">
+      android:hasCode="false" android:extractNativeLibs="true" android:appCategory="game"
+      android:usesCleartextTraffic="false"
+      android:allowBackup="true" android:fullBackupContent="@xml/backup" android:dataExtractionRules="@xml/transfer">
     <!-- Lets the tools of a developer see where the time goes. -->
     <profileable android:shell="true" />
     <!-- Without configChanges the system would start the game anew when one of these changes. -->
@@ -138,6 +141,20 @@ const STYLE: &str = r##"<?xml version="1.0" encoding="utf-8"?>
 </resources>
 "##;
 
+/// A backup has room for 25 MB, and downloaded voices would leave none for the saves. For Android 11 and older.
+const BACKUP: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+  <exclude domain="file" path="voices/" />
+</full-backup-content>
+"#;
+
+const TRANSFER: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+  <cloud-backup><exclude domain="file" path="voices/" /></cloud-backup>
+  <device-transfer><exclude domain="file" path="voices/" /></device-transfer>
+</data-extraction-rules>
+"#;
+
 const ICON: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
   <background android:drawable="@mipmap/art" />
@@ -160,6 +177,8 @@ pub fn package(emulator: bool) -> Result<PathBuf> {
     write(&work.join("AndroidManifest.xml"), manifest()?.as_bytes())?;
     write(&res.join("values/style.xml"), STYLE.as_bytes())?;
     write(&res.join("mipmap-anydpi-v26/icon.xml"), ICON.as_bytes())?;
+    write(&res.join("xml/backup.xml"), BACKUP.as_bytes())?;
+    write(&res.join("xml/transfer.xml"), TRANSFER.as_bytes())?;
     for (density, size) in [("mdpi", 108), ("hdpi", 162), ("xhdpi", 216), ("xxhdpi", 324), ("xxxhdpi", 432)] {
         write(&res.join(format!("mipmap-{density}/art.png")), &images::png(size, Shape::Masked))?;
     }

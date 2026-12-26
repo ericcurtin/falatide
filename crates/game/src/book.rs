@@ -33,7 +33,7 @@ pub fn speaks(settings: &mut Settings, lang: Lang) {
 }
 
 /// Where saves live.
-fn folder() -> PathBuf {
+pub fn folder() -> PathBuf {
     #[cfg(target_os = "android")]
     {
         // An Android process is named after its package, which owns this folder.

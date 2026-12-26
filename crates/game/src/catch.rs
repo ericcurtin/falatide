@@ -7,6 +7,7 @@ use crate::{
     arrival::Asking,
     book::{Book, now},
     camera::{Eye, Gaze, Shot, on_screen},
+    download,
     insets::Insets,
     labels,
     paint::{ALL, Colour, Paints},
@@ -929,6 +930,9 @@ fn festival(
                     let score = format!("{} / {}", t.right, t.right + t.half + t.wrong);
                     p.spawn(label(score, &fonts.bold, 34.0, SEA));
                     p.spawn(label(told(&book, end), &fonts.bold, 17.0, INK));
+                }
+                if download::missed(&book) {
+                    download::row(p);
                 }
                 big_button(p, &fonts, tr(&book, "again"), 1.7);
             });
