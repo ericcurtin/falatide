@@ -34,6 +34,12 @@ drop_drafts() {
 drop_drafts
 trap drop_drafts ERR
 
+# The token of a run may not release a commit when main has other workflows by now. The run of that newer commit may.
+if gh api "repos/$GH_REPO/compare/$GITHUB_SHA...main" --jq '.files[].filename' | grep '^\.github/workflows/'; then
+  echo "::error::The workflows changed on main while this ran, so only a newer run can publish"
+  exit 1
+fi
+
 sha256sum -- * >SHA256SUMS
 gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Falatide $FALATIDE_VERSION" --notes-file "$notes" -- *
 
