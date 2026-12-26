@@ -97,7 +97,12 @@ pub fn faults(bottles: &[Rect], labels: &[Rect], keep: Rect, screen: Vec2) -> Ve
 /// The size of letters at which the longest word of a text fits into a label.
 pub fn letters(text: &str) -> f32 {
     let longest = text.split_whitespace().map(|w| w.chars().count()).max().unwrap_or(0);
-    (21.0 * 13.0 / longest.max(1) as f32).clamp(14.0, 21.0)
+    // Few sizes, see `warm.rs`.
+    match longest {
+        0..=13 => 21.0,
+        14..=15 => 18.0,
+        _ => 15.0,
+    }
 }
 
 #[cfg(test)]

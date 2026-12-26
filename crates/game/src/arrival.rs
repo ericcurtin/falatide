@@ -252,7 +252,7 @@ fn fill(
                     p.spawn((Moves::up(wait), card(8.0))).with_children(|p| {
                         Switch::ALL.into_iter().for_each(|s| row(p, &fonts, tr(&book, s.key()), s));
                         download::row(p);
-                        p.spawn(label(format!("Falatide {}", crate::VERSION), &fonts.text, 13.0, QUIET));
+                        p.spawn(label(format!("Falatide {}", crate::VERSION), &fonts.text, 15.0, QUIET));
                     });
                     let pair = format!("{} \u{203a} {}", book.from().name(), book.to().name());
                     pill(p, &fonts, &pair, 15.0, late(1), Choice::Change);
@@ -268,7 +268,7 @@ fn fill(
                     }
                 }
                 Asking::Learns => {
-                    let head = label(tr(&book, "learn"), &fonts.bold, 24.0, PAPER);
+                    let head = label(tr(&book, "learn"), &fonts.bold, 25.0, PAPER);
                     p.spawn((Moves::up(wait), ui::unseen(), head));
                     for (n, l) in others(book.from()).enumerate() {
                         pill(p, &fonts, l.name(), 19.0, late(n + 1), Choice::Learns(l));
@@ -313,8 +313,8 @@ fn plan_page(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book) {
     p.spawn(label(tr(book, "plan.minutes"), &fonts.text, 15.0, QUIET));
     chips(p, fonts, [10, 20, 45, 90].map(|n| (n.to_string(), Choice::Minutes(n))));
     p.spawn((Told::When, label("", &fonts.bold, 18.0, INK)));
-    p.spawn((Told::Need, label("", &fonts.text, 16.0, INK)));
-    p.spawn(label(tr(book, "plan.truth"), &fonts.text, 14.0, QUIET));
+    p.spawn((Told::Need, label("", &fonts.text, 15.0, INK)));
+    p.spawn(label(tr(book, "plan.truth"), &fonts.text, 15.0, QUIET));
 }
 
 /// One of four, side by side.
@@ -404,7 +404,7 @@ fn row(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, switch: Switch) 
         },
     ))
     .with_children(|p| {
-        p.spawn(label(text, &fonts.text, 18.0, INK));
+        p.spawn(label(text, &fonts.text, 17.0, INK));
         p.spawn((
             switch,
             BackgroundColor(QUIET),

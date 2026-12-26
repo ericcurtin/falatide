@@ -2,7 +2,10 @@
 //! The materials of the world, and the colour that comes back to it.
 
 use bevy::{
-    asset::embedded_asset, image::ImageLoaderSettings, prelude::*, render::render_resource::AsBindGroup,
+    asset::{RenderAssetUsages, embedded_asset},
+    image::ImageLoaderSettings,
+    prelude::*,
+    render::render_resource::AsBindGroup,
     shader::ShaderRef,
 };
 
@@ -209,7 +212,11 @@ pub fn make(
 ) -> Paints {
     let flat = |look| Paint { wave: Vec4::ZERO, look, light: None, lamps: None };
     // Numbers and not colours, so they are read as they are.
-    let raw = |s: &mut ImageLoaderSettings| s.is_srgb = false;
+    // Only the graphics card needs them, so the other memory is given back.
+    let raw = |s: &mut ImageLoaderSettings| {
+        s.is_srgb = false;
+        s.asset_usage = RenderAssetUsages::RENDER_WORLD;
+    };
     let map = |name: &str| Some(server.load_builder().with_settings(raw).load(format!("models/{place}-{name}.png")));
     Paints {
         place: paints.add(Paint { light: map("light"), lamps: map("lamps"), ..flat(Vec4::new(-1.0, 0.0, 0.0, 0.0)) }),

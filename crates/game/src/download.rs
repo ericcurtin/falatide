@@ -329,7 +329,7 @@ fn button(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, act: Act) {
             ..default()
         },
     ))
-    .with_child(label(text, &fonts.bold, 17.0, INK));
+    .with_child(label(text, &fonts.bold, 18.0, INK));
 }
 
 fn bar(p: &mut ChildSpawnerCommands) {

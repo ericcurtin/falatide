@@ -15,6 +15,7 @@ use crate::{
     stage::{Built, Kind, Models, spring, tree},
     ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label, paper, press},
     voice::{self, Effect, Say},
+    warm::Paper,
 };
 use bevy::{
     gltf::Gltf,
@@ -187,6 +188,7 @@ impl Plugin for CatchPlugin {
                     back,
                     bubble,
                     confetti,
+                    shower.run_if(in_state(Scene::Festival)),
                 ),
             );
         for s in [Scene::Arrival, Scene::Round, Scene::Festival] {
@@ -235,7 +237,7 @@ pub fn big_button(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, wait:
             ..default()
         },
     ))
-    .with_child(label(text, &fonts.bold, 22.0, INK));
+    .with_child(label(text, &fonts.bold, 21.0, INK));
 }
 
 pub fn paper_button(c: Color) -> impl Bundle {
@@ -847,8 +849,6 @@ fn festival(
     mut gaze: ResMut<Gaze>,
     mut people: Query<&mut Person>,
     mut effects: MessageWriter<Effect>,
-    paints: Res<Paints>,
-    mut meshes: ResMut<Assets<Mesh>>,
 ) {
     colour.want = ALL;
     (colour.lamps_want, colour.dusk_want) = (1.0, 0.85);
@@ -870,27 +870,7 @@ fn festival(
         book.save.round = None;
         book.keep();
     }
-    let colours = [CORAL, SUN, SEA, PAPER].map(|c| {
-        let c = c.to_linear();
-        let mesh = Cuboid::new(0.055, 0.008, 0.035).mesh().build();
-        let count = mesh.count_vertices();
-        meshes.add(mesh.with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, vec![[c.red, c.green, c.blue, 1.0]; count]))
-    });
-    let mut dice = Rng::new(11);
-    let mut roll = |a: f32, b: f32| a + (b - a) * dice.below(1000) as f32 / 1000.0;
-    for i in 0..90 {
-        commands.spawn((
-            Only(Scene::Festival),
-            Confetti {
-                speed: Vec3::new(roll(-1.6, 1.6), roll(3.2, 6.0), roll(-0.9, 1.4)),
-                turn: Vec3::new(roll(-7.0, 7.0), roll(-7.0, 7.0), roll(-7.0, 7.0)),
-                left: roll(3.0, 5.0),
-            },
-            Mesh3d(colours[i % 4].clone()),
-            MeshMaterial3d(paints.alive.clone()),
-            Transform::from_xyz(roll(-1.6, 1.6), roll(0.2, 0.8), roll(0.0, 1.4)),
-        ));
-    }
+    commands.insert_resource(Shower(90));
     commands
         .spawn((
             Only(Scene::Festival),
@@ -925,7 +905,7 @@ fn festival(
                 let met = &game.met;
                 let unit = a1().units.iter().rev().find(|u| u.words.iter().any(|w| met.contains(&w)));
                 let unit = unit.unwrap_or(&a1().units[0]);
-                p.spawn(label(unit.title.get(book.from()), &fonts.bold, 27.0, INK));
+                p.spawn(label(unit.title.get(book.from()), &fonts.bold, 25.0, INK));
                 let text = if met.is_empty() {
                     unit.story.get(book.from()).to_string()
                 } else {
@@ -935,7 +915,7 @@ fn festival(
                 if let Some(end) = &end {
                     let score = format!("{known} / {}", firsts.len());
                     p.spawn(label(score, &fonts.bold, 34.0, SEA));
-                    p.spawn(label(told(&book, end), &fonts.bold, 17.0, INK));
+                    p.spawn(label(told(&book, end), &fonts.bold, 18.0, INK));
                 }
                 if download::missed(&book) {
                     download::row(p);
@@ -1026,6 +1006,34 @@ fn back(
         _ if *asking == Asking::Learns => *asking = Asking::Speaks,
         _ if *asking == Asking::Speaks && book.save.started => *asking = Asking::Nothing,
         _ => _ = exit.write(AppExit::Success),
+    }
+}
+
+/// Pieces of paper that are still to come, a few in each picture.
+#[derive(Resource)]
+struct Shower(usize);
+
+fn shower(mut commands: Commands, left: Option<ResMut<Shower>>, paper: Res<Paper>, paints: Res<Paints>) {
+    const FEW: usize = 8;
+    let Some(mut left) = left else { return };
+    let mut dice = Rng::new(11 + left.0 as u64);
+    let mut roll = |a: f32, b: f32| a + (b - a) * dice.below(1000) as f32 / 1000.0;
+    for i in 0..left.0.min(FEW) {
+        commands.spawn((
+            Only(Scene::Festival),
+            Confetti {
+                speed: Vec3::new(roll(-1.6, 1.6), roll(3.2, 6.0), roll(-0.9, 1.4)),
+                turn: Vec3::new(roll(-7.0, 7.0), roll(-7.0, 7.0), roll(-7.0, 7.0)),
+                left: roll(3.0, 5.0),
+            },
+            Mesh3d(paper.0[i % 4].clone()),
+            MeshMaterial3d(paints.alive.clone()),
+            Transform::from_xyz(roll(-1.6, 1.6), roll(0.2, 0.8), roll(0.0, 1.4)),
+        ));
+    }
+    left.0 = left.0.saturating_sub(FEW);
+    if left.0 == 0 {
+        commands.remove_resource::<Shower>();
     }
 }
 

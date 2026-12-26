@@ -63,9 +63,11 @@ pub struct Sharp {
     pub share: f32,
     late: u32,
     good: f32,
+    /// Seconds without a late picture before there are more pixels.
+    wait: f32,
 }
 
-const LEAST: f32 = 0.62;
+const LEAST: f32 = 0.5;
 
 pub struct CameraPlugin;
 
@@ -129,7 +131,7 @@ fn spawn(
         Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
         Pickable::IGNORE,
     ));
-    commands.insert_resource(Sharp { picture, size, share: 1.0, late: 0, good: 0.0 });
+    commands.insert_resource(Sharp { picture, size, share: 1.0, late: 0, good: 0.0, wait: 8.0 });
 }
 
 fn resize(
@@ -148,29 +150,40 @@ fn resize(
     }
 }
 
-/// Draws fewer pixels as soon as frames get close to being late, and more again when there is time.
+/// Milliseconds that are close to being late, and those that are.
+const CLOSE: f32 = 24.0;
+const LATE: f32 = 30.0;
+
+impl Sharp {
+    /// Takes the time of a picture and settles how many pixels the next one has. Two late ones soon after each
+    /// other are enough for fewer pixels, and very late ones for many fewer. They come back slowly, and more
+    /// slowly each time that it was too early.
+    fn judge(&mut self, ms: f32) {
+        self.good += ms / 1000.0;
+        if ms > CLOSE {
+            self.late += if ms > LATE { 2 } else { 1 };
+            self.good = 0.0;
+        } else if self.good > 0.6 {
+            self.late = 0;
+        }
+        if self.late >= 3 && self.share > LEAST {
+            let step = if ms > LATE * 1.5 { 0.16 } else { 0.08 };
+            (self.share, self.late) = ((self.share - step).max(LEAST), 0);
+            self.wait = (self.wait * 1.5).min(60.0);
+        } else if self.good > self.wait && self.share < 1.0 {
+            (self.share, self.good) = ((self.share + 0.04).min(1.0), 0.0);
+        }
+    }
+}
+
 fn adapt(
     time: Res<Time<Real>>,
     mut sharp: ResMut<Sharp>,
     mut eyes: Query<&mut Camera, With<Eye>>,
     mut panes: Query<&mut ImageNode, With<Pane>>,
 ) {
-    let ms = time.delta_secs() * 1000.0;
     let s = &mut *sharp;
-    if ms > 24.0 {
-        s.late += 1;
-        s.good = 0.0;
-    } else {
-        s.good += time.delta_secs();
-        if s.good > 1.0 {
-            s.late = 0;
-        }
-    }
-    if s.late >= 3 && s.share > LEAST {
-        (s.share, s.late) = ((s.share - 0.08).max(LEAST), 0);
-    } else if s.good > 12.0 && s.share < 1.0 {
-        (s.share, s.good) = ((s.share + 0.04).min(1.0), 0.0);
-    }
+    s.judge(time.delta_secs() * 1000.0);
     let size = (s.size.as_vec2() * s.share).as_uvec2().max(UVec2::splat(32));
     for mut c in &mut eyes {
         if c.viewport.as_ref().is_none_or(|v| v.physical_size != size) {
@@ -245,6 +258,23 @@ pub fn on_screen(at: Vec3, eye: (&Camera, &GlobalTransform), screen: Vec2) -> Op
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn late_pictures_bring_relief_at_once() {
+        let new = || Sharp { picture: Handle::default(), size: UVec2::ONE, share: 1.0, late: 0, good: 0.0, wait: 8.0 };
+        let mut s = new();
+        s.judge(45.0);
+        (0..60).for_each(|_| s.judge(16.0));
+        assert_eq!(s.share, 1.0, "a single one is not the fault of the pixels");
+        [70.0, 70.0].iter().for_each(|ms| s.judge(*ms));
+        assert!(s.share < 0.85);
+        (0..12).for_each(|_| s.judge(40.0));
+        assert_eq!(s.share, LEAST, "half a second of trouble takes it to the least");
+        (0..60 * 20).for_each(|_| s.judge(16.0));
+        assert!(s.share < 0.6, "it comes back slowly");
+        (0..60 * 900).for_each(|_| s.judge(16.0));
+        assert_eq!(s.share, 1.0);
+    }
 
     #[test]
     fn the_world_keeps_the_shape_of_the_screen() {

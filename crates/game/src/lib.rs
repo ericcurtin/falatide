@@ -19,6 +19,7 @@ mod person;
 mod stage;
 mod ui;
 mod voice;
+mod warm;
 
 use bevy::{
     asset::AssetPlugin,
@@ -121,6 +122,7 @@ pub fn run() -> AppExit {
             arrival::ArrivalPlugin,
             download::DownloadPlugin,
             clock::ClockPlugin,
+            warm::WarmPlugin,
         ));
     passes::few(&mut app);
     if camera::PHONE {
