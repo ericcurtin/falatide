@@ -109,6 +109,10 @@ pub const VERSION: &str = match option_env!("FALATIDE_VERSION") {
 
 pub fn run() -> AppExit {
     let args = args::Args::read();
+    if args.small_tables {
+        // Before the engine makes the first.
+        offset_allocator::keep_small();
+    }
     if args.help || args.version {
         return AppExit::Success;
     }

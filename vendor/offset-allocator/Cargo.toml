@@ -1,0 +1,14 @@
+# A copy of https://crates.io/crates/offset-allocator 0.2.0 with a switch for small tables, marked "Falatide" in src/lib.rs.
+[package]
+name = "offset-allocator"
+version = "0.2.0"
+edition = "2021"
+authors = ["Patrick Walton <pcwalton@mimiga.net>"]
+description = "A port of Sebastian Aaltonen's `OffsetAllocator` to Rust"
+license = "MIT"
+repository = "https://github.com/pcwalton/offset-allocator/"
+publish = false
+
+[dependencies]
+log = "0.4"
+nonmax = "0.5"

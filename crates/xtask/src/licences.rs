@@ -50,7 +50,9 @@ pub fn text(triple: &str) -> Result<String> {
     let mut names = String::new();
     // Many crates carry the same text, so each text is printed once.
     let mut texts: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for package in seen.iter().filter_map(|id| packages.get(id)).filter(|p| !p["source"].is_null()) {
+    // Our own crates have the licence of the whole.
+    let own: BTreeSet<String> = list(&meta["workspace_members"]).iter().map(word).collect();
+    for package in seen.iter().filter(|id| !own.contains(*id)).filter_map(|id| packages.get(id)) {
         let name = format!("{} {}", word(&package["name"]), word(&package["version"]));
         let _ = writeln!(names, "  {name}: {} ({})", word(&package["license"]), word(&package["repository"]));
         let manifest = word(&package["manifest_path"]);

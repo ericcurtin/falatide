@@ -3,6 +3,7 @@
 resolver = "2"
 members = ["crates/core", "crates/fetch", "crates/game", "crates/press", "crates/xtask"]
 default-members = ["crates/game"]
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.1.0"
@@ -44,9 +45,11 @@ opt-level = 1
 [profile.dev.package.xtask]
 opt-level = 2
 
+[patch.crates-io]
+# With small tables if wished, see its Cargo.toml. They save 45 MB of memory.
+offset-allocator = { path = "vendor/offset-allocator" }
 # Version 30.0.2 with the repair for phones with Mali graphics, where the driver refuses descriptor
 # sets and the picture stops: https://github.com/gfx-rs/wgpu/pull/11397
-[patch.crates-io]
 naga = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
 naga-types = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }
 wgpu = { git = "https://github.com/gfx-rs/wgpu", rev = "72e8fd35d59e00a710d577e44e3d2b7a8f12ac09" }

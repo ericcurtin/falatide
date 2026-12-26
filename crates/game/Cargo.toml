@@ -30,6 +30,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 falatide-core.workspace = true
 falatide-fetch.workspace = true
 falatide-press.workspace = true
+# The tables of the engine for the places of meshes on the graphics card, to make them small with an option.
+offset-allocator = "0.2.0"
 # What the engine plays ogg with, for the music that is decoded ahead.
 lewton = "0.10.2"
 # The sound of the engine, which it does not let stop in the background.
