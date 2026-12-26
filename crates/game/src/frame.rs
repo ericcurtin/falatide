@@ -16,12 +16,12 @@ use crate::{
     camera::{Eye, Gaze},
     paint::Colour,
     person::{Cast, Mood, Person, tall},
-    stage::{Built, Here, PLACES, Trip, chapter, host},
+    stage::{Here, PLACES, Trip, chapter, host},
     things::{Flies, Things},
     touch::{Touchable, covers},
     ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label, paper},
     voice::{self, Effect, Say},
-    warm::Lifted,
+    warm::{Lifted, Ready, STUCK, Shaders},
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
@@ -193,6 +193,8 @@ pub struct Running {
     pub comes: f32,
     /// How long the task has waited for somebody who is still on the way.
     late: f32,
+    /// The first task of a round is known but not shown yet.
+    pub held: bool,
     pub stays: f32,
     /// Which task of the round it is.
     pub at: usize,
@@ -213,7 +215,7 @@ pub struct Running {
     pub asks_help: bool,
     said: bool,
     /// Whether the first task was asked for. A round in the same place has no curtain that would tell.
-    began: bool,
+    pub began: bool,
     /// The share of colour at the start of the round.
     pub life: f32,
 }
@@ -228,6 +230,7 @@ impl Default for Running {
             t: 0.0,
             comes: 1.2,
             late: 0.0,
+            held: false,
             stays: 1.9,
             at: 0,
             roles: Roles::of(None, Who::Lia),
@@ -253,6 +256,24 @@ impl Running {
     /// Whether the player may act.
     pub fn is_open(&self) -> bool {
         self.step == Step::Open
+    }
+
+    /// Whether the round stands still in this picture, because somebody who is needed has not come yet or something
+    /// cannot be seen yet. Then it is as if no time had gone by.
+    pub fn waits(&mut self, come: bool, seconds: f32) -> bool {
+        let begins = match self.step {
+            _ if self.held => 0.0,
+            _ if self.said => return false,
+            Step::Meet => 0.5,
+            Step::Coming => self.comes - 0.5,
+            _ => return false,
+        };
+        if come || self.t < begins || self.late > STUCK {
+            return false;
+        }
+        self.late += seconds.min(0.1);
+        self.t = begins;
+        true
     }
 
     /// How much of the time is left, 1 to 0. None without a limit.
@@ -306,7 +327,7 @@ impl Plugin for FramePlugin {
             .add_observer(begin)
             .add_observer(give)
             .add_observer(speak)
-            .add_systems(Update, start.run_if(resource_added::<Built>))
+            .add_systems(Update, start.run_if(resource_added::<Ready>))
             .add_systems(OnEnter(Scene::Round), enter)
             .add_systems(OnExit(Scene::Round), leave)
             .add_systems(Update, ((listen, run, level).chain().run_if(in_state(Scene::Round)), (bubble, dots).chain()));
@@ -869,6 +890,11 @@ fn level(running: Res<Running>, mut all: Query<&mut BackgroundGradient, With<Lev
     }
 }
 
+/// Whether the place can be seen, with nothing before it any more.
+pub fn may_begin(trip: &Trip, lifted: bool) -> bool {
+    lifted && !trip.busy()
+}
+
 fn run(
     mut commands: Commands,
     time: Res<Time>,
@@ -876,6 +902,7 @@ fn run(
     mut running: ResMut<Running>,
     mut book: ResMut<Book>,
     (here, trip, lifted): (Res<Here>, Res<Trip>, Option<Res<Lifted>>),
+    (shaders, server): (Res<Shaders>, Res<AssetServer>),
     fonts: Res<Fonts>,
     (mut cast, mut gaze): (ResMut<Cast>, ResMut<Gaze>),
     (mut scene, mut exercise, playing): (ResMut<NextState<Scene>>, ResMut<NextState<Exercise>>, Res<State<Exercise>>),
@@ -887,19 +914,20 @@ fn run(
 ) {
     let r = &mut *running;
     // The first task waits for the mist and the curtain.
-    if r.play.is_none() || trip.busy() || lifted.is_none() {
-        r.began = false;
+    if r.play.is_none() || !may_begin(&trip, lifted.is_some()) {
+        (r.began, r.held) = (false, false);
         return;
     }
     r.t += time.delta_secs();
-    // Nobody orders anything before they have come, except when that takes too long.
-    if r.step == Step::Coming && !r.said && r.t > r.comes - 0.5 && r.late < 3.0 && !cast.has_come(people.iter()) {
-        r.late += time.delta_secs();
-        r.t = r.comes - 0.5;
+    let first = !std::mem::replace(&mut r.began, true);
+    // Nobody says anything before they have come and all of it can be seen, and no time goes by.
+    let come = cast.has_come(people.iter(), &server) && shaders.ready();
+    if !first && r.waits(come, time.delta_secs()) {
+        return;
     }
-    let mut on = !std::mem::replace(&mut r.began, true);
+    let mut on = first;
     match r.step {
-        _ if on => {}
+        _ if on || r.held => {}
         Step::Meet if r.t > 0.5 && !r.said => {
             r.said = true;
             if let Some(Moment::Meet(Meet::Word { word, .. })) = r.play.as_ref().map(Play::now) {
@@ -941,26 +969,35 @@ fn run(
         }
         _ => {}
     }
-    if !on {
+    if !on && !r.held {
         return;
     }
-    old.iter().for_each(|e| commands.entity(e).try_despawn());
-    if !r.open(here.has_water(), |id| voice::hears(&book.save, id)) {
-        scene.set(Scene::Festival);
-        return;
+    if !r.held {
+        old.iter().for_each(|e| commands.entity(e).try_despawn());
+        if !r.open(here.has_water(), |id| voice::hears(&book.save, id)) {
+            scene.set(Scene::Festival);
+            return;
+        }
+        r.roles = match &r.play {
+            Some(play) if r.exercise == Exercise::Talk => Roles::talk(play),
+            _ => None,
+        }
+        .unwrap_or_else(|| Roles::of(r.task(), host(here.place)));
+        r.shape = windows.single().map_or(0.44, |w| w.width() / w.height().max(1.0));
+        cast.ask(r.roles.first, r.roles.second);
+        people.iter_mut().for_each(|mut p| (p.look, p.mood) = (None, Mood::Calm));
+        if first {
+            // Everybody comes before the first task of a round is shown.
+            r.held = true;
+            gaze.want = here.talk(&r.roles.all(), None, r.shape);
+            return;
+        }
     }
+    (r.held, r.t) = (false, 0.0);
     // The same one again is no change, or it would tidy up in the middle of its work.
     if *playing.get() != r.exercise {
         exercise.set(r.exercise);
     }
-    r.roles = match &r.play {
-        Some(play) if r.exercise == Exercise::Talk => Roles::talk(play),
-        _ => None,
-    }
-    .unwrap_or_else(|| Roles::of(r.task(), host(here.place)));
-    r.shape = windows.single().map_or(0.44, |w| w.width() / w.height().max(1.0));
-    cast.ask(r.roles.first, r.roles.second);
-    people.iter_mut().for_each(|mut p| (p.look, p.mood) = (None, Mood::Calm));
     if r.step == Step::Tip
         && let Some(Moment::Meet(Meet::Tip(point))) = r.play.as_ref().map(Play::now)
         && !tip(&mut commands, &fonts, &book, point)

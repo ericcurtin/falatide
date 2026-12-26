@@ -59,6 +59,8 @@ pub struct Person {
     gltf: Handle<Gltf>,
     faces: Vec<Entity>,
     player: Option<Entity>,
+    /// The model is there.
+    seen: bool,
     clips: HashMap<String, AnimationNodeIndex>,
     playing: String,
     left: f32,
@@ -97,6 +99,7 @@ impl Person {
             gltf,
             faces: vec![],
             player: None,
+            seen: false,
             clips: HashMap::new(),
             playing: String::new(),
             left: 0.0,
@@ -148,9 +151,13 @@ impl Cast {
     }
 
     /// Whether everybody who was asked stands where they should.
-    pub fn has_come<'a>(&self, people: impl Iterator<Item = &'a Person>) -> bool {
-        let there: Vec<_> = people.filter(|p| p.is_there()).map(|p| (p.second, p.who)).collect();
-        self.want.iter().zip([false, true]).all(|(w, second)| w.is_none_or(|w| there.contains(&(second, w))))
+    pub fn has_come<'a>(&self, people: impl Iterator<Item = &'a Person>, server: &AssetServer) -> bool {
+        let there: Vec<_> = people.filter(|p| p.seen && p.walk.is_none()).map(|p| (p.second, p.who)).collect();
+        // Nobody waits for somebody without a model.
+        let never =
+            |w: &Who| self.files.get(w).is_some_and(|f| f.others.is_empty() && server.load_state(&f.now).is_failed());
+        let come = |w: Who, second| there.contains(&(second, w)) || never(&w);
+        self.want.iter().zip([false, true]).all(|(w, second)| w.is_none_or(|w| come(w, second)))
     }
 
     /// Everybody goes with their place.
@@ -330,6 +337,7 @@ fn ready(
 ) {
     let e = on.event_target();
     let Ok(mut me) = people.get_mut(e) else { return };
+    me.seen = true;
     let Some(gltf) = gltfs.get(&me.gltf) else { return };
     for c in children.iter_descendants(e) {
         if morphs.contains(c) {

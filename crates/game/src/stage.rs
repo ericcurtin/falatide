@@ -7,9 +7,9 @@ use crate::{
     camera::{Eye, PHONE, Shot},
     frame::Scene,
     paint::{self, Colour, Glass, Paint, Paints, Shade, Sky, Water},
-    person::{Cast, tall},
+    person::{Cast, Person, tall},
     things::Things,
-    warm::Shaders,
+    warm::{Calm, Shaders},
 };
 use bevy::{
     camera::visibility::NoFrustumCulling,
@@ -333,9 +333,7 @@ pub struct Trip {
     pub behind: bool,
     /// Only this person is there, and not the ones who are at home.
     pub alone: Option<Who>,
-    /// Shaders as they were in the picture before, and seconds spent waiting for them.
-    shaders: usize,
-    waited: f32,
+    calm: Calm,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -352,9 +350,6 @@ enum Leg {
 
 const COVER: f32 = 0.62;
 const UNCOVER: f32 = 0.75;
-const SETTLE: f32 = 0.35;
-/// The curtain opens then even if a shader is not ready.
-const LONGEST: f32 = 3.0;
 
 impl Trip {
     fn new(to: &'static str) -> Self {
@@ -367,8 +362,7 @@ impl Trip {
             stand_in: false,
             behind: true,
             alone: None,
-            shaders: 0,
-            waited: 0.0,
+            calm: Calm::default(),
         }
     }
 
@@ -380,6 +374,15 @@ impl Trip {
         let covered = here.place != place;
         let leg = if covered { Leg::Cover } else { Leg::Fetch };
         *self = Trip { leg, then: Some(then), covered, ..Trip::new(place) };
+    }
+
+    /// Opens the curtain when nothing is on its way to the graphics card any more and everybody stands there.
+    fn settle(&mut self, seconds: f32, there: bool, shaders: &Shaders) -> bool {
+        let opens = self.calm.after(seconds, there, shaders);
+        if opens {
+            (self.leg, self.t) = (Leg::Uncover, 0.0);
+        }
+        opens
     }
 
     pub fn busy(&self) -> bool {
@@ -492,7 +495,7 @@ fn travel(
     nodes: Res<Assets<GltfNode>>,
     meshes: Res<Assets<GltfMesh>>,
     old: Query<Entity, With<Local>>,
-    mut cast: ResMut<Cast>,
+    (mut cast, people): (ResMut<Cast>, Query<&Person>),
     (things, shaders, shadow): (Res<Things>, Res<Shaders>, Res<Shadow>),
 ) {
     if trip.leg == Leg::Stay {
@@ -535,15 +538,16 @@ fn travel(
                 trip.then.take().into_iter().for_each(|s| next.set(s));
             }
         }
-        // Nothing may still be on its way to the graphics card when the curtain opens.
-        Leg::Settle if !shaders.rest(&mut trip.shaders) && trip.waited < LONGEST => {
-            trip.waited += trip.t;
-            trip.t = 0.0;
-        }
-        Leg::Settle if trip.t >= SETTLE => {
+        // At the start the mist waits for it, because there is no curtain.
+        Leg::Settle if built.is_none() => {
             commands.insert_resource(Built);
             trip.then.take().into_iter().for_each(|s| next.set(s));
-            (trip.leg, trip.t) = (if built.is_some() { Leg::Uncover } else { Leg::Stay }, 0.0);
+            (trip.leg, trip.t) = (Leg::Stay, 0.0);
+        }
+        Leg::Settle => {
+            if trip.settle(time.delta_secs(), cast.has_come(people.iter(), &server), &shaders) {
+                trip.then.take().into_iter().for_each(|s| next.set(s));
+            }
         }
         Leg::Uncover if trip.t >= UNCOVER => trip.leg = Leg::Stay,
         _ => {}
@@ -754,6 +758,7 @@ pub fn person_files(who: Who, place: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::frame::{Running, may_begin};
 
     #[test]
     fn a_spring_starts_at_nothing_and_ends_in_place() {
@@ -822,6 +827,45 @@ mod tests {
         assert!(chin > 1.23 + 0.4 && here.crate_for(false, Who::Nuno) < here.crate_for(true, Who::Lia));
         here.behind = false;
         assert_eq!((two(&here)[1].z, here.crate_for(true, Who::Lia)), (2.5, 0.0));
+    }
+
+    #[test]
+    fn first_all_is_there_then_the_curtain_opens_then_the_round_begins() {
+        // A slow computer: people come after 3 seconds, the last shader after 30, and more for the first task.
+        let mut trip = Trip { leg: Leg::Settle, covered: true, ..Trip::new("cafe") };
+        let mut round = Running { began: true, held: true, ..default() };
+        let (mut opened, mut shown, mut said) = (None, None, None);
+        for i in 0..600 {
+            let (now, dt) = (i as f32 * 0.1, 0.1);
+            let waiting = if now < 30.0 || shown.is_some_and(|t| now < t + 5.0) { 2 } else { 0 };
+            let (there, shaders) = (now > 3.0, Shaders::of(40, waiting));
+            trip.t += dt;
+            match trip.leg {
+                Leg::Settle => {
+                    assert_eq!(trip.curtain(), 1.0);
+                    if trip.settle(dt, there, &shaders) {
+                        opened = Some(now);
+                    }
+                }
+                Leg::Uncover if trip.t >= UNCOVER => trip.leg = Leg::Stay,
+                _ => {}
+            }
+            assert!(!may_begin(&trip, false), "not in the mist");
+            if !may_begin(&trip, true) {
+                continue;
+            }
+            round.t += dt;
+            if round.waits(there && shaders.ready(), dt) {
+                continue;
+            }
+            if round.held {
+                (round.held, round.t, shown) = (false, 0.0, Some(now));
+            } else if round.t > round.comes - 0.5 {
+                said = said.or(Some(now));
+            }
+        }
+        let (opened, shown, said) = (opened.unwrap(), shown.unwrap(), said.unwrap());
+        assert!(opened > 30.0 && shown > opened + UNCOVER - 0.1 && said > shown + 5.0, "{opened} {shown} {said}");
     }
 
     #[test]

@@ -5,20 +5,25 @@
 use crate::{
     camera::Eye,
     paint::{Paint, Paints},
-    stage::{Built, Kind, Models, tree},
-    ui::{Fonts, INK, label},
+    person::{Cast, Person},
+    stage::{Built, Kind, Models, Trip, tree},
+    ui::{Fonts, INK, PAPER, SEA, label},
 };
 use bevy::{
     gltf::{Gltf, GltfMesh, GltfNode},
     prelude::*,
     render::{
         Render, RenderApp,
-        render_resource::{CachedPipeline, CachedPipelineState, PipelineCache},
+        render_resource::{CachedPipelineState, PipelineCache},
     },
+    shader::ShaderCacheError,
 };
-use std::sync::{
-    Arc,
-    atomic::{AtomicUsize, Ordering::Relaxed},
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering::Relaxed},
+    },
 };
 
 /// Every size of letters in the game, bold and plain. A new size is a new texture, so there are few.
@@ -49,18 +54,79 @@ struct Done {
     letters: usize,
 }
 
-/// How many shaders there are and how many of them are ready, in one number that changes while they are
-/// prepared. Some that the engine asks for are never ready, so nobody can wait for all.
+/// How many shaders the engine has asked for, and how many of them are not ready yet. What needs one of those is
+/// not drawn. Some lack a part that never comes, and nobody waits for them.
 #[derive(Resource, Clone, Default)]
-pub struct Shaders(Arc<AtomicUsize>);
+pub struct Shaders(Arc<[AtomicUsize; 2]>);
 
 impl Shaders {
-    /// Whether nothing has happened to them since the last time, which is told by the number kept here.
-    pub fn rest(&self, last: &mut usize) -> bool {
-        let now = self.0.load(Relaxed);
-        std::mem::replace(last, now) == now
+    fn now(&self) -> (usize, usize) {
+        (self.0[0].load(Relaxed), self.0[1].load(Relaxed))
+    }
+
+    #[cfg(test)]
+    pub fn of(all: usize, waiting: usize) -> Self {
+        Self(Arc::new([AtomicUsize::new(all), AtomicUsize::new(waiting)]))
+    }
+
+    pub fn ready(&self) -> bool {
+        self.now().1 == 0
     }
 }
+
+/// So often a shader may ask for a part that is not there before nobody waits for it.
+const ASKS: u32 = 8;
+
+fn count(all: Res<Shaders>, cache: Res<PipelineCache>, mut lacks: Local<HashMap<usize, u32>>) {
+    let (mut n, mut waiting) = (0, 0);
+    for (i, p) in cache.pipelines().enumerate() {
+        n += 1;
+        waiting += usize::from(match &p.state {
+            CachedPipelineState::Ok(_) => false,
+            CachedPipelineState::Err(
+                ShaderCacheError::ShaderNotLoaded(_) | ShaderCacheError::ShaderImportNotYetAvailable,
+            ) => {
+                let times = lacks.entry(i).or_default();
+                *times += 1;
+                *times < ASKS
+            }
+            CachedPipelineState::Err(_) => false,
+            _ => lacks.get(&i).is_none_or(|times| *times < ASKS),
+        });
+    }
+    all.0[0].store(n, Relaxed);
+    all.0[1].store(waiting, Relaxed);
+}
+
+/// Tells when everything can be seen: nothing is missing, and nothing has changed for a while.
+#[derive(Clone, Debug, Default)]
+pub struct Calm {
+    long: f32,
+    pictures: u32,
+    same: f32,
+    shaders: (usize, usize),
+}
+
+impl Calm {
+    /// One picture later: whether all things are there, and the shaders.
+    fn step(&mut self, seconds: f32, there: bool, shaders: (usize, usize)) -> bool {
+        // One long picture says nothing about the next one.
+        let seconds = seconds.min(0.1);
+        let same = std::mem::replace(&mut self.shaders, shaders) == shaders;
+        self.same = if there && same { self.same + seconds } else { 0.0 };
+        (self.long, self.pictures) =
+            if there && same && shaders.1 == 0 { (self.long + seconds, self.pictures + 1) } else { (0.0, 0) };
+        self.long >= CALM && self.pictures >= PICTURES || self.same >= STUCK
+    }
+
+    pub fn after(&mut self, seconds: f32, there: bool, shaders: &Shaders) -> bool {
+        self.step(seconds, there, shaders.now())
+    }
+}
+
+/// The place can be seen, and the title page opens while the mist lifts.
+#[derive(Resource)]
+pub struct Ready;
 
 /// The mist has lifted. Before that no picture counts as late.
 #[derive(Resource)]
@@ -69,9 +135,9 @@ pub struct Lifted;
 /// Mist over the world until all of it is there, so that nobody sees a town without houses.
 #[derive(Component)]
 struct Mist {
-    /// Seconds in which nothing was missing and nothing changed.
-    calm: f32,
-    shaders: usize,
+    calm: Calm,
+    /// What was missing last.
+    missing: &'static str,
     /// Seconds since the start.
     age: f32,
     left: f32,
@@ -79,10 +145,20 @@ struct Mist {
 
 /// The colour of the grey sky.
 const GREY: Color = Color::srgb(0.70, 0.71, 0.72);
-/// A phone prepares a shader in less time than this.
+/// Seconds and pictures in which nothing may be missing. What is seen for the first time asks for its shaders then.
 const CALM: f32 = 0.35;
-/// It lifts then even if something never arrives.
-const LONGEST: f32 = 8.0;
+const PICTURES: u32 = 4;
+/// Seconds after which nobody waits for a shader any more on which nothing happens. All else has to be there.
+pub const STUCK: f32 = 20.0;
+/// Seconds of waiting after which something moves on the screen.
+const PATIENCE: f32 = 1.2;
+
+/// Drops that go up and down like a swell while the player waits.
+#[derive(Component)]
+struct Drop(f32);
+
+#[derive(Component)]
+struct Swell;
 
 pub struct WarmPlugin;
 
@@ -92,20 +168,16 @@ impl Plugin for WarmPlugin {
         app.insert_resource(shaders.clone())
             .init_resource::<Done>()
             .add_systems(Startup, (paper, cover))
-            .add_systems(Update, lift)
+            .add_systems(Update, (lift, swell))
             .add_systems(Update, (show.run_if(resource_added::<Built>), write));
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
-            let count = |all: Res<Shaders>, cache: Res<PipelineCache>| {
-                let ready = |p: &&CachedPipeline| matches!(p.state, CachedPipelineState::Ok(_));
-                all.0.store(cache.pipelines().count() * 1000 + cache.pipelines().filter(ready).count(), Relaxed);
-            };
             render.insert_resource(shaders).add_systems(Render, count);
         }
     }
 }
 
 fn paper(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>) {
-    use crate::ui::{CORAL, PAPER, SEA, SUN};
+    use crate::ui::{CORAL, SUN};
     commands.insert_resource(Paper([CORAL, SUN, SEA, PAPER].map(|c| {
         let c = c.to_linear();
         let mesh = Cuboid::new(0.055, 0.008, 0.035).mesh().build();
@@ -118,13 +190,51 @@ fn cover(mut commands: Commands) {
     let hidden = Node { position_type: PositionType::Absolute, ..default() };
     commands.spawn((Letters, hidden, Visibility::Hidden, Text::default(), TextFont::default(), Pickable::IGNORE));
     commands.spawn((
-        Mist { calm: 0.0, shaders: 0, age: 0.0, left: 1.0 },
+        Mist { calm: Calm::default(), missing: "", age: 0.0, left: 1.0 },
         BackgroundColor(GREY),
         // Over the world and under every word.
         GlobalZIndex(i32::MIN + 1),
         Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
         Pickable::IGNORE,
     ));
+}
+
+/// While something is still missing behind the mist or the curtain, the player sees that the game is alive.
+fn swell(
+    mut commands: Commands,
+    time: Res<Time>,
+    trip: Res<Trip>,
+    mist: Query<&Mist>,
+    old: Query<Entity, With<Swell>>,
+    mut drops: Query<(&Drop, &mut UiTransform)>,
+    mut waited: Local<f32>,
+) {
+    let behind = if trip.curtain() == 1.0 { Some(PAPER) } else { mist.iter().find(|m| m.left == 1.0).map(|_| SEA) };
+    *waited = if behind.is_some() { *waited + time.delta_secs().min(0.1) } else { 0.0 };
+    let Some(colour) = behind.filter(|_| *waited > PATIENCE) else {
+        old.iter().for_each(|e| commands.entity(e).despawn());
+        return;
+    };
+    let height = |n: f32| (time.elapsed_secs() * 3.4 - n * 0.8).sin() * 9.0;
+    if old.is_empty() {
+        let all = Node {
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            column_gap: px(12),
+            ..default()
+        };
+        commands.spawn((Swell, all, GlobalZIndex(51), Pickable::IGNORE)).with_children(|p| {
+            for n in 0..5 {
+                let round = Node { width: px(14), height: px(14), border_radius: BorderRadius::MAX, ..default() };
+                let up = UiTransform::from_translation(Val2::px(0.0, height(n as f32)));
+                p.spawn((Drop(n as f32), round, up, BackgroundColor(colour), Pickable::IGNORE));
+            }
+        });
+    }
+    drops.iter_mut().for_each(|(d, mut at)| at.translation = Val2::px(0.0, height(d.0)));
 }
 
 fn lift(
@@ -136,6 +246,7 @@ fn lift(
     all: Res<Assets<Paint>>,
     server: Res<AssetServer>,
     letters: Query<(), With<Letters>>,
+    (cast, people): (Res<Cast>, Query<&Person>),
     mut mist: Query<(Entity, &mut Mist, &mut BackgroundColor)>,
 ) {
     let Ok((e, mut m, mut colour)) = mist.single_mut() else { return };
@@ -144,20 +255,22 @@ fn lift(
         let place = all.get(&p.place)?;
         Some([&place.light, &place.lamps].into_iter().flatten().all(|h| server.is_loaded(h)))
     });
-    let there = built.is_some() && letters.is_empty() && light == Some(true);
-    let same = shaders.rest(&mut m.shaders);
     if m.left == 1.0 {
-        eprintln!(
-            "MIST {:.2} built {} letters {} light {light:?} shaders {}",
-            m.age,
-            built.is_some(),
-            letters.is_empty(),
-            m.shaders
-        );
-    }
-    m.calm = if there && same { m.calm + time.delta_secs().min(0.1) } else { 0.0 };
-    if m.calm < CALM && m.age < LONGEST && m.left == 1.0 {
-        return;
+        let missing = [
+            ("the place", built.is_none()),
+            ("letters", !letters.is_empty()),
+            ("light", light != Some(true)),
+            ("people", !cast.has_come(people.iter(), &server)),
+        ];
+        let missing = missing.iter().find(|m| m.1).map(|m| m.0);
+        if missing.is_some() || !shaders.ready() {
+            m.missing = missing.unwrap_or("shaders");
+        }
+        if !m.calm.after(time.delta_secs(), missing.is_none(), &shaders) {
+            return;
+        }
+        info!("the mist lifts after {:.1} s, and the last to come were {}", m.age, m.missing);
+        commands.insert_resource(Ready);
     }
     // Long pictures while it lifts must not make it jump.
     m.left -= time.delta_secs().min(0.05) * 1.6;
@@ -234,6 +347,21 @@ fn write(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_opens_while_something_is_missing() {
+        let mut c = Calm::default();
+        // A slow computer: no shader gets ready for a minute, but others are asked for now and then.
+        for i in 0..600 {
+            assert!(!c.step(0.1, true, (40 + i / 100, 3)), "{i}");
+        }
+        assert!((0..600).all(|_| !c.step(0.1, false, (46, 0))), "the place is missing");
+        assert!((0..3).all(|_| !c.step(2.0, true, (46, 0))), "long pictures are not many pictures");
+        assert!(c.step(2.0, true, (46, 0)));
+        assert!(!c.step(0.1, true, (47, 1)), "a new one");
+        let waits = (0..).take_while(|_| !c.step(0.1, true, (47, 1))).count();
+        assert!((190..210).contains(&waits), "the card never finishes it: {waits}");
+    }
 
     #[test]
     fn every_letter_is_drawn_in_every_size() {
