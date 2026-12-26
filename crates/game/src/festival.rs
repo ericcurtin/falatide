@@ -142,7 +142,11 @@ fn festival(
 fn result(book: &Book, end: &End) -> Option<String> {
     let n = end.percent?.to_string();
     let Some(exam) = &end.exam else {
-        return (!end.passed).then(|| tr(book, "done.fail").replace("{n}", &n));
+        let fail = (!end.passed).then(|| tr(book, "done.fail").replace("{n}", &n));
+        // The result says what it does not stand for.
+        let unheard = (!end.listened).then(|| tr(book, "test.unheard").to_string());
+        let all: Vec<String> = fail.into_iter().chain(unheard).collect();
+        return (!all.is_empty()).then(|| all.join("\n"));
     };
     let mut out = vec![if end.passed {
         format!("{}\n{}", tr(book, "exam.done"), tr(book, "exam.note"))
@@ -289,7 +293,12 @@ mod tests {
         let end = End { percent: Some(60), passed: false, exam: Some(exam), ..end };
         let text = result(&book, &end).unwrap();
         assert!(text.contains("60%") && text.contains("Writing") && text.contains("Washed ashore, "), "{text}");
-        let test = result(&book, &End { exam: None, ..end }).unwrap();
-        assert!(test.starts_with("60%"), "{test}");
+        let end = End { exam: None, listened: true, ..end };
+        let test = result(&book, &end).unwrap();
+        assert!(test.starts_with("60%") && !test.contains("Listening"), "{test}");
+        let passed = End { percent: Some(90), passed: true, ..end };
+        assert_eq!(result(&book, &passed), None);
+        let test = result(&book, &End { listened: false, ..passed }).unwrap();
+        assert!(test.starts_with("Listening was not tested"), "{test}");
     }
 }

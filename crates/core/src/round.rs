@@ -101,6 +101,14 @@ pub struct Round {
     pub talk: Option<(&'static str, &'static Talk)>,
 }
 
+/// Tasks for each skill in the exam.
+const EXAM_EACH: usize = 6;
+
+/// Whether there are enough recordings to test listening. A pass without that would promise too much.
+pub fn can_examine(course: &Course, has: impl Fn(&str) -> bool) -> bool {
+    course.units.iter().flat_map(|u| &u.notices).filter(|n| n.heard && has(&n.id)).count() >= EXAM_EACH
+}
+
 /// Where the parts of a round come from.
 pub struct Maker<'a> {
     pub course: &'static Course,
@@ -305,7 +313,7 @@ impl Maker<'_> {
 
     /// The mock exam: six tasks for each skill.
     pub fn exam(&mut self) -> Round {
-        const EACH: usize = 6;
+        const EACH: usize = EXAM_EACH;
         let last = self.stops.len() - 1;
         let mut tasks: Vec<Task> = Vec::new();
         let units: Vec<_> = self.course.units.iter().collect();

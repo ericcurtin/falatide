@@ -425,22 +425,27 @@ impl Roles {
     }
 }
 
-/// A new round without the tasks that have no scene yet.
-fn made(save: &Save, goal: Goal, seed: u64, water: impl Fn(path::Game) -> bool) -> Option<Round> {
+fn with_maker<T>(save: &Save, seed: u64, run: impl FnOnce(&mut Maker) -> T) -> T {
     let direction = save.direction();
     let all = stops(a1(), direction);
     let blank = Journey::default();
     let journey = save.journey().unwrap_or(&blank);
-    let mut maker = Maker { course: a1(), stops: &all, direction, journey, now: now(), rng: Rng::new(seed) };
-    let mut round = match goal {
-        Goal::Stage(stop, stage) => {
-            let at = all.iter().position(|s| s.units.iter().any(|u| u.id == stop))?;
-            maker.stage(at, stage)
-        }
-        Goal::Tide => maker.high_tide(),
-        Goal::Exam => maker.exam(),
-    };
-    round = maker.voiced(round, |id| voice::hears(save, id));
+    run(&mut Maker { course: a1(), stops: &all, direction, journey, now: now(), rng: Rng::new(seed) })
+}
+
+/// A new round without the tasks that have no scene yet.
+fn made(save: &Save, goal: Goal, seed: u64, water: impl Fn(path::Game) -> bool) -> Option<Round> {
+    let mut round = with_maker(save, seed, |maker| {
+        let round = match goal {
+            Goal::Stage(stop, stage) => {
+                let at = maker.stops.iter().position(|s| s.units.iter().any(|u| u.id == stop))?;
+                maker.stage(at, stage)
+            }
+            Goal::Tide => maker.high_tide(),
+            Goal::Exam => maker.exam(),
+        };
+        Some(maker.voiced(round, |id| voice::hears(save, id)))
+    })?;
     let water = water(round.game);
     round.tasks.retain(|t| Exercise::of(t, water).is_made());
     round.talk = round.talk.filter(|_| Exercise::Talk.is_made());
@@ -489,6 +494,11 @@ fn begin(
     let goal = on.0;
     let direction = book.direction();
     let kept = book.save.round.take().filter(|p| p.direction() == direction && Goal::of(p.round()) == goal);
+    // Recordings may be gone since then, or voices switched off.
+    let kept = kept.and_then(|p| {
+        let seed = now().secs as u64;
+        with_maker(&book.save, seed, |maker| p.refit(maker, |id| voice::hears(&book.save, id)))
+    });
     let place = |game| args.place.as_deref().map_or_else(|| goal.place(game), |_| here.place);
     let new = || {
         let seed = if args.auto { 7 } else { now().secs as u64 };

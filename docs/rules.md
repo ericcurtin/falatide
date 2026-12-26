@@ -28,7 +28,9 @@ Not every word and line has a voice in every language. Nobody is asked to hear o
 - A word is read instead, or its meaning is given and the word is chosen.
 - Orders and announcements are read. That does not count as understood by ear.
 - Echo takes the lines that have a voice. Where these run out, you lay the line or write one of its words.
-- The exam leaves out what it cannot test, and shows no result for that skill.
+- The exam opens only where listening can be tested: with six recorded announcements, and with voices on.
+- A harbour test can do without, and then says that listening was not tested.
+- A round that was cut off is fitted again to the recordings that are there when it goes on.
 
 The same holds when voices are switched off.
 

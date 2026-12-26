@@ -168,6 +168,9 @@
 "set.languages" = { en = "Languages", pt = "Línguas", br = "Idiomas", es = "Idiomas" }
 "exam.done" = { en = "A1 course complete", pt = "Curso A1 concluído", br = "Curso A1 concluído", es = "Curso A1 completado" }
 "exam.note" = { en = "This is practice and not a certificate.", pt = "Isto é um treino e não um certificado.", br = "Isto é um treino e não um certificado.", es = "Esto es práctica y no un certificado." }
+"exam.wait" = { en = "The exam opens when its recordings are ready.", pt = "O exame abre quando as gravações estiverem prontas.", br = "O simulado abre quando as gravações estiverem prontas.", es = "El examen se abrirá cuando estén listas las grabaciones." }
+"exam.quiet" = { en = "The exam needs voices. Turn them on in the settings.", pt = "O exame precisa de vozes. Liga-as nas definições.", br = "O simulado precisa de vozes. Ligue-as nas configurações.", es = "El examen necesita voces. Actívalas en los ajustes." }
+"test.unheard" = { en = "Listening was not tested: recordings are missing or voices are off.", pt = "A compreensão oral não foi avaliada: faltam gravações ou as vozes estão desligadas.", br = "A compreensão oral não foi avaliada: faltam gravações ou as vozes estão desligadas.", es = "No se ha evaluado la comprensión oral: faltan grabaciones o las voces están apagadas." }
 "exam.locked" = { en = "Opens when every place is restored.", pt = "Abre quando todos os lugares estiverem recuperados.", br = "Abre quando todos os lugares forem recuperados.", es = "Se abre cuando todos los lugares estén recuperados." }
 "share" = { en = "Copy result", pt = "Copiar resultado", br = "Copiar resultado", es = "Copiar resultado" }
 "share.done" = { en = "Copied", pt = "Copiado", br = "Copiado", es = "Copiado" }

@@ -12,14 +12,14 @@ use crate::{
     paint::Colour,
     stage::{Here, PLACES, chapter},
     ui::{self, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label},
-    voice::Effect,
+    voice::{self, Effect},
 };
 use bevy::{input::keyboard::Key, prelude::*};
 use falatide_core::{
     content::a1,
     path::{Game, STAGES, Stop, open_stops, stops},
     progress::Journey,
-    round::{Next, count_due, what_next},
+    round::{Next, can_examine, count_due, what_next},
 };
 
 /// Which chapter is shown, and which of its stops is unfolded.
@@ -98,11 +98,48 @@ fn left(all: &[Stop], at: usize, journey: &Journey) -> Option<usize> {
     (0..STAGES).find(|s| is_made(games[*s]) && !journey.finished(all[at].id, *s))
 }
 
+/// Whether the exam can be taken, and what it waits for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Exam {
+    Open,
+    /// It has no scene yet.
+    Closed,
+    /// Listening cannot be tested in this language.
+    Recordings,
+    /// Voices are switched off.
+    Voices,
+}
+
+impl Exam {
+    /// `made` if it has its scenes, `on` if voices are on, and the clips that are there.
+    fn new(made: bool, on: bool, has: impl Fn(&str) -> bool) -> Self {
+        match (made, can_examine(a1(), has), on) {
+            (false, ..) => Exam::Closed,
+            (_, false, _) => Exam::Recordings,
+            (.., false) => Exam::Voices,
+            _ => Exam::Open,
+        }
+    }
+
+    fn of(book: &Book) -> Self {
+        Exam::new(is_made(Game::Exam), book.save.settings.voices, |id| voice::heard(book.to(), id))
+    }
+
+    /// The line for who has come as far as the exam.
+    fn waits(self) -> Option<&'static str> {
+        match self {
+            Exam::Recordings => Some("exam.wait"),
+            Exam::Voices => Some("exam.quiet"),
+            Exam::Open | Exam::Closed => None,
+        }
+    }
+}
+
 /// What the rules want next, or the nearest thing to it that has a scene.
-fn next(all: &[Stop], journey: &Journey, last: Option<Game>) -> Goal {
+fn next(all: &[Stop], journey: &Journey, last: Option<Game>, exam: Exam) -> Goal {
     match what_next(all, journey, now(), last) {
         Next::HighTide => Goal::Tide,
-        Next::Exam if is_made(Game::Exam) => Goal::Exam,
+        Next::Exam if exam == Exam::Open => Goal::Exam,
         Next::Exam => Goal::Tide,
         Next::Stage(from, _) => {
             let first = (from..all.len()).find_map(|at| Some(Goal::Stage(all[at].id, left(all, at, journey)?)));
@@ -141,7 +178,7 @@ fn way(
     (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
     let all = stops(a1(), book.direction());
     let blank = Journey::default();
-    let goal = next(&all, book.save.journey().unwrap_or(&blank), running.last);
+    let goal = next(&all, book.save.journey().unwrap_or(&blank), running.last, Exam::of(&book));
     if let Goal::Stage(id, _) = goal {
         let stop = all.iter().position(|s| s.id == id).unwrap_or(0);
         *page = Page { chapter: chapter(id), stop };
@@ -188,7 +225,8 @@ fn fill(
     let all = stops(a1(), book.direction());
     let blank = Journey::default();
     let journey = book.save.journey().unwrap_or(&blank);
-    let goal = next(&all, journey, running.last);
+    let exam = Exam::of(&book);
+    let goal = next(&all, journey, running.last, exam);
     let due = count_due(&all, journey, now());
     let first = if panel.is_added() { 0.15 } else { 0.0 };
     let mine: Vec<usize> = (0..all.len()).filter(|i| chapter(all[*i].id) == page.chapter).collect();
@@ -217,6 +255,17 @@ fn fill(
                     (tr(&book, key(game)), n.replace("{all}", &STAGES.to_string()))
                 }
             };
+            let done = all.iter().all(|s| s.is_passed(journey));
+            if let Some(key) = exam.waits().filter(|_| done) {
+                let pill = Node {
+                    max_width: px(330),
+                    padding: UiRect::axes(px(18), px(10)),
+                    border_radius: BorderRadius::all(px(20)),
+                    ..default()
+                };
+                p.spawn((Moves::up(first + 0.2), ui::unseen(), ui::paper(PAPER), pill))
+                    .with_child((label(tr(&book, key), &fonts.bold, 15.0, INK), TextLayout::justify(Justify::Center)));
+            }
             main(p, &fonts, text, &small, first + 0.3, goal);
             if due > 0 && goal != Goal::Tide {
                 let text = if due == 1 {
@@ -476,7 +525,7 @@ fn go_on(
     let new = book.save.journey().is_none_or(|j| j.stages.is_empty());
     if scene == Scene::Arrival && new {
         let all = stops(a1(), book.direction());
-        commands.trigger(Begin(self::next(&all, &Journey::default(), None)));
+        commands.trigger(Begin(self::next(&all, &Journey::default(), None, Exam::Closed)));
     } else {
         next.set(Scene::Way);
     }
@@ -522,10 +571,10 @@ mod tests {
     fn the_way_goes_on_past_what_has_no_scene_yet() {
         let all = stops(a1(), Direction::DEFAULT);
         let mut j = Journey::default();
-        assert_eq!(next(&all, &j, None), Goal::Stage("u01", 0));
+        assert_eq!(next(&all, &j, None, Exam::Closed), Goal::Stage("u01", 0));
         let mut played = Vec::new();
         for _ in 0..24 * STAGES {
-            let Goal::Stage(id, stage) = next(&all, &j, None) else { break };
+            let Goal::Stage(id, stage) = next(&all, &j, None, Exam::Closed) else { break };
             let at = all.iter().position(|s| s.id == id).unwrap();
             assert_eq!(stands(&all, at, stage, &j), Stage::Open, "{id} {stage}");
             assert!(j.finish(id, stage));
@@ -537,6 +586,33 @@ mod tests {
         }
         assert!(played.len() >= 24 * 3 && played.is_sorted());
         assert_eq!(played.last().unwrap().0, 23);
+    }
+
+    #[test]
+    fn the_exam_waits_for_its_recordings() {
+        let all = stops(a1(), Direction::DEFAULT);
+        let mut j = Journey::default();
+        for s in &all {
+            (0..STAGES).for_each(|n| _ = j.finish(s.id, n));
+            j.passed.insert(s.id.into(), 90);
+        }
+        let heard: Vec<&str> =
+            a1().units.iter().flat_map(|u| &u.notices).filter(|n| n.heard).map(|n| n.id.as_str()).collect();
+        let few = |id: &str| heard[..5].contains(&id);
+        let enough = |id: &str| heard[..6].contains(&id);
+        assert_eq!(Exam::new(true, true, few), Exam::Recordings);
+        assert_eq!(Exam::new(true, true, enough), Exam::Open);
+        assert_eq!(Exam::new(true, false, enough), Exam::Voices);
+        assert_eq!(Exam::new(false, true, enough), Exam::Closed);
+        assert_eq!(next(&all, &j, None, Exam::Open), Goal::Exam);
+        for exam in [Exam::Recordings, Exam::Voices, Exam::Closed] {
+            assert_eq!(next(&all, &j, None, exam), Goal::Tide, "there is always something to play");
+        }
+        for lang in falatide_core::Lang::ALL {
+            for key in ["exam.wait", "exam.quiet"] {
+                assert!(falatide_core::content::interface(key, lang).is_some_and(|t| t.len() > 20));
+            }
+        }
     }
 
     #[test]

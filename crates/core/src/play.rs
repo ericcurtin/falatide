@@ -21,7 +21,7 @@ use crate::{
     kept::letter_of,
     path::{stops, Game, CHECKPOINT, PASS},
     progress::{Journey, Now, Report, Save, Settings, Tally, HALF, RIGHT},
-    round::{grade, hint, Cue, Meet, Round, Task},
+    round::{grade, hint, Cue, Maker, Meet, Round, Task},
     Direction, Lang,
 };
 use serde::{Deserialize, Serialize};
@@ -220,6 +220,15 @@ enum Part {
     Again(usize),
 }
 
+impl Part {
+    fn task(&self) -> Option<usize> {
+        match self {
+            Part::Task(i) | Part::Again(i) => Some(*i),
+            Part::Meet(_) => None,
+        }
+    }
+}
+
 /// The first result of a task: 2 for right, 1 for half, 0 for wrong, none if it was skipped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FirstTry {
@@ -237,6 +246,9 @@ pub struct Play {
     /// The clip of the open task is missing, so its text is read. The scene knows, and sets it for each task.
     #[serde(default)]
     pub silent: bool,
+    /// Something was asked by ear.
+    #[serde(default)]
+    listened: bool,
     parts: Vec<Part>,
     at: usize,
     /// The step of the talk, until its ending has been read.
@@ -267,6 +279,8 @@ pub struct End {
     pub percent: Option<u8>,
     /// False only for a checkpoint or exam that has to be played again.
     pub passed: bool,
+    /// False if nothing was asked by ear.
+    pub listened: bool,
     /// Words that were not known, by id.
     pub missed: Vec<String>,
     pub exam: Option<Exam>,
@@ -317,6 +331,7 @@ impl Play {
             calm: settings.calm,
             slow: settings.slow,
             silent: false,
+            listened: false,
             parts,
             at: 0,
             step,
@@ -334,6 +349,26 @@ impl Play {
             away: 0,
             finished: false,
         }
+    }
+
+    /// A round that goes on after a while, fitted to the clips that are there now. None if it cannot go on.
+    pub fn refit(mut self, maker: &mut Maker, has: impl Fn(&str) -> bool) -> Option<Play> {
+        let new = maker.voiced(self.round.clone(), has);
+        // Something had to be left out, and then nothing is where it was.
+        if new.tasks.len() != self.round.tasks.len() {
+            return None;
+        }
+        let open = self.open().map(|o| o.0);
+        let ahead: Vec<usize> = self.parts.iter().skip(self.at).filter_map(Part::task).collect();
+        for (i, task) in new.tasks.into_iter().enumerate().filter(|(i, _)| ahead.contains(i)) {
+            if open == Some(i) && self.round.tasks[i] != task {
+                self.laid.clear();
+                self.tray.clear();
+                (self.note, self.helped, self.second_try) = (None, false, false);
+            }
+            self.round.tasks[i] = task;
+        }
+        Some(self)
     }
 
     pub fn round(&self) -> &Round {
@@ -575,6 +610,7 @@ impl Play {
             return None;
         }
         let judged = self.judge(&task, &answer)?;
+        self.listened |= task.skill() == Skill::Listening && !self.silent;
         self.spend(seconds);
         self.away = if timeout && judged.mark == Mark::Wrong { self.away + 1 } else { 0 };
 
@@ -919,7 +955,7 @@ impl Play {
         save.started = true;
         save.round = None;
         let report = save.finish_round(&self.tally, first, now);
-        Some(End { report, tally: self.tally.clone(), percent, passed, missed, exam })
+        Some(End { report, tally: self.tally.clone(), percent, passed, listened: self.listened, missed, exam })
     }
 
     /// The result of the first tries in percent, over some skills.
