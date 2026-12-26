@@ -1,5 +1,7 @@
 # Falatide
 
+**[Install it](INSTALL.md)** on Android, Windows, macOS or Linux · **[See it in motion](https://github.com/ericcurtin/falatide/releases/tag/progress)**
+
 A language-learning game set in a seaside town. A big tide took every word in town. You wash up on
 the beach, and each word you learn brings a piece of the town back.
 
@@ -11,24 +13,14 @@ first three units of the other languages. The rest of a language is one file of 
 downloads from this project's releases when you press the button for it, and at no other time. It asks the
 internet for nothing else and sends nothing about you.
 
-**[See the harbour in motion](https://github.com/ericcurtin/falatide/releases/tag/progress)**
-
 > **In development.** The town is being built as a real-time 3D miniature. The first place, the harbour,
 > can be played: catch the bottle with the word you hear, while the colour comes back. Rounds go on through
 > the 700 words of the A1 course, explain new words first and bring back words that begin to fade.
 >
 > Ready: the text of the A1 course, 24 units in all four languages, checked twice; grammar tips for every
-> pair of languages; spaced repetition; a plan page that says honestly how long a level takes; settings.
-> In work: voices for the whole course, more places and mini-games. No native speaker has reviewed the
+> pair of languages; recorded voices; spaced repetition; a plan page that says honestly how long a level takes; settings.
+> In work: more places and mini-games. No native speaker has reviewed the
 > course yet, and the speed on a real phone has not been measured.
-
-## Try it
-
-| System | Package | Good to know |
-| --- | --- | --- |
-| Android 9 or later, arm64, with Vulkan | [falatide-android-preview-3d.apk](https://github.com/ericcurtin/falatide/releases/download/preview-3d/falatide-android-preview-3d.apk) | Open it on the phone and allow the installation. It does not come from a shop, so Android warns about it. Not yet tested on a real phone. |
-
-[How to install each package](docs/install.md), and what it means that they are not signed.
 
 ## Build it
 
