@@ -31,7 +31,7 @@ clip = "u08-l27"
 hz = 124.7
 
 [br.cast.nuno.highest]
-clip = "u21-l03"
+clip = "u21-l28~"
 hz = 165.7
 
 [en]
@@ -71,7 +71,22 @@ clip = "u04-t-c~"
 hz = 154.3
 
 [pt]
-sha256 = "81552ccf332efe5864ac7bd7d7a8802b60176f4ffb6af3157f57990deb3e7ec0"
+sha256 = "3e681297c879e68ac40642d996db6b7e2f91dea2de6be7306f29ccc1d7b2c9d7"
+
+[pt.cast.bruno]
+voice = "Mihai"
+sex = "male"
+clips = 214
+needed = 214
+pitch = 130.85
+
+[pt.cast.bruno.lowest]
+clip = "u19-l20~"
+hz = 101.1
+
+[pt.cast.bruno.highest]
+clip = "u04-t-g~"
+hz = 165.3
 
 [pt.cast.lia]
 voice = "Paola"
@@ -115,5 +130,50 @@ clip = "u08-l18"
 hz = 106.0
 
 [pt.cast.nuno.highest]
-clip = "u13-l03~"
+clip = "u04-l24~"
 hz = 165.7
+
+[pt.cast.rosa]
+voice = "reader 4992"
+sex = "female"
+clips = 392
+needed = 396
+pitch = 206.75
+
+[pt.cast.rosa.lowest]
+clip = "u20-l29~"
+hz = 169.9
+
+[pt.cast.rosa.highest]
+clip = "u05-t-e"
+hz = 270.4
+
+[pt.cast.teo]
+voice = "Pim"
+sex = "male"
+clips = 240
+needed = 240
+pitch = 139.55
+
+[pt.cast.teo.lowest]
+clip = "u11-l19"
+hz = 109.9
+
+[pt.cast.teo.highest]
+clip = "u07-l15~"
+hz = 165.7
+
+[pt.cast.you]
+voice = "reader 2961"
+sex = "female"
+clips = 792
+needed = 806
+pitch = 163.95
+
+[pt.cast.you.lowest]
+clip = "u22-t-a1~"
+hz = 130.1
+
+[pt.cast.you.highest]
+clip = "u13-t-c1~"
+hz = 216.8
