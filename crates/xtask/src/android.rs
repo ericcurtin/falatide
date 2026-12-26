@@ -106,7 +106,7 @@ fn manifest() -> Result<String> {
   <uses-feature android:name="android.hardware.vulkan.version" android:version="0x400003" android:required="true" />
   <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
   <application android:label="Falatide" android:icon="@mipmap/icon" android:theme="@style/Game"
-      android:hasCode="false" android:extractNativeLibs="false" android:appCategory="game" android:allowBackup="true">
+      android:hasCode="false" android:extractNativeLibs="true" android:appCategory="game" android:allowBackup="true">
     <!-- Lets the tools of a developer see where the time goes. -->
     <profileable android:shell="true" />
     <!-- Without configChanges the system would start the game anew when one of these changes. -->
@@ -176,7 +176,7 @@ pub fn package(emulator: bool) -> Result<PathBuf> {
         .arg(manifest)
         .arg(&flat))?;
 
-    // Android maps the library from the package, so it starts on a page of 16 KB. Other files that
+    // The library shrinks to a third, and Android unpacks it when it installs the package. Files that
     // are not compressed, the resource table above all, start on 4 bytes.
     let plain = work.join("plain.apk");
     let fail = |e: zip::result::ZipError| format!("{}: {e}", plain.display());
@@ -196,7 +196,7 @@ pub fn package(emulator: bool) -> Result<PathBuf> {
         let name = entry.name().map_err(fail)?.into_owned();
         put(&name, &bytes, entry.compression())?;
     }
-    put(&format!("lib/{abi}/libfalatide.so"), &load(&library)?, CompressionMethod::Stored)?;
+    put(&format!("lib/{abi}/libfalatide.so"), &load(&library)?, CompressionMethod::Deflated)?;
     for file in assets::shipped()? {
         let shrinks =
             [".glb", ".gltf", ".json", ".ron", ".toml", ".txt", ".ttf", ".otf"].iter().any(|e| file.ends_with(e));

@@ -54,7 +54,9 @@ Section
   File "NOTICE.txt"
   File "CRATES.txt"
   RMDir /r "$INSTDIR\assets"
-  File /nonfatal /r "assets"
+  !if /FileExists "assets\*.*"
+    File /r "assets"
+  !endif
   CreateShortcut "$SMPROGRAMS\Falatide.lnk" "$INSTDIR\Falatide.exe"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   WriteRegStr HKCU "Software\Falatide" "Folder" "$INSTDIR"
