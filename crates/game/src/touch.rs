@@ -61,6 +61,8 @@ pub enum Hangs {
     Inside,
     /// At its feet.
     Below,
+    /// Small, on its lower corner, such as a number.
+    Corner,
 }
 
 /// A name that belongs to a thing.
@@ -228,6 +230,7 @@ fn hang(
         let middle = match tag.hangs {
             Hangs::Inside => r.center(),
             Hangs::Over => Vec2::new(r.center().x, r.min.y - 3.0 - size.y / 2.0),
+            Hangs::Corner => r.max - size / 2.0,
             Hangs::Below => Vec2::new(r.center().x, r.max.y + 1.0 + size.y / 2.0),
         };
         let edge = size / 2.0 + 6.0;

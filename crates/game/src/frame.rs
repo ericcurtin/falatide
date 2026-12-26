@@ -1229,7 +1229,8 @@ fn speak(
                 Node {
                     flex_direction: FlexDirection::Column,
                     padding: UiRect::axes(px(18), px(11)),
-                    max_width: px(270),
+                    // Long ones get wider, or they would be too high for the room over a head.
+                    max_width: px(if on.text.len() + on.meaning.len() > 70 { 340 } else { 270 }),
                     row_gap: px(2),
                     border_radius: BorderRadius { bottom_left: px(5).into(), ..BorderRadius::all(px(22)) },
                     ..default()
@@ -1304,7 +1305,14 @@ fn beside(own: Rect, size: Vec2, heads: &[Rect], things: &[Rect], screen: Vec2) 
     let top = heads.iter().map(|h| h.min.y).fold(own.min.y, f32::min);
     let high = fits(Vec2::new(over.x, (top - size.y - 6.0).max(EDGE)));
     let free = all.into_iter().chain([high]).find(|at| clear(at, heads) && clear(at, things));
-    free.or_else(|| all.into_iter().find(|at| clear(at, heads))).unwrap_or(high)
+    let least = |at: &Vec2| {
+        let r = Rect::from_corners(*at, *at + size);
+        heads.iter().map(|h| r.intersect(*h)).filter(|r| !r.is_empty()).map(|r| r.size().element_product()).sum::<f32>()
+    };
+    free.or_else(|| all.into_iter().find(|at| clear(at, heads))).unwrap_or_else(|| {
+        let own = [high, fits(right), fits(left)];
+        own.into_iter().min_by(|a, b| least(a).total_cmp(&least(b))).unwrap_or(high)
+    })
 }
 
 /// From 0 to 1 and back, for what hops.

@@ -113,7 +113,7 @@ fn asked(
             .with_child(toys.shadow())
             .insert((OfTask, Prop, Offered(n), touch, Flies::down(to, 0.25 + n as f32 * 0.08)))
             .id();
-        let count = name(&mut commands, &fonts, Nametag::on(e, &touch, Hangs::Below), "", SUN, INK);
+        let count = name(&mut commands, &fonts, Nametag::on(e, &touch, Hangs::Corner), "", SUN, INK);
         commands.entity(count).insert(Count(n));
     }
     let tray = Transform::from_translation(here.tray());

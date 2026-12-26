@@ -25,6 +25,8 @@ use falatide_core::{
 #[derive(Component)]
 struct Thing(usize);
 
+/// How steeply the eye looks down.
+const HIGH: f32 = 0.30;
 /// Beside what fits the place, so that a finger finds them.
 const LARGE: f32 = 1.3;
 
@@ -66,7 +68,14 @@ fn size(shot: &Shot, at: Vec3, own: f32, shape: f32) -> f32 {
 
 /// The spots that are nearest to each other, as many as are needed, with the size of what stands there, and how they
 /// are seen from as near as possible. Nothing may stand before a face or behind another thing.
-fn frame(shot: Shot, finds: &[(Vec3, f32)], faces: &[Vec3], count: usize, shape: f32) -> (Shot, Vec<(Vec3, f32)>) {
+fn frame(
+    shot: Shot,
+    finds: &[(Vec3, f32)],
+    faces: &[Vec3],
+    kept: &[Vec3],
+    count: usize,
+    shape: f32,
+) -> (Shot, Vec<(Vec3, f32)>) {
     let sized = |all: &[(Vec3, f32)]| {
         let mut out = (shot, all.to_vec());
         // Larger things need a view from further away, which makes them smaller again: it settles at once.
@@ -91,7 +100,7 @@ fn frame(shot: Shot, finds: &[(Vec3, f32)], faces: &[Vec3], count: usize, shape:
         let middle = |p: &(Vec3, f32)| p.0 + Vec3::Y * 0.15 * p.1;
         let hidden = all.iter().enumerate().map(|(i, p)| {
             let half = 0.15 * p.1;
-            let faces = faces.iter().filter(|f| apart(middle(p), **f) < half + 0.22).count();
+            let faces = faces.iter().chain(kept).filter(|f| apart(middle(p), **f) < half + 0.24).count();
             let near = |o: &(Vec3, f32)| {
                 let k = shot.across(p.0, shape) / shot.across(o.0, shape);
                 apart(middle(p), middle(o)) < half + 0.13 * o.1 * k
@@ -129,7 +138,14 @@ fn asked(
     // The table is one more place for things, so that the eye can come nearer.
     let view = || {
         let finds = here.finds().into_iter().chain(four(&here).map(|p| (p, 1.0))).collect::<Vec<_>>();
-        frame(here.shot("wide")[usize::from(shape > 1.2)], &finds, &faces, count, shape)
+        let own = here.shot("wide")[usize::from(shape > 1.2)];
+        // From a little higher, so that what is further away does not hide behind what is near.
+        let shot = Shot { pitch: own.pitch.max(here.steepest().unwrap_or(HIGH).min(HIGH)), ..own };
+        // Over the head of the one who speaks is the bubble.
+        let (second, who) = running.roles.taker();
+        let head = face((second, who));
+        let kept = [head + Vec3::Y * 0.72, head + Vec3::new(0.45, 0.72, 0.0)];
+        frame(shot, &finds, &faces, &kept, count, shape)
     };
     // It takes a while to work out, and is the same for a whole round.
     let key = (here.place, count, faces.len(), shape.to_bits());
@@ -230,7 +246,7 @@ mod tests {
         let here = Here::at("harbour");
         for shape in [0.44, 0.46, 1.6] {
             let shot = here.shot("wide")[usize::from(shape > 1.2)];
-            let (near, seen) = frame(shot, &here.finds(), &[Vec3::Y], 8, shape);
+            let (near, seen) = frame(shot, &here.finds(), &[Vec3::Y], &[], 8, shape);
             assert_eq!(seen.len(), 8);
             assert!(seen.iter().all(|p| near.sees(p.0, shape).is_some_and(|s| s.x.abs() < 0.9)), "{shape}: {near:?}");
             // At 390 points across, a finger needs about 44.

@@ -67,6 +67,11 @@ fn are_things(options: &[&'static Word]) -> bool {
     options.iter().all(|w| w.drawn)
 }
 
+/// Where the crab waits: before everything, clear of the names of the things.
+fn wait(here: &Here) -> Vec3 {
+    here.tray() + Vec3::Z * 0.24
+}
+
 fn spots(here: &Here, things: bool) -> [Vec3; 4] {
     if things { table::four(here) } else { boards::spots(here) }
 }
@@ -92,7 +97,7 @@ fn asked(
     let spots = spots(&here, things);
     let size = if things { Vec2::new(0.26, 0.42) } else { boards::REACH };
     // The crab waits in front.
-    let all: Vec<Vec3> = spots.iter().copied().chain([here.tray()]).collect();
+    let all: Vec<Vec3> = spots.iter().copied().chain([wait(&here)]).collect();
     gaze.want = table::shot(&here, &running.roles.all(), running.shape, &all, size);
     match crabs.iter().next() {
         Some((e, rest, false)) => _ = commands.entity(e).insert(Away { home: rest.0, guest: false }),
@@ -143,7 +148,7 @@ fn crab(
     let turn = ((running.t - COMES * 0.4) / EACH).max(0.0) as usize;
     let goal = match WAY.get(turn) {
         Some(n) if running.step == Step::Coming => spots[*n] + ASIDE,
-        _ => here.tray(),
+        _ => wait(&here),
     };
     let dt = time.delta_secs();
     for (mut rest, mut place, away) in &mut crabs {
