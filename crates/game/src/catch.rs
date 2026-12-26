@@ -861,6 +861,9 @@ fn festival(
     for mut p in &mut people {
         (p.mood, p.act) = (Mood::Glad, Some("cheer"));
     }
+    // Each task counts once, as it went at the first try.
+    let firsts = game.play.as_ref().map_or(vec![], |p| p.results().to_vec());
+    let known = firsts.iter().filter(|r| r.credit == Some(2)).count();
     let end = game.play.take().and_then(|mut p| p.finish(&mut book.save, now()));
     if end.is_some() {
         book.save.started = true;
@@ -930,8 +933,7 @@ fn festival(
                 };
                 p.spawn((label(text, &fonts.text, 17.0, QUIET), TextLayout::justify(Justify::Center)));
                 if let Some(end) = &end {
-                    let t = &end.tally;
-                    let score = format!("{} / {}", t.right, t.right + t.half + t.wrong);
+                    let score = format!("{known} / {}", firsts.len());
                     p.spawn(label(score, &fonts.bold, 34.0, SEA));
                     p.spawn(label(told(&book, end), &fonts.bold, 17.0, INK));
                 }
