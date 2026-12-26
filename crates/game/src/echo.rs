@@ -10,7 +10,7 @@ use crate::{
     person::{Mood, Person},
     stage::Here,
     talk::{self, Spoken},
-    things::{Bounce, Flies, Toys},
+    things::{Flies, Toys},
     ui::{self, Fonts, Free, INK, Moves, PAPER, SEA, SUN, Tap, label, paper},
     voice::{Effect, Say, Speech, heard},
 };
@@ -106,13 +106,16 @@ fn asked(
     gaze.want = [shot; 2];
     // The horn lies in front, and goes up when it is the player's turn.
     let wide = running.shape > 1.2;
-    let spot = if wide { Vec2::new(0.42, -0.12) } else { Vec2::new(0.0, -0.20) };
+    let spot = if wide { Vec2::new(0.42, -0.10) } else { Vec2::new(0.0, -0.36) };
     let to = Transform::from_translation(shot.place(spot, shot.away * 0.62, running.shape))
         .with_rotation(Quat::from_rotation_y(shot.yaw - 0.9))
-        .with_scale(Vec3::splat(1.0));
+        .with_scale(Vec3::splat(0.62));
     let from = to.with_translation(to.translation - Vec3::Y * 1.2).with_scale(Vec3::splat(0.2));
-    toys.piece(&mut commands, "shell-horn", from)
-        .insert((OfTask, Horn(to), Flies { wait: 30.0, ..Flies::new(from, to) }));
+    toys.piece(&mut commands, "shell-horn", from).insert((
+        OfTask,
+        Horn(to),
+        Flies { wait: 30.0, ..Flies::new(from, to) },
+    ));
 }
 
 fn beat(
@@ -122,6 +125,7 @@ fn beat(
     mut running: ResMut<Running>,
     (book, fonts, speech): (Res<Book>, Res<Fonts>, Res<Speech>),
     mut horns: Query<&mut Flies, With<Horn>>,
+    places: Query<(Entity, &Transform), With<Horn>>,
     mut people: Query<&mut Person>,
     panels: Query<Entity, With<Panel>>,
     ready: Query<&Tap, With<Ready>>,
@@ -149,7 +153,7 @@ fn beat(
                 e.said = true;
                 let who = running.roles.voice;
                 let second = running.roles.taker().0;
-                talk::speak(&mut commands, &fonts, &book, who.unwrap_or(Who::You), second, words, meaning);
+                talk::speak(&mut commands, &fonts, &book, who.unwrap_or(Who::You), second, words, meaning, true);
                 say.write(clip(book.save.settings.slow));
                 for mut p in &mut people {
                     (p.speaks, p.mood, p.look) = (Some(p.who) == who, Mood::Glad, None);
@@ -180,6 +184,11 @@ fn beat(
             next(e, Beat::Judge);
             running.comes = 0.0;
             verdicts(&mut commands, &fonts, &book);
+            // The horn has done its work.
+            for (h, at) in &places {
+                let to = Transform { scale: Vec3::splat(0.001), ..*at };
+                commands.entity(h).insert(Flies { gone: true, long: 0.3, high: 0.1, ..Flies::new(*at, to) });
+            }
         }
         _ => {}
     }
@@ -248,7 +257,7 @@ fn yours(commands: &mut Commands, fonts: &Fonts, book: &Book) {
                     Node {
                         position_type: PositionType::Absolute,
                         left: px(-90),
-                        top: px(-190),
+                        top: px(-182),
                         width: px(180),
                         height: px(180),
                         border: UiRect::all(px(4)),
@@ -265,13 +274,13 @@ fn yours(commands: &mut Commands, fonts: &Fonts, book: &Book) {
 
 fn verdicts(commands: &mut Commands, fonts: &Fonts, book: &Book) {
     panel(commands, false, |p| {
-        let pill = Node {
-            padding: UiRect::axes(px(20), px(9)),
-            border_radius: BorderRadius::all(px(22)),
-            ..default()
-        };
-        p.spawn((Moves::up(0.0), ui::unseen(), paper(PAPER), pill))
-            .with_child(label(tr(book, "say.how"), &fonts.bold, 18.0, INK));
+        let pill = Node { padding: UiRect::axes(px(20), px(9)), border_radius: BorderRadius::all(px(22)), ..default() };
+        p.spawn((Moves::up(0.0), ui::unseen(), paper(PAPER), pill)).with_child(label(
+            tr(book, "say.how"),
+            &fonts.bold,
+            18.0,
+            INK,
+        ));
         let row = Node { column_gap: px(11), align_items: AlignItems::Center, ..default() };
         p.spawn((row, Pickable::IGNORE)).with_children(|p| {
             button(p, fonts, tr(book, "say.close"), Verdict(Said::Close), (21.0, PAPER), 0.1);
@@ -305,7 +314,6 @@ fn came(
     mut running: ResMut<Running>,
     panels: Query<Entity, With<Panel>>,
     mut lines: Query<&mut Moves, With<Spoken>>,
-    horns: Query<(Entity, &Horn, &Transform)>,
     mut people: Query<&mut Person>,
     mut effects: MessageWriter<Effect>,
 ) {
@@ -320,20 +328,13 @@ fn came(
     };
     people.iter_mut().for_each(|mut p| (p.act, p.mood) = (Some(act), mood));
     running.stays = if *said == Said::Skipped { 0.7 } else { 1.7 };
-    for (e, home, at) in &horns {
-        if *said == Said::Good {
-            effects.write(Effect::Bloom);
-            commands.entity(e).insert(Bounce::new(home.0.scale, -0.6));
-        }
-        if *said == Said::Skipped {
-            let to = at.with_translation(at.translation - Vec3::Y * 1.2);
-            commands.entity(e).insert(Flies { gone: true, high: 0.0, ..Flies::new(*at, to) });
-        }
+    if *said == Said::Good {
+        effects.write(Effect::Bloom);
     }
 }
 
 /// The horn lives while somebody speaks into it.
-fn horn(time: Res<Time>, echo: Res<Echo>, mut all: Query<(&Horn, &mut Transform), (Without<Flies>, Without<Bounce>)>) {
+fn horn(time: Res<Time>, echo: Res<Echo>, mut all: Query<(&Horn, &mut Transform), Without<Flies>>) {
     let t = time.elapsed_secs();
     for (h, mut place) in &mut all {
         let strong = if echo.beat == Beat::You { 1.0 } else { 0.25 };

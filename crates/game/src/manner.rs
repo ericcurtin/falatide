@@ -13,8 +13,8 @@ pub struct Manner {
     pub mood: Mood,
 }
 
-/// Sentences in small letters, without their ends, and whether each is a question.
-fn sentences(text: &str) -> Vec<(String, bool)> {
+/// Sentences in small letters, without the signs at their ends, and those.
+fn sentences(text: &str) -> Vec<(String, char)> {
     let text = text.split('|').next().unwrap_or_default().to_lowercase();
     let mut out = Vec::new();
     let mut now = String::new();
@@ -22,7 +22,7 @@ fn sentences(text: &str) -> Vec<(String, bool)> {
         if matches!(c, '.' | '!' | '?' | ':') {
             let own = now.trim().trim_start_matches(['\u{2026}', '"']).trim().to_string();
             if !own.is_empty() {
-                out.push((own, c == '?'));
+                out.push((own, c));
             }
             now.clear();
         } else {
@@ -31,7 +31,7 @@ fn sentences(text: &str) -> Vec<(String, bool)> {
     }
     let rest = now.trim();
     if !rest.is_empty() {
-        out.push((rest.into(), false));
+        out.push((rest.into(), '.'));
     }
     out
 }
@@ -66,7 +66,7 @@ pub fn manner(step: &Step, opens: bool, given: bool) -> Manner {
         Some(Ending::Great) if hands || has(&whole, &["is for you", "for you, a", "for you, very"]) => {
             return say("give", Mood::Glad);
         }
-        Some(Ending::Great) if has(&whole, &["hero", "party", "cheers", "won", "very good", "good!"]) => {
+        Some(Ending::Great) if has(&whole, &["hero", "party", "cheers", "won", "very good", "good!", "good to"]) => {
             return say("cheer", Mood::Glad);
         }
         Some(Ending::Great) => return say("laugh", Mood::Glad),
@@ -77,6 +77,7 @@ pub fn manner(step: &Step, opens: bool, given: bool) -> Manner {
         Some(Ending::Odd) => return say("laugh", Mood::Wow),
         Some(Ending::Fine) if bye => return say("wave", Mood::Glad),
         Some(Ending::Fine) if hands => return say("give", Mood::Glad),
+        Some(Ending::Fine) if begins(first, &["no problem"]) => return say("nod", Mood::Glad),
         Some(Ending::Fine) if begins(first, &["no", "without sugar"]) => return say("shake-head", Mood::Calm),
         Some(Ending::Fine) if has(&whole, &["hmm", "sorry"]) => return say("think", Mood::Calm),
         Some(Ending::Fine) => return say("nod", Mood::Glad),
@@ -89,19 +90,22 @@ pub fn manner(step: &Step, opens: bool, given: bool) -> Manner {
     match all.first() {
         Some(_) if has(&whole, &["sorry", "oh dear"]) => say("sorry", Mood::Sorry),
         Some(_) if hands => say("give", Mood::Glad),
-        Some((s, true)) if begins(s, &["no"]) => say("shake-head", Mood::Wow),
+        Some((s, '?')) if begins(s, &["no"]) => say("shake-head", Mood::Wow),
         // Said again with wide eyes: they did not expect that.
-        Some((_, true)) if words <= 5 && all.len() > 1 => say("think", Mood::Wow),
+        Some((_, '?')) if words <= 5 && all.len() > 1 => say("think", Mood::Wow),
         Some((s, _)) if begins(s, &["no", "at noon", "oh"]) => say("shake-head", Mood::Wow),
-        Some((s, _)) if begins(s, &["hmm", "again", "straight on", "of course"]) => say("nod", Mood::Calm),
-        Some((s, _)) if has(s, &["look"]) => say("point-right", Mood::Glad),
+        Some((s, _)) if begins(s, &["hmm"]) => say("think", Mood::Calm),
+        Some((s, _)) if begins(s, &["of course"]) => say("nod", Mood::Glad),
+        // Where something is, they show.
+        Some((s, _)) if has(s, &["turn left", "behind this", "next to"]) => say("point-left", Mood::Glad),
+        Some((s, _)) if has(s, &["look", "there, in", "is here, under"]) => say("point-right", Mood::Glad),
         Some((s, _))
             if begins(s, &["good", "very good", "ok", "yes", "perfect", "fine", "thank you", "me", "beautiful"]) =>
         {
             say("nod", Mood::Glad)
         }
-        Some((_, true)) => Manner { act: None, mood: Mood::Calm },
-        Some(_) if words <= 3 => say("laugh", Mood::Glad),
+        Some((_, '?')) => Manner { act: None, mood: Mood::Calm },
+        Some((_, '!')) if words <= 3 => say("laugh", Mood::Glad),
         _ => Manner { act: None, mood: Mood::Glad },
     }
 }

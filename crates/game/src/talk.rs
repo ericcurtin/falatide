@@ -154,8 +154,7 @@ pub fn view(here: &Here, roles: Roles, shape: f32, near: f32) -> Shot {
         Some(_) => 0.24 * (here.spot(second).translation.x - here.spot(!second).translation.x).signum(),
         None => 0.0,
     };
-    let (spot, deep) =
-        if wide { (Vec2::new(-0.34 + aside * 0.5, 0.40), 4.3) } else { (Vec2::new(aside, 0.43), 3.0) };
+    let (spot, deep) = if wide { (Vec2::new(-0.34 + aside * 0.5, 0.40), 4.3) } else { (Vec2::new(aside, 0.43), 3.0) };
     here.shot("talk")[usize::from(wide)].put(head, spot, deep * near, shape)
 }
 
@@ -223,7 +222,7 @@ fn beat(
             say.write(Say { lang: book.to(), id: ask.clip.clone(), slow: book.save.settings.slow });
             running.clip = Some(ask.clip.clone());
             let second = running.roles.taker().0;
-            speak(&mut commands, &fonts, &book, ask.step.who, second, line, meaning);
+            speak(&mut commands, &fonts, &book, ask.step.who, second, line, meaning, false);
             let how = manner(ask.step, c.said == 0, c.gave);
             acts(&mut people, &here, running.roles, how);
             c.names = shows::named(&ask.step.en);
@@ -334,6 +333,7 @@ pub fn speak(
     second: bool,
     text: &str,
     meaning: &str,
+    seen: bool,
 ) {
     let key = format!("who.{who:?}").to_lowercase();
     let name = content::interface(&key, book.from()).unwrap_or_default().split(',').next().unwrap_or_default();
@@ -376,7 +376,10 @@ pub fn speak(
             .with_children(|p| {
                 let size = letters(text, [(24, 25.0), (68, 21.0), (0, 18.0)]);
                 p.spawn(label(text, &fonts.bold, size, INK));
-                p.spawn((Meaning(None), label(meaning, &fonts.text, 15.0, QUIET.with_alpha(0.0))));
+                p.spawn((
+                    Meaning(None),
+                    label(meaning, &fonts.text, 15.0, QUIET.with_alpha(if seen { 1.0 } else { 0.0 })),
+                ));
             });
             for i in 0..3 {
                 p.spawn((
@@ -485,12 +488,7 @@ fn one(p: &mut ChildSpawnerCommands, fonts: &Fonts, i: usize, text: &str, meanin
         ))
         .with_children(|p| {
             for h in [7.0, 15.0, 21.0, 13.0, 7.0] {
-                let bar = Node {
-                    width: px(3),
-                    height: px(h),
-                    border_radius: BorderRadius::all(px(2)),
-                    ..default()
-                };
+                let bar = Node { width: px(3), height: px(h), border_radius: BorderRadius::all(px(2)), ..default() };
                 p.spawn((Bar(i), BackgroundColor(SEA), bar, Pickable::IGNORE));
             }
         });
@@ -618,7 +616,6 @@ fn came(
     colour.aim(running.life + (1.0 - running.life) * (1.0 - 0.75f32.powi(c.said as i32)));
     colour.want = colour.want.max(before);
 }
-
 
 /// The one that is said takes the colour of the player, and the others fade away.
 fn said_aloud(

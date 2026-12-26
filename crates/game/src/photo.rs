@@ -12,7 +12,7 @@ use crate::{
     person::{Cast, Mood, Person, tall},
     stage::{Here, Nipper},
     things::Toys,
-    ui::{Fonts, INK, PAPER, QUIET, SEA, SUN, CORAL, Tap, label},
+    ui::{CORAL, Fonts, INK, PAPER, QUIET, SEA, SUN, Tap, label},
     voice::Effect,
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
@@ -288,10 +288,7 @@ fn paper(
             .with_children(|p| {
                 let size = if line.chars().count() > 64 { 18.0 } else { 21.0 };
                 p.spawn((label(line, &fonts.bold, size, INK), TextLayout::justify(Justify::Center)));
-                p.spawn((
-                    label(text.get(book.from()), &fonts.text, 15.0, QUIET),
-                    TextLayout::justify(Justify::Center),
-                ));
+                p.spawn((label(text.get(book.from()), &fonts.text, 15.0, QUIET), TextLayout::justify(Justify::Center)));
             });
             p.spawn((
                 BackgroundColor(colour),
@@ -308,7 +305,8 @@ fn paper(
             .with_child(label(tr(book, key), &fonts.bold, 21.0, ink));
         });
         // The endings of this talk, and those that nobody has seen yet.
-        let row = Node { margin: UiRect::top(px(18)), column_gap: px(10), align_items: AlignItems::Center, ..default() };
+        let row =
+            Node { margin: UiRect::top(px(18)), column_gap: px(10), align_items: AlignItems::Center, ..default() };
         p.spawn((row, crate::ui::Moves::up(0.8), crate::ui::unseen(), Pickable::IGNORE)).with_children(|p| {
             for (id, kind, seen) in &all {
                 let now = *id == ask.step.id;
@@ -348,10 +346,12 @@ fn paper(
         justify_content: JustifyContent::Center,
         ..default()
     };
-    commands.spawn((Only(Scene::Round), crate::ui::Free, below, GlobalZIndex(6), Pickable::IGNORE)).with_children(|p| {
-        p.spawn((Node { margin: UiRect::bottom(px(26)), ..default() }, Pickable::IGNORE))
-            .with_children(|p| big_button(p, fonts, tr(book, "go-on"), 1.3));
-    });
+    commands.spawn((Only(Scene::Round), crate::ui::Free, below, GlobalZIndex(6), Pickable::IGNORE)).with_children(
+        |p| {
+            p.spawn((Node { margin: UiRect::bottom(px(26)), ..default() }, Pickable::IGNORE))
+                .with_children(|p| big_button(p, fonts, tr(book, "go-on"), 1.3));
+        },
+    );
 }
 
 /// On to the end of the round.

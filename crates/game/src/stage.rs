@@ -112,7 +112,8 @@ pub struct Here {
 
 impl Here {
     pub fn at(place: &'static str) -> Self {
-        let mut here = Here { place, shown: place, behind: true, alone: None, marks: HashMap::new(), shots: HashMap::new() };
+        let mut here =
+            Here { place, shown: place, behind: true, alone: None, marks: HashMap::new(), shots: HashMap::new() };
         if place == "harbour" {
             here.harbour();
         }

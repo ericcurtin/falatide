@@ -23,7 +23,8 @@ fn names(text: &[String], thing: &Word) -> usize {
     let fits = |name: &str| {
         let name = words(name);
         let (Some(last), true) = (name.len().checked_sub(1), text.len() >= name.len()) else { return 0 };
-        let same = name.iter().zip(text).enumerate().all(|(i, (n, t))| if i == last { is_one_of(t, n) } else { t == n });
+        let same =
+            name.iter().zip(text).enumerate().all(|(i, (n, t))| if i == last { is_one_of(t, n) } else { t == n });
         if same { name.len() } else { 0 }
     };
     word.all(Lang::En).map(fits).max().unwrap_or(0)

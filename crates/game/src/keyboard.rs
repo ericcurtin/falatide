@@ -59,8 +59,7 @@ pub struct KeyboardPlugin;
 
 impl Plugin for KeyboardPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Held>()
-            .add_systems(Update, (press, hold, real).chain().run_if(any_with_component::<Keys>));
+        app.init_resource::<Held>().add_systems(Update, (press, hold, real).chain().run_if(any_with_component::<Keys>));
     }
 }
 
@@ -174,7 +173,8 @@ fn key(p: &mut ChildSpawnerCommands, fonts: &Fonts, board: Board, wide: f32, acc
     match board {
         Board::Letter(' ') => {
             // The long bar that everybody knows.
-            let bar = Node { width: px(wide * 0.45), height: px(4), border_radius: BorderRadius::all(px(2)), ..default() };
+            let bar =
+                Node { width: px(wide * 0.45), height: px(4), border_radius: BorderRadius::all(px(2)), ..default() };
             e.with_child((BackgroundColor(INK.with_alpha(0.35)), bar, Pickable::IGNORE));
         }
         Board::Letter(c) => _ = e.with_child(label(c, &fonts.bold, 21.0, INK)),
@@ -233,7 +233,8 @@ fn hold(
     let Ok(w) = windows.single() else { return };
     let finger = touches.iter().next().map(|t| t.position());
     let left = touches.iter_just_released().next().map(|t| t.position());
-    let by_mouse = w.cursor_position().filter(|_| mouse.pressed(MouseButton::Left) || mouse.just_released(MouseButton::Left));
+    let by_mouse =
+        w.cursor_position().filter(|_| mouse.pressed(MouseButton::Left) || mouse.just_released(MouseButton::Left));
     let at = finger.or(left).or(by_mouse).map(|p| p * w.scale_factor());
     let on = at.and_then(|p| {
         // The finger hides the key, so a little above and below counts as well.
@@ -291,8 +292,12 @@ fn hold(
             commands.entity(e).with_children(|p| {
                 p.spawn((More, crate::ui::paper(PAPER), node, GlobalZIndex(9))).with_children(|p| {
                     for f in forms {
-                        p.spawn((Form(f), BackgroundColor(PAPER), plain(42.0), Pickable::IGNORE))
-                            .with_child(label(f, &fonts.bold, 25.0, INK));
+                        p.spawn((Form(f), BackgroundColor(PAPER), plain(42.0), Pickable::IGNORE)).with_child(label(
+                            f,
+                            &fonts.bold,
+                            25.0,
+                            INK,
+                        ));
                     }
                 });
             });

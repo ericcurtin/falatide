@@ -6,14 +6,14 @@ use crate::{
     args::Args,
     book::Book,
     camera::Gaze,
-    frame::{Asked, Came, Exercise, Give, Helped, OfTask, Running, Step, tr},
+    frame::{Asked, Came, Exercise, Give, Helped, OfTask, Running, Step, in_words, tr},
     insets::Insets,
     keyboard::{self, Board, Typed},
     person::{Mood, Person, tall},
     stage::Here,
     things::{Flies, Toys},
     ui::{CORAL, Fonts, INK, PAPER, QUIET, SEA, SUN, Tap, label},
-    voice::Effect,
+    voice::{Effect, Say, heard},
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
@@ -35,8 +35,9 @@ struct Sheet {
     not: Option<usize>,
     /// The option that the keys are at.
     at: Option<usize>,
-    /// Popped already.
+    /// Popped already, and what is heard was said.
     open: bool,
+    said: bool,
     wait: f32,
 }
 
@@ -49,6 +50,14 @@ struct Unrolls(f32);
 enum Ink {
     Sure,
     Rest,
+}
+
+/// Comes to light with the answer: what was heard, what would have been right, and why.
+#[derive(Component, Clone, Copy, PartialEq)]
+enum Told {
+    Heard,
+    Right,
+    Note,
 }
 
 /// Where the next letter comes.
@@ -80,7 +89,7 @@ impl Plugin for LetterPlugin {
             .add_observer(helped)
             .add_systems(Update, ((by_itself, choose).chain(), unroll, ink).run_if(in_state(Exercise::Letter)))
             .add_systems(OnExit(Exercise::Letter), |mut sheet: ResMut<Sheet>, mut running: ResMut<Running>| {
-                (*sheet, running.own_help) = (Sheet::default(), false);
+                (*sheet, running.own_help, running.own_ask) = (Sheet::default(), false, false);
             });
     }
 }
@@ -106,12 +115,12 @@ fn asked(
     let (Exercise::Letter, Some(task)) = (on.0, running.task().cloned()) else { return };
     *sheet = Sheet::default();
     let writes = is_written(&running);
-    running.own_help = writes;
+    // Everything stands on the sheet, so nobody has to say it in a bubble.
+    (running.own_help, running.own_ask) = (writes, true);
     let wide = running.shape > 1.2;
     let Ok(w) = windows.single() else { return };
     let screen = w.size() / ui.0;
-    let (over, under) =
-        (insets.top / w.scale_factor() / ui.0, insets.bottom / w.scale_factor() / ui.0);
+    let (over, under) = (insets.top / w.scale_factor() / ui.0, insets.bottom / w.scale_factor() / ui.0);
     // The head is high up, with room for a bubble, and the sheet is below or beside it.
     let (second, who) = running.roles.taker();
     let head = here.spot(second).translation + Vec3::Y * (tall(who) + 0.03);
@@ -171,12 +180,7 @@ fn asked(
                 Unrolls(0.0),
                 BackgroundColor(PAPER),
                 BoxShadow::new(Color::srgba(0.07, 0.09, 0.22, 0.26), px(0), px(6), px(-1), px(16)),
-                Node {
-                    max_height: px(0),
-                    margin: UiRect::horizontal(px(8)),
-                    overflow: Overflow::clip(),
-                    ..default()
-                },
+                Node { max_height: px(0), margin: UiRect::horizontal(px(8)), overflow: Overflow::clip(), ..default() },
                 Pickable::IGNORE,
             ))
             .with_children(|p| {
@@ -226,6 +230,7 @@ fn content(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, task: &Task
             }
             let row = Node { margin: UiRect::vertical(px(8)), ..default() };
             p.spawn((row, Pickable::IGNORE)).with_children(|p| gap(p, fonts, 250.0));
+            told(p, fonts);
         }
         Task::Fill { text, before, after, .. } => {
             let unit = a1().units.iter().find(|u| u.letter.lines.iter().any(|l| std::ptr::eq(l, *text)));
@@ -263,9 +268,15 @@ fn content(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, task: &Task
             });
             let meaning = falatide_core::content::blank(text, from).map(|(a, b, c)| format!("{a}{}{c}", b[0]));
             p.spawn(label(meaning.unwrap_or_default(), &fonts.text, 17.0, QUIET));
+            told(p, fonts);
         }
         Task::Notice { notice, options, .. } => {
-            if !notice.heard {
+            if notice.heard {
+                // What cannot be heard is read.
+                let silent = !(book.save.settings.voices && heard(to, &notice.id));
+                let node = if silent { Node::default() } else { hidden() };
+                p.spawn((Told::Heard, node, label(notice.text.get(to), &fonts.bold, 18.0, INK)));
+            } else {
                 let text = notice.text.get(to);
                 let size = if text.chars().count() > 90 { 18.0 } else { 21.0 };
                 p.spawn(label(text, &fonts.bold, size, INK));
@@ -297,6 +308,16 @@ fn content(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, task: &Task
         }
         _ => {}
     }
+}
+
+fn hidden() -> Node {
+    Node { display: Display::None, ..default() }
+}
+
+/// Room for what is told afterwards.
+fn told(p: &mut ChildSpawnerCommands, fonts: &Fonts) {
+    p.spawn((Told::Note, hidden(), label("", &fonts.bold, 15.0, SEA)));
+    p.spawn((Told::Right, hidden(), label("", &fonts.bold, 25.0, SEA)));
 }
 
 fn ask_for(book: &Book) -> String {
@@ -344,6 +365,8 @@ fn unroll(
     mut all: Query<(&mut Unrolls, &mut Node)>,
     bottles: Query<(Entity, &Transform), (With<Bottle>, Without<Flies>)>,
     mut effects: MessageWriter<Effect>,
+    book: Res<Book>,
+    mut say: MessageWriter<Say>,
 ) {
     let coming = running.step == Step::Coming;
     if coming && running.t > POPS && !sheet.open {
@@ -353,6 +376,12 @@ fn unroll(
             let to = Transform { scale: Vec3::splat(0.001), ..*at };
             commands.entity(e).insert(Flies { gone: true, long: 0.35, high: 0.2, turns: 1.0, ..Flies::new(*at, to) });
         }
+    }
+    if let (true, false, Some(id)) =
+        (is_flat(&running), sheet.said, running.question.as_ref().and_then(|q| q.hear.clone()))
+    {
+        sheet.said = true;
+        say.write(Say { lang: book.to(), id, slow: book.save.settings.slow });
     }
     let ends = running.step == Step::Told && running.t > running.stays - 0.3;
     let k = match () {
@@ -367,6 +396,11 @@ fn unroll(
             node.max_height = if k >= 1.0 { Val::Auto } else { px(460.0 * k) };
         }
     }
+}
+
+/// The sheet lies open.
+fn is_flat(running: &Running) -> bool {
+    running.step != Step::Coming || running.t > POPS + LONG
 }
 
 fn typed(
@@ -433,10 +467,30 @@ fn came(
     on: On<Came>,
     mut running: ResMut<Running>,
     mut sheet: ResMut<Sheet>,
+    book: Res<Book>,
     mut people: Query<&mut Person>,
+    mut parts: Query<(&Told, &mut Node, &mut Text)>,
 ) {
     if running.exercise != Exercise::Letter {
         return;
+    }
+    let out = &on.outcome;
+    let note = out.note.as_ref().zip(running.task()).and_then(|(n, t)| in_words(&book, n, t));
+    // The first line of a near miss is what the player has on the sheet already.
+    let note = note.map(|(line, below)| if below.is_empty() { line } else { below });
+    let near = (out.mark == Mark::Near).then(|| tr(&book, "try.second"));
+    let note = [note.as_deref(), near].into_iter().flatten().collect::<Vec<_>>().join(" ");
+    // An answer in the player's own way stays as it was, with what the voice says below.
+    let answer = out.answer.as_ref().map_or("", |a| a.text.as_str());
+    let shows_answer = matches!(out.mark, Mark::Wrong | Mark::Noted) && matches!(on.answer, Answer::Type(_));
+    for (part, mut node, mut text) in &mut parts {
+        let (show, new) = match part {
+            Told::Heard => (true, None),
+            Told::Right => (shows_answer, Some(answer)),
+            Told::Note => (!note.is_empty(), Some(note.as_str())),
+        };
+        node.display = if show { Display::Flex } else { Display::None };
+        new.into_iter().for_each(|n| text.0 = n.into());
     }
     let right = matches!(on.outcome.mark, Mark::Right | Mark::Noted);
     match &on.answer {

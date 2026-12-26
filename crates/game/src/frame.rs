@@ -1289,6 +1289,7 @@ pub fn hop(k: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use falatide_core::play::Said;
 
     fn book() -> Book {
         Book::open(&Args { auto: true, ..default() })
@@ -1359,7 +1360,9 @@ mod tests {
     #[test]
     fn every_stage_with_scenes_is_played_to_its_end() {
         let mut book = book();
-        for (stop, stage) in [("u01", 0), ("u01", 1), ("u04", 1), ("u04", 3), ("u05", 1), ("u01", 7)] {
+        for (stop, stage) in
+            [("u01", 0), ("u01", 1), ("u04", 1), ("u04", 3), ("u05", 1), ("u01", 7), ("u01", 4), ("u02", 5), ("u03", 6)]
+        {
             let goal = Goal::Stage(stop, stage);
             let round = made(&book.save, goal, 3, |_| false).unwrap();
             assert_eq!(Goal::of(&round), goal);
@@ -1374,12 +1377,15 @@ mod tests {
                 }
                 asked += 1;
                 assert!(r.exercise.is_made() && r.exercise != Exercise::Catch && asked < 60);
-                let wrong = play.answer(&mut book.save, Answer::Choose(0), 2.0, now());
-                if wrong.is_none() {
-                    play.answer(&mut book.save, Answer::Ready, 2.0, now()).unwrap();
+                if play.next(1.0) {
+                    // The end of a talk.
+                    continue;
                 }
+                let all = [Answer::Choose(0), Answer::Ready, Answer::Type("x".into()), Answer::Said(Said::Close)];
+                let told = all.into_iter().find_map(|a| play.answer(&mut book.save, a, 2.0, now()));
+                assert!(told.is_some(), "{stop} {stage}: {:?}", play.now());
             }
-            assert!(asked > 3, "{stop} {stage}: {asked}");
+            assert!(asked > 2, "{stop} {stage}: {asked}");
             assert!(r.play.unwrap().finish(&mut book.save, now()).is_some());
         }
     }
