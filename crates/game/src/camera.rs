@@ -27,7 +27,8 @@ struct Pane;
 #[derive(Resource, Clone, Debug)]
 pub struct Gaze {
     pub now: Shot,
-    pub want: Shot,
+    /// Where it is heading, on an upright and on a wide screen.
+    pub want: [Shot; 2],
     /// Turned by the finger, in radians, and springing back.
     pub drag: Vec2,
     pub calm: bool,
@@ -50,7 +51,7 @@ impl Shot {
 impl Default for Gaze {
     fn default() -> Self {
         let s = Shot::new(Vec3::new(0.0, 1.5, 0.0), 12.5, 0.10, 0.16);
-        Self { now: s, want: s, drag: Vec2::ZERO, calm: false }
+        Self { now: s, want: [s; 2], drag: Vec2::ZERO, calm: false }
     }
 }
 
@@ -212,21 +213,22 @@ fn glide(
 ) {
     let k = 1.0 - (-time.delta_secs() * if gaze.calm { 12.0 } else { 2.1 }).exp();
     let g = &mut *gaze;
-    g.now.at = g.now.at.lerp(g.want.at, k);
-    g.now.away += (g.want.away - g.now.away) * k;
-    g.now.yaw += (g.want.yaw - g.now.yaw) * k;
-    g.now.pitch += (g.want.pitch - g.now.pitch) * k;
+    // An upright screen is narrow, so it sees more height.
+    let wide = sharp.size.x * 5 > sharp.size.y * 6;
+    let want = g.want[usize::from(wide)];
+    g.now.at = g.now.at.lerp(want.at, k);
+    g.now.away += (want.away - g.now.away) * k;
+    g.now.yaw += (want.yaw - g.now.yaw) * k;
+    g.now.pitch += (want.pitch - g.now.pitch) * k;
     let t = time.elapsed_secs();
     let sway = if g.calm { Vec2::ZERO } else { Vec2::new((t * 0.31).sin() * 0.022, (t * 0.23).cos() * 0.010) };
     let (yaw, pitch) = (g.now.yaw + g.drag.x + sway.x, (g.now.pitch + g.drag.y + sway.y).clamp(0.02, PI / 3.0));
     let turn = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-pitch);
-    // An upright screen is narrow, so it sees more height.
-    let tall = sharp.size.y as f32 / sharp.size.x.max(1) as f32;
     for (mut place, mut lens) in &mut eyes {
         place.translation = g.now.at + turn * Vec3::Z * g.now.away;
         place.rotation = turn;
         if let Projection::Perspective(p) = &mut *lens {
-            let fov = if tall > 1.2 { 0.86 } else { 0.60 };
+            let fov = if wide { 0.60 } else { 0.86 };
             if (p.fov - fov).abs() > 0.001 {
                 p.fov = fov;
             }

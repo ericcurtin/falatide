@@ -9,7 +9,7 @@ use crate::{
     paint::{ALL, Colour, Paints},
     person::{Mood, PLACE, Person},
     stage::{Built, Kind, Models, spring, tree},
-    ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, font, label, paper, press},
+    ui::{self, CORAL, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, font, label, paper, press},
     voice::{self, Effect, Say},
 };
 use bevy::{gltf::Gltf, prelude::*, ui::UiScale, window::PrimaryWindow};
@@ -180,6 +180,18 @@ fn paper_button(c: Color) -> impl Bundle {
     (BackgroundColor(c), BoxShadow::new(Color::srgba(0.07, 0.09, 0.22, 0.30), px(0), px(6), px(-1), px(14)))
 }
 
+/// The whole screen, with its parts at the top and at the bottom.
+fn whole(align_items: AlignItems) -> Node {
+    Node {
+        width: percent(100),
+        height: percent(100),
+        flex_direction: FlexDirection::Column,
+        justify_content: JustifyContent::SpaceBetween,
+        align_items,
+        ..default()
+    }
+}
+
 fn arrival(
     mut commands: Commands,
     fonts: Res<Fonts>,
@@ -187,50 +199,35 @@ fn arrival(
     mut gaze: ResMut<Gaze>,
     mut people: Query<&mut Person>,
 ) {
-    gaze.want = Shot::new(Vec3::new(0.0, 1.45, -0.6), 9.6, 0.05, 0.14);
+    gaze.want = [
+        Shot::new(Vec3::new(0.0, 1.45, -0.6), 9.6, 0.05, 0.14),
+        Shot::new(Vec3::new(-0.9, 1.35, -0.6), 9.2, 0.10, 0.12),
+    ];
     for mut p in &mut people {
         p.act = Some("wave");
         p.mood = Mood::Glad;
     }
-    commands
-        .spawn((
-            Only(Scene::Arrival),
-            Free,
-            Node {
-                width: percent(100),
-                height: percent(100),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::SpaceBetween,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .with_children(|p| {
-            p.spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    margin: UiRect::top(px(34)),
-                    max_width: px(350),
-                    row_gap: px(6),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .with_children(|p| {
-                p.spawn((Moves::up(0.3), ui::unseen(), label("Falatide", &fonts.bold, 58.0, INK)));
-                let text = tr(&book, "first.title");
-                p.spawn((
-                    Moves::up(0.7),
-                    ui::unseen(),
-                    label(text, &fonts.text, 19.0, INK),
-                    TextLayout::justify(Justify::Center),
-                ));
-            });
-            p.spawn((Node { margin: UiRect::bottom(px(30)), ..default() }, Pickable::IGNORE))
-                .with_children(|p| big_button(p, &fonts, tr(&book, "first.go"), 1.1));
+    commands.spawn((Only(Scene::Arrival), Free, whole(AlignItems::Stretch), Pickable::IGNORE)).with_children(|p| {
+        // In the middle above the town, or beside it.
+        let title = Node { flex_direction: FlexDirection::Column, max_width: px(350), row_gap: px(6), ..default() };
+        let tall = Node {
+            align_items: AlignItems::Center,
+            align_self: AlignSelf::Center,
+            margin: UiRect::top(px(34)),
+            ..title.clone()
+        };
+        let wide = Node { align_items: AlignItems::Start, margin: UiRect::new(px(44), px(0), px(34), px(0)), ..title };
+        p.spawn((tall.clone(), Fits { tall, wide }, Pickable::IGNORE)).with_children(|p| {
+            p.spawn((Moves::up(0.3), ui::unseen(), label("Falatide", &fonts.bold, 58.0, INK)));
+            let text = tr(&book, "first.title");
+            p.spawn((Moves::up(0.7), ui::unseen(), label(text, &fonts.text, 19.0, INK)));
         });
+        let tall = Node { margin: UiRect::bottom(px(30)), align_self: AlignSelf::Center, ..default() };
+        let wide =
+            Node { margin: UiRect::new(px(44), px(0), px(0), px(40)), align_self: AlignSelf::Start, ..default() };
+        p.spawn((tall.clone(), Fits { tall, wide }, Pickable::IGNORE))
+            .with_children(|p| big_button(p, &fonts, tr(&book, "first.go"), 1.1));
+    });
 }
 
 fn round(
@@ -245,7 +242,8 @@ fn round(
     book: Res<Book>,
     mut gaze: ResMut<Gaze>,
 ) {
-    gaze.want = Shot::new(Vec3::new(0.0, 0.50, 0.95), 5.9, 0.0, 0.50);
+    gaze.want =
+        [Shot::new(Vec3::new(0.0, 0.50, 0.95), 5.9, 0.0, 0.50), Shot::new(Vec3::new(0.0, 0.74, 0.75), 7.6, 0.0, 0.37)];
     let all = stops(a1(), book.direction());
     let blank = Default::default();
     let seed = now().secs as u64;
@@ -726,7 +724,10 @@ fn festival(
 ) {
     colour.want = ALL;
     (colour.lamps_want, colour.dusk_want) = (1.0, 0.85);
-    gaze.want = Shot::new(Vec3::new(0.0, 1.6, -0.6), 9.8, -0.08, 0.12);
+    gaze.want = [
+        Shot::new(Vec3::new(0.0, 1.6, -0.6), 9.8, -0.08, 0.12),
+        Shot::new(Vec3::new(0.2, 1.45, -0.6), 10.0, -0.08, 0.10),
+    ];
     effects.write(Effect::Win);
     effects.write(Effect::Bloom);
     for mut p in &mut people {

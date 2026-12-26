@@ -84,7 +84,7 @@ impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(PreStartup, load)
             .add_systems(PreUpdate, touch.after(bevy::input::InputSystems))
-            .add_systems(Update, (scale, free, moves));
+            .add_systems(Update, (scale, free, fit, moves));
     }
 }
 
@@ -117,6 +117,25 @@ fn free(
     for mut n in &mut all {
         if n.padding != want {
             n.padding = want;
+        }
+    }
+}
+
+/// A node with another layout on wide screens.
+#[derive(Component, Clone)]
+pub struct Fits {
+    pub tall: Node,
+    pub wide: Node,
+}
+
+fn fit(windows: Query<&Window, With<PrimaryWindow>>, mut all: Query<(&Fits, &mut Node)>, mut was: Local<bool>) {
+    let Ok(w) = windows.single() else { return };
+    let wide = w.width() > w.height() * 1.2;
+    let turned = std::mem::replace(&mut *was, wide) != wide;
+    for (f, mut n) in &mut all {
+        let want = if wide { &f.wide } else { &f.tall };
+        if turned || *n != *want {
+            *n = want.clone();
         }
     }
 }
