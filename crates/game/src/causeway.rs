@@ -93,7 +93,7 @@ const PLANK: Vec2 = Vec2::new(0.62, 0.20);
 const SHOTS: [Shot; 2] =
     [Shot::new(Vec3::new(0.0, 0.374, 1.05), 5.75, 0.0, 0.42), Shot::new(Vec3::new(0.0, 0.66, 1.05), 6.7, 0.0, 0.40)];
 /// Metres of free water: for the way, and for the raft further out.
-const WATER: Vec2 = Vec2::new(1.71, 2.44);
+const WATER: Vec2 = Vec2::new(1.71, 1.86);
 /// Metres that the tide rises while time goes by.
 const TIDE: f32 = 0.13;
 
@@ -179,7 +179,7 @@ impl Room {
         let top = shot.sees(at, shape).map_or(0.5, |s| (1.0 - s.y) / 2.0) * screen.y;
         let bottom = screen.y - below - 128.0;
         let mut room = Room { screen, top, bottom, letters, wide: screen.x - 18.0, way: Vec2::ZERO };
-        // The way lies between the post of the jetty and the boat, and the raft between buoy and boat. On a table
+        // The way lies between the post of the jetty and the boat, and the raft beside the boat. On a table
         // both have as much room.
         let table = here.slot(3).x - here.slot(0).x + 0.40;
         let (way, raft) = if here.has_water() { (WATER.x, WATER.y) } else { (table, table) };
