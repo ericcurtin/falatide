@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! How long frames take. With `--pace` it prints the slowest ones of every scene.
 
-use crate::{args::Args, camera::Sharp, catch::Scene, stage::Built};
+use crate::{
+    args::Args,
+    camera::Sharp,
+    catch::Scene,
+    paint::Colour,
+    stage::Built,
+    voice::{Effect, Say},
+};
 use bevy::{
     prelude::*,
     render::view::screenshot::{Screenshot, save_to_disk},
 };
+
+use std::{fs::File, io::Write};
 
 #[derive(Resource, Default)]
 struct Times {
@@ -18,7 +27,7 @@ pub struct ClockPlugin;
 
 impl Plugin for ClockPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Times>().add_systems(Last, (measure, shots, film.run_if(resource_exists::<Built>)));
+        app.init_resource::<Times>().add_systems(Last, (measure, shots, film.run_if(resource_exists::<Built>), listen));
     }
 }
 
@@ -78,6 +87,45 @@ fn shots(
         let _ = std::fs::create_dir_all(&dir);
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(format!("{dir}/{:02}.png", *done)));
     }
+}
+
+/// What is heard at which second, for the sound of a film: `cues.txt` beside the pictures.
+#[derive(Resource)]
+pub struct Cues(File);
+
+impl Cues {
+    fn note(&mut self, t: f32, what: &str) {
+        let _ = writeln!(self.0, "{t:.3} {what}");
+    }
+}
+
+fn listen(
+    time: Res<Time>,
+    args: Res<Args>,
+    built: Option<Res<Built>>,
+    cues: Option<ResMut<Cues>>,
+    mut commands: Commands,
+    mut says: MessageReader<Say>,
+    mut effects: MessageReader<Effect>,
+    colour: Res<Colour>,
+    mut start: Local<f32>,
+) {
+    if args.film.is_none() || built.is_none() {
+        return;
+    }
+    let Some(mut cues) = cues else {
+        let dir = args.out.clone().unwrap_or_else(|| "shots".into());
+        let _ = std::fs::create_dir_all(&dir);
+        if let Ok(f) = File::create(format!("{dir}/cues.txt")) {
+            commands.insert_resource(Cues(f));
+            *start = time.elapsed_secs();
+        }
+        return;
+    };
+    let t = time.elapsed_secs() - *start;
+    says.read().for_each(|s| cues.note(t, &format!("say {} {}", s.lang.key(), s.id)));
+    effects.read().for_each(|e| cues.note(t, &format!("sound {}", crate::voice::file(*e))));
+    cues.note(t, &format!("share {:.3}", colour.share()));
 }
 
 /// Every frame as a picture. Time goes on by a thirtieth of a second for each, however long it takes.

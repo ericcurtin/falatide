@@ -204,7 +204,7 @@ fn sound(e: Effect) -> Vec<i16> {
 }
 
 /// The recording of an effect in the bundle.
-fn file(e: Effect) -> &'static str {
+pub fn file(e: Effect) -> &'static str {
     const WORDS: [&str; 5] = ["word-1", "word-2", "word-3", "word-4", "word-5"];
     match e {
         Effect::Tap => "button",
