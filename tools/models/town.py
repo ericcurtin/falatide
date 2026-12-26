@@ -41,7 +41,7 @@ def window(g, x, z, w, h, frame=CHALK, shut=None, box=None, arch=None, bars=True
         if shut is not None:
             sw = w * 0.52
             for side in (-1, 1):
-                with g.at(side * (w / 2 + 0.075), -0.03, 0, rz=side * g.rng.uniform(0.10, 0.34)):
+                with g.at(side * (w / 2 + 0.075), -0.03, 0, rz=side * g.rng.uniform(0.08, 0.22)):
                     a, b = (0, sw) if side > 0 else (-sw, 0)
                     c = g.tint(shut, 0.05)
                     g.box(a, b, -0.018, 0.018, -0.02, ztop + 0.02, c, r=0.012, kind=WOOD, relief="woodz")

@@ -4,7 +4,9 @@
 A script of a place gives a Place to run(). Options as in harbour.py; people=NAME,NAME puts finished people on
 spot-a and spot-b of the previews, things=yes puts blocks on the slots and finds, things=FILE:ID,ID things from
 FILE.glb. light=quick bakes nothing and shows everything as if it stood in the open, which is enough to judge shapes.
+light=lamps bakes only the lamps anew, and stops if the shapes no longer fit the day map.
 """
+import filecmp
 import math
 import os
 import sys
@@ -93,11 +95,18 @@ def run(place):
     lost = set(place.habits) - {p[0] for p in parts}
     if lost:
         raise RuntimeError(f"places/{place.name}.toml names parts that are not there: {lost}")
-    if args.get("light", "bake") == "bake":
-        look.bake_light(place.name, static, out, size, int(args.get("samples", 128)), place.lamps, sea=place.water is not None, fill=place.fill)
-        lap("light")
     nodes = [(name, static, [k for k, z in enumerate(g.group) if z == i and static.seen[k]], None) for i, name in enumerate(place.zones)]
     nodes = [n for n in nodes if n[2]] + ([("water", place.sheet, None, None)] if place.sheet else [])
+    if args.get("light") == "lamps":
+        # The day map only fits the very same shapes.
+        kit.write_glb(f"{out}/{place.name}.new", nodes)
+        same = filecmp.cmp(f"{out}/{place.name}.new", f"{out}/{place.name}.glb", shallow=False)
+        os.remove(f"{out}/{place.name}.new")
+        if not same:
+            raise RuntimeError("the shapes have changed since the day map was baked; bake all the light")
+    if args.get("light", "bake") in ("bake", "lamps"):
+        look.bake_light(place.name, static, out, size, int(args.get("samples", 128)), place.lamps, sea=place.water is not None, fill=place.fill, day=args.get("light") != "lamps")
+        lap("light")
     kit.write_glb(f"{out}/{place.name}.glb", nodes)
     kit.write_glb(f"{out}/{place.name}-parts.glb", [(n, m, None, p) for n, m, p in parts])
     lap("written")

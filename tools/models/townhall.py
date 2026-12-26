@@ -48,7 +48,7 @@ def square(g):
         m = 1.75 / max(abs(c), abs(s))
         box.append((cx + c * m, cy + s * m, 0.0))
     g.add([ring(R, k) for k in range(n)] + box, [[k, (k + 1) % n, n + (k + 1) % n, n + k] for k in range(n)], pale, **flat)
-    for x0, x1, y0, y1, nx, ny in ((-1.75, 1.75, -0.6, FRONT, 7, 2), (-1.75, 1.75, -5.2, -4.1, 7, 2), (-5, -1.75, -5.2, FRONT, 5, 9), (1.75, 5, -5.2, FRONT, 5, 9)):
+    for x0, x1, y0, y1, nx, ny in ((-1.75, 1.75, cy + 1.75, FRONT, 7, 2), (-1.75, 1.75, -5.2, cy - 1.75, 7, 2), (-5, -1.75, -5.2, FRONT, 5, 9), (1.75, 5, -5.2, FRONT, 5, 9)):
         g.grid(lambda u, v: (x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, 0.0), nx, ny, pale, **flat)
     g.dense = 0.3
     cobble = mix("#C9B8A6", CHALK, 0.12)
@@ -453,7 +453,8 @@ def flag():
     with g.at(x, y, z + 0.88):
         g.blob(0.04, SUNNY, rings=5, n=9, rough=0, kind=METAL)
     for back in (0, 1):
-        g.grid(lambda u, v: (x + 0.02 + 0.72 * u, y + 0.05 * math.sin(u * 5.5) * u + 0.012 * back, z + 0.82 - 0.42 * v - 0.05 * u), 10, 4, lambda a, b, c: lin(SEA) if (z + 0.82 - c) < 0.22 else lin(CHALK), flip=not back, axis=(0, 1, 0))
+        for v0, c in ((0.0, SEA), (0.5, CHALK)):
+            g.grid(lambda u, v: (x + 0.02 + 0.72 * u, y + 0.05 * math.sin(u * 5.5) * u + 0.012 * back, z + 0.82 - 0.42 * (v0 + v / 2) - 0.05 * u), 10, 2, c, flip=not back, axis=(0, 1, 0))
     return Mesh(g, pivot=(x, y, z), rays=0)
 
 
@@ -546,7 +547,7 @@ SHOTS = {
 }
 LAMPS = [((BAYS[0][0], 1.6, CEIL - 0.6), 0.45), ((0.0, 2.2, CEIL - 0.48), 0.45), ((BAYS[2][0], 1.6, CEIL - 0.6), 0.45), ((-1.12, FRONT - 0.5, FLOOR + 1.9), 0.4), ((1.12, FRONT - 0.5, FLOOR + 1.9), 0.4),
          ((-2.35, 0.0, UP + 0.75), 0.15), ((2.35, 0.0, UP + 0.75), 0.15), ((0.0, 0.0, UP + 0.8), 0.2), ((-5.2, 1.2, 1.3), 0.25), ((5.3, 1.0, 1.3), 0.25)]
-FILL = [((0.0, -1.6, 2.2), (0.0, 3.0, 1.5), 3.2, 1.6)] + [((x, 1.7, CEIL - 0.06), (x, 1.8, 0), 1.6, 1.8) for x, _ in BAYS]
+FILL = [((0.0, -1.6, 2.2), (0.0, 3.0, 1.5), 3.2, 1.6)] + [((x, 1.7, CEIL - 0.06), (x, 1.8, 0), 1.6, k) for (x, _), k in zip(BAYS, (1.8, 1.8, 3.0))]
 
 if __name__ == "__main__":
     run(Place("townhall", ZONES, [square, arcade, upper, clinic, office, post, green, sides], parts, SPOTS, SHOTS, LAMPS, ("marta", "you"), fill=FILL))

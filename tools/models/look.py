@@ -35,8 +35,8 @@ VIEWS = {
 }
 
 
-def bake_light(place, static, out, size, samples, spots, sea=True, fill=()):
-    """fill: soft panels of daylight for rooms, as (middle, looks at, width, light)."""
+def bake_light(place, static, out, size, samples, spots, sea=True, fill=(), day=True):
+    """fill: soft panels of daylight for rooms, as (middle, looks at, width, light). day: False keeps the day map that is there."""
     image = kit.picture("light", size)
     mats = [kit.relief_material(n, image) for n in kit.RELIEF]
     ob = kit.to_blender(static, mats, static.light_uv)
@@ -47,17 +47,20 @@ def bake_light(place, static, out, size, samples, spots, sea=True, fill=()):
     normal = kit.fill_gaps(kit.bake(ob, image, 4, "NORMAL"))
     # The sun alone has hardly any grain, but sharp edges. All other light is soft, so it can be smoothed.
     sun = kit.daylight(sky=False)
-    sharp = kit.bake(ob, image, max(48, samples), bounced=False)
+    sharp = kit.bake(ob, image, max(48, samples), bounced=False) if day else None
     bpy.data.objects.remove(sun)
     sun = kit.daylight()
     panels = [panel(*f) for f in fill]
-    light = kit.bake(ob, image, samples)
+    light = kit.bake(ob, image, samples if day else 8)
+    # By day some light reaches every point that is not inside another thing. By lamps a point may just be dark.
+    free = (light[..., 3] > 0.5) & (light[..., :3].max(-1) > 1e-3)
+    light[..., 3] = free
     print("light: mean of the lit texels", light[light[..., 3] > 0.5][:, :3].mean(0), "highest", np.percentile(light[..., :3], 99.5))
-    sharp[..., :3] = kit.calm(sharp, 1)
-    light[..., :3] -= sharp[..., :3]
-    light[..., :3] = (kit.smooth_light(light, normal, static.rects, 7) + sharp[..., :3]) * hollow
-    light[..., 3] *= light[..., :3].max(-1) > 1e-3
-    kit.save_light(f"{out}/{place}-light.png", kit.fill_gaps(light))
+    if day:
+        sharp[..., :3] = kit.calm(sharp, 1)
+        light[..., :3] -= sharp[..., :3]
+        light[..., :3] = (kit.smooth_light(light, normal, static.rects, 7) + sharp[..., :3]) * hollow
+        kit.save_light(f"{out}/{place}-light.png", kit.fill_gaps(light))
     # The same place by its lamps alone.
     for o in [sun] + panels:
         bpy.data.objects.remove(o)
@@ -72,6 +75,7 @@ def bake_light(place, static, out, size, samples, spots, sea=True, fill=()):
         lamps.append(lamp)
     # Baked at full size and then halved, so that narrow charts are not lost.
     light = kit.bake(ob, image, max(8, samples // 2))
+    light[..., 3] = free
     light[..., :3] = kit.smooth_light(light, normal, static.rects, 7) * hollow
     kit.save_light(f"{out}/{place}-lamps.png", kit.fill_gaps(halve(light)))
     for o in lamps + [ob, sea]:
@@ -79,8 +83,8 @@ def bake_light(place, static, out, size, samples, spots, sea=True, fill=()):
 
 
 def halve(light):
-    """Half the size; each point is the mean of those of the four that belong to a chart and are not hidden."""
-    a = ((light[..., 3] > 0.5) & (light[..., :3].max(-1) > 1e-4)).astype("f4")
+    """Half the size; each point is the mean of those of the four that have alpha."""
+    a = (light[..., 3] > 0.5).astype("f4")
     four = lambda x: x[::2, ::2] + x[1::2, ::2] + x[::2, 1::2] + x[1::2, 1::2]
     whole = four(a)
     return np.concatenate([four(light[..., :3] * a[..., None]) / np.maximum(whole, 1)[..., None], (whole > 0)[..., None].astype("f4")], -1)

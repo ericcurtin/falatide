@@ -969,14 +969,14 @@ def bake(ob, image, samples, kind="DIFFUSE", bounced=True):
 
 def smooth_light(light, normal, rects, radius):
     """Soft light without grain: in each chart it is fitted, window by window, to where a point lies and how it is turned.
-    What the relief does to the light stays, because the turning comes from a picture without grain. rects: (x, y, w, h)."""
+    What the relief does to the light stays, because the turning comes from a picture without grain. rects: (x, y, w, h).
+    Points without alpha lie inside another thing; they are black and must not darken their neighbours."""
     from scipy.ndimage import uniform_filter
     out = light[..., :3].copy()
     size = 2 * radius + 1
     for x, y, w, h in rects:
         cut = np.s_[y:y + h, x:x + w]
-        # What lies inside another thing is black and must not darken its neighbours.
-        m = ((light[cut][..., 3] > 0.5) & (light[cut][..., :3].max(-1) > 1e-3)).astype("f4")
+        m = (light[cut][..., 3] > 0.5).astype("f4")
         if m.sum() < 4:
             continue
         mean = lambda a: uniform_filter(a * m, size, mode="constant")
