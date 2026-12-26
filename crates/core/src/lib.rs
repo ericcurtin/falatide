@@ -4,6 +4,8 @@
 pub mod answer;
 pub mod content;
 mod course;
+#[cfg(test)]
+mod cut;
 pub mod fsrs;
 pub mod lang;
 pub mod path;

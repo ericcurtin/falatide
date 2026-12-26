@@ -2,17 +2,17 @@
 # The voice packs that `cargo xtask voices fetch` downloads.
 
 [en]
-url = "https://github.com/ericcurtin/falatide/releases/download/assets-1/voices-a1-en.bin"
-sha256 = "56e4df0276065a4d82ec4ec2a973ff2105de8baeacdeddd5cd6b32f93da542f8"
+url = "https://github.com/ericcurtin/falatide/releases/download/assets-3/voices-a1-en.bin"
+sha256 = "de13987dd0b114a37c0e5de814d20d85ea2ef2b75998a235e14332d1ba196986"
 
 [pt]
-url = "https://github.com/ericcurtin/falatide/releases/download/assets-1/voices-a1-pt.bin"
-sha256 = "5acdb8283cc7d6421417584146db68aec756aedbd08b336bff9a7933f7185a01"
+url = "https://github.com/ericcurtin/falatide/releases/download/assets-3/voices-a1-pt.bin"
+sha256 = "9944bc959c4bd90d6b0065cc53e693e3719f4119caa38afcc9de5acc58134443"
 
 [br]
-url = "https://github.com/ericcurtin/falatide/releases/download/assets-1/voices-a1-br.bin"
-sha256 = "790e72f7f77d52a4810a00f7565f4b4213cc6ea9d1f7765c7cc1da87e6214045"
+url = "https://github.com/ericcurtin/falatide/releases/download/assets-3/voices-a1-br.bin"
+sha256 = "3db0e3bda9135f0875b0cd55fc3fb3676ce6f1fff98da9ac22c8ce626c16e4c8"
 
 [es]
-url = "https://github.com/ericcurtin/falatide/releases/download/assets-1/voices-a1-es.bin"
-sha256 = "a58b6c86875c6637634165d7442851bb696c70b9a975a1ef23110eb18ac3b2ef"
+url = "https://github.com/ericcurtin/falatide/releases/download/assets-3/voices-a1-es.bin"
+sha256 = "024603f686c7eef62cb892164dcbbdb513e027bea2482151dde5771fac50a06c"

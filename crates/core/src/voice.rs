@@ -136,6 +136,29 @@ mod tests {
     }
 
     #[test]
+    fn a_pack_cut_for_phones_sounds_the_same() {
+        let less = crate::cut::cut(&tiny_pack(), |id| id == "tone").unwrap();
+        let (less, all) = (Voices::open(less.leak()).unwrap(), Voices::open(tiny_pack().leak()).unwrap());
+        assert_eq!(less.clip("tone", false).unwrap(), all.clip("tone", false).unwrap());
+        assert_eq!(less.clip("tone", true).unwrap(), all.clip("tone", true).unwrap());
+        let none = Voices::open(crate::cut::cut(&tiny_pack(), |_| false).unwrap().leak()).unwrap();
+        assert!(!none.has("tone"));
+        // With real recordings, when the program is built with them.
+        for lang in Lang::ALL {
+            let (Some(whole), Some(all)) = (embedded(lang), pack(lang)) else { continue };
+            let some = ["hello", "goodbye", "tomorrow"];
+            let less = crate::cut::cut(whole, |id| some.contains(&id)).unwrap();
+            assert!(less.len() < whole.len() / 2, "{}", lang.key());
+            let less = Voices::open(less.leak()).unwrap();
+            for id in some.into_iter().filter(|id| all.has(id)) {
+                assert_eq!(less.clip(id, false), all.clip(id, false), "{} {id}", lang.key());
+                assert_eq!(less.clip(id, true), all.clip(id, true), "{} {id} slow", lang.key());
+            }
+            assert!(less.has("hello") && !less.has("yes"));
+        }
+    }
+
+    #[test]
     fn a_damaged_pack_never_panics() {
         let pack = tiny_pack();
         for n in 0..pack.len() {
