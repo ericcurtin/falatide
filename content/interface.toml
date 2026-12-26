@@ -4,10 +4,10 @@
 [text]
 "speak" = { en = "I speak", pt = "Eu falo", br = "Eu falo", es = "Hablo" }
 "learn" = { en = "I want to learn", pt = "Quero aprender", br = "Quero aprender", es = "Quiero aprender" }
-"first.title" = { en = "The tide took every word in town.", pt = "A maré levou todas as palavras da vila.", br = "A maré levou todas as palavras da vila.", es = "La marea se llevó todas las palabras del pueblo." }
-"first.text" = { en = "You wash up on the beach. Learn a word and the town gets it back.", pt = "Dás à costa na praia. Aprende uma palavra e a vila recupera-a.", br = "Você vai parar na praia. Aprenda uma palavra e a vila a recupera.", es = "El mar te deja en la playa. Aprende una palabra y el pueblo la recupera." }
-"first.go" = { en = "Go ashore", pt = "Ir para terra", br = "Ir para terra", es = "Ir a tierra" }
-"tab.town" = { en = "Town", pt = "Vila", br = "Vila", es = "Pueblo" }
+"first.title" = { en = "The tide took every word in town.", pt = "A maré levou todas as palavras da vila.", br = "A maré levou todas as palavras da cidade.", es = "La marea se llevó todas las palabras del pueblo." }
+"first.text" = { en = "You wash up on the beach. Learn a word and the town gets it back.", pt = "Dás à costa na praia. Aprende uma palavra e a vila recupera-a.", br = "O mar deixa você na praia. Aprenda uma palavra e ela volta para a cidade.", es = "El mar te deja en la playa. Aprende una palabra y el pueblo la recupera." }
+"first.go" = { en = "Go ashore", pt = "Ir para terra", br = "Pisar em terra", es = "Pisar tierra" }
+"tab.town" = { en = "Town", pt = "Vila", br = "Cidade", es = "Pueblo" }
 "tab.practise" = { en = "Practise", pt = "Praticar", br = "Praticar", es = "Practicar" }
 "tab.album" = { en = "Album", pt = "Álbum", br = "Álbum", es = "Álbum" }
 "tab.me" = { en = "You", pt = "Tu", br = "Você", es = "Tú" }
@@ -26,13 +26,13 @@
 "how.lookout" = { en = "Find what you hear.", pt = "Encontra o que ouves.", br = "Encontre o que você ouve.", es = "Encuentra lo que oyes." }
 "how.causeway" = { en = "Lay the words in order before the water rises.", pt = "Põe as palavras por ordem antes que a água suba.", br = "Coloque as palavras em ordem antes que a água suba.", es = "Pon las palabras en orden antes de que suba el agua." }
 "how.counter" = { en = "Listen to the order and fill the tray.", pt = "Ouve o pedido e enche o tabuleiro.", br = "Ouça o pedido e encha a bandeja.", es = "Escucha el pedido y llena la bandeja." }
-"how.odd" = { en = "Nipper swapped one. Which does not belong?", pt = "A Pinça trocou um. Qual não pertence?", br = "A Pinça trocou um. Qual não combina?", es = "Pinza ha cambiado uno. ¿Cuál no encaja?" }
+"how.odd" = { en = "Nipper swapped one. Which one does not belong?", pt = "A Pinça trocou uma palavra. Qual não pertence ao grupo?", br = "A Pinça trocou um. Qual não combina?", es = "Pinza ha cambiado uno. ¿Cuál no encaja?" }
 "how.talk" = { en = "Choose what to say. It changes what happens.", pt = "Escolhe o que dizer. Isso muda o que acontece.", br = "Escolha o que dizer. Isso muda o que acontece.", es = "Elige qué decir. Cambia lo que pasa." }
 "how.echo" = { en = "Listen, then say it out loud.", pt = "Ouve e depois diz em voz alta.", br = "Ouça e depois fale em voz alta.", es = "Escucha y luego dilo en voz alta." }
 "how.letter" = { en = "Read, then write.", pt = "Lê e depois escreve.", br = "Leia e depois escreva.", es = "Lee y luego escribe." }
 "how.checkpoint" = { en = "A bit of everything. 75% opens the next place.", pt = "Um pouco de tudo. Com 75% abre-se o lugar seguinte.", br = "Um pouco de tudo. Com 75% o próximo lugar se abre.", es = "Un poco de todo. Con un 75 % se abre el siguiente lugar." }
-"how.tide" = { en = "Words that are about to fade, from all over town.", pt = "Palavras prestes a desaparecer, de toda a vila.", br = "Palavras prestes a desaparecer, de toda a vila.", es = "Palabras a punto de borrarse, de todo el pueblo." }
-"how.exam" = { en = "Listening, reading, sentences, speaking and writing.", pt = "Ouvir, ler, frases, falar e escrever.", br = "Ouvir, ler, frases, falar e escrever.", es = "Escuchar, leer, frases, hablar y escribir." }
+"how.tide" = { en = "Words that are about to fade, from all over town.", pt = "Palavras prestes a desaparecer, de toda a vila.", br = "Palavras prestes a desaparecer, de toda a cidade.", es = "Palabras a punto de borrarse, de todo el pueblo." }
+"how.exam" = { en = "Listening, reading, sentences, speaking and writing.", pt = "Ouvir, ler, formar frases, falar e escrever.", br = "Ouvir, ler, frases, falar e escrever.", es = "Escuchar, leer, frases, hablar y escribir." }
 "play" = { en = "Play", pt = "Jogar", br = "Jogar", es = "Jugar" }
 "again" = { en = "Play again", pt = "Jogar outra vez", br = "Jogar de novo", es = "Jugar otra vez" }
 "next" = { en = "Next", pt = "Seguinte", br = "Próximo", es = "Siguiente" }
@@ -49,13 +49,13 @@
 "tip" = { en = "How it works", pt = "Como funciona", br = "Como funciona", es = "Cómo funciona" }
 "minutes" = { en = "{n} min", pt = "{n} min", br = "{n} min", es = "{n} min" }
 "right.1" = { en = "Yes!", pt = "Isso!", br = "Isso!", es = "¡Eso es!" }
-"right.2" = { en = "Got it!", pt = "Apanhaste!", br = "Pegou!", es = "¡La tienes!" }
+"right.2" = { en = "Got it!", pt = "Acertaste!", br = "Acertou!", es = "¡Lo tienes!" }
 "right.3" = { en = "Lovely!", pt = "Boa!", br = "Boa!", es = "¡Genial!" }
 "near-miss" = { en = "Just in time!", pt = "Mesmo a tempo!", br = "Bem na hora!", es = "¡Por los pelos!" }
 "wrong" = { en = "Not quite", pt = "Quase", br = "Quase", es = "Casi" }
 "taken" = { en = "The tide took it", pt = "A maré levou-a", br = "A maré levou", es = "Se la llevó la marea" }
 "answer" = { en = "Answer", pt = "Resposta", br = "Resposta", es = "Respuesta" }
-"accents" = { en = "Right. Mind the spelling:", pt = "Certo. Atenção à escrita:", br = "Certo. Atenção à escrita:", es = "Bien. Ojo con la ortografía:" }
+"accents" = { en = "Right. Mind the spelling:", pt = "Certo. Atenção à escrita:", br = "Certo. Atenção à ortografia:", es = "Bien. Ojo con la ortografía:" }
 "combo" = { en = "{n} in a row", pt = "{n} seguidas", br = "{n} seguidas", es = "{n} seguidas" }
 "word.type" = { en = "Write it in {lang}", pt = "Escreve em {lang}", br = "Escreva em {lang}", es = "Escríbelo en {lang}" }
 "type.here" = { en = "Your answer", pt = "A tua resposta", br = "Sua resposta", es = "Tu respuesta" }
@@ -65,16 +65,16 @@
 "say.now" = { en = "Now you", pt = "Agora tu", br = "Agora você", es = "Ahora tú" }
 "say.how" = { en = "How did it sound?", pt = "Como soou?", br = "Como soou?", es = "¿Cómo ha sonado?" }
 "say.again" = { en = "Try again", pt = "Tentar outra vez", br = "Tentar de novo", es = "Otra vez" }
-"say.close" = { en = "Close", pt = "Perto", br = "Perto", es = "Parecido" }
+"say.close" = { en = "Close", pt = "Quase lá", br = "Parecido", es = "Parecido" }
 "say.good" = { en = "Just like that", pt = "Tal e qual", br = "Igualzinho", es = "Igualito" }
-"hint.friend" = { en = "to a friend", pt = "a um amigo", br = "para um amigo", es = "a un amigo" }
-"hint.polite" = { en = "politely, to a stranger", pt = "com cortesia, a um desconhecido", br = "com educação, para um desconhecido", es = "con cortesía, a un desconocido" }
+"hint.friend" = { en = "to a friend", pt = "entre amigos", br = "entre amigos", es = "entre amigos" }
+"hint.polite" = { en = "politely, to a stranger", pt = "com cortesia, a quem não conheces", br = "com educação, para quem você não conhece", es = "con cortesía, a alguien que no conoces" }
 "hint.group" = { en = "to a group", pt = "a um grupo", br = "para um grupo", es = "a un grupo" }
-"hint.woman" = { en = "about or to a woman", pt = "sobre ou a uma mulher", br = "sobre ou para uma mulher", es = "sobre una mujer o a una mujer" }
-"hint.man" = { en = "about or to a man", pt = "sobre ou a um homem", br = "sobre ou para um homem", es = "sobre un hombre o a un hombre" }
+"hint.woman" = { en = "by, to or about a woman", pt = "por, para ou sobre uma mulher", br = "dito por, para ou sobre uma mulher", es = "de, a o sobre una mujer" }
+"hint.man" = { en = "by, to or about a man", pt = "por, para ou sobre um homem", br = "dito por, para ou sobre um homem", es = "de, a o sobre un hombre" }
 "done" = { en = "Round done", pt = "Ronda feita", br = "Rodada concluída", es = "Ronda terminada" }
-"done.pass" = { en = "{place} is open!", pt = "{place}: aberto!", br = "{place}: aberto!", es = "¡{place} abierto!" }
-"done.fail" = { en = "{n}%. You need 75. The words you missed come back soon.", pt = "{n}%. Precisas de 75. As palavras que falharam voltam em breve.", br = "{n}%. Você precisa de 75. As palavras que você errou voltam logo.", es = "{n} %. Necesitas 75. Las palabras falladas volverán pronto." }
+"done.pass" = { en = "{place} is open!", pt = "{place}: aberto!", br = "Lugar novo aberto: {place}!", es = "¡Nuevo lugar abierto: {place}!" }
+"done.fail" = { en = "{n}%. You need 75. The words you missed come back soon.", pt = "{n}%. Precisas de 75. As palavras em que falhaste voltam em breve.", br = "{n}%. Você precisa de 75. As palavras que você errou voltam logo.", es = "{n} %. Necesitas 75. Las palabras falladas volverán pronto." }
 "points.right" = { en = "Right answers", pt = "Respostas certas", br = "Respostas certas", es = "Respuestas correctas" }
 "points.combo" = { en = "Best run", pt = "Melhor série", br = "Melhor sequência", es = "Mejor racha" }
 "points.clean" = { en = "No mistakes", pt = "Sem erros", br = "Sem erros", es = "Sin fallos" }
@@ -87,7 +87,7 @@
 "record.day" = { en = "XP in a day", pt = "XP num dia", br = "XP em um dia", es = "XP en un día" }
 "record.right" = { en = "Right answers in a day", pt = "Respostas certas num dia", br = "Respostas certas em um dia", es = "Respuestas correctas en un día" }
 "record.was" = { en = "before: {n}", pt = "antes: {n}", br = "antes: {n}", es = "antes: {n}" }
-"record.none" = { en = "Play a round to set your first mark.", pt = "Joga uma ronda para marcar o primeiro valor.", br = "Jogue uma rodada para marcar o primeiro valor.", es = "Juega una ronda para poner tu primera marca." }
+"record.none" = { en = "Play a round to set your first mark.", pt = "Joga uma ronda para marcares o primeiro recorde.", br = "Jogue uma rodada para marcar seu primeiro recorde.", es = "Juega una ronda para poner tu primera marca." }
 "level" = { en = "Level {n}", pt = "Nível {n}", br = "Nível {n}", es = "Nivel {n}" }
 "level.up" = { en = "Level {n} reached", pt = "Chegaste ao nível {n}", br = "Você chegou ao nível {n}", es = "Has llegado al nivel {n}" }
 "streak" = { en = "Days in a row", pt = "Dias seguidos", br = "Dias seguidos", es = "Días seguidos" }
@@ -112,13 +112,13 @@
 "place.skip" = { en = "I know this already", pt = "Já sei isto", br = "Já sei isso", es = "Esto ya lo sé" }
 "stage" = { en = "Stage {n} of {all}", pt = "Etapa {n} de {all}", br = "Etapa {n} de {all}", es = "Etapa {n} de {all}" }
 "stage.done" = { en = "Done", pt = "Feita", br = "Feita", es = "Hecha" }
-"stage.locked" = { en = "Locked", pt = "Fechada", br = "Fechada", es = "Cerrada" }
+"stage.locked" = { en = "Locked", pt = "Fechada", br = "Bloqueada", es = "Bloqueada" }
 "lost" = { en = "Things Nipper took", pt = "O que a Pinça levou", br = "O que a Pinça levou", es = "Lo que se llevó Pinza" }
-"lost.text" = { en = "Pass a harbour test and Nipper gives one back.", pt = "Passa numa prova do porto e a Pinça devolve uma.", br = "Passe em uma prova do porto e a Pinça devolve uma.", es = "Supera una prueba del puerto y Pinza devuelve una." }
+"lost.text" = { en = "Pass a harbour test and Nipper gives one back.", pt = "Passa numa prova do porto e a Pinça devolve uma.", br = "Passe em uma prova do porto e a Pinça devolve uma coisa.", es = "Supera una prueba del puerto y Pinza devuelve una cosa." }
 "lost.u01" = { en = "One flip-flop", pt = "Um só chinelo de praia", br = "Um pé de chinelo só", es = "Una sola chancla" }
 "lost.u02" = { en = "One oar", pt = "Um só remo", br = "Um remo só", es = "Un solo remo" }
-"lost.u03" = { en = "The boathouse doorknob", pt = "A maçaneta da casa dos barcos", br = "A maçaneta da casa de barcos", es = "El pomo de la caseta de barcos" }
-"lost.u04" = { en = "Bruno's chewed pencil", pt = "O lápis roído do Bruno", br = "O lápis mordido do Bruno", es = "El lápis mordido de Bruno" }
+"lost.u03" = { en = "The boathouse doorknob", pt = "A maçaneta da casa dos barcos", br = "A maçaneta da casa dos barcos", es = "El pomo de la caseta de los barcos" }
+"lost.u04" = { en = "Bruno's chewed pencil", pt = "O lápis roído do Bruno", br = "O lápis mordido do Bruno", es = "El lápiz mordido de Bruno" }
 "lost.u05" = { en = "The little parasol from an ice cream", pt = "O chapelinho de papel de um gelado", br = "O guarda-chuvinha de um sorvete", es = "La sombrillita de un helado" }
 "lost.u06" = { en = "A coin with a bite in it", pt = "Uma moeda com uma dentada", br = "Uma moeda com uma mordida", es = "Una moneda con un mordisco" }
 "lost.u07" = { en = "The half-kilo weight", pt = "O peso de meio quilo", br = "O peso de meio quilo", es = "La pesa de medio kilo" }
@@ -141,7 +141,7 @@
 "lost.u24" = { en = "The mayor's bow tie", pt = "O laço do presidente da câmara", br = "A gravata-borboleta do prefeito", es = "La pajarita del alcalde" }
 "endings" = { en = "How the chats ended", pt = "Como acabaram as conversas", br = "Como as conversas terminaram", es = "Cómo acabaron las charlas" }
 "ending.great" = { en = "A lovely ending", pt = "Um belo final", br = "Um belo final", es = "Un final precioso" }
-"ending.fine" = { en = "That went fine", pt = "Correu bem", br = "Correu bem", es = "Ha ido bien" }
+"ending.fine" = { en = "That went fine", pt = "Correu bem", br = "Deu certo", es = "Ha ido bien" }
 "ending.odd" = { en = "Well, that was odd", pt = "Bem, isto foi estranho", br = "Bem, isso foi estranho", es = "Vaya, qué raro" }
 "ending.more" = { en = "This chat has {n} endings. You have seen {seen}.", pt = "Esta conversa tem {n} finais. Já viste {seen}.", br = "Esta conversa tem {n} finais. Você já viu {seen}.", es = "Esta charla tiene {n} finales. Has visto {seen}." }
 "plan" = { en = "Your year", pt = "O teu ano", br = "O seu ano", es = "Tu año" }
@@ -150,10 +150,10 @@
 "plan.need" = { en = "{level} takes about {n} hours in all.", pt = "O {level} pede cerca de {n} horas no total.", br = "O {level} pede cerca de {n} horas no total.", es = "El {level} pide unas {n} horas en total." }
 "plan.when" = { en = "At this pace: about {n} months.", pt = "A este ritmo: cerca de {n} meses.", br = "Nesse ritmo: cerca de {n} meses.", es = "A este ritmo: unos {n} meses." }
 "plan.real" = { en = "Your last two weeks: {n} minutes a day.", pt = "As tuas duas últimas semanas: {n} minutos por dia.", br = "Suas duas últimas semanas: {n} minutos por dia.", es = "Tus dos últimas semanas: {n} minutos al día." }
-"plan.truth" = { en = "B2 usually takes several hundred hours. In one year that means about one and a half to two hours on most days, and part of it must be talking with people. This game now covers A1. A forecast is not a promise.", pt = "O B2 costuma pedir várias centenas de horas. Num ano, são cerca de hora e meia a duas horas na maioria dos dias, e parte delas tem de ser a falar com pessoas. Por agora, o jogo cobre o A1. Uma previsão não é uma promessa.", br = "O B2 costuma pedir várias centenas de horas. Em um ano, são cerca de uma hora e meia a duas horas na maioria dos dias, e parte delas precisa ser conversando com pessoas. Por enquanto, o jogo cobre o A1. Uma previsão não é uma promessa.", es = "El B2 suele pedir varios cientos de horas. En un año son entre hora y media y dos horas casi todos los días, y parte de ellas tienen que ser hablando con gente. Por ahora el juego cubre el A1. Una previsión no es una promesa." }
+"plan.truth" = { en = "B2 usually takes several hundred hours. In one year that means about one and a half to two hours on most days, and part of it must be talking with people. This game now covers A1. A forecast is not a promise.", pt = "O B2 costuma pedir várias centenas de horas. Num ano, são cerca de hora e meia a duas horas na maioria dos dias, e parte delas tem de ser a falar com pessoas. Por agora, o jogo cobre o A1. Uma previsão não é uma promessa.", br = "O B2 costuma pedir várias centenas de horas. Em um ano, são cerca de uma hora e meia a duas horas na maioria dos dias, e parte desse tempo precisa ser de conversa com pessoas. Por enquanto, o jogo cobre o A1. Uma previsão não é uma promessa.", es = "El B2 suele pedir varios cientos de horas. En un año son entre hora y media y dos horas casi todos los días, y parte de ese tiempo tiene que ser hablando con gente. Por ahora el juego cubre el A1. Una previsión no es una promesa." }
 "settings" = { en = "Settings", pt = "Definições", br = "Configurações", es = "Ajustes" }
 "set.look" = { en = "Colours", pt = "Cores", br = "Cores", es = "Colores" }
-"set.system" = { en = "As the device", pt = "Como o dispositivo", br = "Como o aparelho", es = "Como el dispositivo" }
+"set.system" = { en = "Same as the device", pt = "Como o dispositivo", br = "Igual ao aparelho", es = "Igual que el dispositivo" }
 "set.light" = { en = "Day", pt = "Dia", br = "Dia", es = "Día" }
 "set.dark" = { en = "Night", pt = "Noite", br = "Noite", es = "Noche" }
 "set.effects" = { en = "Sounds", pt = "Sons", br = "Sons", es = "Sonidos" }
@@ -166,7 +166,7 @@
 "exam.locked" = { en = "Opens when every place is restored.", pt = "Abre quando todos os lugares estiverem recuperados.", br = "Abre quando todos os lugares forem recuperados.", es = "Se abre cuando todos los lugares estén recuperados." }
 "share" = { en = "Copy result", pt = "Copiar resultado", br = "Copiar resultado", es = "Copiar resultado" }
 "share.done" = { en = "Copied", pt = "Copiado", br = "Copiado", es = "Copiado" }
-"share.text" = { en = "Falatide: {right} of {all} right, {combo} in a row, {words} words back in town.", pt = "Falatide: {right} de {all} certas, {combo} seguidas, {words} palavras de volta à vila.", br = "Falatide: {right} de {all} certas, {combo} seguidas, {words} palavras de volta à vila.", es = "Falatide: {right} de {all} aciertos, {combo} seguidos, {words} palabras de vuelta en el pueblo." }
+"share.text" = { en = "Falatide: {right} of {all} right, {combo} in a row, {words} words back in town.", pt = "Falatide: {right} de {all} certas, {combo} seguidas, {words} palavras de volta à vila.", br = "Falatide: {right} de {all} certas, {combo} seguidas, {words} palavras de volta à cidade.", es = "Falatide: {right} de {all} aciertos, {combo} seguidos, {words} palabras de vuelta en el pueblo." }
 "leave" = { en = "Leave the round? What you learned is kept.", pt = "Sair da ronda? O que aprendeste fica guardado.", br = "Sair da rodada? O que você aprendeu fica guardado.", es = "¿Salir de la ronda? Lo aprendido se guarda." }
 "leave.yes" = { en = "Leave", pt = "Sair", br = "Sair", es = "Salir" }
 "leave.no" = { en = "Stay", pt = "Ficar", br = "Ficar", es = "Quedarme" }

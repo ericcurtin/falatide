@@ -2,34 +2,34 @@
 id = "u01"
 place = "beach"
 title = { en = "Washed ashore", pt = "Dar à costa", br = "Trazido pelo mar", es = "Llegado del mar" }
-goal = { en = "Say hello, give your name and be polite.", pt = "Cumprimentar, dizer o nome e ser educado.", br = "Cumprimentar, dizer o nome e ser educado.", es = "Saludar, decir tu nombre y ser educado." }
+goal = { en = "Say hello, give your name and be polite.", pt = "Cumprimentar, dizer o nome e falar com educação.", br = "Cumprimentar, dizer o nome e falar com educação.", es = "Saludar, decir tu nombre y hablar con educación." }
 story = { en = "The beach huts have their colours back, and somebody waves at you.", pt = "As barracas da praia voltam a ter cor, e alguém te acena.", br = "As barracas da praia voltam a ter cor, e alguém acena para você.", es = "Las casetas de la playa recuperan su color y alguien te saluda." }
 can_do = ["I1", "L1"]
 
 words = [
   { id = "hello", kind = "phrase", group = "greeting", en = "hello|hi", pt = "olá", br = "oi|olá", es = "hola" },
-  { id = "goodbye", kind = "phrase", group = "greeting", en = "goodbye|bye", pt = "adeus|tchau", br = "tchau", es = "adiós" },
+  { id = "goodbye", kind = "phrase", group = "greeting", en = "goodbye|bye", pt = "adeus|tchau|chau", br = "tchau", es = "adiós" },
   { id = "good-morning", kind = "phrase", group = "greeting", en = "good morning", pt = "bom dia", br = "bom dia", es = "buenos días" },
   { id = "good-afternoon", kind = "phrase", group = "greeting", en = "good afternoon", pt = "boa tarde", br = "boa tarde", es = "buenas tardes" },
   { id = "good-night", kind = "phrase", group = "greeting", en = "good night", pt = "boa noite", br = "boa noite", es = "buenas noches" },
-  { id = "see-you-later", kind = "phrase", group = "greeting", en = "see you later", pt = "até logo", br = "até logo|até mais", es = "hasta luego" },
+  { id = "see-you-later", kind = "phrase", group = "greeting", en = "see you later", pt = "até logo", br = "até logo|até mais|até mais tarde|até depois", es = "hasta luego|nos vemos" },
   { id = "yes", kind = "little", group = "polite", en = "yes", pt = "sim", br = "sim", es = "sí" },
   { id = "no", kind = "little", group = "polite", en = "no", pt = "não", br = "não", es = "no" },
-  { id = "please", kind = "phrase", group = "polite", en = "please", pt = "por favor|se faz favor", br = "por favor", es = "por favor" },
+  { id = "please", kind = "phrase", group = "polite", en = "please", pt = "por favor|se faz favor|faz favor", br = "por favor", es = "por favor" },
   { id = "thank-you", kind = "phrase", group = "polite", en = "thank you|thanks", pt = "obrigado|obrigada", br = "obrigado|obrigada", es = "gracias" },
-  { id = "youre-welcome", kind = "phrase", group = "polite", en = "you're welcome", pt = "de nada", br = "de nada", es = "de nada" },
-  { id = "sorry", kind = "phrase", group = "polite", en = "sorry", pt = "desculpa|desculpe", br = "desculpa|desculpe", es = "perdón|lo siento" },
+  { id = "youre-welcome", kind = "phrase", group = "polite", en = "you're welcome|you are welcome", pt = "de nada", br = "de nada", es = "de nada" },
+  { id = "sorry", kind = "phrase", group = "polite", en = "sorry|excuse me", pt = "desculpa|desculpe|peço desculpa", br = "desculpa|desculpe", es = "perdón|lo siento" },
   { id = "i", kind = "little", group = "person", en = "I", pt = "eu", br = "eu", es = "yo" },
   { id = "you", kind = "little", group = "person", hint = "friend", en = "you", pt = "tu", br = "você", es = "tú" },
-  { id = "my", kind = "little", en = "my", pt = "o meu|a minha", br = "meu|minha", es = "mi" },
+  { id = "my", kind = "little", en = "my", pt = "o meu|a minha|meu|minha", br = "meu|minha", es = "mi" },
   { id = "name", kind = "noun", en = "name", pt = "o nome", br = "o nome", es = "el nombre" },
-  { id = "to-be", kind = "verb", en = "to be", pt = "ser", br = "ser", es = "ser" },
+  { id = "to-be", kind = "verb", en = "to be", pt = "ser|estar", br = "ser|estar", es = "ser|estar" },
   { id = "what", kind = "little", en = "what", pt = "o que|que", br = "o que|que", es = "qué" },
   { id = "who", kind = "little", en = "who", pt = "quem", br = "quem", es = "quién" },
   { id = "and", kind = "little", en = "and", pt = "e", br = "e", es = "y" },
-  { id = "how-are-you", kind = "phrase", hint = "friend", en = "how are you?", pt = "como estás?", br = "como você está?|tudo bem?", es = "¿cómo estás?" },
+  { id = "how-are-you", kind = "phrase", hint = "friend", en = "how are you?", pt = "como estás?", br = "como você está?|tudo bem?|como vai?|como vai você?", es = "¿cómo estás?|¿qué tal?|¿qué tal estás?" },
   { id = "well", kind = "little", en = "well|fine", pt = "bem", br = "bem", es = "bien" },
-  { id = "nice-to-meet-you", kind = "phrase", group = "greeting", en = "nice to meet you", pt = "muito prazer|prazer", br = "muito prazer|prazer", es = "mucho gusto|encantado|encantada" },
+  { id = "nice-to-meet-you", kind = "phrase", group = "greeting", en = "nice to meet you", pt = "muito prazer|prazer|muito gosto", br = "muito prazer|prazer|prazer em conhecer você", es = "mucho gusto|encantado|encantada" },
   { id = "welcome", kind = "phrase", group = "greeting", en = "welcome", pt = "bem-vindo|bem-vinda", br = "bem-vindo|bem-vinda", es = "bienvenido|bienvenida" },
   { id = "friend", kind = "noun", en = "friend", pt = "o amigo|a amiga", br = "o amigo|a amiga", es = "el amigo|la amiga" },
   { id = "beach", kind = "noun", group = "shore", en = "beach", pt = "a praia", br = "a praia", es = "la playa" },
@@ -40,32 +40,32 @@ words = [
 ]
 
 lines = [
-  { id = "u01-l01", who = "lia", uses = ["hello", "you", "who"], point = "be-name", hint = "friend", en = "Hello! Who are you?", pt = "Olá! Quem és tu?|Olá! Quem és?", br = "Oi! Quem é você?", es = "¡Hola! ¿Quién eres?|¡Hola! ¿Quién eres tú?" },
-  { id = "u01-l02", who = "lia", uses = ["i", "to-be"], point = "be-name", en = "I am Lia.|I'm Lia.", pt = "Eu sou a Lia.|Sou a Lia.", br = "Eu sou a Lia.|Eu sou Lia.|Sou a Lia.", es = "Yo soy Lia.|Soy Lia." },
-  { id = "u01-l03", who = "marta", uses = ["my", "name", "to-be"], point = "be-name", en = "My name is Marta.", pt = "O meu nome é Marta.|Chamo-me Marta.", br = "Meu nome é Marta.|O meu nome é Marta.|Eu me chamo Marta.", es = "Mi nombre es Marta.|Me llamo Marta." },
-  { id = "u01-l04", who = "lia", uses = ["what", "name"], point = "be-name", hint = "friend", en = "What is your name?|What's your name?", pt = "Como te chamas?|Qual é o teu nome?", br = "Qual é o seu nome?|Qual é seu nome?|Como você se chama?", es = "¿Cómo te llamas?|¿Cuál es tu nombre?" },
-  { id = "u01-l05", who = "rosa", uses = ["good-morning", "how-are-you"], point = "greet-times", hint = "friend", en = "Good morning! How are you?", pt = "Bom dia! Como estás?", br = "Bom dia! Como você está?|Bom dia! Tudo bem?", es = "¡Buenos días! ¿Cómo estás?" },
-  { id = "u01-l06", who = "you", uses = ["well", "thank-you"], point = "thanks", en = "I'm fine, thank you.|I am fine, thank you.|Fine, thank you.|I'm well, thank you.", pt = "Estou bem, obrigado.|Estou bem, obrigada.", br = "Estou bem, obrigado.|Estou bem, obrigada.", es = "Estoy bien, gracias." },
-  { id = "u01-l07", who = "nuno", uses = ["good-afternoon", "welcome"], point = "greet-times", en = "Good afternoon and welcome!", pt = "Boa tarde e bem-vindo!|Boa tarde e bem-vinda!", br = "Boa tarde e bem-vindo!|Boa tarde e bem-vinda!", es = "¡Buenas tardes y bienvenido!|¡Buenas tardes y bienvenida!" },
-  { id = "u01-l08", who = "marta", uses = ["good-night", "see-you-later"], point = "greet-times", en = "Good night! See you later.", pt = "Boa noite! Até logo.", br = "Boa noite! Até logo.|Boa noite! Até mais.", es = "¡Buenas noches! Hasta luego." },
-  { id = "u01-l09", who = "bruno", uses = ["nice-to-meet-you", "i"], point = "be-name", en = "Nice to meet you. I'm Bruno.|Nice to meet you. I am Bruno.", pt = "Muito prazer. Eu sou o Bruno.|Muito prazer. Sou o Bruno.", br = "Muito prazer. Eu sou o Bruno.|Muito prazer. Eu sou Bruno.", es = "Mucho gusto. Soy Bruno.|Mucho gusto. Yo soy Bruno." },
+  { id = "u01-l01", who = "lia", uses = ["hello", "you", "who"], point = "be-name", hint = "friend", en = "Hello! Who are you?", pt = "Olá! Quem és tu?|Olá! Quem és?", br = "Oi! Quem é você?|Olá! Quem é você?", es = "¡Hola! ¿Quién eres?|¡Hola! ¿Quién eres tú?" },
+  { id = "u01-l02", who = "lia", uses = ["i", "to-be"], point = "be-name", en = "I am Lia.|I'm Lia.", pt = "Eu sou a Lia.|Sou a Lia.", br = "Eu sou a Lia.|Eu sou Lia.|Sou a Lia.|Sou Lia.", es = "Yo soy Lia.|Soy Lia." },
+  { id = "u01-l03", who = "marta", uses = ["my", "name", "to-be"], point = "be-name", en = "My name is Marta.", pt = "O meu nome é Marta.|Chamo-me Marta.", br = "Meu nome é Marta.|O meu nome é Marta.|Eu me chamo Marta.|Me chamo Marta.", es = "Mi nombre es Marta.|Me llamo Marta." },
+  { id = "u01-l04", who = "lia", uses = ["what", "name"], point = "be-name", hint = "friend", en = "What is your name?|What's your name?", pt = "Como te chamas?|Qual é o teu nome?", br = "Qual é o seu nome?|Qual é seu nome?|Como você se chama?|Como é o seu nome?|Como é seu nome?|Qual o seu nome?|Como se chama?", es = "¿Cómo te llamas?|¿Cuál es tu nombre?" },
+  { id = "u01-l05", who = "rosa", uses = ["good-morning", "how-are-you"], point = "greet-times", hint = "friend", en = "Good morning! How are you?", pt = "Bom dia! Como estás?", br = "Bom dia! Como você está?|Bom dia! Tudo bem?|Bom dia! Como vai?|Bom dia! Como vai você?", es = "¡Buenos días! ¿Cómo estás?|¡Buenos días! ¿Qué tal?|¡Buenos días! ¿Qué tal estás?" },
+  { id = "u01-l06", who = "you", uses = ["well", "thank-you"], point = "thanks", hint = "man", en = "I'm fine, thank you.|I am fine, thank you.|Fine, thank you.|I'm well, thank you.", pt = "Estou bem, obrigado.|Estou bem, obrigada.|Eu estou bem, obrigado.|Eu estou bem, obrigada.", br = "Estou bem, obrigado.|Estou bem, obrigada.|Bem, obrigado.|Bem, obrigada.|Eu estou bem, obrigado.|Eu estou bem, obrigada.", es = "Estoy bien, gracias.|Bien, gracias.|Yo estoy bien, gracias." },
+  { id = "u01-l07", who = "nuno", uses = ["good-afternoon", "welcome"], point = "greet-times", hint = "group", en = "Good afternoon and welcome!", pt = "Boa tarde e bem-vindos!|Boa tarde e bem-vindas!", br = "Boa tarde e bem-vindos!|Boa tarde e bem-vindo!|Boa tarde e bem-vinda!", es = "¡Buenas tardes y bienvenidos!|¡Buenas tardes y bienvenido!|¡Buenas tardes y bienvenida!" },
+  { id = "u01-l08", who = "marta", uses = ["good-night", "see-you-later"], point = "greet-times", en = "Good night! See you later.", pt = "Boa noite! Até logo.", br = "Boa noite! Até logo.|Boa noite! Até mais.|Boa noite! Até mais tarde.", es = "¡Buenas noches! Hasta luego." },
+  { id = "u01-l09", who = "bruno", uses = ["nice-to-meet-you", "i"], point = "be-name", en = "Nice to meet you. I'm Bruno.|Nice to meet you. I am Bruno.", pt = "Muito prazer. Eu sou o Bruno.|Muito prazer. Sou o Bruno.", br = "Muito prazer. Eu sou o Bruno.|Muito prazer. Eu sou Bruno.|Muito prazer. Sou o Bruno.|Prazer. Eu sou o Bruno.|Prazer. Sou o Bruno.", es = "Mucho gusto. Soy Bruno.|Mucho gusto. Yo soy Bruno.|Encantado. Soy Bruno.|Encantado. Yo soy Bruno." },
   { id = "u01-l10", who = "you", uses = ["yes", "please"], point = "thanks", en = "Yes, please.", pt = "Sim, por favor.|Sim, se faz favor.", br = "Sim, por favor.", es = "Sí, por favor." },
-  { id = "u01-l11", who = "you", uses = ["no", "thank-you"], point = "thanks", en = "No, thank you.|No, thanks.", pt = "Não, obrigado.|Não, obrigada.", br = "Não, obrigado.|Não, obrigada.", es = "No, gracias." },
-  { id = "u01-l12", who = "rosa", uses = ["youre-welcome", "friend"], point = "thanks", hint = "man", en = "You're welcome, my friend.", pt = "De nada, meu amigo.", br = "De nada, meu amigo.", es = "De nada, amigo mío." },
-  { id = "u01-l13", who = "teo", uses = ["sorry", "to-be", "sea"], point = "be-name", en = "Sorry! It is the sea.|Sorry! It's the sea.", pt = "Desculpa! É o mar.|Desculpe! É o mar.", br = "Desculpa! É o mar.|Desculpe! É o mar.", es = "¡Perdón! Es el mar." },
-  { id = "u01-l14", who = "lia", uses = ["what", "to-be", "crab"], point = "be-name", en = "What is it? It is a crab!|What is it? It's a crab!", pt = "O que é? É um caranguejo!", br = "O que é? É um caranguejo!", es = "¿Qué es? ¡Es un cangrejo!" },
+  { id = "u01-l11", who = "you", uses = ["no", "thank-you"], point = "thanks", hint = "woman", en = "No, thank you.|No, thanks.", pt = "Não, obrigada.|Não, obrigado.", br = "Não, obrigada.|Não, obrigado.", es = "No, gracias." },
+  { id = "u01-l12", who = "rosa", uses = ["youre-welcome", "friend"], point = "thanks", hint = "man", en = "You're welcome, my friend.|You are welcome, my friend.", pt = "De nada, meu amigo.", br = "De nada, meu amigo.", es = "De nada, amigo mío.|De nada, amigo." },
+  { id = "u01-l13", who = "teo", uses = ["sorry", "to-be", "sea"], point = "be-name", en = "Sorry! It is the sea.|Sorry! It's the sea.", pt = "Desculpa! É o mar.|Desculpe! É o mar.", br = "Desculpa! É o mar.|Desculpe! É o mar.", es = "¡Perdón! Es el mar.|¡Lo siento! Es el mar." },
+  { id = "u01-l14", who = "lia", uses = ["what", "to-be", "crab"], point = "be-name", en = "What is it? It is a crab!|What is it? It's a crab!", pt = "O que é? É um caranguejo!", br = "O que é? É um caranguejo!|O que é isso? É um caranguejo!", es = "¿Qué es? ¡Es un cangrejo!" },
   { id = "u01-l15", who = "marta", uses = ["to-be", "my", "boat"], point = "be-name", en = "It is my boat.|It's my boat.", pt = "É o meu barco.", br = "É o meu barco.|É meu barco.", es = "Es mi barco." },
-  { id = "u01-l16", who = "teo", uses = ["hello", "beach", "goodbye"], point = "greet-times", en = "Hello, beach! Goodbye, sea!", pt = "Olá, praia! Adeus, mar!", br = "Oi, praia! Tchau, mar!", es = "¡Hola, playa! ¡Adiós, mar!" },
+  { id = "u01-l16", who = "teo", uses = ["hello", "beach", "goodbye"], point = "greet-times", en = "Hello, beach! Goodbye, sea!", pt = "Olá, praia! Adeus, mar!", br = "Oi, praia! Tchau, mar!|Olá, praia! Tchau, mar!", es = "¡Hola, playa! ¡Adiós, mar!" },
   { id = "u01-l17", who = "lia", uses = ["shell", "and", "crab"], point = "be-name", en = "A shell and a crab.", pt = "Uma concha e um caranguejo.", br = "Uma concha e um caranguejo.", es = "Una concha y un cangrejo." },
   { id = "u01-l18", who = "nuno", uses = ["who", "to-be", "friend"], point = "be-name", en = "Who is it? It is a friend.|Who is it? It's a friend.", pt = "Quem é? É um amigo.|Quem é? É uma amiga.", br = "Quem é? É um amigo.|Quem é? É uma amiga.", es = "¿Quién es? Es un amigo.|¿Quién es? Es una amiga." },
   { id = "u01-l19", who = "rosa", uses = ["i", "well", "and", "you"], point = "thanks", hint = "friend", en = "I'm fine, and you?|I am fine, and you?", pt = "Eu estou bem, e tu?|Estou bem, e tu?", br = "Eu estou bem, e você?|Estou bem, e você?", es = "Yo estoy bien, ¿y tú?|Estoy bien, ¿y tú?" },
-  { id = "u01-l20", who = "bruno", uses = ["good-morning", "sorry"], point = "greet-times", en = "Sorry, good morning!", pt = "Desculpe, bom dia!|Desculpa, bom dia!", br = "Desculpe, bom dia!|Desculpa, bom dia!", es = "¡Perdón, buenos días!" },
+  { id = "u01-l20", who = "bruno", uses = ["good-morning", "sorry"], point = "greet-times", en = "Sorry, good morning!", pt = "Desculpe, bom dia!|Desculpa, bom dia!", br = "Desculpe, bom dia!|Desculpa, bom dia!", es = "¡Perdón, buenos días!|¡Lo siento, buenos días!" },
 ]
 
 orders = []
 
 notices = [
-  { id = "u01-n1", text = { en = "Welcome to the beach! Good morning!", pt = "Bem-vindo à praia! Bom dia!", br = "Bem-vindo à praia! Bom dia!", es = "¡Bienvenido a la playa! ¡Buenos días!" }, ask = { en = "Where does the sign stand?", pt = "Onde está a placa?", br = "Onde está a placa?", es = "¿Dónde está el cartel?" }, right = { en = "At the beach", pt = "Na praia", br = "Na praia", es = "En la playa" }, wrong = [{ en = "On a boat", pt = "Num barco", br = "Em um barco", es = "En un barco" }, { en = "In a shell", pt = "Numa concha", br = "Em uma concha", es = "En una concha" }] },
+  { id = "u01-n1", text = { en = "Welcome to the beach! Good morning!", pt = "Bem-vindos à praia! Bom dia!", br = "Bem-vindos à praia! Bom dia!", es = "¡Bienvenidos a la playa! ¡Buenos días!" }, ask = { en = "Where does the sign stand?", pt = "Onde está a placa?", br = "Onde está a placa?", es = "¿Dónde está el cartel?" }, right = { en = "At the beach", pt = "Na praia", br = "Na praia", es = "En la playa" }, wrong = [{ en = "On a boat", pt = "Num barco", br = "Em um barco", es = "En un barco" }, { en = "In a shell", pt = "Numa concha", br = "Em uma concha", es = "En una concha" }] },
   { id = "u01-n2", heard = true, text = { en = "Good afternoon! My name is Nuno. Welcome!", pt = "Boa tarde! O meu nome é Nuno. Bem-vindos!", br = "Boa tarde! Meu nome é Nuno. Bem-vindos!", es = "¡Buenas tardes! Mi nombre es Nuno. ¡Bienvenidos!" }, ask = { en = "Who is speaking?", pt = "Quem está a falar?", br = "Quem está falando?", es = "¿Quién habla?" }, right = { en = "Nuno", pt = "O Nuno", br = "O Nuno", es = "Nuno" }, wrong = [{ en = "Marta", pt = "A Marta", br = "A Marta", es = "Marta" }, { en = "Lia", pt = "A Lia", br = "A Lia", es = "Lia" }] },
 ]
 
@@ -73,10 +73,10 @@ notices = [
 title = { en = "A girl with a bucket", pt = "Uma menina com um balde", br = "Uma menina com um balde", es = "Una niña con un cubo" }
 steps = [
   { id = "a", who = "lia", en = "Hello! Are you a crab?", pt = "Olá! És um caranguejo?", br = "Oi! Você é um caranguejo?", es = "¡Hola! ¿Eres un cangrejo?", choices = [
-    { go = "b", en = "No! I'm a friend.", pt = "Não! Sou um amigo.|Não! Sou uma amiga.", br = "Não! Sou um amigo.|Não! Sou uma amiga.", es = "¡No! Soy un amigo.|¡No! Soy una amiga." },
+    { go = "b", en = "No! I'm a person.", pt = "Não! Sou uma pessoa.", br = "Não! Eu sou uma pessoa.", es = "¡No! Soy una persona." },
     { go = "c", en = "Yes, I'm a crab.", pt = "Sim, sou um caranguejo.", br = "Sim, sou um caranguejo.", es = "Sí, soy un cangrejo." },
   ] },
-  { id = "b", who = "lia", en = "A friend! What is your name?", pt = "Um amigo! Como te chamas?", br = "Um amigo! Qual é o seu nome?", es = "¡Un amigo! ¿Cómo te llamas?", choices = [
+  { id = "b", who = "lia", en = "A person! What is your name?", pt = "Uma pessoa! Como te chamas?", br = "Uma pessoa! Qual é o seu nome?", es = "¡Una persona! ¿Cómo te llamas?", choices = [
     { go = "d", en = "Nice to meet you. And you, who are you?", pt = "Muito prazer. E tu, quem és?", br = "Muito prazer. E você, quem é?", es = "Mucho gusto. Y tú, ¿quién eres?" },
     { go = "e", en = "Goodbye!", pt = "Adeus!", br = "Tchau!", es = "¡Adiós!" },
   ] },
@@ -84,7 +84,7 @@ steps = [
     { go = "d", en = "Sorry! Who are you?", pt = "Desculpa! Quem és tu?", br = "Desculpa! Quem é você?", es = "¡Perdón! ¿Quién eres?" },
     { go = "f", en = "Your name is Crab.", pt = "O teu nome é Caranguejo.", br = "O seu nome é Caranguejo.", es = "Tu nombre es Cangrejo." },
   ] },
-  { id = "d", who = "lia", en = "I'm Lia! Welcome, my friend!", pt = "Eu sou a Lia! Bem-vindo, meu amigo!", br = "Eu sou a Lia! Bem-vindo, meu amigo!", es = "¡Yo soy Lia! ¡Bienvenido, amigo!", ending = "great" },
+  { id = "d", who = "lia", en = "I'm Lia! It's good to see you!", pt = "Eu sou a Lia! Que bom ver-te!", br = "Eu sou a Lia! Que bom te ver!", es = "¡Yo soy Lia! ¡Qué bien verte!", ending = "great" },
   { id = "e", who = "lia", en = "Goodbye? No! Hello!", pt = "Adeus? Não! Olá!", br = "Tchau? Não! Oi!", es = "¿Adiós? ¡No! ¡Hola!", choices = [
     { go = "d", en = "Hello! How are you?", pt = "Olá! Como estás?", br = "Oi! Como você está?", es = "¡Hola! ¿Cómo estás?" },
     { go = "g", en = "Good night!", pt = "Boa noite!", br = "Boa noite!", es = "¡Buenas noches!" },
@@ -96,7 +96,7 @@ steps = [
 [letter]
 title = { en = "A note in the sand", pt = "Um recado na areia", br = "Um recado na areia", es = "Una nota en la arena" }
 lines = [
-  { en = "[Hello], Lia!", pt = "[Olá], Lia!", br = "[Oi], Lia!", es = "¡[Hola], Lia!" },
+  { en = "[Hello|Hi], Lia!", pt = "[Olá], Lia!", br = "[Oi], Lia!", es = "¡[Hola], Lia!" },
   { en = "I'm fine, [thank you].", pt = "Estou bem, [obrigado|obrigada].", br = "Estou bem, [obrigado|obrigada].", es = "Estoy bien, [gracias]." },
   { en = "It is my [boat].", pt = "É o meu [barco].", br = "É o meu [barco].", es = "Es mi [barco]." },
   { en = "[See you later]!", pt = "[Até logo]!", br = "[Até logo|Até mais]!", es = "¡[Hasta luego]!" },
