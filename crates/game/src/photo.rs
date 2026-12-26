@@ -1,0 +1,430 @@
+// SPDX-License-Identifier: Apache-2.0
+//! How a talk ended, as a picture to keep. In a lovely one the player stands beside their new friend, when it went
+//! fine somebody waves, and where something went oddly wrong the crab gets into the picture.
+
+use crate::{
+    args::Args,
+    book::Book,
+    camera::{Gaze, Shot},
+    frame::{Exercise, GoOn, Only, Running, Scene, Step, big_button, hop, tr},
+    insets::Insets,
+    paint::{ALL, Colour},
+    person::{Cast, Mood, Person, tall},
+    stage::{Here, Nipper},
+    things::Toys,
+    ui::{Fonts, INK, PAPER, QUIET, SEA, SUN, CORAL, Tap, label},
+    voice::Effect,
+};
+use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
+use falatide_core::{
+    content::{Ending, Who},
+    play::{Moment, endings},
+};
+
+/// The last line has been said.
+#[derive(Event, Clone, Copy, Debug)]
+pub struct TakePicture(pub Ending);
+
+#[derive(Resource)]
+struct Photo {
+    ending: Ending,
+    t: f32,
+    /// Seconds after which it was taken.
+    taken: Option<f32>,
+    posed: bool,
+}
+
+/// White for a moment, as the picture is taken.
+#[derive(Component)]
+struct Flash(f32);
+
+/// The picture lands on the screen.
+#[derive(Component)]
+struct Lands(f32);
+
+/// Gets into the picture from below.
+#[derive(Component)]
+struct Peeps {
+    home: Vec3,
+    t: f32,
+}
+
+/// The paper around the picture and its window, in units of the interface, on an upright and on a wide screen.
+const WINDOW: [Vec2; 2] = [Vec2::new(322.0, 330.0), Vec2::new(520.0, 380.0)];
+const EDGE: f32 = 12.0;
+/// From the free top of the screen to the paper.
+const TOP: [f32; 2] = [62.0, 50.0];
+
+pub struct PhotoPlugin;
+
+impl Plugin for PhotoPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_observer(begin)
+            .add_systems(Update, (take, go_on).chain().run_if(resource_exists::<Photo>))
+            .add_systems(Update, (flash, lands, peeps))
+            .add_systems(OnExit(Exercise::Talk), |mut commands: Commands, crabs: Query<Entity, With<Nipper>>| {
+                commands.remove_resource::<Photo>();
+                crabs.iter().for_each(|e| _ = commands.entity(e).insert(Visibility::Inherited));
+            });
+    }
+}
+
+/// The window of the picture on the screen, from -1 to 1.
+fn window(screen: Vec2, top: f32) -> Rect {
+    let wide = usize::from(screen.x > screen.y * 1.2);
+    let size = WINDOW[wide];
+    let from = Vec2::new((screen.x - size.x) / 2.0, top + TOP[wide] + EDGE);
+    let at = |p: Vec2| Vec2::new(p.x / screen.x * 2.0 - 1.0, 1.0 - p.y / screen.y * 2.0);
+    Rect::from_corners(at(from), at(from + size))
+}
+
+/// Everybody in the window: two side by side, or one with their hands.
+fn compose(here: &Here, people: &[(bool, Who)], window: Rect, crab: bool, shape: f32) -> Shot {
+    let mut part = window.inflate(-0.03);
+    if crab {
+        // She needs a corner.
+        part.max.x -= window.width() * 0.24;
+    }
+    let (aside, low) = if people.len() > 1 { (0.34, 0.42) } else { (0.40, 0.42) };
+    let all = people.iter().flat_map(|(second, who)| {
+        let at = here.spot(*second);
+        let side = at.rotation * Vec3::X * aside;
+        let feet = at.translation;
+        [feet + side + Vec3::Y * tall(*who) * 0.8, feet - side + Vec3::Y * tall(*who) * 0.8]
+            .into_iter()
+            .chain([feet + Vec3::Y * (tall(*who) + 0.10), feet + Vec3::Y * tall(*who) * low])
+    });
+    here.shot("talk")[usize::from(shape > 1.2)].fit_in(&all.collect::<Vec<_>>(), shape, part)
+}
+
+fn screen(w: &Window, ui: &UiScale, insets: &Insets) -> (Vec2, f32) {
+    (w.size() / ui.0, insets.top / w.scale_factor() / ui.0)
+}
+
+fn in_picture(ending: Ending, running: &Running) -> Vec<(bool, Who)> {
+    let roles = running.roles;
+    let mut all = roles.all();
+    if ending == Ending::Great && roles.second.is_none() {
+        all.push((true, Who::You));
+    }
+    all
+}
+
+fn begin(
+    on: On<TakePicture>,
+    mut commands: Commands,
+    running: Res<Running>,
+    here: Res<Here>,
+    (ui, insets): (Res<UiScale>, Res<Insets>),
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut cast: ResMut<Cast>,
+    mut colour: ResMut<Colour>,
+    mut gaze: ResMut<Gaze>,
+    crabs: Query<Entity, With<Nipper>>,
+    mut effects: MessageWriter<Effect>,
+) {
+    let Ok(w) = windows.single() else { return };
+    let ending = on.0;
+    let all = in_picture(ending, &running);
+    cast.ask(running.roles.first, all.iter().find(|p| p.0).map(|p| p.1));
+    let (screen, top) = screen(w, &ui, &insets);
+    gaze.want = [compose(&here, &all, window(screen, top), ending == Ending::Odd, running.shape); 2];
+    colour.want = ALL;
+    (colour.lamps_want, colour.dusk_want) = match ending {
+        Ending::Great => (1.0, 0.62),
+        Ending::Fine => (0.8, 0.40),
+        Ending::Odd => (0.0, 0.0),
+    };
+    effects.write(Effect::Bloom);
+    if ending == Ending::Odd {
+        // There is only one of her.
+        crabs.iter().for_each(|e| _ = commands.entity(e).insert(Visibility::Hidden));
+    }
+    commands.insert_resource(Photo { ending, t: 0.0, taken: None, posed: false });
+}
+
+/// Waits until everybody is there and stands well.
+fn take(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut photo: ResMut<Photo>,
+    running: Res<Running>,
+    toys: Toys,
+    book: Res<Book>,
+    fonts: Res<Fonts>,
+    gaze: Res<Gaze>,
+    (ui, insets): (Res<UiScale>, Res<Insets>),
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut people: Query<&mut Person>,
+    mut lines: Query<&mut crate::ui::Moves, With<crate::talk::Spoken>>,
+    mut effects: MessageWriter<Effect>,
+) {
+    let p = &mut *photo;
+    let before = p.t;
+    p.t += time.delta_secs();
+    let wanted = in_picture(p.ending, &running);
+    if let Some(taken) = p.taken {
+        // The picture is alive.
+        let since = |t: f32| ((t - taken) / 3.4) as i32;
+        if since(p.t) != since(before) {
+            let again = match p.ending {
+                Ending::Great => ["laugh", "nod"],
+                Ending::Fine => ["wave", "nod"],
+                Ending::Odd => ["shake-head", "laugh"],
+            }[since(p.t) as usize % 2];
+            people.iter_mut().for_each(|mut p| p.act = Some(again));
+        }
+        return;
+    }
+    let there = wanted.iter().all(|(s, who)| people.iter().any(|p| p.who == *who && p.second == *s && p.is_there()));
+    if !p.posed && (there && p.t > 1.0 || p.t > 3.0) {
+        (p.posed, p.t) = (true, 3.0);
+        for mut q in &mut people {
+            let (act, mood) = match p.ending {
+                Ending::Great => ("cheer", Mood::Glad),
+                Ending::Fine => ("wave", Mood::Glad),
+                Ending::Odd => ("think", Mood::Wow),
+            };
+            (q.act, q.mood, q.look, q.speaks) = (Some(act), mood, None, false);
+        }
+    }
+    // Hands are up by then.
+    if !p.posed || p.t < 3.75 {
+        return;
+    }
+    p.taken = Some(p.t);
+    let Ok(w) = windows.single() else { return };
+    let (screen, top) = screen(w, &ui, &insets);
+    effects.write(Effect::Pop);
+    effects.write(Effect::Right(4));
+    for mut m in &mut lines {
+        (m.leaving, m.t) = (true, 0.9);
+    }
+    commands.spawn((
+        Only(Scene::Round),
+        Flash(0.0),
+        BackgroundColor(PAPER),
+        GlobalZIndex(8),
+        Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
+        Pickable::IGNORE,
+    ));
+    paper(&mut commands, &fonts, &book, &running, p.ending, screen, top);
+    if p.ending == Ending::Odd {
+        let shot = gaze.want[0];
+        let win = window(screen, top);
+        // Close to the lens, in the free corner.
+        let spot = Vec2::new(win.min.x + win.width() * 0.76, win.min.y + win.height() * 0.10);
+        let home = shot.place(spot, 1.25, running.shape);
+        let at = Transform::from_translation(home - Vec3::Y * 0.5)
+            .with_rotation(Quat::from_rotation_y(shot.yaw - 0.25))
+            .with_scale(Vec3::splat(0.34));
+        toys.piece(&mut commands, "crab", at).insert((Only(Scene::Round), Peeps { home, t: 0.0 }));
+    }
+}
+
+/// The paper around the picture with the last line on it, and which endings of this talk have been seen.
+fn paper(
+    commands: &mut Commands,
+    fonts: &Fonts,
+    book: &Book,
+    running: &Running,
+    ending: Ending,
+    screen: Vec2,
+    top: f32,
+) {
+    let Some(play) = &running.play else { return };
+    let (Moment::Talk(ask), Some((unit, talk))) = (play.now(), play.round().talk) else { return };
+    let wide = usize::from(screen.x > screen.y * 1.2);
+    let size = WINDOW[wide];
+    let text = ask.step.text();
+    let line = text.get(book.to());
+    let (key, colour, ink) = match ending {
+        Ending::Great => ("ending.great", SUN, INK),
+        Ending::Fine => ("ending.fine", SEA, PAPER),
+        Ending::Odd => ("ending.odd", CORAL, PAPER),
+    };
+    let all = book.save.journey().map_or(vec![], |j| endings(unit, talk, j));
+    let seen = all.iter().filter(|e| e.2).count();
+    let whole = Node {
+        position_type: PositionType::Absolute,
+        width: percent(100),
+        height: percent(100),
+        padding: UiRect::top(px(top + TOP[wide])),
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        ..default()
+    };
+    commands.spawn((Only(Scene::Round), whole, GlobalZIndex(5), Pickable::IGNORE)).with_children(|p| {
+        p.spawn((
+            Lands(0.0),
+            UiTransform::default(),
+            BorderColor::all(PAPER),
+            // All around it is dark.
+            Outline { width: px(1600), offset: px(0), color: INK.with_alpha(0.72) },
+            Node {
+                width: px(size.x + 2.0 * EDGE),
+                flex_direction: FlexDirection::Column,
+                border: UiRect::all(px(EDGE)),
+                border_radius: BorderRadius::all(px(20)),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|p| {
+            p.spawn((Node { height: px(size.y), ..default() }, Pickable::IGNORE));
+            p.spawn((
+                BackgroundColor(PAPER),
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    padding: UiRect::new(px(8), px(8), px(12), px(6)),
+                    row_gap: px(4),
+                    // No gap between the paper and its edge.
+                    margin: UiRect::new(px(-1), px(-1), px(0), px(-1)),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|p| {
+                let size = if line.chars().count() > 64 { 18.0 } else { 21.0 };
+                p.spawn((label(line, &fonts.bold, size, INK), TextLayout::justify(Justify::Center)));
+                p.spawn((
+                    label(text.get(book.from()), &fonts.text, 15.0, QUIET),
+                    TextLayout::justify(Justify::Center),
+                ));
+            });
+            p.spawn((
+                BackgroundColor(colour),
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(-31),
+                    align_self: AlignSelf::Center,
+                    padding: UiRect::axes(px(20), px(8)),
+                    border_radius: BorderRadius::all(px(22)),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_child(label(tr(book, key), &fonts.bold, 21.0, ink));
+        });
+        // The endings of this talk, and those that nobody has seen yet.
+        let row = Node { margin: UiRect::top(px(18)), column_gap: px(10), align_items: AlignItems::Center, ..default() };
+        p.spawn((row, crate::ui::Moves::up(0.8), crate::ui::unseen(), Pickable::IGNORE)).with_children(|p| {
+            for (id, kind, seen) in &all {
+                let now = *id == ask.step.id;
+                let colour = match kind {
+                    Ending::Great => SUN,
+                    Ending::Fine => SEA,
+                    Ending::Odd => CORAL,
+                };
+                let big = if now { 24.0 } else { 16.0 };
+                p.spawn((
+                    BackgroundColor(if *seen { colour } else { Color::NONE }),
+                    BorderColor::all(PAPER.with_alpha(if *seen { 1.0 } else { 0.55 })),
+                    Node {
+                        width: px(big),
+                        height: px(big),
+                        border: UiRect::all(px(if *seen && !now { 0.0 } else { 2.5 })),
+                        border_radius: BorderRadius::all(px(big / 2.0)),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ));
+            }
+        });
+        let more = tr(book, "ending.more").replace("{n}", &all.len().to_string()).replace("{seen}", &seen.to_string());
+        p.spawn((
+            Node { margin: UiRect::top(px(9)), max_width: px(330), ..default() },
+            crate::ui::Moves::up(0.9),
+            crate::ui::unseen(),
+            Pickable::IGNORE,
+        ))
+        .with_child((label(more, &fonts.bold, 15.0, PAPER), TextLayout::justify(Justify::Center)));
+    });
+    let below = Node {
+        width: percent(100),
+        height: percent(100),
+        align_items: AlignItems::End,
+        justify_content: JustifyContent::Center,
+        ..default()
+    };
+    commands.spawn((Only(Scene::Round), crate::ui::Free, below, GlobalZIndex(6), Pickable::IGNORE)).with_children(|p| {
+        p.spawn((Node { margin: UiRect::bottom(px(26)), ..default() }, Pickable::IGNORE))
+            .with_children(|p| big_button(p, fonts, tr(book, "go-on"), 1.3));
+    });
+}
+
+/// On to the end of the round.
+fn go_on(
+    args: Res<Args>,
+    photo: Res<Photo>,
+    mut running: ResMut<Running>,
+    keys: Res<ButtonInput<KeyCode>>,
+    pressed: Query<&Tap, With<GoOn>>,
+) {
+    let Some(taken) = photo.taken else { return };
+    let since = photo.t - taken;
+    let yes = pressed.iter().any(|t| t.hit) || since > 1.0 && keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]);
+    if running.step != Step::Told && (yes || args.auto && since > 6.0) {
+        running.play.as_mut().map(|p| p.next(since));
+        (running.step, running.t, running.stays) = (Step::Told, 0.0, 0.0);
+    }
+}
+
+fn flash(mut commands: Commands, time: Res<Time>, mut all: Query<(Entity, &mut Flash, &mut BackgroundColor)>) {
+    for (e, mut f, mut colour) in &mut all {
+        f.0 += time.delta_secs() * 2.2;
+        colour.0 = PAPER.with_alpha((1.0 - f.0).max(0.0).powi(2));
+        if f.0 >= 1.0 {
+            commands.entity(e).despawn();
+        }
+    }
+}
+
+fn lands(time: Res<Time>, mut all: Query<(&mut Lands, &mut UiTransform)>) {
+    for (mut l, mut shape) in &mut all {
+        if l.0 >= 1.0 {
+            continue;
+        }
+        l.0 = (l.0 + time.delta_secs() * 1.9).min(1.0);
+        let k = 1.0 - crate::stage::spring(l.0);
+        shape.scale = Vec2::splat(1.0 + 0.16 * k);
+        shape.rotation = Rot2::radians(-0.09 * k);
+    }
+}
+
+/// Up she comes, and hops for joy.
+fn peeps(time: Res<Time>, mut all: Query<(&mut Peeps, &mut Transform)>) {
+    for (mut p, mut place) in &mut all {
+        p.t += time.delta_secs();
+        let up = crate::stage::spring((p.t * 1.5).min(1.0));
+        let hops = if p.t > 1.0 { hop((p.t * 1.1).fract() * 2.2) * 0.022 } else { 0.0 };
+        place.translation = p.home + Vec3::Y * (hops - 0.32 * (1.0 - up));
+        place.rotation *= Quat::from_rotation_z((p.t * 5.0).cos() * 0.10 * time.delta_secs());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn everybody_is_in_the_window() {
+        let here = Here::at("harbour");
+        for screen in [Vec2::new(390.0, 845.0), Vec2::new(390.0, 888.0), Vec2::new(1312.0, 820.0)] {
+            let shape = screen.x / screen.y;
+            let win = window(screen, 30.0);
+            assert!(win.min.x > -1.0 && win.max.y < 1.0 && win.height() > 0.5, "{win:?}");
+            for people in [vec![(false, Who::Lia), (true, Who::You)], vec![(false, Who::Marta)]] {
+                let shot = compose(&here, &people, win, false, shape);
+                for (second, who) in people {
+                    let at = here.spot(second).translation;
+                    for y in [0.45, 0.8, 1.0] {
+                        let seen = shot.sees(at + Vec3::Y * tall(who) * y, shape).unwrap();
+                        assert!(win.contains(seen), "{who:?} {y}: {seen} {win:?}");
+                    }
+                }
+            }
+        }
+    }
+}

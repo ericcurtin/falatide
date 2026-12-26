@@ -53,6 +53,8 @@ pub struct Person {
     /// A clip to play once, then back to resting.
     pub act: Option<&'static str>,
     pub speaks: bool,
+    /// Goes where the scene leads them, and back home when it lets go.
+    pub led: Option<Transform>,
     walk: Option<Walk>,
     gltf: Handle<Gltf>,
     faces: Vec<Entity>,
@@ -77,6 +79,11 @@ const ASIDE: f32 = 1.25;
 const STEPS: f32 = 0.95;
 
 impl Person {
+    /// Has come to the spot and stands there.
+    pub fn is_there(&self) -> bool {
+        self.walk.is_none() && self.player.is_some()
+    }
+
     fn new(who: Who, second: bool, gltf: Handle<Gltf>, walks: bool) -> Self {
         Person {
             who,
@@ -85,6 +92,7 @@ impl Person {
             look: None,
             act: None,
             speaks: false,
+            led: None,
             walk: walks.then_some(Walk { t: 0.0, away: false, from: None }),
             gltf,
             faces: vec![],
@@ -248,6 +256,10 @@ fn walk(
 ) {
     let dt = time.delta_secs();
     for (e, mut p, mut place) in &mut people {
+        if let Some(at) = p.led {
+            *place = at;
+            continue;
+        }
         let home = here.stand(p.second, p.who);
         // Each comes from their own side, away from the other one.
         let side = (home.translation.x - here.spot(!p.second).translation.x).signum();
@@ -339,6 +351,7 @@ fn act(
         p.left -= time.delta_secs();
         let resting = match p.walk {
             Some(_) => "walk",
+            None if p.led.is_some() => "walk",
             None if p.speaks && speech.busy() => "talk",
             None => "idle",
         };

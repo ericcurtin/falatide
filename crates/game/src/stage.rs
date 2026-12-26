@@ -104,13 +104,15 @@ pub struct Here {
     pub shown: &'static str,
     /// People stand behind the table, where they see what is done there. In a talk they stand beside it.
     pub behind: bool,
+    /// Somebody who talks to the player. Behind a high counter they stand on something, or only a hat is seen.
+    pub alone: Option<Who>,
     marks: HashMap<String, Transform>,
     shots: HashMap<String, [Shot; 2]>,
 }
 
 impl Here {
     pub fn at(place: &'static str) -> Self {
-        let mut here = Here { place, shown: place, behind: true, marks: HashMap::new(), shots: HashMap::new() };
+        let mut here = Here { place, shown: place, behind: true, alone: None, marks: HashMap::new(), shots: HashMap::new() };
         if place == "harbour" {
             here.harbour();
         }
@@ -244,7 +246,14 @@ impl Here {
                 return Transform::from_translation(place);
             }
         }
-        own.with_rotation(own.rotation * Quat::from_rotation_y(PI)).with_scale(Vec3::ONE)
+        let mut own = own.with_rotation(own.rotation * Quat::from_rotation_y(PI)).with_scale(Vec3::ONE);
+        if let (false, false, Some(who)) = (second, self.behind, self.alone) {
+            let counter = self.tray();
+            let ahead = counter.z > own.translation.z + 0.3 && (counter.x - own.translation.x).abs() < 0.6;
+            let least = if ahead { counter.y + 0.10 - tall(who) * 0.5 } else { f32::MIN };
+            own.translation.y = own.translation.y.max(least);
+        }
+        own
     }
 
     /// Places on the table, from 0. There are eight.
@@ -319,6 +328,8 @@ pub struct Trip {
     stand_in: bool,
     /// Where people stand there, see [`Here::behind`].
     pub behind: bool,
+    /// Only this person is there, and not the ones who are at home.
+    pub alone: Option<Who>,
     /// Shaders as they were in the picture before, and seconds spent waiting for them.
     shaders: usize,
     waited: f32,
@@ -352,6 +363,7 @@ impl Trip {
             covered: false,
             stand_in: false,
             behind: true,
+            alone: None,
             shaders: 0,
             waited: 0.0,
         }
@@ -510,9 +522,10 @@ fn travel(
             }
             if new {
                 *here = Here::at(if trip.stand_in { "harbour" } else { trip.to });
-                (here.place, here.behind) = (trip.to, trip.behind);
+                (here.place, here.behind, here.alone) = (trip.to, trip.behind, trip.alone);
                 build(&mut commands, &mut here, &models, &paints, &gltfs, &nodes, &meshes);
                 cast.stand(&server, trip.to);
+                trip.alone.into_iter().for_each(|who| cast.ask(who, None));
                 (trip.leg, trip.t) = (Leg::Settle, 0.0);
             } else {
                 trip.leg = Leg::Stay;

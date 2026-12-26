@@ -119,11 +119,14 @@ fn festival(
                         Some(n) => format!("{n} %"),
                         None => format!("{known} / {}", firsts.len()),
                     };
-                    p.spawn(label(score, &fonts.bold, 34.0, if end.passed { SEA } else { CORAL }));
+                    // A talk has no tasks to count.
+                    if end.percent.is_some() || !firsts.is_empty() {
+                        p.spawn(label(score, &fonts.bold, 34.0, if end.passed { SEA } else { CORAL }));
+                    }
                     if let Some(text) = result(&book, end) {
                         p.spawn((label(text, &fonts.text, 17.0, INK), TextLayout::justify(Justify::Center)));
                     }
-                    p.spawn(label(told(&book, end), &fonts.bold, 18.0, INK));
+                    p.spawn((label(told(&book, end), &fonts.bold, 18.0, INK), TextLayout::justify(Justify::Center)));
                 }
                 if download::missed(&book) {
                     download::row(p);

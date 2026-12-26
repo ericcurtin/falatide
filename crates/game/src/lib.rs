@@ -9,26 +9,34 @@ mod boards;
 mod book;
 mod camera;
 mod catch;
+mod causeway;
 mod clock;
 mod counter;
 mod curtain;
 mod download;
+mod echo;
 mod faults;
 mod festival;
 mod frame;
 mod insets;
+mod keyboard;
 mod labels;
 mod leave;
+mod letter;
 mod lookout;
+mod manner;
 mod music;
 mod odd;
 mod paint;
 mod passes;
 mod person;
+mod photo;
+mod shows;
 mod small;
 mod stage;
 mod table;
 mod take;
+mod talk;
 mod things;
 mod threads;
 mod touch;
@@ -161,6 +169,12 @@ pub fn run() -> AppExit {
             counter::CounterPlugin,
             odd::OddPlugin,
             faults::FaultsPlugin,
+            talk::TalkPlugin,
+            photo::PhotoPlugin,
+            causeway::CausewayPlugin,
+            letter::LetterPlugin,
+            echo::EchoPlugin,
+            keyboard::KeyboardPlugin,
         ));
     passes::few(&mut app);
     if camera::PHONE {

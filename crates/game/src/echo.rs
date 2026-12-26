@@ -1,0 +1,360 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Somebody says a line, the shell horn goes up, and the player says it too. Then it is heard once more, and
+//! the player judges. Nothing is recorded, and nothing counts against anybody.
+
+use crate::{
+    args::Args,
+    book::Book,
+    camera::Gaze,
+    frame::{Asked, Came, Exercise, Give, OfTask, Running, Step, paper_button, tr},
+    person::{Mood, Person},
+    stage::Here,
+    talk::{self, Spoken},
+    things::{Bounce, Flies, Toys},
+    ui::{self, Fonts, Free, INK, Moves, PAPER, SEA, SUN, Tap, label, paper},
+    voice::{Effect, Say, Speech, heard},
+};
+use bevy::prelude::*;
+use falatide_core::{
+    content::{Line, Who},
+    play::{Answer, Said},
+    round::Task,
+};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Beat {
+    #[default]
+    Rest,
+    /// They say it.
+    Hear,
+    /// The player says it into the horn.
+    You,
+    /// It is heard once more.
+    Again,
+    Judge,
+}
+
+#[derive(Resource, Default)]
+struct Echo {
+    beat: Beat,
+    t: f32,
+    /// How long the line is when it is said.
+    long: f32,
+    heard: bool,
+    said: bool,
+}
+
+/// The shell that is held to the mouth.
+#[derive(Component)]
+struct Horn(Transform);
+
+/// What is asked of the player right now: to say it, and then to judge.
+#[derive(Component)]
+struct Panel;
+
+/// A ring that goes out from the horn while the player speaks.
+#[derive(Component)]
+struct Ring(f32);
+
+#[derive(Component, Clone, Copy)]
+struct Verdict(Said);
+
+/// Ends the player's turn before its time is up.
+#[derive(Component)]
+struct Ready;
+
+pub struct EchoPlugin;
+
+impl Plugin for EchoPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Echo>()
+            .add_observer(asked)
+            .add_observer(came)
+            .add_systems(Update, ((by_itself, judge, beat).chain(), horn, rings).run_if(in_state(Exercise::Echo)))
+            .add_systems(OnExit(Exercise::Echo), |mut echo: ResMut<Echo>| *echo = Echo::default());
+    }
+}
+
+fn line(running: &Running) -> Option<&'static Line> {
+    match running.task()? {
+        Task::Say { line } => Some(line),
+        _ => None,
+    }
+}
+
+/// Seconds to read or say a text.
+fn takes(text: &str) -> f32 {
+    0.7 + text.chars().count() as f32 * 0.055
+}
+
+fn asked(
+    on: On<Asked>,
+    mut commands: Commands,
+    mut echo: ResMut<Echo>,
+    mut running: ResMut<Running>,
+    here: Res<Here>,
+    book: Res<Book>,
+    toys: Toys,
+    mut gaze: ResMut<Gaze>,
+) {
+    let (Exercise::Echo, Some(line)) = (on.0, line(&running)) else { return };
+    let text = line.text().get(book.to()).to_string();
+    *echo = Echo { beat: Beat::Hear, long: takes(&text), ..default() };
+    // The line is said here, and the turn of the player comes after more than that.
+    (running.comes, running.own_ask) = (f32::MAX, true);
+    let shot = talk::view(&here, running.roles, running.shape, 1.0);
+    gaze.want = [shot; 2];
+    // The horn lies in front, and goes up when it is the player's turn.
+    let wide = running.shape > 1.2;
+    let spot = if wide { Vec2::new(0.42, -0.12) } else { Vec2::new(0.0, -0.20) };
+    let to = Transform::from_translation(shot.place(spot, shot.away * 0.62, running.shape))
+        .with_rotation(Quat::from_rotation_y(shot.yaw - 0.9))
+        .with_scale(Vec3::splat(1.0));
+    let from = to.with_translation(to.translation - Vec3::Y * 1.2).with_scale(Vec3::splat(0.2));
+    toys.piece(&mut commands, "shell-horn", from)
+        .insert((OfTask, Horn(to), Flies { wait: 30.0, ..Flies::new(from, to) }));
+}
+
+fn beat(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut echo: ResMut<Echo>,
+    mut running: ResMut<Running>,
+    (book, fonts, speech): (Res<Book>, Res<Fonts>, Res<Speech>),
+    mut horns: Query<&mut Flies, With<Horn>>,
+    mut people: Query<&mut Person>,
+    panels: Query<Entity, With<Panel>>,
+    ready: Query<&Tap, With<Ready>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut say: MessageWriter<Say>,
+) {
+    let Some(own) = line(&running) else { return };
+    let e = &mut *echo;
+    e.t += time.delta_secs();
+    e.heard |= speech.busy() && speech.since <= e.t;
+    let text = own.text();
+    let (words, meaning) = (text.get(book.to()), text.get(book.from()));
+    let clip = |slow| Say { lang: book.to(), id: own.id.clone(), slow };
+    let voiced = book.save.settings.voices && heard(book.to(), &own.id);
+    let over = match (voiced, e.heard) {
+        (true, true) => !speech.busy(),
+        (true, false) => e.t > takes(words) + 2.0,
+        _ => e.t > takes(words),
+    };
+    let next = |e: &mut Echo, beat| (e.beat, e.t, e.heard) = (beat, 0.0, false);
+    match e.beat {
+        Beat::Hear => {
+            const FIRST: f32 = 0.7;
+            if e.t >= FIRST && !e.said {
+                e.said = true;
+                let who = running.roles.voice;
+                let second = running.roles.taker().0;
+                talk::speak(&mut commands, &fonts, &book, who.unwrap_or(Who::You), second, words, meaning);
+                say.write(clip(book.save.settings.slow));
+                for mut p in &mut people {
+                    (p.speaks, p.mood, p.look) = (Some(p.who) == who, Mood::Glad, None);
+                }
+            }
+            if e.said && e.t > FIRST + 0.8 && over {
+                if e.heard {
+                    e.long = speech.length().max(1.0);
+                }
+                next(e, Beat::You);
+                horns.iter_mut().for_each(|mut h| (h.wait, h.t) = (0.0, 0.0));
+                people.iter_mut().for_each(|mut p| (p.speaks, p.act) = (false, Some("listen")));
+                yours(&mut commands, &fonts, &book);
+            }
+        }
+        // Nobody hurries: twice as long as it took them, and a breath.
+        Beat::You => {
+            let done = ready.iter().any(|t| t.hit) || keys.any_just_pressed([KeyCode::Space, KeyCode::Enter]);
+            if done && e.t > 0.4 || e.t > e.long * 2.0 + 2.0 {
+                next(e, Beat::Again);
+                panels.iter().for_each(|p| commands.entity(p).despawn());
+                say.write(clip(false));
+                let who = running.roles.voice;
+                people.iter_mut().for_each(|mut p| p.speaks = Some(p.who) == who);
+            }
+        }
+        Beat::Again if e.t > 0.5 && over => {
+            next(e, Beat::Judge);
+            running.comes = 0.0;
+            verdicts(&mut commands, &fonts, &book);
+        }
+        _ => {}
+    }
+}
+
+/// The place for everything that is asked, above the buttons of the round.
+fn panel(p: &mut Commands, wide: bool, inside: impl FnOnce(&mut ChildSpawnerCommands)) {
+    let whole = Node {
+        width: percent(100),
+        height: percent(100),
+        flex_direction: FlexDirection::Column,
+        align_items: if wide { AlignItems::End } else { AlignItems::Center },
+        justify_content: JustifyContent::End,
+        ..default()
+    };
+    let column = Node {
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        row_gap: px(12),
+        margin: UiRect::bottom(px(132)),
+        ..default()
+    };
+    p.spawn((OfTask, Panel, Free, whole, GlobalZIndex(3), Pickable::IGNORE)).with_children(|p| {
+        p.spawn((column, Pickable::IGNORE)).with_children(inside);
+    });
+}
+
+fn button(
+    p: &mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    text: &str,
+    what: impl Bundle,
+    (size, colour): (f32, Color),
+    wait: f32,
+) {
+    p.spawn((
+        what,
+        Tap::default(),
+        Moves::up(wait),
+        ui::unseen(),
+        paper_button(colour),
+        Node {
+            min_height: px(size * 3.0),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            padding: UiRect::axes(px(size * 1.15), px(6)),
+            border_radius: BorderRadius::all(px(size * 1.5)),
+            ..default()
+        },
+    ))
+    .with_child((
+        label(text, &fonts.bold, size, if colour == SEA { PAPER } else { INK }),
+        TextLayout::justify(Justify::Center),
+    ));
+}
+
+fn yours(commands: &mut Commands, fonts: &Fonts, book: &Book) {
+    panel(commands, false, |p| {
+        // Sound goes out from here.
+        p.spawn((Node { width: px(1), height: px(1), ..default() }, Pickable::IGNORE)).with_children(|p| {
+            for i in 0..3 {
+                p.spawn((
+                    Ring(i as f32 / 3.0),
+                    UiTransform::from_scale(Vec2::ZERO),
+                    BorderColor::all(PAPER),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: px(-90),
+                        top: px(-190),
+                        width: px(180),
+                        height: px(180),
+                        border: UiRect::all(px(4)),
+                        border_radius: BorderRadius::all(px(90)),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ));
+            }
+        });
+        button(p, fonts, tr(book, "say.now"), Ready, (21.0, SEA), 0.25);
+    });
+}
+
+fn verdicts(commands: &mut Commands, fonts: &Fonts, book: &Book) {
+    panel(commands, false, |p| {
+        let pill = Node {
+            padding: UiRect::axes(px(20), px(9)),
+            border_radius: BorderRadius::all(px(22)),
+            ..default()
+        };
+        p.spawn((Moves::up(0.0), ui::unseen(), paper(PAPER), pill))
+            .with_child(label(tr(book, "say.how"), &fonts.bold, 18.0, INK));
+        let row = Node { column_gap: px(11), align_items: AlignItems::Center, ..default() };
+        p.spawn((row, Pickable::IGNORE)).with_children(|p| {
+            button(p, fonts, tr(book, "say.close"), Verdict(Said::Close), (21.0, PAPER), 0.1);
+            button(p, fonts, tr(book, "say.good"), Verdict(Said::Good), (21.0, SUN), 0.2);
+        });
+        button(p, fonts, tr(book, "say.skip"), Verdict(Said::Skipped), (15.0, PAPER), 0.35);
+    });
+}
+
+fn judge(
+    mut commands: Commands,
+    echo: Res<Echo>,
+    running: Res<Running>,
+    keys: Res<ButtonInput<KeyCode>>,
+    pressed: Query<(&Verdict, &Tap)>,
+) {
+    if echo.beat != Beat::Judge || !running.is_open() {
+        return;
+    }
+    let by_key = [(KeyCode::Digit1, Said::Close), (KeyCode::Digit2, Said::Good), (KeyCode::Digit3, Said::Skipped)];
+    let by_key = by_key.iter().find(|k| keys.just_pressed(k.0)).map(|k| k.1);
+    if let Some(said) = pressed.iter().find(|p| p.1.hit).map(|p| p.0.0).or(by_key) {
+        commands.trigger(Give(Answer::Said(said)));
+    }
+}
+
+fn came(
+    on: On<Came>,
+    mut commands: Commands,
+    mut echo: ResMut<Echo>,
+    mut running: ResMut<Running>,
+    panels: Query<Entity, With<Panel>>,
+    mut lines: Query<&mut Moves, With<Spoken>>,
+    horns: Query<(Entity, &Horn, &Transform)>,
+    mut people: Query<&mut Person>,
+    mut effects: MessageWriter<Effect>,
+) {
+    let (Exercise::Echo, Answer::Said(said)) = (running.exercise, &on.answer) else { return };
+    echo.beat = Beat::Rest;
+    panels.iter().for_each(|p| commands.entity(p).despawn());
+    lines.iter_mut().for_each(|mut m| (m.leaving, m.t) = (true, 0.0));
+    let (act, mood) = match said {
+        Said::Good => ("cheer", Mood::Glad),
+        Said::Close => ("nod", Mood::Glad),
+        Said::Skipped => ("nod", Mood::Calm),
+    };
+    people.iter_mut().for_each(|mut p| (p.act, p.mood) = (Some(act), mood));
+    running.stays = if *said == Said::Skipped { 0.7 } else { 1.7 };
+    for (e, home, at) in &horns {
+        if *said == Said::Good {
+            effects.write(Effect::Bloom);
+            commands.entity(e).insert(Bounce::new(home.0.scale, -0.6));
+        }
+        if *said == Said::Skipped {
+            let to = at.with_translation(at.translation - Vec3::Y * 1.2);
+            commands.entity(e).insert(Flies { gone: true, high: 0.0, ..Flies::new(*at, to) });
+        }
+    }
+}
+
+/// The horn lives while somebody speaks into it.
+fn horn(time: Res<Time>, echo: Res<Echo>, mut all: Query<(&Horn, &mut Transform), (Without<Flies>, Without<Bounce>)>) {
+    let t = time.elapsed_secs();
+    for (h, mut place) in &mut all {
+        let strong = if echo.beat == Beat::You { 1.0 } else { 0.25 };
+        place.translation = h.0.translation + Vec3::Y * (t * 2.1).sin() * 0.012;
+        place.rotation = h.0.rotation * Quat::from_rotation_z((t * 7.0).sin() * 0.05 * strong - 0.12);
+        place.scale = h.0.scale * (1.0 + (t * 9.0).sin() * 0.025 * strong);
+    }
+}
+
+fn rings(time: Res<Time>, mut all: Query<(&mut Ring, &mut UiTransform, &mut BorderColor)>) {
+    for (mut r, mut shape, mut colour) in &mut all {
+        r.0 = (r.0 + time.delta_secs() * 0.55).fract();
+        shape.scale = Vec2::splat(0.35 + r.0 * 1.25);
+        *colour = BorderColor::all(PAPER.with_alpha((1.0 - r.0).powi(2) * 0.8));
+    }
+}
+
+fn by_itself(args: Res<Args>, echo: Res<Echo>, running: Res<Running>, mut commands: Commands) {
+    if args.auto && echo.beat == Beat::Judge && running.step == Step::Open && echo.t > 1.6 {
+        // Nobody sounds perfect every time.
+        let said = if running.errs() { Said::Close } else { Said::Good };
+        commands.trigger(Give(Answer::Said(said)));
+    }
+}

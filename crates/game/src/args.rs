@@ -22,6 +22,7 @@ Usage: falatide [options]
   --game NAME     Start with a round: catch, lookout, causeway, counter, odd, talk, echo, letter,
                   checkpoint, tide or exam.
   --unit uNN      Start with a round of this unit.
+  --end N         Head for this ending of a talk, from 1, when it plays by itself.
   --stage N       Start with this stage of a unit, 1 to 8.
   --pace          Print the slowest frames of every scene.
   --version       Print the version.
@@ -45,6 +46,7 @@ pub struct Args {
     pub game: Option<String>,
     pub unit: Option<String>,
     pub stage: Option<usize>,
+    pub end: Option<usize>,
     pub pace: bool,
     pub help: bool,
     pub version: bool,
@@ -102,6 +104,7 @@ impl Args {
                 "--place" => a.place = all.next(),
                 "--game" => a.game = all.next(),
                 "--unit" => a.unit = all.next(),
+                "--end" => a.end = all.next().and_then(|n| n.parse().ok()),
                 "--stage" => a.stage = all.next().and_then(|n| n.parse().ok()),
                 "--pace" => a.pace = true,
                 "--help" | "-h" => a.help = true,

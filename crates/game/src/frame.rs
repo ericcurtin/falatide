@@ -85,7 +85,6 @@ impl Exercise {
     pub fn is_made(self) -> bool {
         match self {
             Exercise::Catch => true,
-            Exercise::Causeway | Exercise::Talk | Exercise::Echo | Exercise::Letter => false,
             _ => crate::things::are_there(),
         }
     }
@@ -203,11 +202,18 @@ pub struct Running {
     pub met: Vec<&'static Word>,
     /// The game of the round before, which the rules ask for.
     pub last: Option<path::Game>,
+    /// A clip that can be heard again although no task plays it.
+    pub clip: Option<String>,
+    /// The scene has its own button for help, and says when it was pressed.
+    pub own_help: bool,
+    /// The scene says what is asked, and shows what became of it.
+    pub own_ask: bool,
+    pub asks_help: bool,
     said: bool,
     /// Whether the first task was asked for. A round in the same place has no curtain that would tell.
     began: bool,
     /// The share of colour at the start of the round.
-    life: f32,
+    pub life: f32,
 }
 
 impl Default for Running {
@@ -225,6 +231,10 @@ impl Default for Running {
             shape: 0.44,
             met: vec![],
             last: None,
+            clip: None,
+            own_help: false,
+            own_ask: false,
+            asks_help: false,
             said: false,
             began: false,
             life: 0.0,
@@ -256,6 +266,7 @@ impl Running {
     /// Takes what the rules ask for next. False when the round is over.
     fn open(&mut self, water: bool) -> bool {
         (self.t, self.said, self.question, self.exercise) = (0.0, false, None, Exercise::None);
+        (self.clip, self.own_help, self.own_ask) = (None, false, false);
         (self.comes, self.stays) = (1.2, 1.9);
         let Some(play) = &self.play else { return false };
         self.at = play.progress().0;
@@ -392,6 +403,13 @@ impl Roles {
         Roles { first: home, second, voice }
     }
 
+    /// In a talk the one who begins it stays, and others come to say their lines.
+    fn talk(play: &Play) -> Option<Self> {
+        let first = play.round().talk?.1.steps.first()?.who;
+        let who = if let Moment::Talk(ask) = play.now() { ask.step.who } else { first };
+        Some(Roles { first, second: Some(who).filter(|w| *w != first), voice: Some(who) })
+    }
+
     /// Who receives what the player has found: the one who asked for it, and whether at the second spot.
     pub fn taker(&self) -> (bool, Who) {
         match self.second {
@@ -445,6 +463,9 @@ fn needs(round: &Round) -> Vec<&'static str> {
             _ => {}
         }
     }
+    if let Some((_, talk)) = round.talk {
+        out.extend(crate::shows::in_talk(talk));
+    }
     out
 }
 
@@ -481,14 +502,19 @@ fn begin(
     let to = place(play.round().game);
     things.fetch(&server, needs(play.round()));
     let guests = play.round().tasks.iter().filter_map(|t| Roles::of(Some(t), host(to)).second);
-    cast.fetch(&server, guests, to);
+    // Whoever talks to the player, and the player in a picture of it.
+    let talk = play.round().talk.map(|t| t.1.steps.iter().map(|s| s.who).chain([Who::You]));
+    cast.fetch(&server, guests.chain(talk.into_iter().flatten()), to);
+    let alone = Roles::talk(&play).filter(|_| play.round().tasks.is_empty()).map(|r| r.first);
     let life = if args.place.is_some() { running.life } else { life(book.save.journey(), to) };
     let last = Some(play.round().game);
     *running = Running { play: Some(play), life, last, ..default() };
     trip.go(&here, to, Scene::Round);
     trip.behind = running.play.as_ref().is_none_or(|p| p.round().game != path::Game::Talk);
+    trip.alone = alone;
     if here.place == to {
-        here.behind = trip.behind;
+        (here.behind, here.alone) = (trip.behind, alone);
+        alone.into_iter().for_each(|who| cast.ask(who, None));
     }
 }
 
@@ -681,12 +707,17 @@ fn dot(i: usize) -> impl Bundle {
 fn dots(
     mut commands: Commands,
     running: Res<Running>,
-    rows: Query<Entity, With<Row>>,
+    mut rows: Query<(Entity, &mut Node), With<Row>>,
     mut all: Query<(&Dot, &mut BackgroundColor)>,
 ) {
-    let (Some(play), Ok(row)) = (&running.play, rows.single()) else { return };
+    let (Some(play), Ok((row, mut node))) = (&running.play, rows.single_mut()) else { return };
     let results = play.results();
     let (done, count) = play.progress();
+    // A talk is not counted.
+    let display = if count == 0 { Display::None } else { Display::Flex };
+    if node.display != display {
+        node.display = display;
+    }
     for (d, mut c) in &mut all {
         // The first tries come first in both. What came back has only been done or not.
         let colour = match results.get(d.0) {
@@ -749,13 +780,15 @@ fn listen(
     mut effects: MessageWriter<Effect>,
 ) {
     let open = matches!(running.step, Step::Coming | Step::Open);
-    let heard = running.question.as_ref().and_then(|q| q.hear.clone());
+    let heard = running.question.as_ref().and_then(|q| q.hear.clone()).or_else(|| running.clip.clone());
+    let talks = running.exercise == Exercise::Talk && running.clip.is_some();
     let mut wish = None;
     for (w, tap, mut node) in &mut buttons {
         let show = match w {
             Wish::Again | Wish::Slowly => heard.is_some(),
             // There is none in the exam, and nobody can help with speaking.
-            Wish::Help => !matches!(running.task(), None | Some(Task::Say { .. })) && !is_exam(&running),
+            Wish::Help if running.own_help => false,
+            Wish::Help => talks || !matches!(running.task(), None | Some(Task::Say { .. })) && !is_exam(&running),
         };
         let display = if show { Display::Flex } else { Display::None };
         if node.display != display {
@@ -767,8 +800,15 @@ fn listen(
     }
     // Keys for computers: R to repeat, S for slowly, H for help.
     let by_key = [(KeyCode::KeyR, Wish::Again), (KeyCode::KeyS, Wish::Slowly), (KeyCode::KeyH, Wish::Help)];
-    let wish = wish.or_else(|| by_key.iter().find(|(k, _)| keys.just_pressed(*k)).map(|k| k.1));
+    // Where words are typed these are letters.
+    let by_key = by_key.iter().filter(|_| !running.own_help).find(|(k, _)| keys.just_pressed(*k)).map(|k| k.1);
+    let asked = std::mem::take(&mut running.asks_help).then_some(Wish::Help);
+    let wish = wish.or(by_key).or(asked);
     match (wish, heard) {
+        (Some(Wish::Help), _) if talks => {
+            effects.write(Effect::Tap);
+            commands.trigger(Helped(Note::Order));
+        }
         (Some(Wish::Help), _) if open => {
             if let Some(note) = running.play.as_mut().and_then(Play::help) {
                 effects.write(Effect::Tap);
@@ -813,7 +853,7 @@ fn run(
     (here, trip, lifted): (Res<Here>, Res<Trip>, Option<Res<Lifted>>),
     fonts: Res<Fonts>,
     (mut cast, mut gaze): (ResMut<Cast>, ResMut<Gaze>),
-    (mut scene, mut exercise): (ResMut<NextState<Scene>>, ResMut<NextState<Exercise>>),
+    (mut scene, mut exercise, playing): (ResMut<NextState<Scene>>, ResMut<NextState<Exercise>>, Res<State<Exercise>>),
     mut say: MessageWriter<Say>,
     mut people: Query<&mut Person>,
     old: Query<Entity, Or<(With<OfTask>, With<Bubble>)>>,
@@ -857,6 +897,9 @@ fn run(
         }
         Step::Coming if r.t > r.comes - 0.5 && !r.said => {
             r.said = true;
+            if r.own_ask {
+                return;
+            }
             ask(&mut commands, r, &book, &here, &mut say, &mut people);
         }
         Step::Coming if r.t > r.comes => (r.step, r.t) = (Step::Open, 0.0),
@@ -876,8 +919,15 @@ fn run(
         scene.set(Scene::Festival);
         return;
     }
-    exercise.set(r.exercise);
-    r.roles = Roles::of(r.task(), host(here.place));
+    // The same one again is no change, or it would tidy up in the middle of its work.
+    if *playing.get() != r.exercise {
+        exercise.set(r.exercise);
+    }
+    r.roles = match &r.play {
+        Some(play) if r.exercise == Exercise::Talk => Roles::talk(play),
+        _ => None,
+    }
+    .unwrap_or_else(|| Roles::of(r.task(), host(here.place)));
     r.shape = windows.single().map_or(0.44, |w| w.width() / w.height().max(1.0));
     cast.ask(r.roles.first, r.roles.second);
     people.iter_mut().for_each(|mut p| (p.look, p.mood) = (None, Mood::Calm));
@@ -1011,6 +1061,12 @@ fn give(
     let Some(outcome) = play.answer(&mut book.save, on.0.clone(), t, now()) else { return };
     book.save.round = Some(play.clone());
     book.keep();
+    if r.exercise == Exercise::Talk {
+        // Nothing is right or wrong. The scene shows where it leads, and says when that is over.
+        (r.step, r.t, r.stays) = (Step::Told, 0.0, f32::MAX);
+        commands.trigger(Came { answer: on.0.clone(), outcome });
+        return;
+    }
     let right = matches!(outcome.mark, Mark::Right | Mark::Noted);
     let near = outcome.mark == Mark::Near;
     r.t = 0.0;
@@ -1060,6 +1116,7 @@ fn give(
     let task = r.question.as_ref().map(|q| q.task.clone());
     let note = outcome.note.as_ref().zip(task.as_ref()).and_then(|(n, t)| in_words(&book, n, t));
     match (&outcome.answer, note) {
+        _ if r.own_ask => {}
         (Some(a), note) => {
             let (text, meaning) = (a.text.clone(), a.meaning.clone());
             // What another word means is written on the thing itself.

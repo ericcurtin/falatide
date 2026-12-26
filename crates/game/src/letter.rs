@@ -1,0 +1,592 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Messages in bottles. The cork pops, and the sheet unrolls into the picture: something to read and to answer, a
+//! word to write, or a letter with a gap.
+
+use crate::{
+    args::Args,
+    book::Book,
+    camera::Gaze,
+    frame::{Asked, Came, Exercise, Give, Helped, OfTask, Running, Step, tr},
+    insets::Insets,
+    keyboard::{self, Board, Typed},
+    person::{Mood, Person, tall},
+    stage::Here,
+    things::{Flies, Toys},
+    ui::{CORAL, Fonts, INK, PAPER, QUIET, SEA, SUN, Tap, label},
+    voice::Effect,
+};
+use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
+use falatide_core::{
+    content::a1,
+    play::{Answer, Mark, Note},
+    round::Task,
+};
+
+#[derive(Resource, Default)]
+struct Sheet {
+    /// What the player has written so far.
+    text: String,
+    /// Letters from the first on that are known to be right.
+    sure: usize,
+    /// How it went, once that is known.
+    told: Option<bool>,
+    /// The option that was chosen, and one that is known to be wrong.
+    chosen: Option<usize>,
+    not: Option<usize>,
+    /// The option that the keys are at.
+    at: Option<usize>,
+    /// Popped already.
+    open: bool,
+    wait: f32,
+}
+
+/// The part of the sheet that has unrolled.
+#[derive(Component)]
+struct Unrolls(f32);
+
+/// What was written, in two parts: what is right for sure, and the rest.
+#[derive(Component, Clone, Copy, PartialEq)]
+enum Ink {
+    Sure,
+    Rest,
+}
+
+/// Where the next letter comes.
+#[derive(Component)]
+struct Caret;
+
+/// Under what is written.
+#[derive(Component)]
+struct Line;
+
+#[derive(Component)]
+struct Choice(usize);
+
+#[derive(Component)]
+struct Bottle;
+
+/// Seconds until the sheet unrolls, and for that.
+const POPS: f32 = 0.85;
+const LONG: f32 = 0.45;
+
+pub struct LetterPlugin;
+
+impl Plugin for LetterPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Sheet>()
+            .add_observer(asked)
+            .add_observer(typed)
+            .add_observer(came)
+            .add_observer(helped)
+            .add_systems(Update, ((by_itself, choose).chain(), unroll, ink).run_if(in_state(Exercise::Letter)))
+            .add_systems(OnExit(Exercise::Letter), |mut sheet: ResMut<Sheet>, mut running: ResMut<Running>| {
+                (*sheet, running.own_help) = (Sheet::default(), false);
+            });
+    }
+}
+
+fn is_written(running: &Running) -> bool {
+    matches!(running.task(), Some(Task::Write { .. } | Task::Fill { .. }))
+}
+
+fn asked(
+    on: On<Asked>,
+    mut commands: Commands,
+    mut running: ResMut<Running>,
+    mut sheet: ResMut<Sheet>,
+    here: Res<Here>,
+    book: Res<Book>,
+    fonts: Res<Fonts>,
+    toys: Toys,
+    (ui, insets): (Res<UiScale>, Res<Insets>),
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut gaze: ResMut<Gaze>,
+    mut people: Query<&mut Person>,
+) {
+    let (Exercise::Letter, Some(task)) = (on.0, running.task().cloned()) else { return };
+    *sheet = Sheet::default();
+    let writes = is_written(&running);
+    running.own_help = writes;
+    let wide = running.shape > 1.2;
+    let Ok(w) = windows.single() else { return };
+    let screen = w.size() / ui.0;
+    let (over, under) =
+        (insets.top / w.scale_factor() / ui.0, insets.bottom / w.scale_factor() / ui.0);
+    // The head is high up, with room for a bubble, and the sheet is below or beside it.
+    let (second, who) = running.roles.taker();
+    let head = here.spot(second).translation + Vec3::Y * (tall(who) + 0.03);
+    let spot = if wide { Vec2::new(-0.42, 0.36) } else { Vec2::new(0.0, 1.0 - 2.0 * (over + 150.0) / screen.y) };
+    let deep = if wide { 4.6 } else { 4.3 };
+    gaze.want = [here.shot("talk")[usize::from(wide)].put(head, spot, deep, running.shape); 2];
+    running.comes = POPS + LONG + 0.35;
+    people.iter_mut().for_each(|mut p| p.look = Some(head - Vec3::Y * 0.6 + Vec3::Z * 0.6));
+
+    // The bottle comes out of the water, or from wherever the player has it.
+    let hands = here.hands(second, who) + Vec3::Y * 0.10;
+    let to = Transform::from_translation(hands)
+        .with_rotation(Quat::from_rotation_z(0.5) * Quat::from_rotation_y(0.5))
+        .with_scale(Vec3::splat(0.85));
+    let from = to.with_translation(hands + Vec3::new(0.25, -0.9, 1.3)).with_rotation(Quat::from_rotation_y(2.5));
+    toys.piece(&mut commands, "bottle", from).insert((
+        OfTask,
+        Bottle,
+        Flies { wait: 0.05, long: 0.55, high: 0.55, ..Flies::new(from, to) },
+    ));
+
+    let board = keyboard::height(!wide);
+    let place = if wide {
+        Node {
+            position_type: PositionType::Absolute,
+            right: percent(5),
+            top: px(over + 70.0),
+            width: px(560),
+            justify_content: JustifyContent::Center,
+            ..default()
+        }
+    } else {
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            right: px(0),
+            top: px(over + 272.0),
+            height: px(screen.y - under - over - 272.0 - if writes { board + 46.0 } else { 122.0 }),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            ..default()
+        }
+    };
+    commands.spawn((OfTask, place, GlobalZIndex(2), Pickable::IGNORE)).with_children(|p| {
+        p.spawn((
+            Node {
+                width: px(if wide { 540 } else { 364 }),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Stretch,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .with_children(|p| {
+            roll(p);
+            p.spawn((
+                Unrolls(0.0),
+                BackgroundColor(PAPER),
+                BoxShadow::new(Color::srgba(0.07, 0.09, 0.22, 0.26), px(0), px(6), px(-1), px(16)),
+                Node {
+                    max_height: px(0),
+                    margin: UiRect::horizontal(px(8)),
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|p| {
+                let inside = Node {
+                    width: percent(100),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(10),
+                    padding: UiRect::axes(px(20), px(16)),
+                    ..default()
+                };
+                p.spawn((inside, Pickable::IGNORE)).with_children(|p| content(p, &fonts, &book, &task));
+            });
+            roll(p);
+        });
+    });
+    if writes {
+        keyboard::spawn(&mut commands, &fonts, &book, !wide, under);
+    }
+}
+
+/// The end of the sheet that is still rolled up.
+fn roll(p: &mut ChildSpawnerCommands) {
+    let shade = |k: f32| Color::srgb(0.93 * k, 0.86 * k, 0.73 * k);
+    let round = LinearGradient::to_bottom(vec![
+        ColorStop::percent(shade(0.90), 0.0),
+        ColorStop::percent(shade(1.08), 35.0),
+        ColorStop::percent(shade(0.72), 100.0),
+    ]);
+    p.spawn((
+        BackgroundGradient(vec![round.into()]),
+        BoxShadow::new(Color::srgba(0.07, 0.09, 0.22, 0.30), px(0), px(3), px(0), px(6)),
+        ZIndex(1),
+        Node { height: px(17), border_radius: BorderRadius::all(px(8)), ..default() },
+        Pickable::IGNORE,
+    ));
+}
+
+fn content(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, task: &Task) {
+    let (from, to) = (book.from(), book.to());
+    match task {
+        Task::Write { word } => {
+            p.spawn(label(ask_for(book), &fonts.bold, 15.0, SEA));
+            p.spawn(label(word.text().get(from), &fonts.bold, 25.0, INK));
+            if let Some(hint) = word.hint {
+                let key = format!("hint.{hint:?}").to_lowercase();
+                p.spawn(label(tr(book, &key), &fonts.text, 17.0, QUIET));
+            }
+            let row = Node { margin: UiRect::vertical(px(8)), ..default() };
+            p.spawn((row, Pickable::IGNORE)).with_children(|p| gap(p, fonts, 250.0));
+        }
+        Task::Fill { text, before, after, .. } => {
+            let unit = a1().units.iter().find(|u| u.letter.lines.iter().any(|l| std::ptr::eq(l, *text)));
+            let title = unit.map_or("", |u| u.letter.title.get(to));
+            p.spawn(label(title, &fonts.bold, 15.0, SEA));
+            let row = Node {
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: px(6),
+                row_gap: px(8),
+                align_items: AlignItems::Baseline,
+                margin: UiRect::vertical(px(6)),
+                ..default()
+            };
+            p.spawn((row, Pickable::IGNORE)).with_children(|p| {
+                let (words, near) = before.rsplit_once(' ').map_or(("", before.as_str()), |(a, b)| (a, b));
+                let (close, rest) = after.split_once(' ').unwrap_or((after, ""));
+                for w in words.split_whitespace() {
+                    p.spawn(label(w, &fonts.bold, 21.0, INK));
+                }
+                // Signs stay at the gap that they belong to.
+                p.spawn((Node { align_items: AlignItems::Baseline, ..default() }, Pickable::IGNORE)).with_children(
+                    |p| {
+                        if !near.is_empty() {
+                            p.spawn(label(near, &fonts.bold, 21.0, INK));
+                        }
+                        gap(p, fonts, 96.0);
+                        if !close.is_empty() {
+                            p.spawn(label(close, &fonts.bold, 21.0, INK));
+                        }
+                    },
+                );
+                for w in rest.split_whitespace() {
+                    p.spawn(label(w, &fonts.bold, 21.0, INK));
+                }
+            });
+            let meaning = falatide_core::content::blank(text, from).map(|(a, b, c)| format!("{a}{}{c}", b[0]));
+            p.spawn(label(meaning.unwrap_or_default(), &fonts.text, 17.0, QUIET));
+        }
+        Task::Notice { notice, options, .. } => {
+            if !notice.heard {
+                let text = notice.text.get(to);
+                let size = if text.chars().count() > 90 { 18.0 } else { 21.0 };
+                p.spawn(label(text, &fonts.bold, size, INK));
+                p.spawn((
+                    BackgroundColor(INK.with_alpha(0.14)),
+                    Node { height: px(1.5), margin: UiRect::vertical(px(4)), ..default() },
+                    Pickable::IGNORE,
+                ));
+            }
+            p.spawn(label(notice.ask.get(from), &fonts.bold, 18.0, SEA));
+            for (i, o) in options.iter().enumerate() {
+                p.spawn((
+                    Choice(i),
+                    Tap::default(),
+                    UiTransform::default(),
+                    BackgroundColor(INK.with_alpha(0.07)),
+                    BorderColor::all(INK.with_alpha(0.16)),
+                    Node {
+                        min_height: px(54),
+                        align_items: AlignItems::Center,
+                        padding: UiRect::axes(px(16), px(9)),
+                        border: UiRect::all(px(2)),
+                        border_radius: BorderRadius::all(px(16)),
+                        ..default()
+                    },
+                ))
+                .with_child(label(o.get(from), &fonts.bold, 18.0, INK));
+            }
+        }
+        _ => {}
+    }
+}
+
+fn ask_for(book: &Book) -> String {
+    tr(book, "word.type").replace("{lang}", keyboard::lang_name(book))
+}
+
+/// Where the player writes: letters, the place of the next one, and a line below.
+fn gap(p: &mut ChildSpawnerCommands, fonts: &Fonts, least: f32) {
+    p.spawn((
+        Line,
+        BorderColor::all(SEA),
+        Node {
+            min_width: px(least),
+            min_height: px(36),
+            align_items: AlignItems::Baseline,
+            padding: UiRect::axes(px(5), px(2)),
+            border: UiRect::bottom(px(3)),
+            ..default()
+        },
+        Pickable::IGNORE,
+    ))
+    .with_children(|p| {
+        p.spawn((Ink::Sure, label("", &fonts.bold, 25.0, SEA), TextLayout::no_wrap()));
+        p.spawn((Ink::Rest, label("", &fonts.bold, 25.0, INK), TextLayout::no_wrap()));
+        p.spawn((
+            Caret,
+            BackgroundColor(SEA),
+            Node {
+                width: px(2.5),
+                height: px(24),
+                margin: UiRect::left(px(1.5)),
+                align_self: AlignSelf::Center,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ));
+    });
+}
+
+/// The cork pops, and then the sheet unrolls. Before the next task it goes.
+fn unroll(
+    mut commands: Commands,
+    running: Res<Running>,
+    mut sheet: ResMut<Sheet>,
+    mut all: Query<(&mut Unrolls, &mut Node)>,
+    bottles: Query<(Entity, &Transform), (With<Bottle>, Without<Flies>)>,
+    mut effects: MessageWriter<Effect>,
+) {
+    let coming = running.step == Step::Coming;
+    if coming && running.t > POPS && !sheet.open {
+        sheet.open = true;
+        effects.write(Effect::Pop);
+        for (e, at) in &bottles {
+            let to = Transform { scale: Vec3::splat(0.001), ..*at };
+            commands.entity(e).insert(Flies { gone: true, long: 0.35, high: 0.2, turns: 1.0, ..Flies::new(*at, to) });
+        }
+    }
+    let ends = running.step == Step::Told && running.t > running.stays - 0.3;
+    let k = match () {
+        () if ends => (running.stays - running.t).max(0.0) / 0.3,
+        () if coming => ((running.t - POPS) / LONG).clamp(0.0, 1.0),
+        () => 1.0,
+    };
+    let k = k * k * (3.0 - 2.0 * k);
+    for (mut u, mut node) in &mut all {
+        if u.0 != k {
+            u.0 = k;
+            node.max_height = if k >= 1.0 { Val::Auto } else { px(460.0 * k) };
+        }
+    }
+}
+
+fn typed(
+    on: On<Typed>,
+    mut commands: Commands,
+    mut sheet: ResMut<Sheet>,
+    mut running: ResMut<Running>,
+    mut effects: MessageWriter<Effect>,
+) {
+    if running.exercise != Exercise::Letter || !running.is_open() || !is_written(&running) {
+        return;
+    }
+    const MOST: usize = 40;
+    match on.0 {
+        Board::Letter(c) if sheet.text.chars().count() < MOST => sheet.text.push(c),
+        Board::Back => {
+            sheet.text.pop();
+        }
+        Board::Help => {
+            running.asks_help = true;
+            return;
+        }
+        Board::Ready => {
+            if !sheet.text.trim().is_empty() {
+                commands.trigger(Give(Answer::Type(sheet.text.trim().to_string())));
+            }
+            return;
+        }
+        Board::Letter(_) => return,
+    }
+    sheet.told = None;
+    let count = sheet.text.chars().count();
+    sheet.sure = sheet.sure.min(count);
+    effects.write(Effect::Tap);
+}
+
+fn choose(
+    mut commands: Commands,
+    mut sheet: ResMut<Sheet>,
+    running: Res<Running>,
+    keys: Res<ButtonInput<KeyCode>>,
+    options: Query<(&Choice, &Tap)>,
+) {
+    let Some(Task::Notice { options: all, .. }) = running.task() else { return };
+    if !running.is_open() {
+        return;
+    }
+    let count = all.len();
+    let step = i32::from(keys.just_pressed(KeyCode::ArrowDown)) - i32::from(keys.just_pressed(KeyCode::ArrowUp));
+    if step != 0 {
+        let now = sheet.at.map_or(if step > 0 { count - 1 } else { 0 }, |a| a);
+        sheet.at = Some((now as i32 + step).rem_euclid(count as i32) as usize);
+    }
+    let numbers = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3];
+    let by_number = numbers.iter().position(|k| keys.just_pressed(*k)).filter(|n| *n < count);
+    let by_key = keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]).then_some(sheet.at).flatten();
+    let by_hand = options.iter().find(|o| o.1.hit).map(|o| o.0.0);
+    if let Some(n) = by_hand.or(by_number).or(by_key).filter(|n| sheet.not != Some(*n)) {
+        commands.trigger(Give(Answer::Choose(n)));
+    }
+}
+
+fn came(
+    on: On<Came>,
+    mut running: ResMut<Running>,
+    mut sheet: ResMut<Sheet>,
+    mut people: Query<&mut Person>,
+) {
+    if running.exercise != Exercise::Letter {
+        return;
+    }
+    let right = matches!(on.outcome.mark, Mark::Right | Mark::Noted);
+    match &on.answer {
+        Answer::Choose(n) => {
+            sheet.chosen = Some(*n);
+            running.stays += 0.6;
+        }
+        Answer::Type(_) => running.stays += 0.4,
+        _ => {}
+    }
+    if on.outcome.mark == Mark::Near {
+        if let Some(Note::Start(start)) = &on.outcome.note {
+            sheet.sure = same(&sheet.text, start);
+        }
+    } else {
+        sheet.told = Some(right);
+    }
+    people.iter_mut().for_each(|mut p| p.look = None);
+}
+
+/// How many letters of a text begin like this, whatever their case.
+fn same(text: &str, start: &str) -> usize {
+    let low = |c: char| c.to_lowercase().next().unwrap_or(c);
+    text.chars().zip(start.chars()).take_while(|(a, b)| low(*a) == low(*b)).count()
+}
+
+fn helped(on: On<Helped>, running: Res<Running>, mut sheet: ResMut<Sheet>, mut people: Query<&mut Person>) {
+    if running.exercise != Exercise::Letter {
+        return;
+    }
+    match &on.0 {
+        Note::Start(start) => {
+            // The beginning is written for the player.
+            sheet.text.clone_from(start);
+            (sheet.sure, sheet.told) = (start.chars().count(), None);
+        }
+        Note::Not(n) => sheet.not = Some(*n),
+        _ => {}
+    }
+    people.iter_mut().for_each(|mut p| (p.mood, p.act) = (Mood::Glad, Some("nod")));
+}
+
+/// Everything on the sheet that changes with what the player does.
+fn ink(
+    time: Res<Time>,
+    sheet: Res<Sheet>,
+    running: Res<Running>,
+    mut texts: Query<(&Ink, &mut Text, &mut TextColor)>,
+    mut carets: Query<&mut BackgroundColor, (With<Caret>, Without<Choice>)>,
+    mut lines: Query<&mut BorderColor, (With<Line>, Without<Choice>)>,
+    mut options: Query<(&Choice, &mut BackgroundColor, &mut BorderColor, &Children), Without<Caret>>,
+    mut letters: Query<&mut TextColor, Without<Ink>>,
+) {
+    let end = sheet.text.char_indices().nth(sheet.sure).map_or(sheet.text.len(), |c| c.0);
+    let (sure, rest) = sheet.text.split_at(end);
+    for (part, mut text, mut colour) in &mut texts {
+        let new = if *part == Ink::Sure { sure } else { rest };
+        if text.0 != new {
+            text.0 = new.into();
+        }
+        let want = match (part, sheet.told) {
+            (_, Some(true)) | (Ink::Sure, None) => SEA,
+            (_, Some(false)) => CORAL,
+            // After a near miss the slip is somewhere here.
+            (Ink::Rest, None) if sheet.sure > 0 && running.question.as_ref().is_some_and(|q| q.second_try) => CORAL,
+            _ => INK,
+        };
+        colour.set_if_neq(TextColor(want));
+    }
+    let blink = running.is_open() && (time.elapsed_secs() * 1.8).fract() < 0.6;
+    for mut c in &mut carets {
+        c.set_if_neq(BackgroundColor(if blink { SEA } else { Color::NONE }));
+    }
+    let line = match sheet.told {
+        Some(false) => CORAL,
+        _ => SEA,
+    };
+    lines.iter_mut().for_each(|mut l| _ = l.set_if_neq(BorderColor::all(line)));
+    let Some(Task::Notice { right, .. }) = running.task() else { return };
+    for (o, mut back, mut edge, children) in &mut options {
+        let told = sheet.told.is_some();
+        let (b, e, t) = match () {
+            () if told && o.0 == *right => (SEA, SEA, PAPER),
+            () if told && sheet.chosen == Some(o.0) => (CORAL, CORAL, PAPER),
+            () if sheet.not == Some(o.0) => (Color::NONE, INK.with_alpha(0.08), INK.with_alpha(0.35)),
+            () if sheet.at == Some(o.0) => (SUN.with_alpha(0.35), SUN, INK),
+            () => (INK.with_alpha(0.07), INK.with_alpha(0.16), INK),
+        };
+        back.set_if_neq(BackgroundColor(b));
+        edge.set_if_neq(BorderColor::all(e));
+        for c in children {
+            if let Ok(mut l) = letters.get_mut(*c) {
+                l.set_if_neq(TextColor(t));
+            }
+        }
+    }
+}
+
+fn by_itself(
+    args: Res<Args>,
+    time: Res<Time>,
+    book: Res<Book>,
+    mut sheet: ResMut<Sheet>,
+    running: Res<Running>,
+    mut commands: Commands,
+) {
+    if !args.auto || !running.is_open() || running.t < 0.9 {
+        return;
+    }
+    sheet.wait -= time.delta_secs();
+    if sheet.wait > 0.0 {
+        return;
+    }
+    let mut want: Vec<char> = match running.task() {
+        Some(Task::Notice { right, options, .. }) => {
+            if running.t > 2.2 {
+                let n = if running.errs() { (right + 1) % options.len() } else { *right };
+                commands.trigger(Give(Answer::Choose(n)));
+            }
+            return;
+        }
+        Some(Task::Write { word }) => word.text().get(book.to()).chars().collect(),
+        Some(Task::Fill { answers, .. }) => answers[0].chars().collect(),
+        _ => return,
+    };
+    if running.errs() && want.len() > 3 {
+        // One letter too few.
+        want.remove(want.len() - 2);
+    }
+    let now: Vec<char> = sheet.text.chars().collect();
+    let key = if now == want {
+        Board::Ready
+    } else if want.starts_with(&now) {
+        Board::Letter(want[now.len()])
+    } else {
+        Board::Back
+    };
+    sheet.wait = if key == Board::Ready { 0.8 } else { 0.13 };
+    commands.trigger(Typed(key));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_was_right_stays() {
+        assert_eq!(same("o bargo", "o bar"), 5);
+        assert_eq!(same("O BARGO", "o bar"), 5);
+        assert_eq!(same("a", "o bar"), 0);
+        assert_eq!(same("ol\u{e1}", "ol\u{e1} e"), 3);
+    }
+}

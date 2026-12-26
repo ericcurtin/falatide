@@ -1,0 +1,805 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A talk with somebody of the town. They say a line, with voice, face and hands, and the player chooses what to
+//! say to it. Nothing is wrong, but everything leads somewhere else, and at the end there is a picture of it.
+
+use crate::{
+    args::Args,
+    book::Book,
+    camera::{Eye, Gaze, Shot, on_screen},
+    frame::{Asked, Came, Exercise, Give, Helped, Only, Roles, Running, Scene},
+    insets::Insets,
+    labels,
+    manner::{Manner, gives, manner},
+    paint::Colour,
+    person::{Mood, Person, tall},
+    photo::TakePicture,
+    shows,
+    stage::Here,
+    things::{Flies, Toys},
+    ui::{self, Fonts, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label, paper, press},
+    voice::{Effect, Say, Speech, heard},
+};
+use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
+use falatide_core::{
+    content::{self, Talk},
+    play::{Answer, Moment, Play, TalkAsk, endings},
+};
+use std::f32::consts::FRAC_PI_4;
+
+/// What is going on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Beat {
+    #[default]
+    Rest,
+    /// Whoever speaks next comes.
+    Comes,
+    /// They say their line.
+    Line,
+    /// The player chooses.
+    Choose,
+    /// The player says what was chosen.
+    Reply,
+}
+
+#[derive(Resource, Default)]
+struct Chat {
+    beat: Beat,
+    /// Seconds in this beat.
+    t: f32,
+    /// Letters to read in it.
+    letters: usize,
+    /// There is a recording, and it has begun.
+    voiced: bool,
+    heard: bool,
+    /// Lines of the player so far.
+    said: usize,
+    /// The player has been in this talk before, and reads without help at first.
+    knows: bool,
+    /// Wants to see what everything means.
+    help: bool,
+    /// Choices that were listened to, so that their meaning may be seen.
+    asked: Vec<usize>,
+    chosen: Option<usize>,
+    /// Handed something over with the last line.
+    gave: bool,
+    /// The choice that the keys are at.
+    at: Option<usize>,
+    /// Things that the line names, and how far into it, until they are shown.
+    names: Vec<(&'static str, f32)>,
+    /// How many of them there are already.
+    shown: usize,
+}
+
+/// The line of the one who speaks, at a spot.
+#[derive(Component)]
+pub struct Spoken {
+    second: bool,
+}
+
+/// Points from the bubble to the head.
+#[derive(Component)]
+struct Tail;
+
+/// All that the player can say.
+#[derive(Component)]
+struct Offers;
+
+/// One of them.
+#[derive(Component)]
+struct Offer(usize);
+
+/// Plays it before it is chosen.
+#[derive(Component)]
+struct Hear(usize);
+
+/// What a line means: that of the other one, or one of the player.
+#[derive(Component)]
+struct Meaning(Option<usize>);
+
+/// Letters of a choice, and the bars beside them. They change their colour when it is said.
+#[derive(Component)]
+struct Ink(usize);
+
+#[derive(Component)]
+struct Bar(usize);
+
+/// More comes in this bubble: its meaning.
+#[derive(Component)]
+struct Dots(usize);
+
+/// A thing that somebody talks about, and how it is turned to the player.
+#[derive(Component)]
+struct Named(f32);
+
+/// Goes in this many seconds.
+#[derive(Component)]
+struct Passing(f32);
+
+pub struct TalkPlugin;
+
+impl Plugin for TalkPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Chat>()
+            .add_observer(asked)
+            .add_observer(came)
+            .add_observer(helped)
+            .add_systems(
+                Update,
+                ((by_itself, choose, beat, show).chain(), meanings, said_aloud).run_if(in_state(Exercise::Talk)),
+            )
+            .add_systems(Update, (sway, passing, follow.run_if(any_with_component::<Spoken>)))
+            .add_systems(OnExit(Exercise::Talk), |mut chat: ResMut<Chat>| *chat = Chat::default());
+    }
+}
+
+/// The part of the course that is played.
+fn part(play: &Play) -> Option<(&'static str, &'static Talk)> {
+    play.round().talk
+}
+
+fn step_of(running: &Running) -> Option<TalkAsk> {
+    match running.play.as_ref()?.now() {
+        Moment::Talk(ask) => Some(ask),
+        _ => None,
+    }
+}
+
+/// Near enough to see every feeling, with room for a bubble above the head and for the choices below.
+pub fn view(here: &Here, roles: Roles, shape: f32, near: f32) -> Shot {
+    let wide = shape > 1.2;
+    let (second, who) = roles.taker();
+    let head = here.spot(second).translation + Vec3::Y * (tall(who) + 0.03);
+    // Two are seen side by side, and the one who speaks more of the two.
+    let aside = match roles.second {
+        Some(_) => 0.24 * (here.spot(second).translation.x - here.spot(!second).translation.x).signum(),
+        None => 0.0,
+    };
+    let (spot, deep) =
+        if wide { (Vec2::new(-0.34 + aside * 0.5, 0.40), 4.3) } else { (Vec2::new(aside, 0.43), 3.0) };
+    here.shot("talk")[usize::from(wide)].put(head, spot, deep * near, shape)
+}
+
+fn asked(
+    on: On<Asked>,
+    mut chat: ResMut<Chat>,
+    mut running: ResMut<Running>,
+    book: Res<Book>,
+    here: Res<Here>,
+    mut gaze: ResMut<Gaze>,
+) {
+    if on.0 != Exercise::Talk {
+        return;
+    }
+    let first = chat.said == 0;
+    let knows = match running.play.as_ref().and_then(part) {
+        Some((unit, talk)) if first => {
+            book.save.journey().is_some_and(|j| endings(unit, talk, j).iter().any(|(.., seen)| *seen))
+        }
+        _ => chat.knows,
+    };
+    *chat = Chat { beat: Beat::Comes, knows, help: chat.help, said: chat.said, gave: chat.gave, ..default() };
+    running.comes = f32::MAX;
+    gaze.want = [view(&here, running.roles, running.shape, 1.0); 2];
+}
+
+/// Whether what is said in this beat is over, by ear or by eye.
+fn is_over(chat: &Chat, speech: &Speech) -> bool {
+    let read = 0.7 + chat.letters as f32 * 0.045;
+    match (chat.voiced, chat.heard) {
+        (true, true) => !speech.busy() && chat.t > 0.8,
+        // It never came.
+        (true, false) => chat.t > read + 1.2,
+        _ => chat.t > read,
+    }
+}
+
+fn beat(
+    mut commands: Commands,
+    time: Res<Time>,
+    (mut chat, mut running, book): (ResMut<Chat>, ResMut<Running>, Res<Book>),
+    (here, fonts, speech): (Res<Here>, Res<Fonts>, Res<Speech>),
+    (ui, insets, mouse, touches): (Res<UiScale>, Res<Insets>, Res<ButtonInput<MouseButton>>, Res<Touches>),
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut people: Query<&mut Person>,
+    mut say: MessageWriter<Say>,
+    mut gaze: ResMut<Gaze>,
+) {
+    let c = &mut *chat;
+    c.t += time.delta_secs();
+    c.heard |= c.voiced && speech.busy() && speech.since <= c.t;
+    let Some(ask) = step_of(&running) else { return };
+    let Ok(w) = windows.single() else { return };
+    let voices = book.save.settings.voices;
+    match c.beat {
+        Beat::Comes => {
+            let there = people.iter().any(|p| p.who == ask.step.who && p.is_there());
+            if c.t < if c.said == 0 { 0.5 } else { 0.1 } || !there && c.t < 3.5 {
+                return;
+            }
+            let text = ask.step.text();
+            let (line, meaning) = (text.get(book.to()), text.get(book.from()));
+            c.voiced = voices && heard(book.to(), &ask.clip);
+            (c.beat, c.t, c.letters, c.heard) = (Beat::Line, 0.0, line.chars().count(), false);
+            say.write(Say { lang: book.to(), id: ask.clip.clone(), slow: book.save.settings.slow });
+            running.clip = Some(ask.clip.clone());
+            let second = running.roles.taker().0;
+            speak(&mut commands, &fonts, &book, ask.step.who, second, line, meaning);
+            let how = manner(ask.step, c.said == 0, c.gave);
+            acts(&mut people, &here, running.roles, how);
+            c.names = shows::named(&ask.step.en);
+            if how.mood == Mood::Wow || ask.step.ending.is_some() {
+                gaze.want = [view(&here, running.roles, running.shape, 0.9); 2];
+            }
+        }
+        Beat::Line => {
+            // Whoever has read it need not wait.
+            let keep = labels::buttons(w.size() / ui.0, insets.bottom / w.scale_factor() / ui.0);
+            let pressed = press(w, &mouse, &touches).is_some_and(|p| !keep.contains(p / ui.0));
+            if !(is_over(c, &speech) || pressed && c.t > 0.5 && ask.step.ending.is_none()) {
+                return;
+            }
+            // Nobody keeps a surprised face for long.
+            for mut p in people.iter_mut().filter(|p| p.mood == Mood::Wow) {
+                p.mood = Mood::Glad;
+            }
+            if let Some(ending) = ask.step.ending {
+                if c.t > 1.4 {
+                    c.beat = Beat::Rest;
+                    running.clip = None;
+                    commands.trigger(TakePicture(ending));
+                }
+                return;
+            }
+            (c.beat, c.t) = (Beat::Choose, 0.0);
+            running.comes = 0.0;
+            offer(&mut commands, &fonts, &book, &running, &ask, c);
+        }
+        Beat::Reply if is_over(c, &speech) => {
+            c.beat = Beat::Rest;
+            running.stays = running.t + 0.2;
+        }
+        _ => {}
+    }
+}
+
+/// Where things stand while they are talked about: at the side of the one who speaks, away from the choices.
+const BESIDE: [[Vec2; 2]; 2] =
+    [[Vec2::new(-0.70, -0.14), Vec2::new(-0.70, 0.12)], [Vec2::new(-0.80, -0.20), Vec2::new(-0.80, 0.10)]];
+
+/// A thing comes as its name is said, out of the hands of who gives it.
+fn show(
+    mut commands: Commands,
+    mut chat: ResMut<Chat>,
+    running: Res<Running>,
+    here: Res<Here>,
+    speech: Res<Speech>,
+    gaze: Res<Gaze>,
+    toys: Toys,
+) {
+    let c = &mut *chat;
+    if c.beat != Beat::Line || c.names.is_empty() {
+        return;
+    }
+    let long = if c.heard { speech.length() } else { 0.7 + c.letters as f32 * 0.045 };
+    let (id, at) = c.names[0];
+    if c.voiced && !c.heard && c.t < 2.0 || c.t < 0.2 + at * long {
+        return;
+    }
+    c.names.remove(0);
+    let wide = usize::from(running.shape > 1.2);
+    let Some(spot) = BESIDE[wide].get(c.shown) else { return };
+    c.shown += 1;
+    let shot = gaze.want[wide];
+    let to = Transform::from_translation(shot.place(*spot, shot.away * 0.88, running.shape) - Vec3::Y * 0.13)
+        .with_rotation(Quat::from_rotation_y(shot.yaw))
+        .with_scale(Vec3::splat(1.0));
+    let (second, who) = running.roles.taker();
+    let from = Transform { translation: here.hands(second, who), scale: Vec3::splat(0.05), ..to };
+    let flight = Flies { long: 0.5, high: 0.16, ..Flies::new(from, to) };
+    toys.word(&mut commands, id, from).insert((Only(Scene::Round), Named(shot.yaw), flight));
+}
+
+/// They turn a little to both sides, to be seen from more than one, but never show their backs.
+fn sway(time: Res<Time>, mut all: Query<(&Named, &mut Transform), Without<Flies>>) {
+    let turn = (time.elapsed_secs() * 1.1).sin() * 0.55;
+    all.iter_mut().for_each(|(n, mut t)| t.rotation = Quat::from_rotation_y(n.0 + turn));
+}
+
+/// One says something with their whole body, and the other one listens to them.
+fn acts(people: &mut Query<&mut Person>, here: &Here, roles: Roles, how: Manner) {
+    let (second, who) = roles.taker();
+    let face = here.spot(second).translation + Vec3::Y * tall(who) * 0.75;
+    for mut p in people.iter_mut() {
+        p.speaks = p.who == who;
+        if p.speaks {
+            (p.look, p.mood, p.act) = (None, how.mood, how.act.or(p.act));
+        } else {
+            (p.look, p.act) = (Some(face), Some("listen"));
+        }
+    }
+}
+
+/// How large the letters of a text are. All of them are prepared in `warm.rs`.
+fn letters(text: &str, all: [(usize, f32); 3]) -> f32 {
+    let count = text.chars().count();
+    all.iter().find(|(most, _)| count <= *most).unwrap_or(&all[2]).1
+}
+
+/// The bubble of the one who speaks, with their name on it.
+pub fn speak(
+    commands: &mut Commands,
+    fonts: &Fonts,
+    book: &Book,
+    who: content::Who,
+    second: bool,
+    text: &str,
+    meaning: &str,
+) {
+    let key = format!("who.{who:?}").to_lowercase();
+    let name = content::interface(&key, book.from()).unwrap_or_default().split(',').next().unwrap_or_default();
+    let place = Node { position_type: PositionType::Absolute, max_width: px(346), ..default() };
+    commands
+        .spawn((
+            Only(Scene::Round),
+            Spoken { second },
+            Moves::up(0.0),
+            ui::unseen(),
+            place,
+            GlobalZIndex(3),
+            Pickable::IGNORE,
+        ))
+        .with_children(|p| {
+            p.spawn((
+                Tail,
+                BackgroundColor(PAPER),
+                UiTransform::from_rotation(Rot2::radians(FRAC_PI_4)),
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom: px(-8),
+                    width: px(24),
+                    height: px(24),
+                    border_radius: BorderRadius::all(px(4)),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ));
+            p.spawn((
+                paper(PAPER),
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    padding: UiRect::new(px(19), px(19), px(17), px(12)),
+                    row_gap: px(4),
+                    border_radius: BorderRadius::all(px(24)),
+                    ..default()
+                },
+            ))
+            .with_children(|p| {
+                let size = letters(text, [(24, 25.0), (68, 21.0), (0, 18.0)]);
+                p.spawn(label(text, &fonts.bold, size, INK));
+                p.spawn((Meaning(None), label(meaning, &fonts.text, 15.0, QUIET.with_alpha(0.0))));
+            });
+            for i in 0..3 {
+                p.spawn((
+                    Dots(i),
+                    BackgroundColor(Color::NONE),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        bottom: px(17),
+                        left: px(20.0 + i as f32 * 11.0),
+                        width: px(6),
+                        height: px(6),
+                        border_radius: BorderRadius::all(px(3)),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ));
+            }
+            p.spawn((
+                BackgroundColor(SUN),
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(-12),
+                    left: px(18),
+                    padding: UiRect::axes(px(11), px(3)),
+                    border_radius: BorderRadius::all(px(12)),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_child(label(name, &fonts.bold, 15.0, INK));
+        });
+}
+
+/// What the player can say: bubbles on the player's side of the screen.
+fn offer(commands: &mut Commands, fonts: &Fonts, book: &Book, running: &Running, ask: &TalkAsk, chat: &Chat) {
+    let wide = running.shape > 1.2;
+    let new = |i: usize| {
+        let play = running.play.as_ref();
+        chat.knows && book.save.journey().zip(play).is_some_and(|(j, p)| p.is_unseen(i, j))
+    };
+    let whole = Node {
+        width: percent(100),
+        height: percent(100),
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::End,
+        justify_content: JustifyContent::End,
+        ..default()
+    };
+    let column = Node {
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::End,
+        row_gap: px(11),
+        width: px(if wide { 430 } else { 352 }),
+        margin: if wide {
+            UiRect::new(px(0), percent(6), px(0), percent(26))
+        } else {
+            UiRect::new(px(0), px(12), px(0), px(96))
+        },
+        ..default()
+    };
+    commands.spawn((Only(Scene::Round), Offers, ui::Free, whole, GlobalZIndex(3), Pickable::IGNORE)).with_children(
+        |p| {
+            p.spawn((column, Pickable::IGNORE)).with_children(|p| {
+                for (i, c) in ask.choices.iter().enumerate() {
+                    let text = c.choice.text();
+                    one(p, fonts, i, text.get(book.to()), text.get(book.from()), new(i));
+                }
+            });
+        },
+    );
+}
+
+fn one(p: &mut ChildSpawnerCommands, fonts: &Fonts, i: usize, text: &str, meaning: &str, new: bool) {
+    p.spawn((
+        Offer(i),
+        Tap::default(),
+        Moves { from: Vec2::new(60.0, 10.0), ..Moves::up(0.05 + i as f32 * 0.11) },
+        ui::unseen(),
+        paper(PAPER),
+        Node {
+            align_items: AlignItems::Center,
+            min_height: px(60),
+            max_width: percent(100),
+            column_gap: px(11),
+            padding: UiRect::new(px(9), px(19), px(9), px(10)),
+            border_radius: BorderRadius { bottom_right: px(5).into(), ..BorderRadius::all(px(24)) },
+            ..default()
+        },
+    ))
+    .with_children(|p| {
+        p.spawn((
+            Hear(i),
+            Tap::default(),
+            UiTransform::default(),
+            BackgroundColor(SEA.with_alpha(0.13)),
+            Node {
+                width: px(44),
+                height: px(44),
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                column_gap: px(2.5),
+                border_radius: BorderRadius::all(px(22)),
+                ..default()
+            },
+        ))
+        .with_children(|p| {
+            for h in [7.0, 15.0, 21.0, 13.0, 7.0] {
+                let bar = Node {
+                    width: px(3),
+                    height: px(h),
+                    border_radius: BorderRadius::all(px(2)),
+                    ..default()
+                };
+                p.spawn((Bar(i), BackgroundColor(SEA), bar, Pickable::IGNORE));
+            }
+        });
+        let texts = Node { flex_direction: FlexDirection::Column, flex_shrink: 1.0, row_gap: px(1), ..default() };
+        p.spawn((texts, Pickable::IGNORE)).with_children(|p| {
+            p.spawn((Ink(i), label(text, &fonts.bold, letters(text, [(44, 21.0), (0, 18.0), (0, 18.0)]), INK)));
+            p.spawn((
+                Ink(i),
+                Meaning(Some(i)),
+                Node { display: Display::None, ..default() },
+                label(meaning, &fonts.text, 15.0, QUIET),
+            ));
+        });
+        if new {
+            // Leads to an ending that nobody has seen yet.
+            p.spawn((
+                BackgroundColor(SUN),
+                BorderColor::all(PAPER),
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: px(-6),
+                    right: px(10),
+                    width: px(20),
+                    height: px(20),
+                    border: UiRect::all(px(4)),
+                    border_radius: BorderRadius::all(px(10)),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ));
+        }
+    });
+}
+
+/// A finger, the mouse or keys: listen to a choice, or say it.
+fn choose(
+    mut commands: Commands,
+    mut chat: ResMut<Chat>,
+    running: Res<Running>,
+    book: Res<Book>,
+    keys: Res<ButtonInput<KeyCode>>,
+    offers: Query<(&Offer, &Tap)>,
+    ears: Query<(&Hear, &Tap)>,
+    mut say: MessageWriter<Say>,
+) {
+    if chat.beat != Beat::Choose || !running.is_open() {
+        return;
+    }
+    let Some(ask) = step_of(&running) else { return };
+    let count = ask.choices.len();
+    if let Some((h, _)) = ears.iter().find(|e| e.1.hit) {
+        if let Some(c) = ask.choices.get(h.0) {
+            say.write(Say { lang: book.to(), id: c.clip.clone(), slow: book.save.settings.slow });
+            chat.asked.push(h.0);
+        }
+        return;
+    }
+    let step = i32::from(keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::ArrowRight]))
+        - i32::from(keys.any_just_pressed([KeyCode::ArrowUp, KeyCode::ArrowLeft]));
+    if step != 0 {
+        let now = chat.at.map_or(if step > 0 { count - 1 } else { 0 }, |i| i);
+        chat.at = Some((now as i32 + step).rem_euclid(count as i32) as usize);
+    }
+    let numbers = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3];
+    let by_number = numbers.iter().position(|k| keys.just_pressed(*k)).filter(|n| *n < count);
+    let by_key = keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]).then_some(chat.at).flatten();
+    let by_hand = offers.iter().find(|o| o.1.hit).map(|o| o.0.0);
+    if let Some(i) = by_hand.or(by_number).or(by_key) {
+        commands.trigger(Give(Answer::Choose(i)));
+    }
+}
+
+fn came(
+    on: On<Came>,
+    mut commands: Commands,
+    toys: Toys,
+    named: Query<(Entity, &Transform), With<Named>>,
+    mut chat: ResMut<Chat>,
+    running: Res<Running>,
+    book: Res<Book>,
+    here: Res<Here>,
+    mut colour: ResMut<Colour>,
+    mut gaze: ResMut<Gaze>,
+    mut people: Query<&mut Person>,
+    mut lines: Query<&mut Moves, With<Spoken>>,
+    mut say: MessageWriter<Say>,
+    mut effects: MessageWriter<Effect>,
+) {
+    let (Exercise::Talk, Answer::Choose(i)) = (running.exercise, &on.answer) else { return };
+    let c = &mut *chat;
+    effects.write(Effect::Right(c.said as u32));
+    c.said += 1;
+    let text = on.outcome.answer.as_ref().map_or("", |a| a.text.as_str());
+    let clip = on.outcome.say.clone().unwrap_or_default();
+    c.voiced = book.save.settings.voices && heard(book.to(), &clip);
+    (c.beat, c.t, c.letters, c.heard, c.chosen) = (Beat::Reply, 0.0, text.chars().count(), false, Some(*i));
+    let said = |o: &&content::Choice| o.text().get(book.to()) == text;
+    let talk = running.play.as_ref().and_then(part).map(|p| p.1);
+    let choice = talk.into_iter().flat_map(|t| &t.steps).flat_map(|s| &s.choices).find(said);
+    c.gave = choice.is_some_and(|o| gives(&o.en));
+    // What was talked about goes, and what the player gives flies into their hands.
+    for (e, at) in &named {
+        let to = Transform { scale: Vec3::splat(0.001), ..*at };
+        commands.entity(e).remove::<Named>().insert(Flies { gone: true, long: 0.3, high: 0.1, ..Flies::new(*at, to) });
+    }
+    if let Some((id, _)) = choice.filter(|_| c.gave).and_then(|o| shows::named(&o.en).first().copied()) {
+        let wide = usize::from(running.shape > 1.2);
+        let from = gaze.want[wide].place(Vec2::new(0.35, -0.55), 1.7, running.shape);
+        let (second, who) = running.roles.taker();
+        let to = Transform::from_translation(here.hands(second, who) + Vec3::Y * 0.02).with_scale(Vec3::splat(0.8));
+        let from = Transform::from_translation(from).with_scale(Vec3::splat(0.05));
+        let flight = Flies { wait: 0.5, long: 0.7, high: 0.3, turns: 1.0, ..Flies::new(from, to) };
+        toys.word(&mut commands, id, from).insert((Only(Scene::Round), Named(0.0), flight));
+    }
+    say.write(Say { lang: book.to(), id: clip, slow: false });
+    for mut m in &mut lines {
+        (m.leaving, m.t) = (true, 0.0);
+    }
+    for mut p in &mut people {
+        (p.speaks, p.look, p.mood, p.act) = (false, None, Mood::Calm, Some("listen"));
+    }
+    gaze.want = [view(&here, running.roles, running.shape, 1.0); 2];
+    // Every line gives the place some of its colour back.
+    let before = colour.want;
+    colour.aim(running.life + (1.0 - running.life) * (1.0 - 0.75f32.powi(c.said as i32)));
+    colour.want = colour.want.max(before);
+}
+
+
+/// The one that is said takes the colour of the player, and the others fade away.
+fn said_aloud(
+    mut commands: Commands,
+    chat: Res<Chat>,
+    mut offers: Query<(&Offer, &Moves, &mut UiTransform, &mut BackgroundColor, &mut Visibility), Without<Bar>>,
+    mut inks: Query<(&Ink, &mut TextColor)>,
+    mut bars: Query<(&Bar, &mut BackgroundColor)>,
+    all: Query<Entity, (With<Offers>, Without<Passing>)>,
+) {
+    if chat.beat == Beat::Choose {
+        for (o, moves, mut shape, ..) in &mut offers {
+            // Where the keys are.
+            if moves.t >= 1.0 && chat.at.is_some() {
+                shape.scale = Vec2::splat(if chat.at == Some(o.0) { 1.05 } else { 1.0 });
+            }
+        }
+        return;
+    }
+    let Some(chosen) = chat.chosen else {
+        // The next line begins.
+        all.iter().for_each(|e| _ = commands.entity(e).insert(Passing(0.18)));
+        return;
+    };
+    let k = (chat.t * 5.0).min(1.0);
+    for (o, _, mut shape, mut back, mut seen) in &mut offers {
+        if o.0 == chosen {
+            back.0 = SEA;
+            shape.scale = Vec2::splat(1.0 + 0.06 * (k * std::f32::consts::PI).sin());
+        } else {
+            shape.scale = Vec2::splat(1.0 - k * k);
+            seen.set_if_neq(if k < 1.0 { Visibility::Inherited } else { Visibility::Hidden });
+        }
+    }
+    inks.iter_mut().filter(|i| i.0.0 == chosen).for_each(|mut i| i.1.0 = PAPER);
+    bars.iter_mut().filter(|b| b.0.0 == chosen).for_each(|mut b| b.1.0 = PAPER);
+}
+
+fn passing(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut all: Query<(Entity, &mut Passing)>,
+    mut offers: Query<(&Offer, &mut UiTransform)>,
+) {
+    for (e, mut p) in &mut all {
+        p.0 -= time.delta_secs();
+        for (_, mut shape) in &mut offers {
+            shape.scale = shape.scale.min(Vec2::splat((p.0 / 0.18).clamp(0.0, 1.0)));
+        }
+        if p.0 <= 0.0 {
+            commands.entity(e).despawn();
+        }
+    }
+}
+
+fn helped(_: On<Helped>, running: Res<Running>, mut chat: ResMut<Chat>) {
+    if running.exercise == Exercise::Talk {
+        chat.help = !chat.help;
+        chat.asked.clear();
+    }
+}
+
+/// What things mean comes after the line has been heard, and at a second visit only when it is asked for.
+fn meanings(
+    time: Res<Time>,
+    chat: Res<Chat>,
+    mut all: Query<(&Meaning, &mut Node, &mut TextColor)>,
+    mut dots: Query<(&Dots, &mut BackgroundColor)>,
+) {
+    let show = chat.knows == chat.help;
+    for (d, mut colour) in &mut dots {
+        let up = (chat.t * 5.0 - d.0 as f32 * 0.8).sin().max(0.0);
+        colour.0 = if show && chat.beat == Beat::Line { QUIET.with_alpha(0.25 + 0.4 * up) } else { Color::NONE };
+    }
+    for (m, mut node, mut colour) in &mut all {
+        let (there, seen) = match m.0 {
+            None => (show, chat.beat != Beat::Line),
+            Some(i) => (show || chat.asked.contains(&i), true),
+        };
+        let display = if there { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
+        }
+        if m.0.is_none() {
+            let (now, want) = (colour.0.alpha(), if seen { 1.0 } else { 0.0 });
+            if now != want {
+                colour.0.set_alpha((now + (time.delta_secs() * 4.0) * f32::signum(want - now)).clamp(0.0, 1.0));
+            }
+        }
+    }
+}
+
+/// The bubble stays above the head of the one who speaks.
+fn follow(
+    ui: Res<UiScale>,
+    insets: Res<Insets>,
+    here: Res<Here>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    eye: Query<(&Camera, &GlobalTransform), With<Eye>>,
+    people: Query<&Person>,
+    mut all: Query<(&Spoken, &mut Node, &ComputedNode, &Children), Without<Tail>>,
+    mut tails: Query<&mut Node, With<Tail>>,
+) {
+    let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
+    for (s, mut node, size, children) in &mut all {
+        let high = people.iter().filter(|p| p.second == s.second).map(|p| tall(p.who)).fold(0.0, f32::max).max(1.0);
+        let head = here.spot(s.second).translation + Vec3::Y * (high + 0.04);
+        let Some(head) = on_screen(head, eye, w.size()).map(|p| p / ui.0) else { continue };
+        let size = size.size() * size.inverse_scale_factor();
+        let screen = w.size() / ui.0;
+        let top = insets.top / w.scale_factor() / ui.0 + 20.0;
+        let left = (head.x - size.x * 0.5).clamp(10.0, (screen.x - size.x - 10.0).max(10.0));
+        (node.left, node.top) = (px(left), px((head.y - size.y - 14.0).max(top)));
+        for c in children {
+            if let Ok(mut tail) = tails.get_mut(*c) {
+                tail.left = px((head.x - left - 10.0).clamp(26.0, (size.x - 46.0).max(26.0)));
+            }
+        }
+    }
+}
+
+/// The choice on the shortest way to an ending.
+fn towards(talk: &Talk, from: &str, to: &str) -> usize {
+    let far = |id: &str| {
+        let (mut at, mut seen, mut n) = (vec![id.to_string()], vec![id.to_string()], 0);
+        while !at.is_empty() && !at.iter().any(|s| s == to) {
+            let next = at.iter().filter_map(|s| talk.step(s)).flat_map(|s| &s.choices).map(|c| c.go.clone());
+            at = next.filter(|s| !seen.contains(s)).collect();
+            seen.extend(at.clone());
+            n += 1;
+        }
+        if at.is_empty() { usize::MAX } else { n }
+    };
+    let all = talk.step(from).map_or(&[][..], |s| s.choices.as_slice());
+    (0..all.len()).min_by_key(|i| far(&all[*i].go)).unwrap_or(0)
+}
+
+fn by_itself(args: Res<Args>, chat: Res<Chat>, running: Res<Running>, mut commands: Commands) {
+    if !args.auto || chat.beat != Beat::Choose || !running.is_open() || chat.t < 1.9 {
+        return;
+    }
+    let (Some(ask), Some((_, talk))) = (step_of(&running), running.play.as_ref().and_then(part)) else { return };
+    let ends: Vec<&str> = talk.steps.iter().filter(|s| s.ending.is_some()).map(|s| s.id.as_str()).collect();
+    let end = ends[(args.end.unwrap_or(1).max(1) - 1) % ends.len()];
+    commands.trigger(Give(Answer::Choose(towards(talk, &ask.step.id, end))));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use falatide_core::content::a1;
+
+    #[test]
+    fn a_show_reaches_every_ending() {
+        for u in &a1().units {
+            for end in u.talk.steps.iter().filter(|s| s.ending.is_some()) {
+                let mut at = &u.talk.steps[0];
+                for _ in 0..9 {
+                    if at.ending.is_none() {
+                        at = u.talk.step(&at.choices[towards(&u.talk, &at.id, &end.id)].go).unwrap();
+                    }
+                }
+                assert_eq!(at.id, end.id, "{}", u.id);
+            }
+        }
+    }
+
+    #[test]
+    fn heads_leave_room_for_lines_and_choices() {
+        use falatide_core::content::Who;
+        let here = Here::at("harbour");
+        for (first, second) in [(Who::Lia, None), (Who::Marta, None), (Who::Marta, Some(Who::Teo))] {
+            let roles = Roles { first, second, voice: Some(second.unwrap_or(first)) };
+            for shape in [0.44, 0.46, 1.6] {
+                let (at, who) = roles.taker();
+                let at = here.spot(at).translation;
+                let shot = view(&here, roles, shape, 1.0);
+                let head = shot.sees(at + Vec3::Y * tall(who), shape).unwrap();
+                let chin = shot.sees(at + Vec3::Y * (tall(who) - 0.45), shape).unwrap();
+                assert!(head.x.abs() < 0.5 && head.y < 0.45 && chin.y > -0.1, "{who:?} {shape}: {head} {chin}");
+            }
+        }
+    }
+}

@@ -286,10 +286,28 @@ impl Shot {
 pub const FREE: Rect = Rect { min: Vec2::new(-0.90, -0.64), max: Vec2::new(0.90, 0.72) };
 
 impl Shot {
+    /// Looks the same way, with a place at a spot of the screen, from -1 to 1, and this far away.
+    pub fn put(&self, at: Vec3, spot: Vec2, deep: f32, shape: f32) -> Shot {
+        let up = (angle(shape) / 2.0).tan() * deep;
+        let middle = at - self.turn() * Vec3::new(spot.x * up * shape, spot.y * up, 0.0);
+        Shot { at: middle, away: deep, ..*self }
+    }
+
+    /// The place that is seen at a spot of the screen, from -1 to 1, this far away.
+    pub fn place(&self, spot: Vec2, deep: f32, shape: f32) -> Vec3 {
+        let up = (angle(shape) / 2.0).tan() * deep;
+        self.eye() + self.turn() * Vec3::new(spot.x * up * shape, spot.y * up, -deep)
+    }
+
     /// Comes as near as it can with all of these in the free part of the screen, looking the same way.
     pub fn fit(&self, all: &[Vec3], shape: f32) -> Shot {
         // On a low, wide screen a bubble takes more of the height.
         let free = if shape > 1.2 { Rect { max: Vec2::new(0.90, 0.56), ..FREE } } else { FREE };
+        self.fit_in(all, shape, free)
+    }
+
+    /// The same for another part of the screen.
+    pub fn fit_in(&self, all: &[Vec3], shape: f32, free: Rect) -> Shot {
         let back = self.turn().inverse();
         let own: Vec<Vec3> = all.iter().map(|p| back * *p).collect();
         let up = (angle(shape) / 2.0).tan();
@@ -366,6 +384,16 @@ mod tests {
             let most = seen.iter().map(|s| s.x.abs()).fold(0.0, f32::max);
             let high = seen.iter().map(|s| s.y).fold(-1.0, f32::max) - seen.iter().map(|s| s.y).fold(1.0, f32::min);
             assert!(most > 0.85 || high > 1.15, "as near as it can: {seen:?}");
+        }
+    }
+
+    #[test]
+    fn a_shot_puts_a_face_where_it_should_be() {
+        let face = Vec3::new(0.4, 1.3, -2.0);
+        for shape in [0.44, 1.6] {
+            let shot = Shot::new(Vec3::ZERO, 9.0, 0.2, 0.15).put(face, Vec2::new(-0.3, 0.45), 2.9, shape);
+            assert!((shot.sees(face, shape).unwrap() - Vec2::new(-0.3, 0.45)).length() < 1e-4);
+            assert!((shot.place(Vec2::new(-0.3, 0.45), 2.9, shape) - face).length() < 1e-4);
         }
     }
 

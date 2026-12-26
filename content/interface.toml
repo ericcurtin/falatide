@@ -58,6 +58,10 @@
 "accents" = { en = "Right. Mind the spelling:", pt = "Certo. Atenção à escrita:", br = "Certo. Atenção à ortografia:", es = "Bien. Ojo con la ortografía:" }
 "combo" = { en = "{n} in a row", pt = "{n} seguidas", br = "{n} seguidas", es = "{n} seguidas" }
 "word.type" = { en = "Write it in {lang}", pt = "Escreve em {lang}", br = "Escreva em {lang}", es = "Escríbelo en {lang}" }
+"lang.en" = { en = "English", pt = "inglês", br = "inglês", es = "inglés" }
+"lang.pt" = { en = "European Portuguese", pt = "português europeu", br = "português europeu", es = "portugués europeo" }
+"lang.br" = { en = "Brazilian Portuguese", pt = "português do Brasil", br = "português brasileiro", es = "portugués de Brasil" }
+"lang.es" = { en = "Spanish", pt = "espanhol", br = "espanhol", es = "español" }
 "type.here" = { en = "Your answer", pt = "A tua resposta", br = "Sua resposta", es = "Tu respuesta" }
 "fill" = { en = "What is missing?", pt = "O que falta?", br = "O que falta?", es = "¿Qué falta?" }
 "tray" = { en = "Tray", pt = "Tabuleiro", br = "Bandeja", es = "Bandeja" }
