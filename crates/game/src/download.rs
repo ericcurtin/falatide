@@ -13,7 +13,7 @@ use falatide_core::{
     Lang,
     content::a1,
     path::stops,
-    voice::{self, Remote, remote, take_over},
+    voice::{self, EARLY, Remote, remote, take_over},
 };
 use falatide_fetch::{Download, Rules, State, Trouble, Wanted, begun};
 use std::{
@@ -38,7 +38,7 @@ enum Here {
 }
 
 #[derive(Resource, Default)]
-struct Voices {
+pub struct Voices {
     here: Arc<[AtomicU8; 4]>,
     job: Option<(Lang, Download)>,
     /// What ended the last one.
@@ -81,6 +81,12 @@ impl Voices {
         };
         (self.trouble, self.unwanted) = (None, None);
         self.job = Some((lang, Download::start(wanted, Rules::default())));
+    }
+
+    /// Whether a language that has no voices in the program has none beside it either, and nothing was said yet.
+    pub fn none(&self, book: &Book) -> bool {
+        let new = book.save.journey().is_none_or(|j| j.stages.is_empty());
+        EARLY == 0 && new && book.save.settings.voices && !matches!(self.view(book.to()), View::Nothing | View::Done)
     }
 
     fn view(&self, lang: Lang) -> View {
@@ -272,14 +278,14 @@ fn fill(
         let all = mb(remote(lang).map_or(0, |r| r.bytes));
         let say = |key: &str| tr(&book, key).replace("{n}", &all);
         commands.entity(e).despawn_related::<Children>().with_children(|p| {
-            p.spawn(label(say("more"), &fonts.bold, 18.0, INK));
+            p.spawn(label(say(if EARLY == 0 { "set.voices" } else { "more" }), &fonts.bold, 18.0, INK));
             let text = |p: &mut ChildSpawnerCommands, key: &str| {
                 p.spawn(label(say(key), &fonts.text, 15.0, QUIET));
             };
             match view {
                 View::Nothing => {}
                 View::Offer => {
-                    text(p, "more.text");
+                    text(p, if EARLY == 0 { "more.none" } else { "more.text" });
                     button(p, &fonts, &say("more.get"), Act::Get);
                 }
                 View::Loading | View::Waiting | View::Checking => {
@@ -388,6 +394,9 @@ mod tests {
             for key in [
                 "more",
                 "more.text",
+                "more.none",
+                "more.without",
+                "set.voices",
                 "more.get",
                 "more.progress",
                 "more.cancel",

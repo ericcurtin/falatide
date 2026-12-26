@@ -32,6 +32,8 @@ pub enum Asking {
     Settings,
     /// How long the way is.
     Plan,
+    /// The language has no voices yet.
+    Voices,
 }
 
 /// The lower half of the page, filled anew for every question.
@@ -53,6 +55,8 @@ enum Choice {
     Goal(Level),
     Minutes(u32),
     Close,
+    /// Play without the voices.
+    Silent,
 }
 
 /// A setting that is on or off, and the knob that shows it.
@@ -91,8 +95,9 @@ pub struct ArrivalPlugin;
 impl Plugin for ArrivalPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Asking>()
+            .init_resource::<Silent>()
             .add_systems(OnEnter(Scene::Arrival), arrival)
-            .add_systems(Update, (choose, fill, switches, forecast).chain().run_if(in_state(Scene::Arrival)));
+            .add_systems(Update, (voices, choose, fill, switches, forecast).chain().run_if(in_state(Scene::Arrival)));
     }
 }
 
@@ -157,16 +162,37 @@ fn arrival(
     });
 }
 
+/// The language whose voices the player does without, until the next start.
+#[derive(Resource, Default)]
+struct Silent(Option<Lang>);
+
+/// Asks for the voices of a new language before its first round, and goes on when they are there.
+fn voices(
+    book: Res<Book>,
+    args: Res<Args>,
+    all: Res<download::Voices>,
+    silent: Res<Silent>,
+    mut asking: ResMut<Asking>,
+) {
+    let ask = !args.auto && silent.0 != Some(book.to()) && all.none(&book);
+    match *asking {
+        Asking::Nothing if ask => *asking = Asking::Voices,
+        Asking::Voices if !ask => *asking = Asking::Nothing,
+        _ => {}
+    }
+}
+
 fn choose(
     choices: Query<(&Tap, &Choice)>,
     keys: Res<ButtonInput<KeyCode>>,
     mut asking: ResMut<Asking>,
     mut book: ResMut<Book>,
+    mut silent: ResMut<Silent>,
     mut effects: MessageWriter<Effect>,
 ) {
     let numbers = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4];
     let by_key = numbers.iter().position(|k| keys.just_pressed(*k)).and_then(|n| match *asking {
-        Asking::Nothing | Asking::Plan => None,
+        Asking::Nothing | Asking::Plan | Asking::Voices => None,
         Asking::Settings => Switch::ALL.get(n).map(|s| Choice::Turn(*s)),
         Asking::Speaks => Some(Choice::Speaks(*Lang::ALL.get(n)?)),
         Asking::Learns => Some(Choice::Learns(others(book.save.settings.from).nth(n)?)),
@@ -179,6 +205,10 @@ fn choose(
         Choice::Settings => Asking::Settings,
         Choice::Plan => Asking::Plan,
         Choice::Close => Asking::Nothing,
+        Choice::Silent => {
+            silent.0 = Some(settings.to);
+            Asking::Nothing
+        }
         // The page stays as it is.
         Choice::Turn(_) | Choice::Goal(_) | Choice::Minutes(_) => {
             match choice {
@@ -264,6 +294,11 @@ fn fill(
                 Asking::Plan => {
                     p.spawn((Moves::up(wait), card(18.0))).with_children(|p| plan_page(p, &fonts, &book));
                     pill(p, &fonts, tr(&book, "close"), 19.0, late(1), Choice::Close);
+                }
+                Asking::Voices => {
+                    p.spawn((Moves::up(wait), card(14.0))).with_children(download::row);
+                    pill(p, &fonts, tr(&book, "more.without"), 19.0, late(1), Choice::Silent);
+                    pill(p, &fonts, tr(&book, "settings"), 15.0, late(2), Choice::Settings);
                 }
                 Asking::Speaks => {
                     for (n, l) in Lang::ALL.into_iter().enumerate() {

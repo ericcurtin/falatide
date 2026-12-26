@@ -51,7 +51,8 @@ fn main() {
     fs::write(out.join("voices.rs"), voices(&content, &early, &out)).unwrap();
 }
 
-/// How many units of the other languages phones get.
+/// How many units of the other languages phones get. With 0 they get none, and the game offers the download before the
+/// first round. That is for when the published packs are complete.
 const EARLY: usize = 3;
 
 /// The ids of the words of the first units. Sentences carry the number of their unit in the id.
@@ -83,7 +84,9 @@ fn voices(content: &Path, early: &HashSet<String>, out: &Path) -> String {
     println!("cargo:rerun-if-env-changed=FALATIDE_VOICES");
     let apart = std::env::var("FALATIDE_VOICES").is_ok_and(|v| v == "apart");
     let mut packs = String::from("fn embedded(lang: Lang) -> Option<&'static [u8]> {\n    match lang {\n");
-    let mut rest = String::from("/// Where the whole pack is, when the program has less.\n");
+    let mut rest =
+        format!("/// How many units of a cut pack are in the program.\npub const EARLY: usize = {EARLY};\n\n");
+    rest += "/// Where the whole pack is, when the program has less.\n";
     rest += "fn published(lang: Lang) -> Option<Remote> {\n    match lang {\n";
     for lang in Lang::ALL {
         let path = dir.join(format!("voices-a1-{}.bin", lang.key()));
