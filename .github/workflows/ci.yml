@@ -50,7 +50,7 @@ jobs:
       - run: |
           apt-get update
           apt-get install -y --no-install-recommends build-essential ca-certificates curl file git pkg-config \
-            libasound2-dev libudev-dev squashfs-tools
+            libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev squashfs-tools
       - uses: actions/checkout@v7
       - run: |
           curl -fsSL --retry 3 https://sh.rustup.rs | sh -s -- -y --profile minimal
