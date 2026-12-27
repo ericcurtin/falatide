@@ -8,13 +8,10 @@ use crate::{
     book::Book,
     frame::Scene,
     paint::Colour,
+    sound::Sound,
     voice::Speech,
 };
-use bevy::{
-    audio::{AddAudioSource, Decodable},
-    prelude::*,
-    window::AppLifecycle,
-};
+use bevy::{prelude::*, window::AppLifecycle};
 use std::{sync::Arc, thread::Thread};
 
 /// Files that go round all the time, and the share of colour from which each is heard. Those below 0
@@ -38,18 +35,6 @@ const NOTHING: f32 = 0.001;
 #[derive(Resource)]
 struct Files(Vec<Handle<AudioSource>>);
 
-/// What the engine plays: everything in one stream.
-#[derive(Asset, TypePath, Clone)]
-struct Tune(Arc<Band>);
-
-impl Decodable for Tune {
-    type Decoder = Player;
-
-    fn decoder(&self) -> Player {
-        Player::new(self.0.clone())
-    }
-}
-
 #[derive(Resource)]
 struct Music {
     band: Arc<Band>,
@@ -63,8 +48,7 @@ pub struct MusicPlugin;
 
 impl Plugin for MusicPlugin {
     fn build(&self, app: &mut App) {
-        app.add_audio_source::<Tune>()
-            .add_systems(Startup, load)
+        app.add_systems(Startup, load)
             .add_systems(Update, (begin, (follow, rest, gaps).run_if(resource_exists::<Music>)));
     }
 }
@@ -81,12 +65,7 @@ fn load(mut commands: Commands, server: Res<AssetServer>) {
 }
 
 /// All start in the same moment, silent, and stay together.
-fn begin(
-    mut commands: Commands,
-    files: Option<Res<Files>>,
-    sources: Res<Assets<AudioSource>>,
-    mut tunes: ResMut<Assets<Tune>>,
-) {
+fn begin(mut commands: Commands, files: Option<Res<Files>>, sources: Res<Assets<AudioSource>>, sound: Res<Sound>) {
     let Some(files) = files else { return };
     let Some(all) = files.0.iter().map(|h| Some(sources.get(h)?.bytes.clone())).collect() else { return };
     commands.remove_resource::<Files>();
@@ -94,7 +73,9 @@ fn begin(
         warn!("no music: a file of it cannot be played");
         return;
     };
-    commands.spawn((AudioPlayer(tunes.add(Tune(band.clone()))), PlaybackSettings::ONCE));
+    if let Some(all) = sound.play(Player::new(band.clone()), 1.0) {
+        commands.spawn(all);
+    }
     commands.insert_resource(Music { band, thread, now: [0.0; LAYERS.len()], gaps: 0 });
 }
 
@@ -136,7 +117,7 @@ fn follow(
     }
 }
 
-/// In the background the band is silent and its thread sleeps.
+/// In the background nobody hears the band, and its thread sleeps.
 fn rest(music: Res<Music>, mut news: MessageReader<AppLifecycle>) {
     for n in news.read() {
         match n {

@@ -32,6 +32,8 @@ falatide-fetch.workspace = true
 falatide-press.workspace = true
 # What the engine plays ogg with, for the music that is decoded ahead.
 lewton = "0.10.2"
+# The sound of the engine, which it does not let stop in the background.
+rodio = { version = "0.22.2", default-features = false, features = ["playback"] }
 serde_json.workspace = true
 # For the few graphics cards of phones that cannot read the light maps themselves.
 texture2ddecoder = "0.1.2"

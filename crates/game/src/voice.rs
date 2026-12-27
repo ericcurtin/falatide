@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Voices and effects. Effects are made of a few waves, so there are no files for them.
 
-use crate::book::Book;
+use crate::{
+    book::Book,
+    sound::{Passing, Sound},
+};
 use bevy::{
-    audio::{Decodable, Source, Volume},
+    audio::{Decodable, Source},
     prelude::*,
     tasks::AsyncComputeTaskPool,
+    window::AppLifecycle,
 };
 use falatide_core::{Lang, progress::Save, voice};
 use std::{
@@ -81,8 +85,9 @@ struct Line {
     get: Mutex<Receiver<Clip>>,
 }
 
+/// What is said, to say it again.
 #[derive(Component)]
-struct Voice;
+struct Voice(AudioSource);
 
 #[derive(Resource)]
 struct Effects(Vec<(Effect, Handle<AudioSource>)>);
@@ -97,7 +102,7 @@ impl Plugin for VoicePlugin {
             .add_message::<Say>()
             .add_message::<Effect>()
             .add_systems(Startup, prepare)
-            .add_systems(Update, (ask, play, effects, unpack.run_if(resource_exists::<Packed>)));
+            .add_systems(Update, (ask, (again, play).chain(), effects, unpack.run_if(resource_exists::<Packed>)));
     }
 }
 
@@ -186,7 +191,7 @@ fn play(
     time: Res<Time>,
     line: Res<Line>,
     mut speech: ResMut<Speech>,
-    mut sources: ResMut<Assets<AudioSource>>,
+    sound: Res<Sound>,
     old: Query<Entity, With<Voice>>,
 ) {
     speech.since += time.delta_secs();
@@ -194,7 +199,28 @@ fn play(
     if let Some(c) = clip {
         old.iter().for_each(|e| commands.entity(e).despawn());
         *speech = Speech { loud: c.loud, since: 0.0 };
-        commands.spawn((Voice, AudioPlayer(sources.add(c.source)), PlaybackSettings::ONCE));
+        if let Some(playing) = sound.play(c.source.decoder(), 1.0) {
+            commands.spawn((Voice(c.source), playing));
+        }
+    }
+}
+
+/// Who left the game in the middle of a word hears it from its beginning, and the task waits for it as before.
+fn again(
+    mut commands: Commands,
+    mut news: MessageReader<AppLifecycle>,
+    mut speech: ResMut<Speech>,
+    sound: Res<Sound>,
+    voices: Query<(Entity, &Voice)>,
+) {
+    if !news.read().any(|n| *n == AppLifecycle::Running) || !speech.busy() {
+        return;
+    }
+    for (e, voice) in &voices {
+        if let Some(playing) = sound.play(voice.0.decoder(), 1.0) {
+            commands.entity(e).insert(playing);
+            speech.since = 0.0;
+        }
     }
 }
 
@@ -322,15 +348,23 @@ fn prepare(mut commands: Commands, mut sources: ResMut<Assets<AudioSource>>, ser
     info!("sounds without a recording, made here: {made:?}");
 }
 
-fn effects(mut commands: Commands, all: Res<Effects>, book: Res<Book>, mut news: MessageReader<Effect>) {
+fn effects(
+    mut commands: Commands,
+    all: Res<Effects>,
+    book: Res<Book>,
+    sound: Res<Sound>,
+    sources: Res<Assets<AudioSource>>,
+    mut news: MessageReader<Effect>,
+) {
     if !book.save.settings.effects {
         news.clear();
         return;
     }
     for e in news.read() {
         let e = if let Effect::Right(n) = e { Effect::Right((*n).min(7)) } else { *e };
-        if let Some((_, h)) = all.0.iter().find(|(k, _)| *k == e) {
-            commands.spawn((AudioPlayer(h.clone()), PlaybackSettings::DESPAWN.with_volume(Volume::Linear(0.6))));
+        let source = all.0.iter().find(|(k, _)| *k == e).and_then(|(_, h)| sources.get(h));
+        if let Some(playing) = source.and_then(|s| sound.play(s.decoder(), 0.6)) {
+            commands.spawn((Passing, playing));
         }
     }
 }
@@ -338,6 +372,42 @@ fn effects(mut commands: Commands, all: Res<Effects>, book: Res<Book>, mut news:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_word_that_was_cut_begins_again() {
+        let (rate, one) = (RATE.try_into().unwrap(), 1.try_into().unwrap());
+        let (mixer, mut heard) = rodio::mixer::mixer(one, rate);
+        let word: Vec<i16> = (1..=RATE as i16 / 2).collect();
+        let clip = || Clip { loud: loudness(&word), source: wav(&word, RATE, 1) };
+        let mut app = App::new();
+        let (send, get) = channel();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(Line { send: send.clone(), get: Mutex::new(get) })
+            .insert_resource(Sound { mixer: Some(mixer), out: None })
+            .init_resource::<Speech>()
+            .add_message::<AppLifecycle>()
+            .add_systems(Update, (again, play).chain());
+        // The numbers of the samples that come next, without the silence in front of a new sound.
+        let mut hear = |n: usize| -> Vec<i16> {
+            let all = std::iter::from_fn(|| heard.next()).take(RATE as usize).skip_while(|v| *v == 0.0);
+            all.take(n).map(|v| (v * 32768.0).round() as i16).collect()
+        };
+        send.send(clip()).unwrap();
+        app.update();
+        assert_eq!(hear(5000), word[..5000]);
+        app.world_mut().resource_mut::<Speech>().since = 0.2;
+        app.world_mut().write_message(AppLifecycle::Running);
+        app.update();
+        let (all, gone) = (hear(12_000), RATE as usize / 200);
+        // The cut one goes within 5 ms, while the sound is still coming back.
+        assert_eq!((all.len(), &all[gone..]), (word.len(), &word[gone..]), "from its beginning, and only once");
+        assert!(app.world().resource::<Speech>().since < 0.1);
+        // Who comes back after the word hears nothing.
+        app.world_mut().resource_mut::<Speech>().since = 1.0;
+        app.world_mut().write_message(AppLifecycle::Running);
+        app.update();
+        assert!(hear(100).is_empty());
+    }
 
     #[test]
     fn a_recording_sounds_the_same_unpacked() {

@@ -102,7 +102,7 @@ impl Band {
         self.gaps.load(Relaxed)
     }
 
-    /// Falls silent, and holds the place.
+    /// Nothing is decoded in the meantime.
     pub fn rest(&self, on: bool) {
         self.resting.store(on, Release);
     }
@@ -310,9 +310,6 @@ impl Player {
     fn go_on(&mut self) {
         let band = &*self.band;
         (self.sum, self.used) = ([[0.0; 2]; LATCH], 0);
-        if band.resting.load(Acquire) {
-            return;
-        }
         let mut dry = false;
         for (part, heard) in band.parts.iter().zip(&mut self.heard) {
             let gain = f32::from_bits(part.gain.load(Relaxed));
@@ -466,10 +463,7 @@ mod tests {
         let end = (2200 + AHEAD).next_multiple_of(PIECE) / LATCH as u64 * LATCH as u64;
         assert_eq!(play((end as usize - 2200) / LATCH), (true, end, 0));
         assert_eq!(play(50), (false, end, 1), "one gap, however long");
-        band.rest(true);
         filler.fill();
-        assert_eq!(play(3), (false, end, 1));
-        band.rest(false);
         assert_eq!(play(3), (true, end + 3 * LATCH as u64, 1), "it goes on where it was");
     }
 }

@@ -2720,6 +2720,7 @@ dependencies = [
  "jni 0.22.5",
  "lewton",
  "libc",
+ "rodio",
  "serde_json",
  "texture2ddecoder",
  "toml",

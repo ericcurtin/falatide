@@ -8,6 +8,7 @@ use crate::{
     frame::{Exercise, Scene},
     insets::Insets,
     paint::Paint,
+    sound::Playing,
     warm::{Lifted, Ready, Shaders},
 };
 use bevy::{
@@ -212,7 +213,7 @@ struct News<'w, 's> {
     images: MessageReader<'w, 's, AssetEvent<Image>>,
     meshes: MessageReader<'w, 's, AssetEvent<Mesh>>,
     paints: MessageReader<'w, 's, AssetEvent<Paint>>,
-    sounds: Query<'w, 's, (), Added<AudioPlayer>>,
+    sounds: Query<'w, 's, (), Added<Playing>>,
     places: Query<'w, 's, (), Added<Transform>>,
     nodes: Query<'w, 's, (), Added<Node>>,
     texts: Query<'w, 's, (), Changed<Text>>,

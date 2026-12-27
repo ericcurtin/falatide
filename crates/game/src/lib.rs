@@ -39,6 +39,7 @@ mod photo;
 mod pictures;
 mod shows;
 mod small;
+mod sound;
 mod stage;
 #[cfg(test)]
 mod stays;
@@ -147,6 +148,8 @@ pub fn run() -> AppExit {
         .insert_resource(ClearColor(Color::srgb(0.70, 0.71, 0.72)))
         .add_plugins(
             DefaultPlugins
+                .build()
+                .disable::<bevy::audio::AudioPlugin>()
                 .set(if camera::PHONE { threads::few() } else { TaskPoolPlugin::default() })
                 .set(WindowPlugin { primary_window: Some(window), ..default() })
                 .set(PbrPlugin { use_gpu_instance_buffer_builder: false, ..default() })
@@ -159,6 +162,7 @@ pub fn run() -> AppExit {
             small::SmallPlugin,
             stage::StagePlugin,
             person::PersonPlugin,
+            sound::SoundPlugin,
             voice::VoicePlugin,
             music::MusicPlugin,
             ui::UiPlugin,
@@ -215,7 +219,7 @@ pub fn run() -> AppExit {
             all.iter_mut().for_each(|(_, s)| _ = s.set_executor(SingleThreadedExecutor::new()));
         }
     }
-    app.add_systems(Last, leave::write_before_rest);
+    app.add_systems(Last, (leave::write_before_rest, leave::sleep));
     #[cfg(not(target_os = "android"))]
     leave::at_once(&mut app);
     app.run()

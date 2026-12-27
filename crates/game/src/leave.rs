@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Leaving the game: a computer closes it, and Android puts it in the background, as it does with other apps.
 
-use bevy::{prelude::*, window::AppLifecycle};
+use bevy::{
+    prelude::*,
+    window::AppLifecycle,
+    winit::{UpdateMode, WinitSettings},
+};
+use std::time::Duration;
 
 /// A phone may end a game in the background at any time and without a word. So whatever is new is written before it
 /// goes there.
@@ -9,6 +14,15 @@ pub fn write_before_rest(mut news: MessageReader<AppLifecycle>, book: Res<crate:
     // The engine never says `WillSuspend`, though it knows the word.
     if news.read().any(|n| *n == AppLifecycle::Suspended) {
         book.finish();
+    }
+}
+
+/// Without the focus the engine wakes 60 times a second, even in the background, where no picture is drawn.
+pub fn sleep(mut news: MessageReader<AppLifecycle>, mut settings: ResMut<WinitSettings>) {
+    match news.read().last() {
+        Some(AppLifecycle::Suspended) => settings.unfocused_mode = UpdateMode::reactive_low_power(Duration::MAX),
+        Some(AppLifecycle::Running) => *settings = WinitSettings::default(),
+        _ => {}
     }
 }
 
