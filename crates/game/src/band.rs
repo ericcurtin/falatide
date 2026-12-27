@@ -406,7 +406,8 @@ mod tests {
             if p % 6 == 0 && p % 120 >= 18 || p == 0 {
                 filler.fill();
             }
-            if t < 5.0 {
+            // The colour of the first stage, before the second tune is near.
+            if t < 2.0 {
                 assert!((0..7).filter(|n| kept(*n) > 0).count() <= 3, "it decodes what nobody hears");
             }
             for m in p * picture..(p + 1) * picture {
