@@ -20,7 +20,7 @@ use crate::{
     ui::Fonts,
     voice::{Effect, Say},
     warm::{Lifted, Paper, Ready, Shaders},
-    way::WayPlugin,
+    way::{WayPlugin, opens_in},
 };
 use bevy::{
     gltf::Gltf, input::keyboard::Key, prelude::*, state::app::StatesPlugin, time::TimeUpdateStrategy, ui::UiScale,
@@ -75,8 +75,7 @@ fn game(dir: &std::path::Path) -> App {
         .add_message::<Say>()
         .insert_resource(Cast::of_nobody())
         .insert_resource(Paper(std::array::from_fn(|_| default())))
-        .insert_resource(Fonts { bold: default(), text: default() })
-        .insert_resource(Here::at("harbour"));
+        .insert_resource(Fonts { bold: default(), text: default() });
     app.world_mut().spawn((Window::default(), PrimaryWindow));
     app.add_plugins((FramePlugin, ArrivalPlugin, WayPlugin, FestivalPlugin, FinalePlugin));
     paint::without_card(&mut app);
@@ -265,8 +264,9 @@ impl Player {
             }
         }
         self.what = "after a restart".into();
-        // The first thing that is seen is the harbour as it was.
+        // The first thing that is seen is the place of what comes next, as it was.
         self.rest(12);
+        assert_eq!(self.get::<Here>().place, opens_in(self.get::<Book>()));
         self.app.world_mut().resource_mut::<Running>().play = None;
     }
 

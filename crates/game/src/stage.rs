@@ -4,6 +4,7 @@
 
 use crate::{
     args::Args,
+    book::Book,
     camera::{Eye, Gaze, PHONE, Shot},
     frame::Scene,
     paint::{self, Colour, Glass, Paint, Paints, Shade, Sky, Water},
@@ -11,6 +12,7 @@ use crate::{
     table::{NUNO, STEEP},
     things::Things,
     warm::{Calm, Shaders},
+    way::opens_in,
 };
 use bevy::{
     camera::visibility::NoFrustumCulling,
@@ -442,8 +444,15 @@ impl Plugin for StagePlugin {
     }
 }
 
+/// The place that is seen first.
+pub fn first(args: &Args, book: &Book) -> &'static str {
+    let asked = args.place.as_deref().and_then(|p| PLACES.into_iter().find(|q| *q == p));
+    asked.unwrap_or_else(|| opens_in(book))
+}
+
 fn load(
     mut commands: Commands,
+    book: Res<Book>,
     server: Res<AssetServer>,
     args: Res<Args>,
     mut paints: ResMut<Assets<Paint>>,
@@ -452,7 +461,7 @@ fn load(
     mut glasses: ResMut<Assets<Glass>>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
-    let place = args.place.as_deref().and_then(|p| PLACES.into_iter().find(|q| *q == p)).unwrap_or(PLACES[0]);
+    let place = first(&args, &book);
     let all = paint::make(&server, &mut paints, &mut waters, &mut skies, &mut glasses, place);
     let dome = Sphere::new(60.0).mesh().uv(24, 12);
     commands.spawn((
@@ -511,7 +520,8 @@ fn habit(place: &str, name: &str) -> (Option<f32>, Option<Sways>) {
 /// The way from place to place without files: for tests of the whole game.
 #[cfg(test)]
 pub fn without_models(app: &mut App) {
-    app.insert_resource(Trip::new("harbour"));
+    let place = first(app.world().resource::<Args>(), app.world().resource::<Book>());
+    app.insert_resource(Trip::new(place)).insert_resource(Here::at(place));
     app.add_systems(
         Update,
         |time: Res<Time>, mut trip: ResMut<Trip>, mut here: ResMut<Here>, mut next: ResMut<NextState<Scene>>| {

@@ -10,7 +10,7 @@ use crate::{
     frame::{Only, Scene, big_button, paper_button, tr, whole},
     paint::Colour,
     person::{Mood, Person},
-    stage::Here,
+    stage::{Here, PLACES},
     ui::{self, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label},
     voice::Effect,
     warm::Ready,
@@ -185,7 +185,10 @@ fn arrival(
         p.spawn((tall.clone(), Fits { tall, wide }, Pickable::IGNORE)).with_children(|p| {
             p.spawn((Moves::up(0.3), ui::unseen(), label("Falatide", &fonts.bold, 58.0, INK)));
             let lines = TextLayout::justify(if wide_now { Justify::Left } else { Justify::Center });
-            p.spawn((Slogan, Moves::up(0.7), ui::unseen(), label("", &fonts.text, 19.0, INK), lines));
+            let slogan = label("", &fonts.text, 19.0, INK);
+            let plate =
+                Node { padding: UiRect::axes(px(14), px(5)), border_radius: BorderRadius::all(px(18)), ..default() };
+            p.spawn((Slogan, Moves::up(0.7), ui::unseen(), slogan, lines, plate, BackgroundColor(Color::NONE)));
         });
         let part = Node { row_gap: px(11), ..part };
         let tall = Node {
@@ -288,21 +291,27 @@ fn fill(
     (book, resting): (Res<Book>, Res<Resting>),
     asking: Res<Asking>,
     panels: Query<(Entity, Ref<Panel>)>,
-    mut slogans: Query<&mut Text, With<Slogan>>,
+    mut slogans: Query<(&mut Text, &mut BackgroundColor), With<Slogan>>,
+    here: Res<Here>,
 ) {
     for (e, panel) in &panels {
         if !panel.is_added() && !asking.is_changed() {
             continue;
         }
         let wait = if panel.is_added() { 1.1 } else { 0.05 };
-        for mut s in &mut slogans {
+        // The story begins in the harbour, and later the title says where one is.
+        let first = here.place == PLACES[0];
+        for (mut s, mut ground) in &mut slogans {
             s.0 = if matches!(*asking, Asking::Speaks | Asking::Voices) {
                 String::new()
             } else {
                 // Who has just stopped for today hears when to come back, and nothing about work.
                 let rest = resting.0.then(|| until(&book)).flatten();
-                rest.unwrap_or_else(|| tr(&book, "first.title").into())
+                let key = if first { "first.title".into() } else { format!("place.{}", here.place) };
+                rest.unwrap_or_else(|| tr(&book, &key).into())
             };
+            // Behind it is the sky of the harbour, but the roofs of other places.
+            ground.0 = if first || s.0.is_empty() { Color::NONE } else { PAPER };
         }
         commands.entity(e).despawn_related::<Children>().with_children(|p| {
             let late = |n: usize| wait + n as f32 * 0.07;

@@ -196,6 +196,24 @@ fn key(game: Game, water: bool) -> &'static str {
     }
 }
 
+/// The stage that comes next, whether or not old words come first. None once all of them are done.
+fn next_stage(book: &Book) -> Option<&'static str> {
+    let blank = Journey::default();
+    let journey = book.save.journey().unwrap_or(&blank);
+    let all = stops(a1(), book.direction());
+    match next(&all, journey, Some(Game::HighTide), Exam::Closed) {
+        Goal::Stage(id, _) => Some(id),
+        _ => None,
+    }
+}
+
+/// Where the game opens: in the place of the round that was left open, or of the next stage. So the title, the way and
+/// the round are one place, and what was painted there is the first thing to be seen.
+pub fn opens_in(book: &Book) -> &'static str {
+    let open = book.save.round.as_ref().and_then(|p| p.round().at).map(|(id, _)| id);
+    open.or_else(|| next_stage(book)).map_or(PLACES[0], |id| PLACES[chapter(id)])
+}
+
 /// Whether a goal is played in the harbour.
 fn by_the_water(goal: Goal) -> bool {
     !matches!(goal, Goal::Stage(id, _) if chapter(id) != 0)
@@ -216,6 +234,10 @@ fn way(
     let blank = Journey::default();
     let goal = next(&all, book.save.journey().unwrap_or(&blank), running.last, Exam::of(&book));
     if let Goal::Stage(id, _) = goal {
+        let stop = all.iter().position(|s| s.id == id).unwrap_or(0);
+        *page = Page { chapter: chapter(id), stop, asks: None };
+    } else if let Some(id) = next_stage(&book) {
+        // Old words come first, and the page is that of the place all the same.
         let stop = all.iter().position(|s| s.id == id).unwrap_or(0);
         *page = Page { chapter: chapter(id), stop, asks: None };
     } else {
@@ -705,6 +727,28 @@ mod tests {
     use super::*;
 
     use falatide_core::Direction;
+
+    #[test]
+    fn the_game_opens_where_the_next_stage_is() {
+        let mut book = Book::open(&Args { auto: true, ..default() });
+        assert_eq!(opens_in(&book), "harbour", "the very first start");
+        let finish = |book: &mut Book, id: &str| {
+            (0..STAGES).for_each(|s| _ = book.save.journey_mut().finish(id, s));
+            book.save.journey_mut().passed.insert(id.into(), 90);
+        };
+        ["u01", "u02"].iter().for_each(|u| finish(&mut book, u));
+        assert_eq!(opens_in(&book), "harbour");
+        finish(&mut book, "u03");
+        assert_eq!(opens_in(&book), "cafe");
+        // Old words that are due come with the tide, but the place stays.
+        let long_ago = falatide_core::progress::Now { secs: 1_000_000, day: 11 };
+        for w in &a1().units[0].words {
+            book.save.journey_mut().learn(&w.id, falatide_core::fsrs::Grade::Good, long_ago);
+        }
+        assert_eq!(opens_in(&book), "cafe");
+        a1().units.iter().for_each(|u| finish(&mut book, &u.id));
+        assert_eq!(opens_in(&book), "harbour", "everything is done");
+    }
 
     #[test]
     fn no_name_promises_water_where_there_is_none() {
