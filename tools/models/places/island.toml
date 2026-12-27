@@ -189,7 +189,8 @@ of = ["boat", "sheep-8"]
 centre = [2.82, 0.76, 1.16]
 radius = 0.87
 far = 1.01
-lives = "it rocks a little"
+lives = "both rock a little as one, around the keel, see moves.rs"
+begins = ["boat", "sheep-8"]
 look_tall = { at = [2.89, 1.42, 0.99], away = 4.90, yaw = -0.60, pitch = 0.10 }
 look_wide = { at = [2.9, 0.76, 1.07], away = 2.65, yaw = -0.60, pitch = 0.02 }
 

@@ -7,7 +7,7 @@ use crate::{
     book::Book,
     camera::{Eye, Gaze, PHONE, Shot},
     frame::Scene,
-    moves::{self, Oval},
+    moves::{self, Oval, Rocking},
     paint::{self, Colour, Glass, Paint, Paints, Shade, Sky, Water},
     person::{Cast, Person, tall},
     pieces::{self, Begins},
@@ -84,6 +84,8 @@ pub enum Sways {
     Rides,
     /// Round and round, on the water or in the air.
     Rounds(Oval),
+    /// Leans to one side and the other, where it lies.
+    Rocks(Rocking),
     /// To and fro on the sea far away: metres to each side, and seconds.
     Glides(f32, f32),
     /// Water that falls all around: seconds for a turn.
@@ -700,15 +702,18 @@ fn build(
         let (back, sways) = habit(here.shown, name);
         let begins = Begins::find(here.shown, name, node.transform);
         // A boat may be taken away for a while.
-        let stays = begins.is_none() && numbered && name != "boat";
+        let mut stays = begins.is_none() && numbered && name != "boat";
         if let Some(begins) = begins {
             let sways = match name {
                 "tram" => Some(Sways::Rides),
                 "spray" => Some(Sways::Runs(8.0)),
                 // Three boats in one, so they cannot go about.
                 "sail" if here.shown != "harbour" => Some(Sways::Glides(1.5, 40.0)),
+                "boat" | "sheep-8" if here.shown == "island" => Some(Sways::Rocks(moves::ASHORE)),
                 _ => oval(name).map(Sways::Rounds).or(sways),
             };
+            // The shade on the ground does not lean.
+            stays = matches!(sways, Some(Sways::Rocks(_)));
             // It is there from the start, grey and still. Only what is made of air and light comes with its colour.
             e.insert(begins);
             sways.map(|s| e.insert(s));
@@ -948,6 +953,10 @@ fn sway(
                 let rocks = Quat::from_rotation_z((t * 0.9 + own).sin() * 0.04 * much);
                 place.translation = rest.0.translation + low + way + Vec3::Y * (t * 0.9 + own).sin() * 0.05 * much;
                 place.rotation = turn * rest.0.rotation * rocks;
+            }
+            Sways::Rocks(rocking) => {
+                let now = rocking.of(&rest.0, begins.map_or(t, |b| b.since), much);
+                (place.translation, place.rotation) = (now.translation, now.rotation);
             }
             Sways::Glides(wide, seconds) => {
                 let since = begins.map_or(t, |b| b.since);

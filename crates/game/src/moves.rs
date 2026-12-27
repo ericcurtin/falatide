@@ -36,6 +36,33 @@ impl Oval {
     }
 }
 
+/// Rocks where it lies, around a line on the ground. All that lies in it has the same line and moves with it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rocking {
+    /// A point of the line, and how it is turned from +Z.
+    pub at: Vec3,
+    pub turn: f32,
+    /// How far it leans, and how many seconds it needs to both sides.
+    pub tilt: f32,
+    pub seconds: f32,
+}
+
+/// The boat on the beach of the island. Its keel is the line.
+pub const ASHORE: Rocking = Rocking { at: Vec3::new(2.85, 0.46, 1.05), turn: 0.62, tilt: 0.045, seconds: 5.0 };
+
+impl Rocking {
+    /// Where something is that stood at `home`, so many seconds after the start and with this much of its strength.
+    pub fn of(&self, home: &Transform, since: f32, much: f32) -> Transform {
+        let line = Vec3::new(self.turn.sin(), 0.0, self.turn.cos());
+        let lean = Quat::from_axis_angle(line, (since * TAU / self.seconds).sin() * self.tilt * much);
+        Transform {
+            translation: self.at + lean * (home.translation - self.at),
+            rotation: lean * home.rotation,
+            scale: home.scale,
+        }
+    }
+}
+
 /// Seconds that something on rails needs for the whole way, and waits at each end.
 const RIDE: f32 = 7.0;
 const STOP: f32 = 4.0;
@@ -104,6 +131,22 @@ mod tests {
                 assert!(step.normalize().dot(looks) > 0.97, "{name} flies sideways at {t}");
             }
         }
+    }
+
+    #[test]
+    fn the_sheep_sits_still_in_the_rocking_boat() {
+        let (boat, sheep) = (Transform::from_xyz(2.85, 0.58, 1.05), Transform::from_xyz(2.8, 0.68, 1.0));
+        assert_eq!(ASHORE.of(&boat, 0.0, 1.0), boat, "it begins where it stands");
+        assert!(pieces::of("island").iter().any(|p| p.begins == ["boat", "sheep-8"]), "and both begin together");
+        let seat = |b: &Transform, s: &Transform| b.to_matrix().inverse().transform_point3(s.translation);
+        let mut most = 0.0_f32;
+        for i in 0..600 {
+            let [b, s] = [boat, sheep].map(|home| ASHORE.of(&home, i as f32 * 0.05, 1.0));
+            assert!(seat(&b, &s).distance(seat(&boat, &sheep)) < 1e-5);
+            assert!(b.translation.distance(boat.translation) < 0.01, "it stays on its keel");
+            most = most.max(b.rotation.angle_between(Quat::IDENTITY));
+        }
+        assert!((0.03..0.06).contains(&most), "{most}");
     }
 
     #[test]
