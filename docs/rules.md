@@ -104,7 +104,8 @@ gives no points, but what you learned is kept.
   among the old words to be checked. If you do not, words you have not met yet are taught as new.
 - The mock exam needs 75% in all and at least half in each of listening, reading, sentences and
   writing. You judge your speaking yourself, so it is shown but does not count.
-- After that the A1 course is complete. This is practice and not a certificate.
+- After that the A1 course is complete. This is practice and not a certificate. From then on old words come first when
+  some are about to fade, everything else is free, and the exam can be taken again.
 
 ## What comes back to the town
 

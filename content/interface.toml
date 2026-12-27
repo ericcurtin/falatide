@@ -90,7 +90,7 @@
 "quest.reviewed" = { en = "Bring back {n} words", pt = "Recupera {n} palavras", br = "Recupere {n} palavras", es = "Recupera {n} palabras" }
 "quest.combo" = { en = "{n} right in a row", pt = "{n} certas seguidas", br = "{n} certas seguidas", es = "{n} aciertos seguidos" }
 "place.next" = { en = "Next place", pt = "Próximo lugar", br = "Próximo lugar", es = "Siguiente lugar" }
-"way.free" = { en = "Every place is yours. Play whatever you like.", pt = "Todos os lugares são teus. Joga o que quiseres.", br = "Todos os lugares são seus. Jogue o que quiser.", es = "Todos los lugares son tuyos. Juega a lo que quieras." }
+"way.free" = { en = "Every place is yours. Play what you like.", pt = "Todos os lugares são teus. Joga o que quiseres.", br = "Todos os lugares são seus. Jogue o que quiser.", es = "Todos los lugares son tuyos. Juega a lo que quieras." }
 "place.skip" = { en = "I know this already", pt = "Já sei isto", br = "Já sei isso", es = "Esto ya lo sé" }
 "stage" = { en = "Stage {n} of {all}", pt = "Etapa {n} de {all}", br = "Etapa {n} de {all}", es = "Etapa {n} de {all}" }
 "ending.great" = { en = "A lovely ending", pt = "Um belo final", br = "Um belo final", es = "Un final precioso" }
