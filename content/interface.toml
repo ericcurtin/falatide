@@ -39,9 +39,9 @@
 "how.checkpoint" = { en = "A bit of everything. 75% opens the next place.", pt = "Um pouco de tudo. Com 75% abre-se o lugar seguinte.", br = "Um pouco de tudo. Com 75% o próximo lugar se abre.", es = "Un poco de todo. Con un 75 % se abre el siguiente lugar." }
 "how.tide" = { en = "Words you have met before, from all over town.", pt = "Palavras que já conheces, de toda a vila.", br = "Palavras que você já conhece, de toda a cidade.", es = "Palabras que ya conoces, de todo el pueblo." }
 "tide.first" = { en = "These words would like to see you again.", pt = "Estas palavras gostavam de voltar a ver-te.", br = "Estas palavras gostariam de rever você.", es = "A estas palabras les gustaría volver a verte." }
-"back.1" = { en = "The sea has brought you back. How lovely!", pt = "O mar trouxe-te de volta. Que bom!", br = "O mar trouxe você de volta. Que bom!", es = "El mar te ha traído de vuelta. ¡Qué bien!" }
-"back.2" = { en = "Nipper says hello, with both claws.", pt = "A Pinça diz-te olá, com as duas pinças.", br = "A Pinça manda um oi, com as duas pinças.", es = "Pinza te saluda con las dos pinzas." }
-"back.3" = { en = "Everything you have won is still here.", pt = "Tudo o que ganhaste continua aqui.", br = "Tudo o que você ganhou continua aqui.", es = "Todo lo que has ganado sigue aquí." }
+"back.1" = { en = "The sea has brought you back!", pt = "O mar trouxe-te de volta. Que bom!", br = "O mar trouxe você de volta. Oba!", es = "¡El mar te ha traído de vuelta!" }
+"back.2" = { en = "Nipper says hello, with both claws.", pt = "A Pinça diz olá com as duas pinças.", br = "A Pinça acena com as duas pinças.", es = "Pinza te saluda con las dos pinzas." }
+"back.3" = { en = "What you have won is still here.", pt = "Tudo o que ganhaste continua aqui.", br = "O que você ganhou continua aqui.", es = "Todo lo que has ganado sigue aquí." }
 "back.4" = { en = "How good to see you again!", pt = "Que bom ver-te outra vez!", br = "Que bom ver você de novo!", es = "¡Qué bien verte otra vez!" }
 "done.tide" = { en = "Thank you! The lights stay on for you today.", pt = "A vila agradece: hoje as luzes ficam acesas para ti.", br = "A cidade agradece: hoje as luzes ficam acesas para você.", es = "¡Gracias! Hoy las luces se quedan encendidas para ti." }
 "exam.start" = { en = "Start", pt = "Começar", br = "Começar", es = "Empezar" }
@@ -63,10 +63,10 @@
 "say.close" = { en = "Almost", pt = "Quase", br = "Quase", es = "Casi" }
 "say.good" = { en = "Just like that", pt = "Tal e qual", br = "Igualzinho", es = "Igualito" }
 "hint.friend" = { en = "to a friend", pt = "entre amigos", br = "entre amigos", es = "entre amigos" }
-"hint.polite" = { en = "politely, to a stranger", pt = "com cortesia, a quem não conheces", br = "com educação, para quem você não conhece", es = "con cortesía, a alguien que no conoces" }
+"hint.polite" = { en = "politely, to a stranger", pt = "com cortesia, a quem não conheces", br = "para um desconhecido", es = "con cortesía, a un desconocido" }
 "hint.group" = { en = "to a group", pt = "a um grupo", br = "para um grupo", es = "a un grupo" }
-"hint.woman" = { en = "by, to or about a woman", pt = "dito por, para ou sobre uma mulher", br = "dito por, para ou sobre uma mulher", es = "de, a o sobre una mujer" }
-"hint.man" = { en = "by, to or about a man", pt = "dito por, para ou sobre um homem", br = "dito por, para ou sobre um homem", es = "de, a o sobre un hombre" }
+"hint.woman" = { en = "by, to or about a woman", pt = "de, para ou sobre uma mulher", br = "de, para ou sobre uma mulher", es = "de, a o sobre una mujer" }
+"hint.man" = { en = "by, to or about a man", pt = "de, para ou sobre um homem", br = "de, para ou sobre um homem", es = "de, a o sobre un hombre" }
 "done.fail" = { en = "{n}%. You need 75. The words you missed come back soon.", pt = "{n}%. Precisas de 75. As palavras em que falhaste voltam em breve.", br = "{n}%. Você precisa de 75. As palavras que você errou voltam logo.", es = "{n} %. Necesitas 75. Las palabras falladas volverán pronto." }
 "unit.soon" = { en = "Soon you can:", pt = "Daqui a pouco já sabes:", br = "Daqui a pouco você já sabe:", es = "Dentro de poco sabrás:" }
 "unit.now" = { en = "Now you can:", pt = "Agora já sabes:", br = "Agora você já sabe:", es = "Ahora ya sabes:" }
@@ -119,7 +119,7 @@
 "exam.rest" = { en = "The exam needs all the voices. Get them in the settings.", pt = "O exame precisa de todas as vozes. Transfere-as nas definições.", br = "O simulado precisa de todas as vozes. Baixe-as nas configurações.", es = "El examen necesita todas las voces. Descárgalas en los ajustes." }
 "exam.quiet" = { en = "The exam needs voices. Turn them on in the settings.", pt = "O exame precisa de vozes. Liga-as nas definições.", br = "O simulado precisa de vozes. Ligue-as nas configurações.", es = "El examen necesita voces. Actívalas en los ajustes." }
 "test.unheard" = { en = "Listening was not tested: recordings are missing or voices are off.", pt = "A compreensão oral não foi avaliada: faltam gravações ou as vozes estão desligadas.", br = "A compreensão oral não foi avaliada: faltam gravações ou as vozes estão desligadas.", es = "No se ha evaluado la comprensión oral: faltan grabaciones o las voces están apagadas." }
-"save.failed" = { en = "Your progress could not be saved. Check the free space on this device.", pt = "Não foi possível guardar o teu progresso. Verifica o espaço livre no dispositivo.", br = "Não foi possível salvar seu progresso. Verifique o espaço livre no aparelho.", es = "No se ha podido guardar tu progreso. Comprueba el espacio libre del dispositivo." }
+"save.failed" = { en = "Your progress could not be saved. Check the free space on this device.", pt = "O teu progresso não foi guardado. Verifica o espaço livre.", br = "Seu progresso não foi salvo. Verifique o espaço livre.", es = "Tu progreso no se ha guardado. Comprueba el espacio libre." }
 "who.marta" = { en = "Marta, lighthouse keeper", pt = "Marta, faroleira", br = "Marta, faroleira", es = "Marta, farera" }
 "who.bruno" = { en = "Bruno, café owner", pt = "Bruno, dono do café", br = "Bruno, dono do café", es = "Bruno, dueño del café" }
 "who.rosa" = { en = "Rosa, champion of everything", pt = "Rosa, campeã de tudo", br = "Rosa, campeã de tudo", es = "Rosa, campeona de todo" }
@@ -226,8 +226,8 @@
 "group.all" = { en = "all or nothing", pt = "tudo ou nada", br = "tudo ou nada", es = "todo o nada" }
 "group.how" = { en = "what something is like", pt = "como uma coisa é", br = "como uma coisa é", es = "cómo es algo" }
 "more" = { en = "All voices", pt = "Todas as vozes", br = "Todas as vozes", es = "Todas las voces" }
-"more.text" = { en = "You can hear the first {units} units. Download the voices of the others once, then everything works without internet.", pt = "Já podes ouvir as primeiras {units} unidades. Transfere uma vez as vozes das outras e depois tudo funciona sem internet.", br = "Você já pode ouvir as primeiras {units} unidades. Baixe uma vez as vozes das outras e depois tudo funciona sem internet.", es = "Ya puedes oír las primeras {units} unidades. Descarga una vez las voces de las demás y luego todo funciona sin internet." }
-"more.text.one" = { en = "You can hear the first unit. Download the voices of the others once, then everything works without internet.", pt = "Já podes ouvir a primeira unidade. Transfere uma vez as vozes das outras e depois tudo funciona sem internet.", br = "Você já pode ouvir a primeira unidade. Baixe uma vez as vozes das outras e depois tudo funciona sem internet.", es = "Ya puedes oír la primera unidad. Descarga una vez las voces de las demás y luego todo funciona sin internet." }
+"more.text" = { en = "You can hear the first {units} units. Download the voices of the others once, then everything works without internet.", pt = "Já podes ouvir as primeiras {units} unidades. Transfere uma vez as vozes das outras e depois tudo funciona sem internet.", br = "Você já pode ouvir as primeiras {units} unidades. Baixe uma vez as vozes das outras e tudo funciona sem internet.", es = "Ya puedes oír las primeras {units} unidades. Descarga una vez las voces de las demás y todo funciona sin internet." }
+"more.text.one" = { en = "You can hear the first unit. Download the voices of the others once, then everything works without internet.", pt = "Já podes ouvir a primeira unidade. Transfere uma vez as vozes das outras e depois tudo funciona sem internet.", br = "Você já pode ouvir a primeira unidade. Baixe uma vez as vozes das outras e tudo funciona sem internet.", es = "Ya puedes oír la primera unidad. Descarga una vez las voces de las demás y todo funciona sin internet." }
 "more.none" = { en = "Download the voices once, then everything works without internet.", pt = "Transfere as vozes uma vez e depois tudo funciona sem internet.", br = "Baixe as vozes uma vez e depois tudo funciona sem internet.", es = "Descarga las voces una vez y luego todo funciona sin internet." }
 "more.get" = { en = "Get the voices, {n} MB", pt = "Transferir as vozes, {n} MB", br = "Baixar as vozes, {n} MB", es = "Descargar las voces, {n} MB" }
 "more.later" = { en = "Later", pt = "Mais tarde", br = "Mais tarde", es = "Más tarde" }
@@ -236,10 +236,10 @@
 "more.cancel" = { en = "Cancel", pt = "Cancelar", br = "Cancelar", es = "Cancelar" }
 "more.wait" = { en = "No connection. It goes on by itself.", pt = "Sem ligação. Continua sozinho.", br = "Sem conexão. Continua sozinho.", es = "Sin conexión. Sigue solo cuando vuelva." }
 "more.check" = { en = "Checking", pt = "A verificar", br = "Verificando", es = "Comprobando" }
-"more.done" = { en = "You have all the voices there are so far.", pt = "Já tens todas as vozes que há até agora.", br = "Você já tem todas as vozes que existem até agora.", es = "Ya tienes todas las voces que hay hasta ahora." }
-"more.network" = { en = "No connection. What has arrived is kept.", pt = "Sem ligação. O que já chegou fica guardado.", br = "Sem conexão. O que já chegou fica guardado.", es = "Sin conexión. Lo que ya ha llegado se guarda." }
+"more.done" = { en = "You have all the voices there are so far.", pt = "Já tens todas as vozes que há até agora.", br = "Você já tem todas as vozes que existem até agora.", es = "Ya tienes todas las voces disponibles." }
+"more.network" = { en = "No connection. What has arrived is kept.", pt = "Sem ligação. O que já chegou fica.", br = "Sem conexão. O que já chegou fica.", es = "Sin conexión. Lo recibido se guarda." }
 "more.gone" = { en = "The voices are not there any more. A newer version of the game may help.", pt = "As vozes já não estão lá. Uma versão mais recente do jogo pode ajudar.", br = "As vozes não estão mais lá. Uma versão mais nova do jogo pode ajudar.", es = "Las voces ya no están ahí. Una versión más reciente del juego puede ayudar." }
-"more.damaged" = { en = "The file arrived damaged and was deleted.", pt = "O ficheiro chegou danificado e foi apagado.", br = "O arquivo chegou danificado e foi apagado.", es = "El archivo ha llegado dañado y se ha borrado." }
+"more.damaged" = { en = "The file arrived damaged.", pt = "O ficheiro chegou danificado.", br = "O arquivo chegou danificado.", es = "El archivo ha llegado dañado." }
 "more.space" = { en = "There is not enough free space. {n} MB are needed.", pt = "Não há espaço livre suficiente. São precisos {n} MB.", br = "Não há espaço livre suficiente. São necessários {n} MB.", es = "No hay suficiente espacio libre. Hacen falta {n} MB." }
 "more.disk" = { en = "The file could not be saved.", pt = "Não foi possível guardar o ficheiro.", br = "Não foi possível salvar o arquivo.", es = "No se ha podido guardar el archivo." }
 "place.harbour" = { en = "The harbour", pt = "O porto", br = "O porto", es = "El puerto" }
