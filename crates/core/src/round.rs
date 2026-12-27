@@ -685,16 +685,15 @@ impl Maker<'_> {
             let all = pool.iter().copied().filter(|w| w.group.as_deref() == Some(g));
             all.filter(|w| is_odd_among(word, w)).collect::<Vec<_>>()
         };
-        groups.retain(|g| of(g).len() >= 3);
+        groups.retain(|g| three(word, of(g)).is_some());
+        let drawn = |words: Vec<&'static Word>| words.into_iter().filter(|w| w.drawn).collect::<Vec<_>>();
         // Four things to handle are better than four words, where there are enough of them.
-        let things: Vec<&str> =
-            groups.iter().copied().filter(|g| of(g).iter().filter(|w| w.drawn).count() >= 3).collect();
+        let things: Vec<&str> = groups.iter().copied().filter(|g| three(word, drawn(of(g))).is_some()).collect();
         let shown = word.drawn && !things.is_empty() && self.rng.below(4) > 0;
         let group = *self.rng.pick(if shown { &things } else { &groups })?;
-        let mut options = of(group);
-        options.retain(|w| w.drawn || !shown);
+        let mut options = if shown { drawn(of(group)) } else { of(group) };
         self.rng.shuffle(&mut options);
-        options.truncate(3);
+        let mut options = three(word, options)?;
         let right = self.rng.below(4);
         options.insert(right, word);
         Some(Task::Odd { options, right })
@@ -1065,9 +1064,8 @@ impl Maker<'_> {
 
 /// Groups that overlap: an apple is food too, so it is never the odd one among food. So do groups with a word that
 /// means something else as well, in any language: an orange is a colour, and `língua` is also the tongue.
-const KIN: [&[&str]; 46] = [
+const KIN: [&[&str]; 84] = [
     &["animal", "food"],
-    &["clothes", "face"],
     &["door", "state"],
     &["feel", "feeling"],
     &["media", "music", "party"],
@@ -1116,7 +1114,6 @@ const KIN: [&[&str]; 46] = [
     &["party", "free-time-verb"],
     &["money", "paying", "shopping"],
     &["direction", "way", "contact"],
-    &["time", "month", "form"],
     &["how", "talk", "mind"],
     &["contact", "talking", "tale"],
     &["contact", "lamp-room"],
@@ -1127,6 +1124,68 @@ const KIN: [&[&str]; 46] = [
     &["size-heat", "how-many"],
     // Whoever eats out pays.
     &["meal", "money", "paying"],
+    // See you soon, good night.
+    &["greeting", "time", "part-of-day"],
+    // Signs stand in the street and at the station too.
+    &["door", "map", "direction", "way", "movement", "happen", "travel-place", "trip"],
+    &["clothes", "body", "face"],
+    // Boots and shirts: a team wears them.
+    &["clothes", "sport"],
+    &["time", "part-of-day", "weekday", "month", "season", "form"],
+    // The night has a moon, a star and a light.
+    &["time", "part-of-day", "past", "sky", "lamp-room", "tale"],
+    // Maybe, soon, sometimes.
+    &["time", "how-often", "past", "mind"],
+    // Never, nobody, nothing.
+    &["how-often", "how-many", "all"],
+    // Lunch is at noon.
+    &["meal", "time", "part-of-day", "morning-routine"],
+    &["meal", "dishes", "party"],
+    &["job", "shopping"],
+    // `Fresco` is cool.
+    &["state", "size-heat", "season", "weather"],
+    // Near, far and long are distances, and then left is the odd one.
+    &["size-heat", "looks", "direction"],
+    // A hotel has rooms, and a home can have an office.
+    &["room", "trip", "workplace"],
+    &["furniture", "trip"],
+    // Books, letters, films and songs tell stories.
+    &["tale", "school-thing", "papers", "writing", "media", "music", "post", "talk"],
+    // A gift comes in a box.
+    &["packing", "tale", "lamp-room"],
+    &["packing", "furniture"],
+    // The cinema.
+    &["building", "media", "party"],
+    &["sport", "media", "party"],
+    &["contact", "talk"],
+    &["feel", "polite"],
+    // `Esperar` is to wait too.
+    &["feel", "way"],
+    &["feel", "party", "tale", "free-time-verb"],
+    &["feeling", "party"],
+    // A form asks for the country.
+    &["form", "country", "map", "trip"],
+    &["form", "party"],
+    // Forbidden, possible.
+    &["door", "how"],
+    &["door", "papers"],
+    // `Farol` is a headlight, and `vela` a sail.
+    &["vehicle", "lamp-room", "party"],
+    &["party", "trip", "sky"],
+    &["party", "furniture"],
+    // Look for, find, forget. Look for, find, buy.
+    &["way", "mind", "paying"],
+    // Turn, turn on.
+    &["way", "lamp-room", "happen"],
+    &["free-time-verb", "writing"],
+    // `Todo mundo` is everyone.
+    &["sky", "all"],
+    &["details", "trip"],
+    // Nobody is sorted by colour.
+    &["colour", "people", "family"],
+    &["fruit", "land"],
+    // `Baixo` and `bajo` are a bass.
+    &["looks", "music"],
 ];
 
 /// A word of the first group belongs to the second as well, but not the other way round: "good morning" is polite, and
@@ -1134,36 +1193,93 @@ const KIN: [&[&str]; 46] = [
 const WITHIN: [(&str, &str); 2] = [("greeting", "polite"), ("language", "people")];
 
 /// Single words that somebody could count among another group too, in at least one language, while the rest of their
-/// group is clear.
-const ALSO: [(&str, &str); 19] = [
-    ("welcome", "polite"),
-    ("nice-to-meet-you", "polite"),
-    ("water", "shore"),
-    ("water", "map"),
-    ("restaurant", "shore"),
-    // Here they come with the sea.
-    ("bottle", "shore"),
-    // `Concha` is a ladle too.
-    ("shell", "dishes"),
-    ("card", "papers"),
-    ("packet", "papers"),
-    ("half", "size-heat"),
-    ("one", "people"),
-    // `Caixa` and `caja` are where one pays.
-    ("box", "money"),
-    ("box", "paying"),
-    ("bag", "clothes"),
-    ("open", "shopping"),
-    ("closed", "shopping"),
-    ("coffee", "colour"),
-    ("wine", "colour"),
-    ("chocolate", "colour"),
+/// group is clear: `caixa` is where one pays, `concha` a ladle, `estação` a season, `entrada` a starter and a ticket,
+/// a date is a fruit, and matches are played.
+const ALSO: [(&str, &[&str]); 64] = [
+    ("polite", &["welcome", "nice-to-meet-you", "nothing", "kind", "nice"]),
+    ("shore", &["water", "restaurant", "bottle", "candle"]),
+    ("map", &["water", "world", "coffee", "lost"]),
+    ("people", &["one", "village", "surname", "team", "hero", "star", "love"]),
+    ("family", &["surname", "hero", "love"]),
+    ("job", &["hero", "star", "team"]),
+    ("animal", &["farmer"]),
+    ("number", &["bedroom", "to-tell"]),
+    ("amount", &["bedroom"]),
+    ("country", &["harbour", "world"]),
+    ("direction", &["address", "lost", "back", "last"]),
+    ("way", &["address", "lost"]),
+    ("position", &["back", "last"]),
+    ("door", &["welcome", "between", "tall", "password"]),
+    ("home", &["address", "clock"]),
+    ("building", &["address", "coffee"]),
+    ("workplace", &["coffee", "team", "signature"]),
+    ("trip", &["coffee", "bag", "mobile"]),
+    ("travel-place", &["passport", "bag", "restaurant"]),
+    ("vehicle", &["passport", "horse", "sign"]),
+    ("sport", &["juice", "basket", "cup", "half", "card", "bicycle", "horse", "matches", "reservation"]),
+    ("music", &["piece", "rope", "star"]),
+    ("media", &["star", "artist", "sign", "platform", "station"]),
+    ("post", &["cloud", "card", "office", "post-office", "platform", "sign", "to-turn-off"]),
+    ("tale", &["card"]),
+    ("form", &["card", "sign"]),
+    ("party", &["card", "parcel", "platform", "bottle"]),
+    ("clothes", &["bag", "clock"]),
+    ("furniture", &["telephone"]),
+    ("school-thing", &["table", "bag", "library", "to-turn-off"]),
+    ("papers", &["card", "packet"]),
+    ("contact", &["telephone", "post-office", "to-play-music", "to-sing", "date"]),
+    ("talking", &["to-sing"]),
+    ("details", &["post-office"]),
+    ("dishes", &["shell", "glasses"]),
+    ("drink", &["glasses", "harbour"]),
+    ("food", &["date", "cook", "entrance", "language"]),
+    ("fruit", &["date"]),
+    ("meal", &["cook", "entrance", "date"]),
+    ("money", &["box", "bag", "bank", "to-win", "entrance"]),
+    ("paying", &["box", "bank", "entrance"]),
+    ("colour", &["coffee", "wine", "chocolate", "olive", "light"]),
+    ("size-heat", &["half", "light"]),
+    ("how", &["light", "soon"]),
+    ("looks", &["light", "age"]),
+    ("character", &["still", "false"]),
+    ("feeling", &["sorry", "still", "surprise"]),
+    ("time", &["ready", "sock"]),
+    ("part-of-day", &["sock"]),
+    ("season", &["station"]),
+    ("month", &["station"]),
+    ("land", &["water", "pink", "skirt", "ship"]),
+    ("weather", &["water", "station"]),
+    ("happen", &["change"]),
+    ("how-many", &["alone", "elderly"]),
+    ("all", &["alone"]),
+    ("talk", &["right"]),
+    ("illness", &["cheers"]),
+    ("face", &["view"]),
+    ("body", &["view"]),
+    ("mind", &["to-wake-up"]),
+    ("feel", &["date"]),
+    ("shopping", &["open", "closed", "gift"]),
+    ("lamp-room", &["television"]),
 ];
+
+/// The first three that can lie beside the crab's word. When two of them are verbs as it is and one is not, that one is
+/// the odd one just as well.
+fn three(odd: &Word, words: Vec<&'static Word>) -> Option<Vec<&'static Word>> {
+    let (mut like, mut unlike): (Vec<_>, Vec<_>) = words.iter().copied().partition(|w| w.kind == odd.kind);
+    let count = words.iter().take(3).filter(|w| w.kind == odd.kind).count();
+    let out = match count {
+        2 if like.len() >= 3 => like.drain(..3).collect(),
+        2 => like.drain(..1).chain(unlike.drain(..2.min(unlike.len()))).collect(),
+        _ => words.into_iter().take(3).collect::<Vec<_>>(),
+    };
+    (out.len() == 3).then_some(out)
+}
 
 /// Whether nobody can say that the crab's word belongs to `other`, one of the three beside it, just as well.
 pub fn is_odd_among(odd: &Word, other: &Word) -> bool {
     let (Some(own), Some(group)) = (odd.group.as_deref(), other.group.as_deref()) else { return false };
-    let also = |word: &Word, group: &str| ALSO.contains(&(word.id.as_str(), group));
+    let also =
+        |word: &Word, group: &str| ALSO.iter().any(|(g, words)| *g == group && words.contains(&word.id.as_str()));
     own != group && !are_kin(own, group) && !WITHIN.contains(&(own, group)) && !also(odd, group) && !also(other, own)
 }
 

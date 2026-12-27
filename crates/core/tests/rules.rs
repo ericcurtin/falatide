@@ -257,6 +257,8 @@ fn a_polite_word_is_no_greeting_but_a_greeting_is_polite() {
     // One word can be doubtful while its group is not.
     assert!(is_odd_among(word("milk"), word("beach")) && !is_odd_among(word("water"), word("beach")));
     assert!(is_odd_among(word("shirt"), word("box")) && !is_odd_among(word("shirt"), word("bag")));
+    assert!(is_odd_among(word("grey"), word("drum")) && !is_odd_among(word("grey"), word("light")));
+    assert!(is_odd_among(word("stop"), word("spring")) && !is_odd_among(word("station"), word("spring")));
 }
 
 /// Nobody is told that a right answer is wrong: the crab never sets a word among three that it could belong to, by its
@@ -302,8 +304,10 @@ fn the_odd_one_is_odd_in_every_language() {
                 assert!(enough, "{} {}: only {} for the crab", direction.key(), all[at].id, odd.len());
                 for task in odd {
                     let Task::Odd { options, right } = task else { continue };
-                    let mut others = options.iter().filter(|w| w.id != options[*right].id);
-                    assert!(others.all(|w| is_odd_among(options[*right], w)), "{task:?}");
+                    let others = options.iter().filter(|w| w.id != options[*right].id);
+                    assert!(others.clone().all(|w| is_odd_among(options[*right], w)), "{task:?}");
+                    // Three verbs and a noun: then the noun is the odd one.
+                    assert_ne!(others.filter(|w| w.kind == options[*right].kind).count(), 2, "{task:?}");
                 }
             }
         }
