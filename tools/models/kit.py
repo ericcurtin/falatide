@@ -121,6 +121,13 @@ class Geo:
         yield self
         self.weld = old
 
+    @contextmanager
+    def polished(self, kind=0.25):
+        """Shapes added inside shine a little, as painted wood does: stones worn smooth by many feet."""
+        first = len(self.kind)
+        yield self
+        self.kind[first:] = [np.full(len(k), kind) for k in self.kind[first:]]
+
     def tint(self, color, amount=0.06):
         """The colour, a little lighter or darker and warmer or colder, as from another mix of paint."""
         c = lin(color) if isinstance(color, str) else np.asarray(color, float)

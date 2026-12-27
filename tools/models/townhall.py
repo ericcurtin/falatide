@@ -39,12 +39,14 @@ def square(g):
         for s, c in ((-1, BLUE if k % 2 == 0 else TERRA), (1, dark if k % 2 == 0 else mix(TERRA, CHALK, 0.4))):
             b = a + s * math.pi / 8 * (1.0 if k % 2 == 0 else 0.7)
             side = (cx + half * math.cos(b), cy + half * math.sin(b), 0.002)
-            g.add([(cx, cy, 0.002), tip, side], [[0, 1, 2]], c, **flat)
+            with g.polished():
+                g.add([(cx, cy, 0.002), tip, side], [[0, 1, 2]], c, **flat)
     g.piece = "star"
     for q0, q1, c in ((0.01, 1.2, pale), (1.2, 1.32, dark), (1.32, 1.42, pale), (1.42, R, dark)):
         z = -0.004 if q1 == 1.2 else 0.0
         v = [tuple(np.array(ring(q, k)) + (0, 0, z)) for q in (q0, q1) for k in range(n)]
-        g.add(v, [[k, (k + 1) % n, n + (k + 1) % n, n + k] for k in range(n)], c, **flat)
+        with g.polished():
+            g.add(v, [[k, (k + 1) % n, n + (k + 1) % n, n + k] for k in range(n)], c, **flat)
     # The rest of the square around it: the ring to a box, then out to the edges.
     g.piece = "square"
     box = []
@@ -60,7 +62,7 @@ def square(g):
     cobble = mix("#C9B8A6", CHALK, 0.12)
     # Each a little lower than its neighbour and a little under it, so that no sky shows between them.
     for k, (x0, x1, y0, y1, nx, ny) in enumerate(((-14, -4.8, -9, 12, 5, 9), (4.8, 14, -9, 12, 5, 9), (-5.2, 5.2, -9, -5.0, 6, 2), (-5.2, -3.1, FRONT - 0.2, 12, 2, 6), (3.1, 5.2, FRONT - 0.2, 12, 2, 6))):
-        g.grid(lambda u, v: (x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, -0.008 - 0.006 * (k > 1)), nx, ny, cobble, relief="cobble", axis=(0, 0, 1))
+        g.grid(lambda u, v: (x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, -0.008 - 0.006 * (k > 1)), nx, ny, cobble, relief="cobble", axis=(0, 0, 1), kind=0.25)
     g.dense = 1.0
     # Lines of dark stones that lead to the door.
     g.piece = "square"

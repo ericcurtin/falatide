@@ -123,7 +123,7 @@ centre = [-2.64, 1.88, -2.51]
 radius = 1.88
 far = 2.85
 begins = ["awning", "smoke"]
-lives = "the awning grows out of the wall, smoke rises"
+lives = "smoke rises from the chimney"
 tall = { yaw = 0.60, pitch = 0.00, away = 1.02, aim = [0.04, 0.16, -0.09] }
 wide = { yaw = 0.00, pitch = 0.00, away = 1.01, aim = [-0.51, 0.0, -0.03] }
 

@@ -178,7 +178,7 @@ centre = [2.2, 0.94, 4.17]
 radius = 1.48
 far = 2.29
 begins = ["bus"]
-lives = "it rocks, its bell rings"
+lives = "it rocks a little"
 look_tall = { at = [2.2, 0.9, 3.5], away = 7.34, yaw = 0.05, pitch = 0.48 }
 look_wide = { at = [2.22, 0.84, 3.52], away = 4.47, yaw = 0.00, pitch = 0.10 }
 

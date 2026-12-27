@@ -156,7 +156,7 @@ centre = [-1.85, 5.46, -10.03]
 radius = 1.63
 far = 2.22
 begins = ["cloud"]
-lives = "it drifts round the top of the mountain"
+lives = "it floats up and down a little beside the mountain"
 look_wide = { at = [-1.8, 5.7, -10.3], away = 15.24, yaw = -0.01, pitch = -0.12 }
 
 [piece.14]

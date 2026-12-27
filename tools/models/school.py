@@ -40,7 +40,8 @@ def street(g):
     g.zone = 0
     cobble = mix("#C9B8A6", CHALK, 0.12)
     g.dense = 1.3
-    lozenges(g, -3.1, 3.1, -6.8, 0.9, FLOOR)
+    with g.polished():
+        lozenges(g, -3.1, 3.1, -6.8, 0.9, FLOOR)
     g.dense = 1.0
     # A game of hops in chalk, for children with time before the bell.
     g.piece = "hopscotch"

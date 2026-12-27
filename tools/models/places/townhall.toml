@@ -236,7 +236,7 @@ centre = [2.07, 0.96, -2.02]
 radius = 2.43
 far = 3.32
 begins = ["parcel-walker"]
-lives = "the parcel walks to and fro"
+lives = "the parcel wobbles where it stands"
 look_tall = { at = [2.2, 1.4, -1.4], away = 4.80, yaw = -0.30, pitch = 0.18 }
 look_wide = { at = [2.1, 1.2, -0.9], away = 4.40, yaw = -0.30, pitch = 0.18 }
 card_wide = { at = [1.9, 1.0, -0.9], away = 4.20, yaw = -0.45, pitch = 0.15 }
