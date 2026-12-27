@@ -159,7 +159,13 @@ fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, key: &str) {
 
 /// Once something was right the line is not needed any more, nor is that kind of round new.
 fn followed(on: On<Came>, running: Res<Running>, mut book: ResMut<Book>, mut all: Query<&mut Moves, With<How>>) {
+    let known = !is_new(&book.save, running.exercise);
+    let silent = running.play.as_ref().is_some_and(|p| p.silent) && !book.save.told.contains(SILENT);
     if matches!(on.outcome.mark, Mark::Wrong | Mark::Near) {
+        // What the time is needs no right answer, and after a mistake it would lie over the word that was asked for.
+        if known && !silent && running.left().is_some() && book.save.told.insert(TIME.into()) {
+            all.iter_mut().for_each(|mut m| (m.leaving, m.t) = (true, 0.0));
+        }
         return;
     }
     all.iter_mut().for_each(|mut m| (m.leaving, m.t) = (true, 0.0));

@@ -6,7 +6,7 @@ use crate::{
     args::Args,
     book::Book,
     camera::{Gaze, Shot},
-    frame::{Exercise, GoOn, Only, Running, Scene, Step, big_button, hop, lamps, tr},
+    frame::{Exercise, GoOn, Only, Out, Running, Scene, Step, big_button, hop, lamps, tr},
     insets::Insets,
     paint::Colour,
     person::{Cast, Mood, Person, joy, tall},
@@ -196,6 +196,7 @@ fn take(
     (ui, insets): (Res<UiScale>, Res<Insets>),
     windows: Query<&Window, With<PrimaryWindow>>,
     here: Res<Here>,
+    out: Query<Entity, With<Out>>,
     mut people: Query<&mut Person>,
     mut effects: MessageWriter<Effect>,
 ) {
@@ -234,6 +235,8 @@ fn take(
         return;
     }
     p.taken = Some(p.t);
+    // The button to go on comes where the arrow is, and whoever pressed its edge would lose the whole talk.
+    out.iter().for_each(|e| commands.entity(e).despawn());
     let Ok(w) = windows.single() else { return };
     let (screen, top) = screen(w, &ui, &insets);
     effects.write(Effect::Pop);

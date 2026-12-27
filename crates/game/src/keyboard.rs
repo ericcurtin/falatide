@@ -59,6 +59,8 @@ const ROW: f32 = 48.0;
 const GAP: f32 = 6.0;
 /// How wide a key of the accents is where there is room.
 const STRIP: f32 = 40.0;
+/// Free below the keys: the row of dots, and the arrow that leads out, which no finger on a key may touch.
+const FOOT: f32 = 50.0;
 /// Seconds until a press is a long one.
 const LONG: f32 = 0.34;
 
@@ -101,7 +103,7 @@ pub const BESIDE: f32 = 392.0;
 
 /// How high it is, with the room for the accents.
 pub fn height(all: bool) -> f32 {
-    if all { 5.0 * (ROW + GAP) + 4.0 } else { 0.0 }
+    if all { 5.0 * (ROW + GAP) + 4.0 + FOOT - 40.0 } else { 0.0 }
 }
 
 pub fn lang_name(book: &Book) -> &'static str {
@@ -155,7 +157,7 @@ pub fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, how: Keyboard,
         row_gap: px(GAP),
         column_gap: px(GAP * 1.5),
         padding: if all {
-            UiRect::new(px(0), px(0), px(9), px(under + if upright { 40.0 } else { 10.0 }))
+            UiRect::new(px(0), px(0), px(9), px(under + if upright { FOOT } else { 10.0 }))
         } else {
             UiRect::all(px(9))
         },
