@@ -46,6 +46,8 @@ pub struct Stop {
     pub units: Vec<&'static Unit>,
     pub words: Vec<&'static Word>,
     pub lines: Vec<&'static Line>,
+    /// The stage that brings the card of each grammar point.
+    explained: Vec<(&'static str, usize)>,
 }
 
 const CHAPTER: usize = 3;
@@ -54,11 +56,17 @@ const PARTS: usize = 4;
 
 pub fn stops(course: &'static Course, direction: Direction) -> Vec<Stop> {
     let size = if direction.is_contrast() { CHAPTER } else { 1 };
-    let stop = |units: &'static [Unit]| Stop {
-        id: &units[0].id,
-        units: units.iter().collect(),
-        words: units.iter().flat_map(|u| &u.words).filter(|w| is_new(&w.text(), direction)).collect(),
-        lines: units.iter().flat_map(|u| &u.lines).filter(|l| is_new(&l.text(), direction)).collect(),
+    let stop = |units: &'static [Unit]| {
+        let mut stop = Stop {
+            id: &units[0].id,
+            units: units.iter().collect(),
+            words: units.iter().flat_map(|u| &u.words).filter(|w| is_new(&w.text(), direction)).collect(),
+            lines: units.iter().flat_map(|u| &u.lines).filter(|l| is_new(&l.text(), direction)).collect(),
+            explained: Vec::new(),
+        };
+        let of = |stage: usize| stop.cards(stage, direction).into_iter().map(move |(point, _)| (point, stage));
+        stop.explained = (0..PARTS).flat_map(of).collect();
+        stop
     };
     course.units.chunks(size).map(stop).filter(|s| !s.lines.is_empty()).collect()
 }
@@ -130,7 +138,7 @@ impl Stop {
             }
         }
         for point in left {
-            let from = self.shown(point, direction).iter().map(|l| self.ready(l)).min().unwrap_or(0);
+            let from = self.shown(point, direction).iter().map(|l| self.met(l)).min().unwrap_or(0);
             if let Some(few) = stages[from..].iter_mut().min_by_key(|s| s.len()) {
                 few.push((point, vec![]));
             }
@@ -152,9 +160,16 @@ impl Stop {
     }
 
     /// The stage by which all words of a line have been met.
-    pub fn ready(&self, line: &Line) -> usize {
+    fn met(&self, line: &Line) -> usize {
         let new = |s: &usize| self.new_words(*s).iter().any(|w| line.uses.contains(&w.id));
         (0..PARTS).rev().find(new).unwrap_or(0)
+    }
+
+    /// The first stage that can ask for a line: all its words have been met, and the card that explains it comes in this
+    /// stage or came before.
+    pub fn ready(&self, line: &Line) -> usize {
+        let card = self.explained.iter().find(|(point, _)| line.point.as_deref() == Some(*point));
+        self.met(line).max(card.map_or(0, |c| c.1))
     }
 
     /// Grammar points in the order they appear.

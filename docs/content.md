@@ -74,7 +74,8 @@ A card in `a1/tips/` has a title and a text. Its first sentence is the rule and 
   least one line, most in two. The card of a word shows the shortest line that holds it as it stands there, else in
   another form, else none. `who` says it. `point` names the grammar point shown, with at least five lines each.
 - `about`: the words of the unit that each grammar card is about. The card comes in the stage that
-  brings the last of them, so choose the words that its examples need. Name words that differ between
+  brings the last of them, so choose the words that its examples need. No sentence with its `point` is asked before it: they
+  wait for that stage, so with a word of the last stage the whole point starts late. Name words that differ between
   pt and br too where the card explains them: only these are new from one to the other.
 - `orders`: something a customer asks for; `items` are drawn words with a count.
 - `notices`: a short sign, message, menu or announcement with one question and two wrong answers.

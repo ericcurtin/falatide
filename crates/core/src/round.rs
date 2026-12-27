@@ -492,7 +492,7 @@ impl Maker<'_> {
         }
         let ready = |l: &&Line| l.uses.iter().all(|u| fresh.iter().any(|w| w.id == *u));
         let long = |l: &Line| pieces(l.text().get(self.to())).len();
-        let lines = stop.lines.iter().copied().filter(ready).filter(|l| long(l) >= 2);
+        let lines = stop.lines.iter().copied().filter(|l| ready(l) && stop.ready(l) == 0 && long(l) >= 2);
         if let Some(line) = lines.min_by_key(|l| long(l)) {
             // What misleads is among the new words too.
             let used: BTreeSet<String> = line.text().all(self.to()).flat_map(answer::words).collect();
@@ -753,7 +753,7 @@ impl Maker<'_> {
         let words: Vec<Task> = fresh.iter().map(|word| self.pick(word, at, true)).collect();
         let mut lines = stop.lines.clone();
         self.rng.shuffle(&mut lines);
-        lines.retain(|l| pieces(l.text().get(self.to())).len() >= 2);
+        lines.retain(|l| stop.ready(l) <= stage && pieces(l.text().get(self.to())).len() >= 2);
         // Lines without unmet words first, then those with today's words; short before long.
         let unmet = |l: &Line| {
             let new = |id: &String| stop.words.iter().any(|w| w.id == *id && !self.has_met(w, at, stage));
@@ -767,7 +767,7 @@ impl Maker<'_> {
         // One that needs no more than the first two new words, so that the game begins soon.
         let soon = |l: &Line| !l.uses.iter().any(|u| fresh.iter().skip(2).any(|w| w.id == *u));
         if !fresh.is_empty() && !lines.iter().any(|l| unmet(l) == 0 && soon(l)) {
-            let here = stop.lines.iter().copied().filter(|l| unmet(l) == 0 && soon(l));
+            let here = stop.lines.iter().copied().filter(|l| stop.ready(l) <= stage && unmet(l) == 0 && soon(l));
             let before = self.stops[..at].iter().rev().flat_map(|s| s.lines.iter().copied());
             let long = |l: &&Line| pieces(l.text().get(self.to())).len() >= 2;
             lines.extend(here.chain(before).find(long));

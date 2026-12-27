@@ -667,9 +667,9 @@ fn a_grammar_card_comes_with_its_words() {
             let mut save = Save::default();
             (save.settings.from, save.settings.to) = (direction.from(), direction.to());
             let mut met: Vec<&str> = (0..stage).flat_map(|s| all[at].new_words(s)).map(|w| w.id.as_str()).collect();
-            let before = met.len();
             let mut waits = false;
             let mut shows: Vec<&str> = Vec::new();
+            let mut early: Vec<(&str, String)> = Vec::new();
             loop {
                 match play.now() {
                     Moment::Meet(Meet::Word { word, .. }) => {
@@ -684,8 +684,11 @@ fn a_grammar_card_comes_with_its_words() {
                         let about = all[at].units.iter().find_map(|u| u.about.get(*point)).expect(&name);
                         let new = |w: &&String| all[at].words.iter().any(|x| x.id == **w);
                         let new: Vec<&String> = about.iter().filter(new).collect();
-                        assert!(new.iter().all(|w| met.contains(&w.as_str())), "{name} is too early");
-                        let now = |w: &&String| met[before..].contains(&w.as_str());
+                        // A sentence can need the card before all its words have been met.
+                        if !new.iter().all(|w| met.contains(&w.as_str())) {
+                            early.push((point, name.clone()));
+                        }
+                        let now = |w: &&String| all[at].new_words(stage).iter().any(|x| x.id == **w);
                         assert!(new.is_empty() || new.iter().any(now), "{name} is too late");
                         if new.is_empty() {
                             shows.push(point);
@@ -696,6 +699,21 @@ fn a_grammar_card_comes_with_its_words() {
                     }
                     Moment::Task(ask) => {
                         waits = false;
+                        let needs = |p: &str| ask.task.keys().contains(&format!("#{p}"));
+                        for (point, name) in early.drain(..) {
+                            assert!(needs(point), "{name} is too early");
+                        }
+                        // Nobody lays "Do que gostas?" before the card about "gostar de".
+                        for key in ask.task.keys() {
+                            let Some(point) = key.strip_prefix('#') else { continue };
+                            let there = shown.contains(&point) || a1().note(point, direction).is_none();
+                            assert!(
+                                there,
+                                "{} {} {stage}: {point} is asked before its card",
+                                direction.key(),
+                                all[at].id
+                            );
+                        }
                         for point in shows.drain(..) {
                             let next = ask.task.keys();
                             assert!(next.contains(&format!("#{point}")), "{point} is not what comes next");
