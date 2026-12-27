@@ -207,7 +207,7 @@ centre = [0.11, 3.99, 0.42]
 radius = 0.91
 far = 1.08
 look_tall = { at = [0.0, 3.9, 0.0], away = 6.00, yaw = -0.35, pitch = 0.02 }
-look_wide = { at = [0.15, 4.07, 0.29], away = 1.75, yaw = 0.60, pitch = 0.02 }
+look_wide = { at = [0.0, 3.9, 0.3], away = 3.40, yaw = 0.45, pitch = -0.10 }
 
 [piece.22]
 of = ["post-room", "lamp-post"]

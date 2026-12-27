@@ -120,6 +120,12 @@ pub fn tall(who: Who) -> f32 {
     }
 }
 
+/// How somebody is glad about a thing done well. Where two stand close, the one at the first spot laughs: with both arms
+/// up, a hand would be before the face of the other.
+pub fn joy(second: bool, two: bool) -> &'static str {
+    if two && !second { "laugh" } else { "cheer" }
+}
+
 /// Who should be there. People change by themselves when it does.
 #[derive(Resource, Default)]
 pub struct Cast {

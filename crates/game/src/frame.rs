@@ -21,7 +21,7 @@ use crate::{
     labels,
     onward::Onward,
     paint::Colour,
-    person::{Cast, Mood, Person, tall},
+    person::{Cast, Mood, Person, joy, tall},
     pictures::{Picture, Pictures},
     pieces,
     stage::{Built, Here, PLACES, Trip, chapter, host},
@@ -1543,6 +1543,7 @@ fn give(
     } else if outcome.mark != Mark::Skipped {
         effects.write(if near { Effect::Near } else { Effect::Wrong });
     }
+    let two = people.iter().count() > 1;
     for mut p in &mut people {
         p.mood = match outcome.feel {
             Feel::Glad => Mood::Glad,
@@ -1555,7 +1556,7 @@ fn give(
         p.act = Some(match (right, near) {
             // Hands reach for what comes, and now and then there is a cheer.
             (true, _) if own && r.exercise != Exercise::Catch && !outcome.combo.is_multiple_of(3) => "take",
-            (true, _) if own => "cheer",
+            (true, _) if own => joy(p.second, two),
             (true, _) => "nod",
             (_, true) => "shake-head",
             _ if own => "think",

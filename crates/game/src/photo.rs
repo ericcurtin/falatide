@@ -9,7 +9,7 @@ use crate::{
     frame::{Exercise, GoOn, Only, Running, Scene, Step, big_button, hop, lamps, tr},
     insets::Insets,
     paint::Colour,
-    person::{Cast, Mood, Person, tall},
+    person::{Cast, Mood, Person, joy, tall},
     stage::{Here, Nipper},
     talk::{Named, Spoken},
     things::{Flies, Toys},
@@ -219,9 +219,10 @@ fn take(
     let there = wanted.iter().all(|(s, who)| people.iter().any(|p| p.who == *who && p.second == *s && p.is_there()));
     if !p.posed && (there && p.t > 1.0 || p.t > 3.0) {
         (p.posed, p.t) = (true, 3.0);
+        let two = people.iter().count() > 1;
         for mut q in &mut people {
             let (act, mood) = match p.ending {
-                Ending::Great => ("cheer", Mood::Glad),
+                Ending::Great => (joy(q.second, two), Mood::Glad),
                 Ending::Fine => ("wave", Mood::Glad),
                 Ending::Odd => ("think", Mood::Wow),
             };

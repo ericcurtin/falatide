@@ -11,7 +11,7 @@ use crate::{
     finale,
     frame::{Goal, Only, Running, Scene, big_button, lamps, life, tr},
     paint::{Colour, Paints},
-    person::{Mood, Person, tall},
+    person::{Mood, Person, joy, tall},
     pictures::Signs,
     pieces,
     stage::{Here, PLACES, chapter},
@@ -165,8 +165,9 @@ fn festival(
     (ui, windows, args): (Res<UiScale>, Query<&Window, With<PrimaryWindow>>, Res<Args>),
 ) {
     gaze.want = here.shot("end");
+    let two = people.iter().count() > 1;
     for mut p in &mut people {
-        (p.mood, p.act, p.look) = (Mood::Glad, Some("cheer"), None);
+        (p.mood, p.act, p.look) = (Mood::Glad, Some(joy(p.second, two)), None);
     }
     // Each task counts once, as it went at the first try.
     let play = running.play.take();

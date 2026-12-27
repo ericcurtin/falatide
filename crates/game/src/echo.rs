@@ -10,7 +10,7 @@ use crate::{
     focus::Item,
     frame::{Asked, Came, Exercise, Give, OfTask, Running, Step, paper_button, tr},
     hands::Press,
-    person::{Mood, Person},
+    person::{Mood, Person, joy},
     stage::Here,
     talk::{self, Spoken},
     things::{Flies, Toys},
@@ -324,12 +324,14 @@ fn came(
     echo.beat = Beat::Rest;
     panels.iter().for_each(|p| commands.entity(p).despawn());
     lines.iter_mut().for_each(|mut m| (m.leaving, m.t) = (true, 0.0));
-    let (act, mood) = match said {
-        Said::Good => ("cheer", Mood::Glad),
-        Said::Close => ("nod", Mood::Glad),
-        Said::Skipped => ("nod", Mood::Calm),
-    };
-    people.iter_mut().for_each(|mut p| (p.act, p.mood) = (Some(act), mood));
+    let two = people.iter().count() > 1;
+    for mut p in &mut people {
+        (p.act, p.mood) = match said {
+            Said::Good => (Some(joy(p.second, two)), Mood::Glad),
+            Said::Close => (Some("nod"), Mood::Glad),
+            Said::Skipped => (Some("nod"), Mood::Calm),
+        };
+    }
     running.stays = if *said == Said::Skipped { 0.7 } else { 1.7 };
     if *said == Said::Good {
         effects.write(Effect::Bloom);
