@@ -81,6 +81,7 @@
 "done.fail" = { en = "{n}%. You need 75. The words you missed come back soon.", pt = "{n}%. Precisas de 75. As palavras em que falhaste voltam em breve.", br = "{n}%. Você precisa de 75. As palavras que você errou voltam logo.", es = "{n} %. Necesitas 75. Las palabras falladas volverán pronto." }
 "points.right" = { en = "Right answers", pt = "Respostas certas", br = "Respostas certas", es = "Respuestas correctas" }
 "points.combo" = { en = "Best run", pt = "Melhor série", br = "Melhor sequência", es = "Mejor racha" }
+"stays" = { en = "This stays.", pt = "Isto fica.", br = "Isto fica.", es = "Esto se queda." }
 "points.clean" = { en = "No mistakes", pt = "Sem erros", br = "Sem erros", es = "Sin fallos" }
 "points.first" = { en = "New stage", pt = "Etapa nova", br = "Etapa nova", es = "Etapa nueva" }
 "points.quest" = { en = "Quest done", pt = "Missão cumprida", br = "Missão cumprida", es = "Misión cumplida" }

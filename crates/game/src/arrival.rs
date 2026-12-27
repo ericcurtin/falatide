@@ -158,12 +158,12 @@ fn arrival(
     mut promise: ResMut<Promise>,
 ) {
     gaze.want = here.shot("title");
-    colour.aim(args.life.unwrap_or_else(|| life(book.save.journey(), here.place)));
+    colour.from = here.heart();
+    colour.aim(args.life.unwrap_or_else(|| life(&book.save, here.place)));
     (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
     *promise = Promise((!book.save.started && args.life.is_none()).then_some(0.0));
     if promise.0.is_some() {
         // Behind the mist the town still has its colour.
-        colour.from = here.spot(false).translation + Vec3::Y * 0.6;
         (colour.now, colour.want) = (ALL, ALL);
     }
     for mut p in &mut people {

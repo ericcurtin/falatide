@@ -8,6 +8,8 @@ struct Paint {
     wave: vec4<f32>,
     // Colour for the whole thing (below 0: ask the wave), lamps, dusk, glow of attention.
     look: vec4<f32>,
+    // The piece that was won last: from how far out, and how much it shines.
+    piece: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> paint: Paint;
@@ -48,7 +50,8 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
 
     // The colour comes back in a wave with a wavering, glowing edge.
     let ripple = sin(p.x * 3.1 + p.y * 2.3) * 0.16 + sin(p.z * 4.3 - p.x * 1.7) * 0.12;
-    let behind = paint.wave.w - distance(p, paint.wave.xyz) + ripple;
+    let away = distance(p, paint.wave.xyz) - ripple;
+    let behind = paint.wave.w - away;
     let own_life = paint.look.x >= 0.0;
     let life = select(smoothstep(0.0, 0.45, behind), paint.look.x, own_life);
     let edge = select(smoothstep(-0.10, 0.03, behind) * smoothstep(0.30, 0.03, behind), 0.0, own_life);
@@ -88,6 +91,8 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     out_colour += rim * SKY * day * (0.10 + 0.55 * shine) * open;
     out_colour += (own * 0.4 + vec3(1.0, 0.70, 0.34)) * glow * paint.look.y * (0.6 + 1.6 * dusk);
     out_colour += edge * vec3(1.0, 0.62, 0.22) * 0.55 + edge * own * 0.5;
+    let fresh = smoothstep(-0.1, 0.4, away - paint.piece.x) * life * paint.piece.y;
+    out_colour += select(fresh, 0.0, own_life) * (own * 0.45 + vec3(1.0, 0.72, 0.34) * 0.14);
     out_colour += rim * paint.look.w * vec3(1.0, 0.78, 0.40) * 1.6;
 
     var out: FragmentOutput;

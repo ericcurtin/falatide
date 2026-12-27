@@ -16,6 +16,8 @@ pub struct Paint {
     pub wave: Vec4,
     #[uniform(0)]
     pub look: Vec4,
+    #[uniform(0)]
+    pub piece: Vec4,
     #[texture(1)]
     #[sampler(2)]
     pub light: Option<Handle<Image>>,
@@ -133,6 +135,8 @@ pub struct Colour {
     pub dusk_want: f32,
     pub rings: [Vec4; 4],
     next: usize,
+    /// The piece that was won last: how far out it begins, and how much it shines.
+    pub piece: Vec2,
 }
 
 /// Far enough to reach everything.
@@ -151,6 +155,7 @@ impl Default for Colour {
             dusk_want: 0.0,
             rings: [Vec4::ZERO; 4],
             next: 0,
+            piece: Vec2::ZERO,
         }
     }
 }
@@ -162,9 +167,14 @@ impl Colour {
         self.next = (self.next + 1) % 4;
     }
 
-    /// Heads for a share, 0 for grey to 1. At more than 1 the last corners have their colour too.
+    /// How many metres of colour a share is, from 0 for grey to 1 for the last corner.
+    pub fn reach(share: f32) -> f32 {
+        if share >= 1.0 { ALL } else { share * (ALL * 0.62 + 1.0) - 1.0 }
+    }
+
+    /// Heads for a share.
     pub fn aim(&mut self, share: f32) {
-        self.want = if share > 1.0 { ALL } else { share * (ALL * 0.62 + 1.0) - 1.0 };
+        self.want = Self::reach(share);
     }
 
     /// 0 while all is grey, 1 when everything is back.
@@ -216,7 +226,7 @@ pub fn make(
     glasses: &mut Assets<Glass>,
     place: &str,
 ) -> Paints {
-    let flat = |look| Paint { wave: Vec4::ZERO, look, light: None, lamps: None };
+    let flat = |look| Paint { wave: Vec4::ZERO, look, piece: Vec4::ZERO, light: None, lamps: None };
     let map = |name| light_map(server, place, name);
     Paints {
         place: paints.add(Paint { light: map("light"), lamps: map("lamps"), ..flat(Vec4::new(-1.0, 0.0, 0.0, 0.0)) }),
@@ -267,7 +277,7 @@ fn spread(
     mut paints: ResMut<Assets<Paint>>,
     mut waters: ResMut<Assets<Water>>,
     mut skies: ResMut<Assets<Sky>>,
-    mut told: Local<Option<[f32; 3]>>,
+    mut told: Local<Option<[f32; 8]>>,
 ) {
     let Some(all) = all else { return };
     let dt = time.delta_secs();
@@ -285,7 +295,7 @@ fn spread(
             *r = Vec4::ZERO;
         }
     }
-    let news = [c.now, c.lamps, c.dusk];
+    let news = [c.now, c.lamps, c.dusk, c.piece.x, c.piece.y, c.from.x, c.from.y, c.from.z];
     let moved = told.is_none_or(|t| t.iter().zip(news).any(|(a, b)| (a - b).abs() > 0.002));
     if (moved || rings)
         && let Some(mut w) = waters.get_mut(&all.water)
@@ -301,6 +311,7 @@ fn spread(
         if let Some(mut p) = paints.get_mut(h) {
             p.wave = c.from.extend(c.now);
             (p.look.y, p.look.z) = (lamps, c.dusk);
+            p.piece = c.piece.extend(0.0).extend(0.0);
         }
     }
     if let Some(mut s) = skies.get_mut(&all.sky) {

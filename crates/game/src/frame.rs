@@ -403,18 +403,49 @@ fn named(args: &Args, place: &str) -> Option<Goal> {
     .next()
 }
 
-/// The share of its colour that a place has, from what was done there.
-pub fn life(journey: Option<&Journey>, place: &str) -> f32 {
-    let units: Vec<_> = a1().units.iter().filter(|u| PLACES[chapter(&u.id)] == place).collect();
-    let done: usize = units
-        .iter()
-        .map(|u| match journey {
-            Some(j) if j.passed.contains_key(&u.id) => STAGES,
-            Some(j) => (0..STAGES).filter(|s| j.finished(&u.id, *s)).count(),
-            None => 0,
-        })
-        .sum();
-    done as f32 / (units.len().max(1) * STAGES) as f32
+/// How much of a place has its colour back for good, by the stages that are done there. Only what is done counts, not
+/// what is still known, so it never falls.
+pub fn life(save: &Save, place: &str) -> f32 {
+    let Some(journey) = save.journey() else { return 0.0 };
+    let all = stops(a1(), save.direction());
+    let mine: Vec<_> = all.iter().filter(|s| PLACES[chapter(s.id)] == place).collect();
+    let done = |id: &str| match journey.passed.contains_key(id) {
+        true => STAGES,
+        false => (0..STAGES).filter(|s| journey.finished(id, *s)).count(),
+    };
+    outwards(won(mine.iter().map(|s| done(s.id)).sum(), mine.len() * STAGES))
+}
+
+/// How much of the picture has its colour. The first stage gives a piece that everybody sees, the later ones less each,
+/// and the last one the rest.
+fn won(done: usize, all: usize) -> f32 {
+    const FIRST: f32 = 0.125;
+    match done {
+        0 => 0.0,
+        _ if done >= all => 1.0,
+        _ => FIRST + (1.0 - FIRST) * ((done - 1) as f32 / (all - 1) as f32).powf(0.75),
+    }
+}
+
+/// The share of the way outwards at which this much of the picture has its colour. Measured in pictures of all
+/// places, which hardly differ in it.
+fn outwards(seen: f32) -> f32 {
+    const MEASURED: [(f32, f32); 9] = [
+        (0.0, 0.0),
+        (0.045, 0.14),
+        (0.155, 0.20),
+        (0.32, 0.27),
+        (0.50, 0.35),
+        (0.625, 0.45),
+        (0.90, 0.55),
+        (0.94, 0.70),
+        (1.0, 1.0),
+    ];
+    let within = |w: &&[(f32, f32)]| seen <= w[1].0;
+    MEASURED.windows(2).find(within).map_or(1.0, |w| {
+        let k = (seen - w[0].0) / (w[1].0 - w[0].0);
+        w[0].1 + (w[1].1 - w[0].1) * k
+    })
 }
 
 /// Who stands at the two spots, and who of them speaks.
@@ -557,7 +588,7 @@ fn begin(
     let talk = play.round().talk.map(|t| t.1.steps.iter().map(|s| s.who).chain([Who::You]));
     cast.fetch(&server, guests.chain(talk.into_iter().flatten()), to);
     let alone = Roles::talk(&play).filter(|_| play.round().tasks.is_empty()).map(|r| r.first);
-    let life = if args.place.is_some() { running.life } else { life(book.save.journey(), to) };
+    let life = if args.place.is_some() { running.life } else { life(&book.save, to) };
     let last = Some(play.round().game);
     *running = Running { play: Some(play), life, last, clumsy: args.clumsy, ..default() };
     trip.go(&here, to, Scene::Round);
@@ -675,7 +706,7 @@ fn enter(
     mut gaze: ResMut<Gaze>,
 ) {
     gaze.want = here.shot("wide");
-    colour.from = here.spot(false).translation + Vec3::Y * 0.6;
+    colour.from = here.heart();
     colour.aim(running.life);
     (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
     // Behind the curtain nobody sees it change.
@@ -1521,13 +1552,43 @@ mod tests {
     }
 
     #[test]
-    fn a_place_gets_its_colour_from_what_was_done() {
-        let mut j = Journey::default();
-        assert_eq!(life(Some(&j), "cafe"), 0.0);
-        j.finish("u04", 0);
-        j.passed.insert("u05".into(), 80);
-        assert_eq!(life(Some(&j), "cafe"), 9.0 / 24.0);
-        assert_eq!(life(Some(&j), "harbour"), 0.0);
+    fn later_stages_give_a_little_less_each() {
+        let steps: Vec<f32> = (1..=24).map(|n| won(n, 24) - won(n - 1, 24)).collect();
+        assert!(steps[0] == 0.125 && steps.windows(2).all(|w| w[1] < w[0] && w[1] > 0.02), "{steps:?}");
+        assert_eq!((outwards(0.0), outwards(won(24, 24))), (0.0, 1.0));
+    }
+
+    #[test]
+    fn what_was_won_stays_and_grows_with_every_stage() {
+        use falatide_core::{fsrs::Grade, progress::Now};
+        for to in [Lang::Pt, Lang::Br] {
+            // To somebody who speaks Portuguese a place is one stop, and to the others three.
+            let mut save = Save { started: true, ..Save::default() };
+            save.settings.from = if to == Lang::Br { Lang::Pt } else { Lang::En };
+            save.settings.to = to;
+            let all = stops(a1(), save.direction());
+            let mine: Vec<_> = all.iter().filter(|s| PLACES[chapter(s.id)] == "cafe").map(|s| s.id).collect();
+            let mut before = life(&save, "cafe");
+            assert_eq!(before, 0.0);
+            let mut steps = vec![];
+            for id in &mine {
+                for stage in 0..STAGES {
+                    save.journey_mut().finish(id, stage);
+                    let now = life(&save, "cafe");
+                    assert!(now > before, "{id} {stage}: {before} {now}");
+                    steps.push(now - before);
+                    before = now;
+                }
+            }
+            assert_eq!(before, 1.0, "all of it at the end");
+            assert!(steps[0] > 0.15, "the first one is seen: {steps:?}");
+            assert_eq!(life(&save, "harbour"), 0.0);
+            // A year later everything is forgotten, and the town keeps its colour.
+            let late = Now { secs: 366 * 86_400, ..now() };
+            save.journey_mut().learn("coffee", Grade::Again, late);
+            save.journey_mut().learn("coffee", Grade::Again, Now { secs: late.secs * 2, ..late });
+            assert_eq!(life(&save, "cafe"), 1.0);
+        }
     }
 
     #[test]

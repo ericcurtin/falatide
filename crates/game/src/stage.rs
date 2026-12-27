@@ -16,6 +16,7 @@ use bevy::{
     camera::visibility::NoFrustumCulling,
     gltf::{Gltf, GltfMaterialName, GltfMesh, GltfNode},
     prelude::*,
+    window::PrimaryWindow,
 };
 use falatide_core::content::{Who, a1};
 use std::{collections::HashMap, f32::consts::PI};
@@ -265,6 +266,11 @@ impl Here {
         own
     }
 
+    /// Where the colour of a place comes from, always the same, so that what was won stays where it is.
+    pub fn heart(&self) -> Vec3 {
+        self.mark("spot-a").unwrap_or_default().translation + Vec3::Y * 0.6
+    }
+
     /// Places on the table, from 0. There are eight.
     pub fn slot(&self, i: usize) -> Vec3 {
         let own = self.mark(&format!("slot-{}", i + 1)).map(|m| m.translation);
@@ -410,12 +416,28 @@ impl Trip {
 #[derive(Component)]
 struct Dome;
 
+#[derive(Component)]
+struct Buoy;
+
+/// The controls of a round are where the buoy swims on a wide screen.
+fn make_room(
+    scene: Res<State<Scene>>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut all: Query<&mut Visibility, With<Buoy>>,
+) {
+    let wide = windows.iter().any(|w| crate::labels::aside(w.size()).is_some());
+    let hides = wide && *scene.get() == Scene::Round;
+    for mut seen in &mut all {
+        seen.set_if_neq(if hides { Visibility::Hidden } else { Visibility::Inherited });
+    }
+}
+
 pub struct StagePlugin;
 
 impl Plugin for StagePlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, load)
-            .add_systems(Update, (travel, dress, grow, sway))
+            .add_systems(Update, (travel, dress, grow, sway, make_room))
             .add_systems(PostUpdate, follow.before(TransformSystems::Propagate));
     }
 }
@@ -601,6 +623,7 @@ fn build(
         match name {
             "crab" => _ = e.insert(Nipper),
             "bell" => _ = e.insert(Bell),
+            "buoy" => _ = e.insert(Buoy),
             _ => {}
         }
         e.with_children(|c| tree(c, node, kind, paints, nodes, meshes));

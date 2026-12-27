@@ -5,13 +5,14 @@ use crate::{
     book::{Book, now},
     camera::Gaze,
     download,
-    frame::{Goal, Only, Running, Scene, big_button, tr},
+    frame::{Goal, Only, Running, Scene, big_button, life, tr},
     paint::{ALL, Colour, Paints},
     person::{Mood, Person},
     stage::Here,
     ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, RUST, SEA, label, paper},
     voice::Effect,
     warm::Paper,
+    way::Ebb,
 };
 use bevy::prelude::*;
 use falatide_core::{
@@ -62,6 +63,7 @@ fn festival(
     let firsts = play.as_ref().map_or(vec![], |p| p.results().to_vec());
     let at = play.as_ref().and_then(|p| p.round().at);
     let known = firsts.iter().filter(|r| r.credit == Some(2)).count();
+    let before = life(&book.save, here.place);
     let end = play.and_then(|mut p| p.finish(&mut book.save, now()));
     if end.is_some() {
         book.save.started = true;
@@ -74,6 +76,7 @@ fn festival(
         let stage = (0..CHECKPOINT).find(|s| !book.save.journey().is_some_and(|j| j.finished(id, *s)))?;
         Some(Goal::Stage(id, stage))
     });
+    commands.insert_resource(Ebb::new(before, life(&book.save, here.place)));
     if end.as_ref().is_some_and(|e| !e.passed) {
         // Nobody celebrates a test that has to be played again.
         (colour.lamps_want, colour.dusk_want) = (0.6, 0.4);
