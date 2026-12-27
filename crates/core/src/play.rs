@@ -19,6 +19,7 @@ use crate::{
     content::{a1, blank, is_new, Choice, Ending, Hint, Kind, Line, Order, Skill, Step, Talk, Text, Word},
     fsrs::Grade,
     kept::letter_of,
+    mix::is_spelling,
     path::{stops, Game, CHECKPOINT, PASS},
     progress::{Journey, Now, Report, Save, Settings, Tally, HALF, RIGHT},
     round::{grade, hint, Cue, Maker, Meet, Round, Task},
@@ -656,7 +657,8 @@ impl Play {
         }
         if back {
             self.parts.push(Part::Again(self.round.tasks.len()));
-            self.round.tasks.push(turned(&task));
+            let task = self.other_way(turned(&task));
+            self.round.tasks.push(task);
         }
         self.at += 1;
         if right {
@@ -684,6 +686,23 @@ impl Play {
             learned,
             ending: None,
         })
+    }
+
+    /// What was missed comes back at the end, one after the other. After two that look alike a heard word is asked for
+    /// in the other way: by its meaning, or by its spelling.
+    fn other_way(&self, mut task: Task) -> Task {
+        const ALIKE: usize = 2;
+        let way = is_spelling(&task);
+        let before = self.parts.iter().rev().filter_map(|p| match p {
+            // The last one is this one, and it is not there yet.
+            Part::Task(i) | Part::Again(i) => self.round.tasks.get(*i),
+            Part::Meet(_) => None,
+        });
+        let alike = before.take_while(|t| matches!(t, Task::Pick { .. }) && is_spelling(t) == way).count();
+        if let (true, Task::Pick { cue: Cue::Hear(_), target, .. }) = (alike >= ALIKE, &mut task) {
+            *target = !*target;
+        }
+        task
     }
 
     /// A right answer paints its share of what is still grey in the piece of this stage, so that all steps are equal

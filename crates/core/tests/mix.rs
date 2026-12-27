@@ -6,7 +6,8 @@ use falatide_core::{
     fsrs::Grade,
     mix::{is_own, is_spelling, kind, MOST, SOON},
     path::{stops, Game, STAGES},
-    progress::{Journey, Now},
+    play::{Answer, Moment, Play},
+    progress::{Journey, Now, Save},
     rng::Rng,
     round::{pieces, Maker, Round, Task},
     Direction,
@@ -91,6 +92,48 @@ fn the_very_first_round_is_short_and_ends_with_a_sentence() {
                 met.extend(task.keys().into_iter().map(|k| k.trim_end_matches('!').to_string()));
             }
             assert!(new.iter().all(|w| met.contains(&w.id)), "{name}");
+        }
+    }
+}
+
+/// Who misses everything meets it all again at the end, and then too bottles and boards take turns.
+#[test]
+fn what_was_missed_comes_back_in_both_ways() {
+    for direction in Direction::all().filter(|d| !d.is_contrast()) {
+        let all = stops(a1(), direction);
+        for (at, stage) in [(0, 0), (1, 0), (2, 0)] {
+            let mut save = Save::default();
+            (save.settings.from, save.settings.to) = (direction.from(), direction.to());
+            let (blank, rng) = (Journey::default(), Rng::new(3));
+            let round = Maker { course: a1(), stops: &all, direction, journey: &blank, now: NOW, rng }.stage(at, stage);
+            let first = round.tasks.len();
+            let mut play = Play::new(round, direction, &save.settings);
+            while !matches!(play.now(), Moment::Done) {
+                let answer = match play.now() {
+                    Moment::Task(ask) => match ask.task {
+                        Task::Pick { options, right, .. } | Task::Odd { options, right } => {
+                            Answer::Choose((right + 1) % options.len())
+                        }
+                        Task::Find { word, among } => {
+                            Answer::Choose(among.iter().position(|w| w.id != word.id).unwrap())
+                        }
+                        _ => Answer::Ready,
+                    },
+                    _ => {
+                        play.next(1.0);
+                        continue;
+                    }
+                };
+                play.answer(&mut save, answer, 1.0, NOW).unwrap();
+            }
+            let back = &play.round().tasks[first..];
+            assert!(back.len() >= 9, "{}: {}", direction.key(), back.len());
+            let alike = longest(back, |a, b| kind(a) == kind(b) && is_spelling(a) == is_spelling(b));
+            assert!(alike <= 3, "{} {at}: {alike} alike", direction.key());
+            for task in back {
+                let Task::Pick { word, options, right, .. } = task else { continue };
+                assert_eq!(options[*right].id, word.id);
+            }
         }
     }
 }
