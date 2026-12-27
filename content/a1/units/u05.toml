@@ -39,8 +39,8 @@ words = [
   { id = "dinner", kind = "noun", group = "meal", en = "dinner|supper", pt = "o jantar", br = "o jantar", es = "la cena" },
   { id = "restaurant", kind = "noun", group = "meal", en = "restaurant", pt = "o restaurante", br = "o restaurante", es = "el restaurante" },
   { id = "menu", kind = "noun", group = "meal", drawn = true, en = "menu", pt = "a ementa|o menu|a carta", br = "o cardápio|o menu", es = "el menú|la carta" },
-  { id = "hungry", kind = "phrase", en = "hungry", pt = "com fome|ter fome|estar com fome|faminto|faminta|esfomeado|esfomeada", br = "com fome|faminto|faminta|estar com fome", es = "tener hambre|con hambre|hambriento|hambrienta" },
-  { id = "thirsty", kind = "phrase", en = "thirsty", pt = "com sede|ter sede|estar com sede|sedento|sedenta", br = "com sede|sedento|sedenta|estar com sede", es = "tener sed|con sed|sediento|sedienta" },
+  { id = "hungry", kind = "phrase", en = "hungry", pt = "ter fome|com fome|estar com fome|faminto|faminta|esfomeado|esfomeada", br = "com fome|faminto|faminta|estar com fome", es = "tener hambre|con hambre|hambriento|hambrienta" },
+  { id = "thirsty", kind = "phrase", en = "thirsty", pt = "ter sede|com sede|estar com sede|sedento|sedenta", br = "com sede|sedento|sedenta|estar com sede", es = "tener sed|con sed|sediento|sedienta" },
 ]
 
 lines = [
