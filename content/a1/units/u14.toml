@@ -3,7 +3,7 @@ id = "u14"
 place = "bus-boat"
 title = { en = "The bus that floats", pt = "O autocarro que flutua", br = "O ônibus que flutua", es = "El autobús que flota" }
 goal = { en = "Buy a ticket, catch the right bus and say where you are going.", pt = "Comprar um bilhete, apanhar o autocarro certo e dizer para onde vais.", br = "Comprar uma passagem, pegar o ônibus certo e dizer para onde você vai.", es = "Comprar un billete, coger el autobús correcto y decir adónde vas." }
-story = { en = "Nuno's bus rings its bell. The station clock ticks again, still four minutes late, like him.", pt = "O autocarro do Nuno toca o sino. O relógio da estação voltou a andar, quatro minutos atrasado, como ele.", br = "O ônibus do Nuno toca o sino. O relógio da estação voltou a andar, quatro minutos atrasado, como ele.", es = "El autobús de Nuno toca la campana. El reloj de la estación vuelve a andar, cuatro minutos tarde, como él." }
+story = { en = "Nuno's bus is ready to go. The station clock ticks again, still four minutes late, like him.", pt = "O autocarro do Nuno está pronto. O relógio da estação voltou a andar, quatro minutos atrasado, como ele.", br = "O ônibus do Nuno está pronto. O relógio da estação voltou a andar, quatro minutos atrasado, como ele.", es = "El autobús de Nuno está listo. El reloj de la estación vuelve a andar, cuatro minutos tarde, como él." }
 can_do = ["L4", "R3", "I3"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
 about = { go-to = ["to-go", "to-come"], by-transport = ["by"], going-to = ["to-arrive", "to-wait"] }

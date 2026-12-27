@@ -3,7 +3,7 @@ id = "u05"
 place = "terrace"
 title = { en = "Lunch in the sun", pt = "Almoço na esplanada", br = "Almoço na varanda", es = "Comer en la terraza" }
 goal = { en = "Say what you like, ask what others like, and read a menu.", pt = "Dizer do que gostas, perguntar do que os outros gostam e ler uma ementa.", br = "Dizer do que você gosta, perguntar do que os outros gostam e ler um cardápio.", es = "Decir qué te gusta, preguntar qué les gusta a los demás y leer un menú." }
-story = { en = "The parasol opens, and the washing dances on the balcony.", pt = "O guarda-sol abre-se, e a roupa dança ao vento na varanda.", br = "O guarda-sol se abre, e a roupa dança ao vento na sacada.", es = "Se abre la sombrilla y la ropa baila al viento en el balcón." }
+story = { en = "The parasol sways in the wind, and the washing dances on the balcony.", pt = "O guarda-sol balança ao vento, e a roupa dança na varanda.", br = "O guarda-sol balança ao vento, e a roupa dança na sacada.", es = "La sombrilla se mece al viento y la ropa baila en el balcón." }
 can_do = ["I7", "R3"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
 about = { like = ["to-like", "fish"], very-much = ["good", "bad", "very"], have-hunger = ["hungry", "thirsty"] }

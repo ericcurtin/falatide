@@ -3,7 +3,7 @@ id = "u21"
 place = "post-room"
 title = { en = "A parcel that walks", pt = "Uma encomenda que anda", br = "Uma encomenda que anda", es = "Un paquete que camina" }
 goal = { en = "Write a short message, say why and agree when to meet.", pt = "Escrever uma mensagem curta, dizer porquê e combinar um encontro.", br = "Escrever uma mensagem curta, dizer por quê e combinar um encontro.", es = "Escribir un mensaje corto, decir por qué y quedar con alguien." }
-story = { en = "The shelves are full of letters again, and one parcel walks by itself.", pt = "As prateleiras estão outra vez cheias de cartas, e há uma encomenda que anda sozinha.", br = "As prateleiras estão cheias de cartas de novo, e uma encomenda anda sozinha.", es = "Los estantes vuelven a estar llenos de cartas, y hay un paquete que camina solo." }
+story = { en = "The shelves are full of letters again, and one parcel cannot keep still.", pt = "As prateleiras estão outra vez cheias de cartas, e há uma encomenda que não para quieta.", br = "As prateleiras estão cheias de cartas de novo, e uma encomenda não para quieta.", es = "Los estantes vuelven a estar llenos de cartas, y hay un paquete que no para quieto." }
 can_do = ["W4", "R2", "I6", "I5"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
 about = { why-because = ["why", "because"], object-pronouns = ["to-call", "to-send"], arrange = ["to-meet"] }

@@ -3,7 +3,7 @@ id = "u02"
 place = "pier"
 title = { en = "From near and far", pt = "De perto e de longe", br = "De perto e de longe", es = "De cerca y de lejos" }
 goal = { en = "Say where you are from, which languages you speak and that you do not understand.", pt = "Dizer de onde és, que línguas falas e que não percebes.", br = "Dizer de onde você é, que línguas fala e que não entende.", es = "Decir de dónde eres, qué idiomas hablas y que no entiendes." }
-story = { en = "The tram runs again, and little flags wave over the street.", pt = "O elétrico volta a andar, e as bandeirinhas dançam ao vento por cima da rua.", br = "O bonde volta a andar, e as bandeirinhas balançam sobre a rua.", es = "El tranvía vuelve a circular y los banderines ondean sobre la calle." }
+story = { en = "The tram is yellow again, and little flags wave over the street.", pt = "O elétrico volta a ser amarelo, e as bandeirinhas dançam ao vento por cima da rua.", br = "O bonde volta a ser amarelo, e as bandeirinhas balançam sobre a rua.", es = "El tranvía vuelve a ser amarillo y los banderines ondean sobre la calle." }
 can_do = ["I2", "I5", "S1"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
 about = { be-from = ["from", "where"], verb-present = ["to-live", "to-speak", "english"], negation = ["to-understand", "not"], drop-subject = ["we", "they", "there"] }

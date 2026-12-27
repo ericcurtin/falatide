@@ -3,7 +3,7 @@ id = "u20"
 place = "office"
 title = { en = "Sign here, please", pt = "Assine aqui, por favor", br = "Assine aqui, por favor", es = "Firme aquí, por favor" }
 goal = { en = "Say dates, fill in a form and read signs.", pt = "Dizer datas, preencher um formulário e ler placas.", br = "Dizer datas, preencher um formulário e ler placas.", es = "Decir fechas, rellenar un formulario y leer carteles." }
-story = { en = "The bell rings over the town hall, and the medicine is back on its shelf.", pt = "O sino da câmara municipal toca, e os medicamentos voltaram à prateleira.", br = "O sino da prefeitura toca, e os remédios voltaram para a prateleira.", es = "Suena la campana del ayuntamiento y las medicinas han vuelto al estante." }
+story = { en = "The bell swings over the town hall, and the medicine is back on its shelf.", pt = "O sino balança sobre a câmara municipal, e os medicamentos voltaram à prateleira.", br = "O sino balança em cima da prefeitura, e os remédios voltaram para a prateleira.", es = "La campana del ayuntamiento se balancea y las medicinas han vuelto al estante." }
 can_do = ["W1", "R1", "I2"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
 about = { dates = ["january", "birthday", "date"], born = ["to-be-born"], signs = ["push", "pull"] }
