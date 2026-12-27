@@ -161,6 +161,13 @@ impl Course {
                 }
             }
         }
+        for (to, tip) in &self.tips {
+            for from in Lang::ALL {
+                let faults = tip.note(from).map(|n| n.faults()).unwrap_or_default();
+                let card = format!("card {} from {} to {}", tip.id, from.key(), to.key());
+                out.extend(faults.into_iter().map(|f| format!("{}: {card}: {f}", tip.unit)));
+            }
+        }
         out
     }
 }

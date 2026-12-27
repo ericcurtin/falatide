@@ -135,7 +135,7 @@ impl Stop {
     /// The lines that show what a grammar card explains: those that stand on it, or else all with its point.
     pub fn shown(&self, point: &str, direction: Direction) -> Vec<&'static Line> {
         let all: Vec<_> = self.lines.iter().copied().filter(|l| l.point.as_deref() == Some(point)).collect();
-        let card = a1().note(point, direction).map_or("", |n| &n.text);
+        let card = a1().note(point, direction).map_or(String::new(), |n| n.text());
         let on = |l: &&Line| card.contains(l.text().get(direction.to()).trim_end_matches(['.', '!', '?']));
         let quoted: Vec<_> = all.iter().copied().filter(on).collect();
         if quoted.is_empty() {

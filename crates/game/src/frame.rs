@@ -1386,7 +1386,7 @@ fn part(p: &mut ChildSpawnerCommands, fonts: &Fonts, part: &card::Part) {
         p.spawn(label("", &fonts.text, 17.0, INK)).with_children(|p| {
             for (words, point) in text {
                 let (f, colour) = if *point { (&fonts.bold, SEA) } else { (&fonts.text, INK) };
-                p.spawn((TextSpan::new(*words), ui::font(f, if *point { 18.0 } else { 17.0 }), TextColor(colour)));
+                p.spawn((TextSpan::new(*words), ui::font(f, 17.0), TextColor(colour)));
             }
         });
         p.spawn(label(*meaning, &fonts.text, 15.0, QUIET));

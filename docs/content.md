@@ -36,6 +36,18 @@ twelve directions come from one source. `cargo test -p falatide-core` names ever
 - The game uses every text of `interface.toml`, and has one for every key it asks for. A test compares the two. A key
   has a dot, such as `plan.goal`, unless it is handed straight to a function that shows a text.
 
+## Grammar cards
+
+A card in `a1/tips/` has a title and a text. Its first sentence is the rule and is shown large, so it has to say the point.
+
+- An example is a line of its own, `Example. = Meaning.`, or follows a colon at the end of a line. What comes after the
+  meaning is told as an explanation again.
+- Every example has stars around what shows the point, and that is shown bold and in colour: `*Gosto de* peixe. = I like fish.`
+  The stars themselves are never shown.
+- Mark what the card is about and nothing beside it: `Quero *este* bolo.` on the card about `este`, not `bolo`. An ending can stand
+  alone: `fal*o*`, `médic*a*`.
+- Leave spaces and signs outside, except a question mark or `'s` that is the point itself. Do not mark a whole example of several words.
+
 ## Fields
 
 - `words`: about 29 in a unit. `kind` is `noun`, `verb`, `adjective`, `phrase`, `number` or `little`.

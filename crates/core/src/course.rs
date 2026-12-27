@@ -251,7 +251,9 @@ impl Tip {
 #[serde(deny_unknown_fields)]
 pub struct Note {
     pub title: String,
-    pub text: String,
+    /// With stars around what the examples show. Everybody else asks for `text()` or `parts()`.
+    #[serde(rename = "text")]
+    pub(crate) marked: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
