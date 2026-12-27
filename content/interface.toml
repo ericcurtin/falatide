@@ -26,6 +26,7 @@
 "game.letter" = { en = "Message in a bottle", pt = "Mensagem na garrafa", br = "Mensagem na garrafa", es = "Mensaje en una botella" }
 "game.checkpoint" = { en = "Harbour test", pt = "Prova do porto", br = "Prova do porto", es = "Prueba del puerto" }
 "game.tide" = { en = "High tide", pt = "Maré cheia", br = "Maré cheia", es = "Marea alta" }
+"game.tide.land" = { en = "Old friends", pt = "Velhas conhecidas", br = "Velhas conhecidas", es = "Viejas conocidas" }
 "game.exam" = { en = "Mock exam", pt = "Exame de treino", br = "Simulado", es = "Examen de prueba" }
 "how.catch" = { en = "Listen to the word. Tap its bottle before it drifts away.", pt = "Ouve a palavra. Toca na garrafa certa antes que se afaste.", br = "Ouça a palavra. Toque na garrafa certa antes que suma.", es = "Escucha la palabra. Toca su botella antes de que se aleje." }
 "how.catch.read" = { en = "Read the word. Tap its bottle before it drifts away.", pt = "Lê a palavra. Toca na garrafa certa antes que se afaste.", br = "Leia a palavra. Toque na garrafa certa antes que suma.", es = "Lee la palabra. Toca su botella antes de que se aleje." }
@@ -41,7 +42,13 @@
 "how.echo" = { en = "Listen, then say it out loud.", pt = "Ouve e depois diz em voz alta.", br = "Ouça e depois fale em voz alta.", es = "Escucha y luego dilo en voz alta." }
 "how.letter" = { en = "Read, then write.", pt = "Lê e depois escreve.", br = "Leia e depois escreva.", es = "Lee y luego escribe." }
 "how.checkpoint" = { en = "A bit of everything. 75% opens the next place.", pt = "Um pouco de tudo. Com 75% abre-se o lugar seguinte.", br = "Um pouco de tudo. Com 75% o próximo lugar se abre.", es = "Un poco de todo. Con un 75 % se abre el siguiente lugar." }
-"how.tide" = { en = "Words that are about to fade, from all over town.", pt = "Palavras prestes a desaparecer, de toda a vila.", br = "Palavras prestes a desaparecer, de toda a cidade.", es = "Palabras a punto de borrarse, de todo el pueblo." }
+"how.tide" = { en = "Words you have met before, from all over town.", pt = "Palavras que já conheces, de toda a vila.", br = "Palavras que você já conhece, de toda a cidade.", es = "Palabras que ya conoces, de todo el pueblo." }
+"tide.first" = { en = "These words would like to see you again.", pt = "Estas palavras gostavam de voltar a ver-te.", br = "Estas palavras gostariam de rever você.", es = "A estas palabras les gustaría volver a verte." }
+"back.1" = { en = "The sea has brought you back. How lovely!", pt = "O mar trouxe-te de volta. Que bom!", br = "O mar trouxe você de volta. Que bom!", es = "El mar te ha traído de vuelta. ¡Qué bien!" }
+"back.2" = { en = "Nipper says hello, with both claws.", pt = "A Pinça diz-te olá, com as duas pinças.", br = "A Pinça manda um oi, com as duas pinças.", es = "Pinza te saluda con las dos pinzas." }
+"back.3" = { en = "Everything you have won is still here.", pt = "Tudo o que ganhaste continua aqui.", br = "Tudo o que você ganhou continua aqui.", es = "Todo lo que has ganado sigue aquí." }
+"back.4" = { en = "How good to see you again!", pt = "Que bom ver-te outra vez!", br = "Que bom ver você de novo!", es = "¡Qué bien verte otra vez!" }
+"done.tide" = { en = "Thank you! The lights stay on for you today.", pt = "A vila agradece: hoje as luzes ficam acesas para ti.", br = "A cidade agradece: hoje as luzes ficam acesas para você.", es = "¡Gracias! Hoy las luces se quedan encendidas para ti." }
 "how.exam" = { en = "Listening, reading, sentences, speaking and writing.", pt = "Ouvir, ler, formar frases, falar e escrever.", br = "Ouvir, ler, formar frases, falar e escrever.", es = "Escuchar, leer, formar frases, hablar y escribir." }
 "play" = { en = "Play", pt = "Jogar", br = "Jogar", es = "Jugar" }
 "again" = { en = "Play again", pt = "Jogar outra vez", br = "Jogar de novo", es = "Jugar otra vez" }
@@ -124,9 +131,6 @@
 "quest.met" = { en = "Meet {n} new words", pt = "Conhece {n} palavras novas", br = "Conheça {n} palavras novas", es = "Conoce {n} palabras nuevas" }
 "quest.reviewed" = { en = "Bring back {n} words", pt = "Recupera {n} palavras", br = "Recupere {n} palavras", es = "Recupera {n} palabras" }
 "quest.combo" = { en = "{n} right in a row", pt = "{n} certas seguidas", br = "{n} certas seguidas", es = "{n} aciertos seguidos" }
-"due" = { en = "{n} words are fading", pt = "{n} palavras a desaparecer", br = "{n} palavras desaparecendo", es = "{n} palabras se están borrando" }
-"due.one" = { en = "1 word is fading", pt = "1 palavra a desaparecer", br = "1 palavra desaparecendo", es = "1 palabra se está borrando" }
-"due.none" = { en = "Nothing is fading. Play to strengthen the weakest words.", pt = "Nada está a desaparecer. Joga para reforçar as palavras mais fracas.", br = "Nada está desaparecendo. Jogue para reforçar as palavras mais fracas.", es = "Nada se está borrando. Juega para reforzar las palabras más flojas." }
 "words" = { en = "Words", pt = "Palavras", br = "Palavras", es = "Palabras" }
 "places" = { en = "Places", pt = "Lugares", br = "Lugares", es = "Lugares" }
 "place.locked" = { en = "Pass the test before it to open this place.", pt = "Passa na prova anterior para abrir este lugar.", br = "Passe na prova anterior para abrir este lugar.", es = "Supera la prueba anterior para abrir este lugar." }

@@ -127,6 +127,49 @@ pub struct Journey {
     /// Sentences that were read, laid, said or completed on the day `said_on`, and how often.
     pub said: BTreeMap<String, u32>,
     pub said_on: i64,
+    pub repeats: Repeats,
+}
+
+/// What came of the words that were asked again.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Repeats {
+    /// The day of the last round of old words. 0 if there was none.
+    pub on: i64,
+    /// Stages since then.
+    pub stages: u32,
+    /// For each of the last days how many old words were known at once, and how many were asked.
+    pub known: BTreeMap<i64, (u32, u32)>,
+}
+
+impl Repeats {
+    /// How many days are looked at, to see whether somebody forgets a lot, and how many words that needs.
+    const DAYS: i64 = 5;
+    const ENOUGH: u32 = 20;
+    /// Percent of old words that are known by those who get along with the usual pace.
+    const USUAL: u32 = 80;
+
+    pub(crate) fn asked(&mut self, right: bool, now: Now) {
+        let day = self.known.entry(now.day).or_default();
+        *day = (day.0 + u32::from(right), day.1 + 1);
+        self.known.retain(|d, _| (now.day - Self::DAYS..=now.day).contains(d));
+    }
+
+    pub(crate) fn finished(&mut self, old_words: bool, now: Now) {
+        (self.on, self.stages) = if old_words { (now.day, 0) } else { (self.on, self.stages + 1) };
+    }
+
+    /// Whether so much was forgotten in the last days that old words should come more often. Nobody is told.
+    pub fn are_hard(&self, now: Now) -> bool {
+        let last = self.known.range(now.day - Self::DAYS..=now.day);
+        let (right, all) = last.fold((0, 0), |sum, (_, d)| (sum.0 + d.0, sum.1 + d.1));
+        all >= Self::ENOUGH && right * 100 < all * Self::USUAL
+    }
+
+    /// Whether they were played today: then the lamps burn.
+    pub fn are_done(&self, now: Now) -> bool {
+        self.on == now.day
+    }
 }
 
 impl Journey {

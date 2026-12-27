@@ -7,7 +7,7 @@ use crate::{
     camera::Gaze,
     download::{self, On},
     finale::{Resting, until},
-    frame::{Only, Scene, big_button, paper_button, tr, whole},
+    frame::{Only, Scene, big_button, lamps, paper_button, tr, whole},
     paint::Colour,
     person::{Mood, Person},
     stage::{Here, PLACES},
@@ -20,7 +20,7 @@ use falatide_core::{
     Direction, Lang,
     content::interface,
     plan,
-    progress::{Level, Settings},
+    progress::{Level, Save, Settings},
 };
 
 /// What the player is asked.
@@ -155,7 +155,7 @@ fn arrival(
     let [tall, wide] = here.shot("title");
     let lower = if here.place == PLACES[0] { 0.0 } else { -0.17 };
     gaze.want = [tall.put(tall.at, Vec2::new(0.0, lower), tall.away * 1.04, 0.46), wide];
-    (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
+    (colour.lamps_want, colour.dusk_want) = (lamps(&book), 0.0);
     *promise = Promise((!book.save.started && args.life.is_none()).then_some(0.0));
     if promise.0.is_some() {
         // Behind the mist the town still has its colour.
@@ -288,6 +288,21 @@ fn first(lang: Lang) -> &'static str {
     if lang == Lang::Es { "e" } else { "p" }
 }
 
+/// Which words welcome somebody who has not played yet today: others than the last time, and none that speak of what is
+/// not there.
+fn greeting(save: &Save, today: i64) -> Option<usize> {
+    let journey = save.journey()?;
+    let won = |unit: &str, stage| journey.finished(unit, stage) || journey.passed.contains_key(unit);
+    let fits = |n: &usize| match n {
+        2 => won("u01", 1),
+        3 => !journey.stages.is_empty() || !journey.passed.is_empty(),
+        _ => true,
+    };
+    let days = save.days.len();
+    save.days.last_key_value().filter(|d| *d.0 < today)?;
+    (0..4).map(|i| (days - 1 + i) % 4 + 1).find(fits)
+}
+
 fn fill(
     mut commands: Commands,
     fonts: Res<Fonts>,
@@ -310,7 +325,8 @@ fn fill(
             } else {
                 // Who has just stopped for today hears when to come back, and nothing about work.
                 let rest = resting.0.then(|| until(&book)).flatten();
-                let key = if first { "first.title".into() } else { format!("place.{}", here.place) };
+                let place = || if first { "first.title".into() } else { format!("place.{}", here.place) };
+                let key = greeting(&book.save, now().day).map_or_else(place, |n| format!("back.{n}"));
                 rest.unwrap_or_else(|| tr(&book, &key).into())
             };
             // Behind it is the sky of the harbour, but the roofs of other places.
@@ -548,6 +564,29 @@ fn pill(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, size: f32, wait
 mod tests {
     use super::*;
     use crate::args::Args;
+
+    #[test]
+    fn a_welcome_is_never_the_same_twice_and_true() {
+        use falatide_core::progress::Day;
+        let mut save = Save::default();
+        assert_eq!(greeting(&save, 5), None, "the very first start");
+        save.journey_mut();
+        let play = |save: &mut Save, day| _ = save.days.insert(day, Day::default());
+        play(&mut save, 5);
+        assert_eq!((greeting(&save, 5), greeting(&save, 6)), (None, Some(1)));
+        play(&mut save, 6);
+        assert_eq!(greeting(&save, 9), Some(4), "neither the crab nor anything else is won");
+        save.journey_mut().finish("u01", 0);
+        assert_eq!(greeting(&save, 9), Some(3));
+        save.journey_mut().finish("u01", 1);
+        let mut last = None;
+        for day in 10..20 {
+            let words = greeting(&save, day);
+            assert!(words.is_some() && words != last, "{day}");
+            last = words;
+            play(&mut save, day);
+        }
+    }
 
     #[test]
     fn the_plan_does_not_promise_too_much() {

@@ -913,6 +913,9 @@ impl Play {
             !key.starts_with('#') && known(key) && is_first(key) && !self.round.meet.iter().any(meets)
         };
         self.tally.reviewed += u32::from(right && grades.iter().any(|(k, _)| old(k)));
+        // What was learned on an earlier day shows how well somebody keeps words.
+        let earlier = |key: &str| journey.cards.get(key.trim_end_matches('!')).is_some_and(|c| c.learned < now.day);
+        let repeats = grades.iter().any(|(k, _)| old(k) && earlier(k));
         for (key, _) in grades.iter().filter(|(k, g)| *g == Grade::Again && !k.starts_with('#')) {
             let word = key.trim_end_matches('!');
             if self.missed.iter().all(|m| m != word) {
@@ -925,6 +928,9 @@ impl Play {
             // A test may ask for words that were never taught. Missing one leaves it new.
             None => !(test && *grade == Grade::Again && !known(key)),
         });
+        if repeats {
+            journey.repeats.asked(right, now);
+        }
         for (key, grade) in &grades {
             journey.learn(key, *grade, now);
             self.booked.insert(key.clone(), *grade);
@@ -986,6 +992,7 @@ impl Play {
                 }
             }
         }
+        journey.repeats.finished(self.round.game == Game::HighTide, now);
         if let Some(exam) = exam.as_ref().filter(|_| passed) {
             journey.exam = journey.exam.max(Some(exam.percent));
         }

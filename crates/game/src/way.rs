@@ -9,7 +9,7 @@ use crate::{
     camera::Gaze,
     cards,
     finale::{Enough, Resting},
-    frame::{Begin, GoOn, Goal, Only, Running, Scene, paper_button, tr},
+    frame::{Begin, GoOn, Goal, Only, Running, Scene, lamps, paper_button, tr},
     leave::leave,
     paint::Colour,
     pictures::{self, Picture, Pictures, Signs},
@@ -23,7 +23,7 @@ use falatide_core::{
     content::a1,
     path::{CHECKPOINT, Game, STAGES, Stop, open_stops, stops},
     progress::Journey,
-    round::{EXAM_LONG, Next, can_examine, count_due, what_next},
+    round::{EXAM_LONG, Next, can_examine, offers_repeat, what_next},
     voice::is_whole,
 };
 
@@ -194,7 +194,7 @@ fn signs(server: Res<AssetServer>, here: Option<Res<Here>>, page: Res<Page>, mut
 }
 
 /// The name of a game. Where there is no water it is played with other things.
-fn key(game: Game, water: bool) -> &'static str {
+pub fn key(game: Game, water: bool) -> &'static str {
     match game {
         Game::Catch if water => "game.catch",
         Game::Catch => "game.catch.land",
@@ -209,13 +209,14 @@ fn key(game: Game, water: bool) -> &'static str {
         Game::Letter => "game.letter.land",
         Game::Checkpoint if water => "game.checkpoint",
         Game::Checkpoint => "game.checkpoint.land",
-        Game::HighTide => "game.tide",
+        Game::HighTide if water => "game.tide",
+        Game::HighTide => "game.tide.land",
         Game::Exam => "game.exam",
     }
 }
 
 /// The stage that comes next, whether or not old words come first. None once all of them are done.
-fn next_stage(book: &Book) -> Option<&'static str> {
+pub fn next_stage(book: &Book) -> Option<&'static str> {
     let blank = Journey::default();
     let journey = book.save.journey().unwrap_or(&blank);
     let all = stops(a1(), book.direction());
@@ -232,9 +233,9 @@ pub fn opens_in(book: &Book) -> &'static str {
     open.or_else(|| next_stage(book)).map_or(PLACES[0], |id| PLACES[chapter(id)])
 }
 
-/// Whether a goal is played in the harbour.
-fn by_the_water(goal: Goal) -> bool {
-    !matches!(goal, Goal::Stage(id, _) if chapter(id) != 0)
+/// Whether a goal is played in the harbour. Old words come to the place the player has reached.
+fn by_the_water(goal: Goal, book: &Book) -> bool {
+    goal.place(book) == PLACES[0]
 }
 
 fn way(
@@ -253,7 +254,7 @@ fn way(
     let turns = [0, 1].map(|wide| cards::turn(here.place, won.unwrap_or(0), wide));
     // The cards lie over the heads.
     gaze.want = piece.map_or(title, |p| p.beside(here.place, title, pieces::ON_THE_WAY, turns, &[]));
-    (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
+    (colour.lamps_want, colour.dusk_want) = (lamps(&book), 0.0);
     let all = stops(a1(), book.direction());
     let blank = Journey::default();
     let goal = next(&all, book.save.journey().unwrap_or(&blank), running.last, Exam::of(&book));
@@ -316,7 +317,7 @@ fn fill(
     let journey = book.save.journey().unwrap_or(&blank);
     let exam = Exam::of(&book);
     let goal = next(&all, journey, running.last, exam);
-    let due = count_due(&all, journey, now());
+    let offers = goal != Goal::Tide && offers_repeat(&all, journey, now());
     let first = if panel.is_added() { 0.15 } else { 0.0 };
     let mine: Vec<usize> = (0..all.len()).filter(|i| chapter(all[*i].id) == page.chapter).collect();
     commands.entity(e).despawn_related::<Children>().with_children(|p| {
@@ -340,7 +341,7 @@ fn fill(
         p.spawn((column, Pickable::IGNORE)).with_children(|p| {
             // What the rules want next, whatever page is open.
             let (game, small) = match goal {
-                Goal::Tide => (Game::HighTide, String::new()),
+                Goal::Tide => (Game::HighTide, tr(&book, "tide.first").to_string()),
                 Goal::Exam => (Game::Exam, String::new()),
                 Goal::Stage(id, stage) => {
                     let game = all.iter().find(|s| s.id == id).map_or(Game::Catch, |s| s.games()[stage]);
@@ -359,13 +360,18 @@ fn fill(
                 p.spawn((Moves::up(first + 0.2), ui::unseen(), ui::paper(PAPER), pill))
                     .with_child((label(tr(&book, key), &fonts.bold, 15.0, INK), TextLayout::justify(Justify::Center)));
             }
-            main(p, &fonts, &pictures, (game, tr(&book, key(game, by_the_water(goal)))), &small, first + 0.3, goal);
-            if due > 0 && goal != Goal::Tide {
-                let text = if due == 1 {
-                    tr(&book, "due.one").into()
-                } else {
-                    tr(&book, "due").replace("{n}", &due.to_string())
-                };
+            let water = by_the_water(goal, &book);
+            main(
+                p,
+                &fonts,
+                &pictures,
+                (pictures::of(game, water), tr(&book, key(game, water))),
+                &small,
+                first + 0.3,
+                goal,
+            );
+            if offers {
+                let text = tr(&book, key(Game::HighTide, by_the_water(Goal::Tide, &book)));
                 p.spawn((button(PAPER, first + 0.38, 48.0), Choice::Play(Goal::Tide))).with_child(label(
                     text,
                     &fonts.bold,
@@ -546,7 +552,7 @@ fn stop(
                     },
                 ))
                 .with_children(|p| {
-                    let what = pictures::of(game, by_the_water(here));
+                    let what = pictures::of(game, by_the_water(here, book));
                     let place = PLACES[chapter(stop.id)];
                     let piece = plan.numbers(stop.id, s).pop().unwrap_or(1);
                     // What the stage wins, in its colours once it is won, and small what is played for it.
@@ -584,7 +590,7 @@ fn main(
     p: &mut ChildSpawnerCommands,
     fonts: &Fonts,
     pictures: &Pictures,
-    (game, text): (Game, &str),
+    (picture, text): (Picture, &str),
     small: &str,
     wait: f32,
     goal: Goal,
@@ -592,7 +598,7 @@ fn main(
     p.spawn((button(SUN, wait, 80.0), Choice::Play(goal), GoOn)).with_children(|p| {
         let row = Node { align_items: AlignItems::Center, column_gap: px(14), ..default() };
         p.spawn((row, Pickable::IGNORE)).with_children(|p| {
-            p.spawn(pictures.show(pictures::of(game, by_the_water(goal)), false, 60.0));
+            p.spawn(pictures.show(picture, false, 60.0));
             let words = Node { flex_direction: FlexDirection::Column, max_width: px(190), ..default() };
             p.spawn((words, Pickable::IGNORE)).with_children(|p| {
                 p.spawn(label(text, &fonts.bold, 21.0, INK));
@@ -644,8 +650,8 @@ fn question(p: &mut ChildSpawnerCommands, fonts: &Fonts, pictures: &Pictures, bo
     p.spawn((Moves::up(0.0), ui::unseen(), ui::paper(PAPER), card)).with_children(|p| {
         let head = Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, ..default() };
         p.spawn((head, Pickable::IGNORE)).with_children(|p| {
-            p.spawn(pictures.show(pictures::of(game, by_the_water(goal)), false, 72.0));
-            p.spawn(label(tr(book, key(game, by_the_water(goal))), &fonts.bold, 25.0, INK));
+            p.spawn(pictures.show(pictures::of(game, by_the_water(goal, book)), false, 72.0));
+            p.spawn(label(tr(book, key(game, by_the_water(goal, book))), &fonts.bold, 25.0, INK));
         });
         p.spawn((label(text, &fonts.text, 17.0, INK), TextLayout::justify(Justify::Center)));
         let word = |key| (label(tr(book, key), &fonts.bold, 21.0, INK), TextLayout::justify(Justify::Center));
@@ -833,7 +839,7 @@ mod tests {
         };
         for stop in &all {
             for (stage, game) in stop.games().into_iter().enumerate() {
-                let water = by_the_water(Goal::Stage(stop.id, stage));
+                let water = chapter(stop.id) == 0;
                 assert_eq!(water, ["u01", "u02", "u03"].contains(&stop.id));
                 for lang in Lang::ALL {
                     let name = interface(key(game, water), lang).unwrap();
@@ -843,6 +849,18 @@ mod tests {
                 assert!(water || !matches!(picture, Picture::Bottle | Picture::Stones), "{} {stage}", stop.id);
             }
         }
+    }
+
+    #[test]
+    fn old_words_come_to_the_place_of_the_next_stage() {
+        let mut book = Book::open(&Args { auto: true, ..default() });
+        assert!(by_the_water(Goal::Tide, &book));
+        for u in ["u01", "u02", "u03"] {
+            (0..STAGES).for_each(|s| _ = book.save.journey_mut().finish(u, s));
+            book.save.journey_mut().passed.insert(u.into(), 90);
+        }
+        assert!(!by_the_water(Goal::Tide, &book) && by_the_water(Goal::Stage("u01", 0), &book));
+        assert_eq!(key(Game::HighTide, false), "game.tide.land");
     }
 
     #[test]

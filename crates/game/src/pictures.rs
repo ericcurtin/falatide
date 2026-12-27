@@ -28,9 +28,10 @@ pub enum Picture {
     Arrow,
     Table,
     Planks,
+    Heart,
 }
 
-const ALL: [Picture; 15] = [
+const ALL: [Picture; 16] = [
     Picture::Bottle,
     Picture::Lens,
     Picture::Bell,
@@ -46,6 +47,7 @@ const ALL: [Picture; 15] = [
     Picture::Arrow,
     Picture::Table,
     Picture::Planks,
+    Picture::Heart,
 ];
 
 /// The picture of a game, by the water of the harbour or on land.
@@ -62,7 +64,8 @@ pub fn of(game: Game, water: bool) -> Picture {
         Game::Echo => Picture::Shell,
         Game::Letter => Picture::Letter,
         Game::Checkpoint => Picture::Lighthouse,
-        Game::HighTide => Picture::Tide,
+        Game::HighTide if water => Picture::Tide,
+        Game::HighTide => Picture::Heart,
         Game::Exam => Picture::Medal,
     }
 }
@@ -280,6 +283,17 @@ fn draw(what: Picture) -> Easel {
             }
             e.line(CORAL, 0.15, &[(0.0, -0.86), (0.0, -0.40)]);
             e.line(CORAL, 0.15, &[(-0.20, -0.62), (0.0, -0.86), (0.20, -0.62)]);
+        }
+        // A word that is glad to be back.
+        Picture::Heart => {
+            e.line(SEA, 0.24, &[(-0.40, 0.34), (-0.56, 0.74)]);
+            e.block(SEA, 0.0, -0.10, 0.84, 0.62, 0.36);
+            e.oval(PAPER, -0.17, -0.22, 0.21, 0.21, 0.0);
+            e.oval(PAPER, 0.17, -0.22, 0.21, 0.21, 0.0);
+            for x in [-0.10, 0.0, 0.10] {
+                e.line(PAPER, 0.34, &[(x * 1.7, -0.14), (0.0, 0.08)]);
+            }
+            e.line(PAPER, 0.12, &[(-0.30, -0.10), (0.0, 0.26), (0.30, -0.10)]);
         }
         Picture::Medal => {
             e.line(CORAL, 0.26, &[(-0.20, 0.20), (-0.36, 0.82)]);

@@ -30,6 +30,7 @@ use crate::{
     ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label, paper},
     voice::{self, Effect, Say},
     warm::{Lifted, STUCK, Shaders},
+    way,
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
@@ -116,12 +117,13 @@ impl Goal {
         }
     }
 
-    /// Where it is played: every stage in the place of its unit, because that is what it paints. Old words come with the
-    /// tide, to the harbour.
-    fn place(self) -> &'static str {
+    /// Where it is played: every stage in the place of its unit, because that is what it paints. Old words come to where
+    /// the player is, and the exam is in the harbour.
+    pub fn place(self, book: &Book) -> &'static str {
         match self {
             Goal::Stage(stop, _) => PLACES[chapter(stop)],
-            _ => PLACES[0],
+            Goal::Tide => way::next_stage(book).map_or(PLACES[0], |id| PLACES[chapter(id)]),
+            Goal::Exam => PLACES[0],
         }
     }
 }
@@ -609,7 +611,7 @@ fn begin(
         let seed = now().secs as u64;
         with_maker(&book.save, seed, |maker| p.refit(maker, |id| voice::hears(&book.save, id)))
     });
-    let to = if args.place.is_some() { here.place } else { goal.place() };
+    let to = if args.place.is_some() { here.place } else { goal.place(&book) };
     let new = || {
         let seed = if args.auto { 7 } else { now().secs as u64 };
         let mut round = made(&book.save, goal, seed, to == PLACES[0])?;
@@ -738,7 +740,13 @@ fn longest_lines(game: path::Game, book: &Book) -> Option<Vec<Task>> {
 
 fn enter(
     mut commands: Commands,
-    (fonts, pictures): (Res<Fonts>, Res<Pictures>),
+    (fonts, pictures, book): (Res<Fonts>, Res<Pictures>, Res<Book>),
+/// How bright the lamps burn by day. Whoever has asked old words back sees them lit for the rest of that day. In the light
+/// of the sun they need more than in the evening.
+pub fn lamps(book: &Book) -> f32 {
+    if book.save.journey().is_some_and(|j| j.repeats.are_done(now())) { 2.5 } else { 0.0 }
+}
+
     here: Res<Here>,
     trip: Res<Trip>,
     mut colour: ResMut<Colour>,
@@ -746,10 +754,10 @@ fn enter(
     mut gaze: ResMut<Gaze>,
 ) {
     gaze.want = here.shot("wide");
-    (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
+    (colour.lamps_want, colour.dusk_want) = (lamps(&book), 0.0);
     // Behind the curtain nobody sees it change.
     if trip.curtain() > 0.0 {
-        (colour.lamps, colour.dusk) = (0.0, 0.0);
+        (colour.lamps, colour.dusk) = (colour.lamps_want, 0.0);
     }
     running.step = Step::Coming;
     running.exercise = Exercise::None;

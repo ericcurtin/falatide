@@ -134,6 +134,8 @@ pub struct Maker<'a> {
 }
 
 const REVIEW: usize = 14;
+/// Most old words in a stage that brings new ones, and in one that says or writes what is known.
+const OLD: (usize, usize) = (6, 4);
 
 impl Maker<'_> {
     fn to(&self) -> Lang {
@@ -195,8 +197,14 @@ impl Maker<'_> {
             more.retain(|t| tasks.iter().all(|o| o.keys() != t.keys()));
             tasks.extend(more);
         }
-        if stage < 4 {
-            let due = self.due(at, 4);
+        // Old words between the new ones, and a few where lines are said and letters are written.
+        let old = match game {
+            _ if stage < 4 => OLD.0,
+            Game::Echo | Game::Letter => OLD.1,
+            _ => 0,
+        };
+        if old > 0 {
+            let due = self.due(at, old);
             for word in due {
                 let task = self.pick(word, at, true);
                 let place = self.rng.below(tasks.len() + 1);
@@ -806,13 +814,14 @@ pub enum Next {
     Exam,
 }
 
-/// Words that are due come first once they fill a round, but never twice in a row while there is
-/// something new: whoever forgets a lot still gets on. `last` is the game played before.
+/// What comes next is the next stage. Only once a day, when many words are due, these come first. `last` is the game
+/// played before; after high tide there is always something else.
 pub fn what_next(stops: &[Stop], journey: &Journey, now: Now, last: Option<Game>) -> Next {
     let at = stops.iter().position(|s| !s.is_passed(journey));
-    let tide = count_due(stops, journey, now) >= REVIEW && last != Some(Game::HighTide);
+    let r = &journey.repeats;
+    let first = r.on == 0 || r.on < now.day && r.stages > 0;
     match at {
-        _ if tide => Next::HighTide,
+        _ if first && last != Some(Game::HighTide) && count_due(stops, journey, now) >= REVIEW => Next::HighTide,
         Some(at) => Next::Stage(at, stops[at].next_stage(journey).unwrap_or(CHECKPOINT)),
         None => Next::Exam,
     }
@@ -820,6 +829,13 @@ pub fn what_next(stops: &[Stop], journey: &Journey, now: Now, last: Option<Game>
 
 /// Puts single words between the main tasks of a game, starting with a word, so that a round has
 /// one rhythm from start to end. The words keep their order, and a main task waits until all that is new in it has
+/// Whether old words are offered beside the next stage: after two stages without them, and to those who forget a lot
+/// after each.
+pub fn offers_repeat(stops: &[Stop], journey: &Journey, now: Now) -> bool {
+    let after = if journey.repeats.are_hard(now) { 1 } else { 2 };
+    journey.repeats.stages >= after && count_due(stops, journey, now) >= REVIEW
+}
+
 /// had its turn.
 fn weave(words: Vec<Task>, main: Vec<Task>, fresh: &[&Word]) -> Vec<Task> {
     let (n, m) = (words.len(), main.len());

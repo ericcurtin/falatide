@@ -9,7 +9,7 @@ use falatide_core::{
     play::{endings, Answer, End, Mark, Moment, Note, Outcome, Play, Said},
     progress::{Journey, Now, Points, Save},
     rng::Rng,
-    round::{pieces, what_next, Maker, Round, Task},
+    round::{offers_repeat, pieces, what_next, Maker, Next, Round, Task},
     Direction,
 };
 use std::{collections::BTreeMap, sync::atomic::Ordering::Relaxed};
@@ -176,7 +176,13 @@ fn play_through(direction: Direction, mut bot: Bot) -> Finished {
     for day in 0..500 {
         for sitting in 0..8 {
             let at = now(day, sitting * 1200);
-            let next = what_next(&all, save.journey().unwrap_or(&Journey::default()), at, last);
+            let blank = Journey::default();
+            let journey = save.journey().unwrap_or(&blank);
+            // Old words are played whenever they are offered.
+            let next = match offers_repeat(&all, journey, at) {
+                true => Next::HighTide,
+                false => what_next(&all, journey, at, last),
+            };
             let play = make(&all, &save, bot.dice.roll(), at, |maker| maker.next(next));
             last = Some(play.round().game);
             let (play, end) = bot.play(play, &mut save, at);

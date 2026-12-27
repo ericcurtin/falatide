@@ -16,7 +16,7 @@ these rules, and `crates/core/tests/rules.rs` checks them.
 | Echo | Hear a line, say it, and judge yourself | It never counts against you, and you can skip it when you cannot speak |
 | Message in a bottle | Read and answer, then write words and fill gaps | One letter off: you see how far it was right and try once more |
 | Harbour test | A bit of everything from one place | The words you missed come back soon, at high tide |
-| High tide | Words that are about to fade | As in the exercise it is asked in |
+| High tide, on land Old friends | Words that are about to fade | As in the exercise it is asked in |
 | Mock exam | Six tasks for each skill, one try each, no help | You see your weakest skill and the places to visit again |
 
 New words come in the order of the course, each right before the first task that needs it. A task with
@@ -86,7 +86,12 @@ gives no points, but what you learned is kept.
 - In one round a word can move up only once. A later mistake still counts.
 - On the day a word was learned it may come again within the rounds, but nobody is told that it fades.
   That begins the day after.
-- When 14 words are about to fade, high tide comes first, but never twice in a row while there is something new.
+- The next stage comes first. Only once a day, when 14 words are about to fade, these come before it. After
+  two more stages they are offered beside the next one, never twice in a row and never with a number.
+- Whoever forgets a lot, less than 80% right among old words in the last days, gets that offer after every stage.
+- Old words are played where the player is. In the harbour that is called high tide, on land old friends.
+  Afterwards the lamps of the town burn for the rest of the day.
+- A sentence to lay says whom it is for where the language learned has another word for each and the prompt does not tell.
 
 ## Passing
 

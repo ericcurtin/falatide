@@ -9,7 +9,7 @@ use crate::{
     cards,
     download::{self, On},
     finale,
-    frame::{Goal, Only, Running, Scene, big_button, life, tr},
+    frame::{Goal, Only, Running, Scene, big_button, lamps, life, tr},
     paint::{Colour, Paints},
     person::{Mood, Person, tall},
     pictures::Signs,
@@ -18,14 +18,16 @@ use crate::{
     ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, RUST, SEA, label, paper},
     voice::Effect,
     warm::Paper,
+    way,
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
-    content::a1,
-    path::{CHECKPOINT, STAGES, stops},
-    play::{End, Exam, HOPELESS},
+    content::{Word, a1},
+    path::{CHECKPOINT, Game, STAGES, stops},
+    play::{End, Exam, HOPELESS, Play},
     progress::{Points, Record, Report, Tally},
     rng::Rng,
+    round::Task,
 };
 
 #[derive(Component)]
@@ -88,6 +90,20 @@ fn turn(mut commands: Commands, time: Res<Time>, here: Res<Here>, mut left: ResM
         gaze.want = here.shot("end");
         commands.remove_resource::<Turns>();
     }
+}
+
+/// The words of a round that were known, each once.
+fn came_back(play: &Play) -> Vec<&'static Word> {
+    let mut out: Vec<&'static Word> = Vec::new();
+    for first in play.results().iter().filter(|r| r.credit.is_some_and(|c| c > 0)) {
+        if let Some(Task::Pick { word, .. } | Task::Find { word, .. } | Task::Write { word }) =
+            play.round().tasks.get(first.task)
+            && !out.contains(word)
+        {
+            out.push(word);
+        }
+    }
+    out
 }
 
 /// How far the place is: a sign for each of its pieces, and the new one stands out.
@@ -158,6 +174,8 @@ fn festival(
     let was_won = at.is_some_and(|(id, _)| is_won(&book, id));
     let is_done = |book: &Book, (id, stage)| book.save.journey().is_some_and(|j| j.finished(id, stage));
     let was_done = at.is_none_or(|a| was_won || is_done(&book, a));
+    let tide = play.as_ref().is_some_and(|p| p.round().game == Game::HighTide);
+    let back = play.as_ref().filter(|_| tide).map_or(vec![], came_back);
     let end = play.and_then(|mut p| p.finish(&mut book.save, now()));
     if end.is_some() {
         book.save.started = true;
@@ -194,7 +212,7 @@ fn festival(
         () if !was_done => Party::Stage,
         () => Party::Again,
     };
-    (colour.lamps_want, colour.dusk_want) = if party.is_evening() { (1.0, 0.85) } else { (0.0, 0.0) };
+    (colour.lamps_want, colour.dusk_want) = if party.is_evening() { (1.0, 0.85) } else { (lamps(&book), 0.0) };
     if party == Party::None {
         people.iter_mut().for_each(|mut p| (p.mood, p.act) = (Mood::Calm, Some("give")));
     } else {
@@ -285,8 +303,16 @@ fn festival(
                 });
                 let unit = unit.unwrap_or(&a1().units[0]);
                 let exam = end.as_ref().and_then(|e| e.exam.as_ref());
-                let title = if exam.is_some() { tr(&book, "game.exam") } else { unit.title.get(book.from()) };
+                let title = match () {
+                    () if exam.is_some() => tr(&book, "game.exam"),
+                    () if tide => tr(&book, way::key(Game::HighTide, here.has_water())),
+                    () => unit.title.get(book.from()),
+                };
                 p.spawn(label(title, &fonts.bold, 25.0, INK));
+                if tide {
+                    let thanks = label(tr(&book, "done.tide"), &fonts.bold, 18.0, SEA);
+                    p.spawn((thanks, TextLayout::justify(Justify::Center)));
+                }
                 let shares = pieces::Plan::of(&book.save, here.place).shares();
                 if let Some((n, _)) = piece {
                     if let Some(line) =
@@ -304,7 +330,8 @@ fn festival(
                 let text = if exam.is_some() || end.as_ref().is_some_and(|e| !e.passed) {
                     String::new()
                 } else {
-                    met.iter().map(|w| w.text().get(book.to()).to_string()).collect::<Vec<_>>().join("  \u{b7}  ")
+                    let all = if tide { &back } else { met };
+                    all.iter().map(|w| w.text().get(book.to()).to_string()).collect::<Vec<_>>().join("  \u{b7}  ")
                 };
                 if !text.is_empty() {
                     p.spawn((label(text, &fonts.text, 17.0, QUIET), TextLayout::justify(Justify::Center)));
@@ -479,8 +506,8 @@ mod tests {
     use falatide_core::{
         content::Skill,
         path::stops,
-        play::{Answer, Exam, Mark, Moment, Play},
-        round::{Maker, Task},
+        play::{Answer, Exam, Mark, Moment},
+        round::Maker,
     };
 
     fn book() -> Book {

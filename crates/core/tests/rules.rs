@@ -6,9 +6,9 @@ use falatide_core::{
     fsrs::Grade,
     path::{stops, Game, CHECKPOINT, PASS, STAGES},
     play::{endings, Answer, End, Mark, Moment, Note, Outcome, Play, Said, Slip},
-    progress::{Journey, Now, Save},
+    progress::{Journey, Now, Repeats, Save},
     rng::Rng,
-    round::{are_kin, count_due, pieces, what_next, Cue, Maker, Meet, Next, Round, Task},
+    round::{are_kin, count_due, offers_repeat, pieces, what_next, Cue, Maker, Meet, Next, Round, Task},
     Direction, Lang,
 };
 
@@ -480,6 +480,29 @@ fn nothing_fades_on_the_day_it_was_learned() {
     let morning = Now { secs: NOW.secs + 40_000, day: NOW.day + 1 };
     assert_eq!(count_due(&all, &journey, morning), all[0].words.len() + all[1].words.len());
     assert_eq!(what_next(&all, &journey, morning, None), Next::HighTide);
+}
+
+#[test]
+fn old_words_come_first_once_a_day_and_then_as_an_offer() {
+    let all = stops(a1(), Direction::DEFAULT);
+    let mut journey = Journey::default();
+    all[..3].iter().flat_map(|s| &s.words).for_each(|w| journey.learn(&w.id, Grade::Good, NOW));
+    let day = |n: i64| Now { secs: NOW.secs + n * 86_400, day: NOW.day + n };
+    let is_first = |j: &Journey, n| what_next(&all, j, day(n), None) == Next::HighTide;
+    assert!(is_first(&journey, 9) && !journey.repeats.are_done(day(9)));
+    journey.repeats = Repeats { on: day(9).day, ..Repeats::default() };
+    assert!(journey.repeats.are_done(day(9)) && !journey.repeats.are_done(day(10)));
+    assert!(!is_first(&journey, 9) && !offers_repeat(&all, &journey, day(9)), "once was enough");
+    assert!(!is_first(&journey, 10), "never twice without a stage between");
+    journey.repeats.stages = 1;
+    assert!(is_first(&journey, 10) && !is_first(&journey, 9));
+    assert!(!offers_repeat(&all, &journey, day(9)));
+    journey.repeats.known.insert(day(8).day, (15, 20));
+    assert!(offers_repeat(&all, &journey, day(9)), "whoever forgets a lot is asked after each stage");
+    journey.repeats.known.insert(day(8).day, (16, 20));
+    assert!(!offers_repeat(&all, &journey, day(9)));
+    journey.repeats.stages = 2;
+    assert!(offers_repeat(&all, &journey, day(9)) && !is_first(&journey, 9));
 }
 
 /// Whoever plays a whole unit in one evening meets no sentence more often than three times, and the test asks for what

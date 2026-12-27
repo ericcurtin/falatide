@@ -6,7 +6,7 @@ use crate::{
     args::Args,
     book::Book,
     camera::{Gaze, Shot},
-    frame::{Exercise, GoOn, Only, Running, Scene, Step, big_button, hop, tr},
+    frame::{Exercise, GoOn, Only, Running, Scene, Step, big_button, hop, lamps, tr},
     insets::Insets,
     paint::Colour,
     person::{Cast, Mood, Person, tall},
@@ -165,7 +165,7 @@ fn begin(
     (colour.lamps_want, colour.dusk_want) = match ending {
         Ending::Great => (1.0, 0.62),
         Ending::Fine => (0.8, 0.40),
-        Ending::Odd => (0.0, 0.0),
+        Ending::Odd => (lamps(&book), 0.0),
     };
     effects.write(Effect::Bloom);
     // The line stands under the picture, and what it was about is not part of it.
