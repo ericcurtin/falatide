@@ -116,8 +116,8 @@ pub const VERSION: &str = match option_env!("FALATIDE_VERSION") {
 
 pub fn run() -> AppExit {
     let args = args::Args::read();
-    if args.small_tables {
-        // Before the engine makes the first.
+    if (cfg!(target_os = "android") || args.phone) && !args.large_tables {
+        // Before the engine makes the first. On a Redmi 13 that is 57 MB less, and no picture is later for it.
         offset_allocator::keep_small();
     }
     if args.help || args.version {
