@@ -672,6 +672,32 @@ impl Maker<'_> {
         out
     }
 
+    /// The crab's word once more, among others than in the puzzle that was missed. Only what was met is there: `seen` are
+    /// the tasks so far, and `all` those of the whole round.
+    pub(crate) fn odd_again(&mut self, word: &'static Word, seen: &[&Task], all: &[Task]) -> Option<Task> {
+        let shown = seen.iter().filter_map(|t| company(t)).flatten().copied();
+        let known = self.stops.iter().flat_map(|s| &s.units).flat_map(|u| &u.words);
+        let mut pool: Vec<&'static Word> = known.filter(|w| self.journey.knows(&w.id)).chain(shown).collect();
+        pool.sort_by(|a, b| a.id.cmp(&b.id));
+        pool.dedup_by(|a, b| a.id == b.id);
+        let there: Vec<_> = all.iter().filter_map(company).collect();
+        self.odd_unlike(word, &pool, &there)
+    }
+
+    /// A puzzle of the crab with other company than those that are `there`, as far as there is any.
+    fn odd_unlike(&mut self, word: &'static Word, pool: &[&'static Word], there: &[&[&'static Word]]) -> Option<Task> {
+        const TRIES: usize = 6;
+        let alike = |task: &Task| {
+            let Task::Odd { options, .. } = task else { return 0 };
+            let others = |all: &[&'static Word]| {
+                let same = |w: &&&Word| w.id != word.id && all.iter().any(|o| o.id == w.id);
+                options.iter().filter(same).count()
+            };
+            there.iter().map(|all| others(all)).max().unwrap_or(0)
+        };
+        (0..TRIES).filter_map(|_| self.odd_one(word, pool)).min_by_key(alike)
+    }
+
     /// A word among three that belong together and that it does not belong to.
     fn odd_one(&mut self, word: &'static Word, pool: &[&'static Word]) -> Option<Task> {
         let own = word.group.as_deref()?;
@@ -725,7 +751,9 @@ impl Maker<'_> {
             }
             let there = |t: &Task| t.keys().contains(&word.id);
             if !tasks.iter().any(there) {
-                tasks.extend(self.odd_one(word, &pool));
+                let there: Vec<&[&'static Word]> = tasks.iter().filter_map(company).collect();
+                let task = self.odd_unlike(word, &pool, &there);
+                tasks.extend(task);
             }
         }
         // Too few of them: some of the new words are shown and then found by the crab at once.
@@ -734,7 +762,8 @@ impl Maker<'_> {
                 break;
             }
             let before: Vec<_> = pool.iter().copied().filter(|w| !fresh[i..].contains(w)).collect();
-            if let Some(task) = self.odd_one(word, &before) {
+            let there: Vec<&[&'static Word]> = tasks.iter().chain(&words).filter_map(company).collect();
+            if let Some(task) = self.odd_unlike(word, &before, &there) {
                 words[i] = task;
             }
         }
@@ -1261,6 +1290,15 @@ const ALSO: [(&str, &[&str]); 64] = [
     ("shopping", &["open", "closed", "gift"]),
     ("lamp-room", &["television"]),
 ];
+
+/// The four words of a puzzle of the crab.
+fn company(task: &Task) -> Option<&[&'static Word]> {
+    if let Task::Odd { options, .. } = task {
+        Some(options)
+    } else {
+        None
+    }
+}
 
 /// The first three that can lie beside the crab's word. When two of them are verbs as it is and one is not, that one is
 /// the odd one just as well.

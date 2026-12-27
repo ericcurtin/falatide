@@ -50,6 +50,20 @@ pub fn is_spelling(task: &Task) -> bool {
     matches!(task, Task::Pick { cue: Cue::Hear(_), target: true, .. })
 }
 
+/// The word that the crab brought, if a task is one of its puzzles.
+pub fn swapped(task: &Task) -> Option<&'static Word> {
+    if let Task::Odd { options, right } = task {
+        options.get(*right).copied()
+    } else {
+        None
+    }
+}
+
+/// Whether both are puzzles of the crab with the same answer.
+pub fn is_same_swap(a: &Task, b: &Task) -> bool {
+    swapped(a).is_some_and(|w| swapped(b).is_some_and(|o| o.id == w.id))
+}
+
 /// Whether a task is what a stage of this name promises. Tests and old words are a bit of everything.
 pub fn is_own(game: Game, task: &Task) -> bool {
     let kind = kind(task);
@@ -108,7 +122,7 @@ pub fn arrange(game: Game, first: Vec<Task>, fresh: &[&Word], mut rest: Vec<Task
         // The first new words come at once if its own game waits for them.
         let waits = none && !late && !ready.iter().any(|k| is_own(game, &rest[*k]));
         let left: Vec<&Task> = first.iter().map(|f| &f.0).chain(&rest).collect();
-        let fair = |t: &Task| fits(kind, t, &out, &left);
+        let fair = |t: &Task| fits(kind, t, &out, &left) && !out.last().is_some_and(|o| is_same_swap(o, t));
         let good = |t: &Task| fair(t) && fits(look, t, &out, &left);
         // What there is most of comes first, and among the same the order stays.
         let many = |k: &&usize| Reverse(rest.iter().filter(|t| look(t) == look(&rest[**k])).count());

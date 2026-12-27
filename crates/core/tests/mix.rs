@@ -4,7 +4,7 @@
 use falatide_core::{
     content::a1,
     fsrs::Grade,
-    mix::{is_own, is_spelling, kind, MOST, SOON},
+    mix::{is_own, is_same_swap, is_spelling, kind, swapped, MOST, SOON},
     path::{stops, Game, STAGES},
     play::{Answer, Moment, Play},
     progress::{Journey, Now, Save},
@@ -12,6 +12,8 @@ use falatide_core::{
     round::{pieces, Maker, Round, Task},
     Direction,
 };
+
+use std::collections::BTreeSet;
 
 const NOW: Now = Now { secs: 30 * 86_400, day: 30 };
 
@@ -99,13 +101,17 @@ fn the_very_first_round_is_short_and_ends_with_a_sentence() {
 /// Who misses everything meets it all again at the end, and then too bottles and boards take turns.
 #[test]
 fn what_was_missed_comes_back_in_both_ways() {
+    let mut puzzles = (0, 0);
     for direction in Direction::all().filter(|d| !d.is_contrast()) {
         let all = stops(a1(), direction);
-        for (at, stage) in [(0, 0), (1, 0), (2, 0)] {
+        for (at, stage) in [(0, 0), (1, 0), (2, 0), (0, 1), (2, 1), (5, 1), (9, 1)] {
             let mut save = Save::default();
             (save.settings.from, save.settings.to) = (direction.from(), direction.to());
-            let (blank, rng) = (Journey::default(), Rng::new(3));
-            let round = Maker { course: a1(), stops: &all, direction, journey: &blank, now: NOW, rng }.stage(at, stage);
+            // What came before is known, and with it more words for the crab.
+            let before = all[..at].iter().flat_map(|s| &s.words).chain((0..stage).flat_map(|s| all[at].new_words(s)));
+            before.for_each(|w| save.journey_of(direction).learn(&w.id, Grade::Good, NOW));
+            let (journey, rng) = (save.journey_of(direction), Rng::new(3));
+            let round = Maker { course: a1(), stops: &all, direction, journey, now: NOW, rng }.stage(at, stage);
             let first = round.tasks.len();
             let mut play = Play::new(round, direction, &save.settings);
             while !matches!(play.now(), Moment::Done) {
@@ -129,11 +135,38 @@ fn what_was_missed_comes_back_in_both_ways() {
             let back = &play.round().tasks[first..];
             assert!(back.len() >= 9, "{}: {}", direction.key(), back.len());
             let alike = longest(back, |a, b| kind(a) == kind(b) && is_spelling(a) == is_spelling(b));
-            assert!(alike <= 3, "{} {at}: {alike} alike", direction.key());
+            let most = if stage == 0 { 3 } else { MOST };
+            assert!(alike <= most, "{} {at} {stage}: {alike} alike", direction.key());
+            assert!(!play.round().tasks.windows(2).any(|t| is_same_swap(&t[0], &t[1])), "{} {at}", direction.key());
+            let ids = |t: &Task| match t {
+                Task::Odd { options, .. } => options.iter().map(|w| w.id.as_str()).collect::<BTreeSet<_>>(),
+                _ => BTreeSet::new(),
+            };
+            for task in back.iter().filter(|t| swapped(t).is_some()) {
+                let same = |o: &&Task| ids(o) == ids(task);
+                puzzles.0 += 1;
+                let old = play.round().tasks[..first].iter().any(|o| same(&o));
+                puzzles.1 += usize::from(old);
+            }
             for task in back {
                 let Task::Pick { word, options, right, .. } = task else { continue };
                 assert_eq!(options[*right].id, word.id);
             }
         }
     }
+    // At the very beginning there are too few words for others.
+    assert!(puzzles.0 > 60 && puzzles.1 * 20 <= puzzles.0, "{puzzles:?}");
+}
+
+/// The answer of a puzzle is not the answer of the one before it.
+#[test]
+fn the_crab_never_brings_the_same_word_twice_in_a_row() {
+    let check = |round: &Round, name: &str| {
+        let echo = round.tasks.windows(2).find(|t| is_same_swap(&t[0], &t[1]));
+        let word = echo.and_then(|t| swapped(&t[0])).map(|w| &w.id);
+        assert_eq!(word, None, "{name}");
+    };
+    std::thread::scope(|scope| {
+        Direction::all().for_each(|d| _ = scope.spawn(move || all(d, check)));
+    });
 }

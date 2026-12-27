@@ -19,9 +19,10 @@ use crate::{
     content::{a1, blank, is_new, Choice, Ending, Hint, Kind, Line, Order, Skill, Step, Talk, Text, Word},
     fsrs::Grade,
     kept::letter_of,
-    mix::is_spelling,
+    mix::{is_same_swap, is_spelling, swapped},
     path::{stops, Game, CHECKPOINT, PASS},
     progress::{Journey, Now, Report, Save, Settings, Tally, HALF, RIGHT},
+    rng::Rng,
     round::{grade, hint, Cue, Maker, Meet, Round, Task},
     Direction, Lang,
 };
@@ -657,10 +658,14 @@ impl Play {
         }
         if back {
             self.parts.push(Part::Again(self.round.tasks.len()));
-            let task = self.other_way(turned(&task));
+            let task = match swapped(&task).and_then(|word| self.among_others(word, journey, now)) {
+                Some(task) => task,
+                None => self.other_way(turned(&task)),
+            };
             self.round.tasks.push(task);
         }
         self.at += 1;
+        self.no_echo(&task);
         if right {
             self.paint(journey);
         }
@@ -686,6 +691,28 @@ impl Play {
             learned,
             ending: None,
         })
+    }
+
+    /// The crab's word comes back among other words, so that it is not enough to know the picture again.
+    fn among_others(&self, word: &'static Word, journey: &Journey, now: Now) -> Option<Task> {
+        let all = &self.round.tasks;
+        let seen: Vec<&Task> =
+            self.parts[..=self.at].iter().filter_map(Part::task).filter_map(|i| all.get(i)).collect();
+        let stops = stops(a1(), self.direction);
+        let rng = Rng::new(now.secs as u64 ^ all.len() as u64);
+        Maker { course: a1(), stops: &stops, direction: self.direction, journey, now, rng }.odd_again(word, &seen, all)
+    }
+
+    /// The crab never brings the same word twice in a row. If it would, the second time the word is heard and found on
+    /// one of the boards.
+    fn no_echo(&mut self, last: &Task) {
+        let Some(Part::Again(i)) = self.parts.get(self.at) else { return };
+        let Some(next) = self.round.tasks.get_mut(*i).filter(|t| is_same_swap(last, t)) else { return };
+        if let Task::Odd { options, right } = next {
+            let word = options[*right];
+            let (cue, options) = (Cue::Hear(word.id.clone()), std::mem::take(options));
+            *next = Task::Pick { word, cue, options, right: *right, target: true };
+        }
     }
 
     /// What was missed comes back at the end, one after the other. After two that look alike a heard word is asked for
