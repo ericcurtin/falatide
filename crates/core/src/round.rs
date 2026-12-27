@@ -4,6 +4,7 @@
 use crate::{
     answer,
     content::{a1, blank, is_new, Course, Hint, Kind, Line, Notice, Order, Skill, Talk, Text, Word},
+    forms::{shows, shows_as_it_is},
     fsrs::Grade,
     kept::Kept,
     path::{Game, Stop, CHECKPOINT},
@@ -680,9 +681,15 @@ impl Maker<'_> {
         out
     }
 
+    /// The shortest sentence that holds the word, if possible just as the card shows it. None is better than one that
+    /// says it with another word.
     fn example(&self, stop: &Stop, word: &Word) -> Option<&'static Line> {
+        let to = self.to();
         let with = stop.lines.iter().copied().filter(|l| l.uses.contains(&word.id));
-        with.min_by_key(|l| l.text().get(self.to()).len())
+        with.filter(|l| shows(word, l.text().get(to), to)).min_by_key(|l| {
+            let text = l.text();
+            (!shows_as_it_is(word, text.get(to), to), text.get(to).len())
+        })
     }
 
     fn line_with(&mut self, word: &Word) -> Option<&'static Line> {

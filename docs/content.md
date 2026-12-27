@@ -40,7 +40,7 @@ twelve directions come from one source. `cargo test -p falatide-core` names ever
   `drawn = true` marks a concrete thing that can stand in the 3D world, be picked up and be told from
   every other one at a glance.
 - `lines`: 26 to 32 in a unit. `uses` names the words practised. Every word of the unit appears in at
-  least one line, most in two. `point` names the grammar point shown, with at least five lines each.
+  least one line, most in two. The card of a word shows the shortest line that holds it in any form, or none. `point` names the grammar point shown, with at least five lines each.
 - `about`: the words of the unit that each grammar card is about. The card comes in the stage that
   brings the last of them, so choose the words that its examples need. Name words that differ between
   pt and br too where the card explains them: only these are new from one to the other.

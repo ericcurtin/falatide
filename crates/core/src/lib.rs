@@ -6,6 +6,7 @@ pub mod content;
 mod course;
 #[cfg(test)]
 mod cut;
+pub mod forms;
 pub mod fsrs;
 mod kept;
 pub mod lang;

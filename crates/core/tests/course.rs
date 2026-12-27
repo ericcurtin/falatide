@@ -3,10 +3,11 @@
 
 use falatide_core::{
     content::{a1, interface, pieces, spoken, Skill, Text},
+    forms::shows,
     path::{stops, CHECKPOINT, STAGES},
-    progress::Now,
+    progress::{Journey, Now},
     rng::Rng,
-    round::Maker,
+    round::{Maker, Meet},
     Direction, Lang,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -106,6 +107,51 @@ fn every_stage_of_a_place_wins_a_piece_with_a_name_and_a_line() {
 
 /// The texts of the course and the interface in one language, with a name to find them by: those
 /// shown and spoken, or with `all` every accepted answer too.
+/// Words that every sentence of their unit says in another way, such as `last` in "no ano passado". Their cards show none.
+const WITHOUT: [(Lang, &str); 4] = [
+    (Lang::En, "well grandfather"),
+    (Lang::Pt, "last to-love"),
+    (Lang::Br, "that bag vegetable help to-think soon last to-love"),
+    (Lang::Es, "dinner twenty to-watch last to-love"),
+];
+
+#[test]
+fn the_sentence_on_a_card_holds_its_word() {
+    let word = |id: &str| a1().words().find(|w| w.id == id).unwrap();
+    assert!(shows(word("to-wear"), "Ele usa roupa velha.", Lang::Pt));
+    assert!(!shows(word("to-wear"), "Que tamanho vestes?", Lang::Pt));
+    assert!(shows(word("to-cost"), "¿Cuánto cuesta esto?", Lang::Es));
+    assert!(!shows(word("this"), "Quanto custa isto?", Lang::Pt));
+    assert!(!shows(word("this"), "Onde está a chave?", Lang::Pt));
+    let mut found = Vec::new();
+    for (lang, _) in WITHOUT {
+        let mut none = Vec::new();
+        for unit in &a1().units {
+            for word in &unit.words {
+                let mut lines = unit.lines.iter().filter(|l| l.uses.contains(&word.id));
+                if !lines.any(|l| shows(word, l.text().get(lang), lang)) {
+                    none.push(word.id.as_str());
+                }
+            }
+        }
+        found.push((lang, none.join(" ")));
+    }
+    assert_eq!(found, WITHOUT.map(|(lang, ids)| (lang, ids.to_string())));
+    let journey = Journey::default();
+    for direction in Direction::all() {
+        let all = stops(a1(), direction);
+        let now = Now { secs: 0, day: 0 };
+        let mut maker = Maker { course: a1(), stops: &all, direction, journey: &journey, now, rng: Rng::new(1) };
+        for (at, stage) in (0..all.len()).flat_map(|at| (0..STAGES).map(move |s| (at, s))) {
+            for meet in maker.stage(at, stage).meet {
+                let Meet::Word { word, line: Some(line) } = meet else { continue };
+                let text = line.text().get(direction.to()).to_string();
+                assert!(shows(word, &text, direction.to()), "{} {}: {text}", direction.key(), word.id);
+            }
+        }
+    }
+}
+
 fn texts(lang: Lang, all: bool) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     let mut add = |id: &str, text: &Text| {
