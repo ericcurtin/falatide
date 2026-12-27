@@ -80,12 +80,12 @@ name = { en = "the neighbours' houses", pt = "as casas dos vizinhos", br = "as c
 line = { en = "The neighbours are home again.", pt = "Os vizinhos estão outra vez em casa.", br = "Os vizinhos estão em casa de novo.", es = "Los vecinos están otra vez en casa." }
 
 [harbour.20]
-name = { en = "the gulls", pt = "as gaivotas", br = "as gaivotas", es = "las gaviotas" }
-line = { en = "The gulls circle over the harbour.", pt = "As gaivotas voam sobre o porto.", br = "As gaivotas voam sobre o porto.", es = "Las gaviotas vuelan sobre el puerto." }
+name = { en = "the street and the gulls", pt = "a rua e as gaivotas", br = "a rua e as gaivotas", es = "la calle y las gaviotas" }
+line = { en = "The gulls circle over the street.", pt = "As gaivotas voam sobre a rua.", br = "As gaivotas voam sobre a rua.", es = "Las gaviotas vuelan sobre la calle." }
 
 [harbour.21]
 name = { en = "the hill", pt = "a colina", br = "o morro", es = "la colina" }
-line = { en = "Wind rustles the trees on the hill.", pt = "O vento sopra nas árvores da colina.", br = "O vento sopra nas árvores do morro.", es = "El viento sopla entre los árboles." }
+line = { en = "The hill is green again.", pt = "A colina está verde outra vez.", br = "O morro está verde de novo.", es = "La colina vuelve a estar verde." }
 
 [harbour.22]
 name = { en = "the open sea", pt = "o mar aberto", br = "o mar aberto", es = "el mar abierto" }

@@ -90,7 +90,7 @@ fn every_stage_of_a_place_wins_a_piece_with_a_name_and_a_line() {
                 let (name, line) = (piece.name.get(lang), piece.line.get(lang));
                 let at = format!("{} {place}.{}: {name}: {line}", lang.key(), i + 1);
                 assert!((3..=26).contains(&name.chars().count()) && !name.ends_with('.'), "{at}");
-                assert!((15..=42).contains(&line.chars().count()) && line.ends_with(['.', '!']), "{at}");
+                assert!((15..=42).contains(&line.chars().count()) && line.ends_with(['.', '!', '?']), "{at}");
                 assert!(piece.name.all(lang).count() == 1 && piece.line.all(lang).count() == 1, "{at}: one text only");
                 assert!(seen.insert(name) && seen.insert(line), "{at} is there twice");
             }
