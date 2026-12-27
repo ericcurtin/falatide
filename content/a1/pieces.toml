@@ -98,3 +98,99 @@ line = { en = "The lighthouse is red and white again.", pt = "O farol volta a se
 [harbour.24]
 name = { en = "the sky", pt = "o céu", br = "o céu", es = "el cielo" }
 line = { en = "Blue sky! The harbour is whole again.", pt = "Céu azul! O porto está completo.", br = "Céu azul! O porto está completo.", es = "¡Cielo azul! El puerto está completo." }
+
+[cafe.1]
+name = { en = "the counter", pt = "o balcão", br = "o balcão", es = "la barra" }
+line = { en = "The counter has its colour back.", pt = "O balcão volta a ter cor.", br = "O balcão volta a ter cor.", es = "La barra vuelve a tener color." }
+
+[cafe.2]
+name = { en = "the wavy stones", pt = "a calçada", br = "a calçada", es = "el empedrado" }
+line = { en = "The stones have their waves back.", pt = "A calçada volta a ter ondas.", br = "A calçada volta a ter ondas.", es = "El empedrado vuelve a tener olas." }
+
+[cafe.3]
+name = { en = "the blue tiles", pt = "os azulejos", br = "os azulejos", es = "los azulejos" }
+line = { en = "The tiles are blue and white again.", pt = "Os azulejos voltam a ser azuis.", br = "Os azulejos voltam a ser azuis.", es = "Los azulejos vuelven a ser azules." }
+
+[cafe.4]
+name = { en = "the counter top", pt = "o tampo do balcão", br = "o tampo do balcão", es = "la madera de la barra" }
+line = { en = "The wooden top shines like new.", pt = "A madeira do balcão brilha como nova.", br = "A madeira do balcão brilha como nova.", es = "La madera de la barra brilla." }
+
+[cafe.5]
+name = { en = "the walls", pt = "as paredes", br = "as paredes", es = "las paredes" }
+line = { en = "The walls are bright and warm.", pt = "As paredes estão claras e alegres.", br = "As paredes estão claras e alegres.", es = "Las paredes están claras y alegres." }
+
+[cafe.6]
+name = { en = "the shelves", pt = "as prateleiras", br = "as prateleiras", es = "los estantes" }
+line = { en = "The cups are back on the shelves.", pt = "As chávenas voltaram às prateleiras.", br = "As xícaras voltaram às prateleiras.", es = "Las tazas han vuelto a los estantes." }
+
+[cafe.7]
+name = { en = "Bruno's crooked spoon", pt = "a colher torta do Bruno", br = "a colher torta do Bruno", es = "la cuchara torcida" }
+line = { en = "Bruno's crooked spoon is on the wall.", pt = "A colher torta do Bruno está na parede.", br = "A colher torta do Bruno está na parede.", es = "La cuchara de Bruno está en la pared." }
+
+[cafe.8]
+name = { en = "the coffee machine", pt = "a máquina de café", br = "a máquina de café", es = "la cafetera" }
+line = { en = "Steam rises from the coffee machine.", pt = "Sai vapor da máquina de café.", br = "Sai vapor da máquina de café.", es = "Sale vapor de la cafetera." }
+
+[cafe.9]
+name = { en = "the awning", pt = "o toldo", br = "o toldo", es = "el toldo" }
+line = { en = "The awning opens over the counter.", pt = "O toldo abre-se por cima do balcão.", br = "O toldo se abre em cima do balcão.", es = "El toldo se abre sobre la barra." }
+
+[cafe.10]
+name = { en = "the first table", pt = "a primeira mesa", br = "a primeira mesa", es = "la primera mesa" }
+line = { en = "The first table is free. Sit down!", pt = "A primeira mesa está livre. Senta-te!", br = "A primeira mesa está livre. Sente-se!", es = "La primera mesa está libre. ¡Siéntate!" }
+
+[cafe.11]
+name = { en = "the board over the door", pt = "a placa do café", br = "a placa do café", es = "el letrero" }
+line = { en = "The board is over the door again.", pt = "A placa está outra vez sobre a porta.", br = "A placa está de novo sobre a porta.", es = "El letrero vuelve a estar en su sitio." }
+
+[cafe.12]
+name = { en = "the lamps", pt = "os candeeiros do balcão", br = "as luminárias do balcão", es = "las lámparas de la barra" }
+line = { en = "The lamps over the counter are lit.", pt = "Os candeeiros do balcão estão acesos.", br = "As luminárias do balcão estão acesas.", es = "Las lámparas de la barra dan luz." }
+
+[cafe.13]
+name = { en = "the upper floor", pt = "o andar de cima", br = "o andar de cima", es = "el piso de arriba" }
+line = { en = "The house is yellow again.", pt = "A casa volta a ser amarela.", br = "A casa volta a ser amarela.", es = "La casa vuelve a ser amarilla." }
+
+[cafe.14]
+name = { en = "the balcony", pt = "a varanda", br = "a sacada", es = "el balcón" }
+line = { en = "The washing flaps on the balcony.", pt = "A roupa dança ao vento na varanda.", br = "A roupa balança ao vento na sacada.", es = "La ropa baila al viento en el balcón." }
+
+[cafe.15]
+name = { en = "the windows", pt = "as janelas", br = "as janelas", es = "las ventanas" }
+line = { en = "There is light in the windows.", pt = "Há luz nas janelas.", br = "Tem luz nas janelas.", es = "Hay luz en las ventanas." }
+
+[cafe.16]
+name = { en = "the parasol", pt = "o guarda-sol", br = "o guarda-sol", es = "la sombrilla" }
+line = { en = "The parasol sways in the wind.", pt = "O guarda-sol balança ao vento.", br = "O guarda-sol balança ao vento.", es = "La sombrilla se mece al viento." }
+
+[cafe.17]
+name = { en = "the sky", pt = "o céu", br = "o céu", es = "el cielo" }
+line = { en = "The sky over the café is blue again.", pt = "O céu por cima do café está azul.", br = "O céu sobre o café está azul.", es = "El cielo está azul sobre el café." }
+
+[cafe.18]
+name = { en = "the roof", pt = "o telhado", br = "o telhado", es = "el tejado" }
+line = { en = "The roof has its colour back.", pt = "O telhado volta a ter cor.", br = "O telhado volta a ter cor.", es = "El tejado vuelve a tener color." }
+
+[cafe.19]
+name = { en = "the houses next door", pt = "as casas do lado", br = "as casas do lado", es = "las casas de al lado" }
+line = { en = "The houses next door light up.", pt = "As casas do lado acendem as luzes.", br = "As casas do lado acendem as luzes.", es = "Las casas de al lado encienden la luz." }
+
+[cafe.20]
+name = { en = "the floor", pt = "o chão", br = "o chão", es = "el suelo" }
+line = { en = "The floor shines again.", pt = "O chão volta a brilhar.", br = "O chão volta a brilhar.", es = "El suelo vuelve a brillar." }
+
+[cafe.21]
+name = { en = "the oranges and the lights", pt = "as laranjas e as luzinhas", br = "as laranjas e as luzinhas", es = "las naranjas y las luces" }
+line = { en = "Oranges below, little lights above.", pt = "Laranjas em baixo, luzinhas em cima.", br = "Laranjas embaixo, luzinhas em cima.", es = "Naranjas abajo, lucecitas arriba." }
+
+[cafe.22]
+name = { en = "the table with flowers", pt = "a mesa com flores", br = "a mesa com flores", es = "la mesa con flores" }
+line = { en = "There are flowers on the table.", pt = "Há flores na mesa.", br = "Tem flores na mesa.", es = "Hay flores en la mesa." }
+
+[cafe.23]
+name = { en = "the big cup on the roof", pt = "a chávena do telhado", br = "a xícara do telhado", es = "la taza del tejado" }
+line = { en = "The big cup on the roof is steaming.", pt = "Sai vapor da chávena do telhado.", br = "Sai vapor da xícara do telhado.", es = "La taza del tejado echa vapor." }
+
+[cafe.24]
+name = { en = "the till", pt = "a caixa", br = "a caixa registradora", es = "la caja" }
+line = { en = "The till rings. The café is whole again.", pt = "A caixa toca! O café está completo.", br = "A caixa toca! O café está completo.", es = "¡Suena la caja! El café está completo." }
