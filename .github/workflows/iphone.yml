@@ -22,14 +22,13 @@ on:
 permissions:
   contents: read
 
-# Only the newest matters.
-concurrency:
-  group: iphone
-  cancel-in-progress: true
-
 jobs:
   iphone:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success'
+    # Only the newest matters. A run that is skipped because nothing was published does not count.
+    concurrency:
+      group: iphone
+      cancel-in-progress: true
     runs-on: macos-latest
     timeout-minutes: 40
     env:
