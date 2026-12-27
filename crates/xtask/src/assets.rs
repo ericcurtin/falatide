@@ -146,11 +146,15 @@ pub fn files(dir: &Path) -> Result<Vec<String>> {
     Ok(out)
 }
 
-/// Refuses a package in which a place has a light map but no signs of its pieces.
+/// Sounds that the game does without, so that nobody would notice at once when they are missing.
+const SOUNDS: [&str; 5] = ["fountain", "school-bell", "till", "tower-bell", "tram-bell"];
+
+/// Refuses a package without one of these sounds, or in which a place has a light map but no signs of its pieces.
 fn whole(names: Vec<String>) -> Result<Vec<String>> {
     let places = names.iter().filter_map(|n| n.strip_prefix("models/")?.strip_suffix("-light.png"));
     let signs = places.map(|p| format!("signs/{p}.png"));
-    match signs.into_iter().find(|s| !names.contains(s)) {
+    let sounds = SOUNDS.map(|s| format!("sound/{s}.ogg"));
+    match signs.chain(sounds).find(|s| !names.contains(s)) {
         Some(missing) => Err(format!("the package would have no {missing}")),
         None => Ok(names),
     }
@@ -192,15 +196,16 @@ mod tests {
     }
 
     #[test]
-    fn a_package_has_the_signs_of_all_places() {
+    fn a_package_has_the_signs_of_all_places_and_all_sounds() {
         let places = ["harbour", "cafe", "market", "house", "station", "school", "townhall", "island"];
-        let all: Vec<String> =
-            places.iter().flat_map(|p| [format!("models/{p}-light.png"), format!("signs/{p}.png")]).collect();
+        let maps = places.map(|p| format!("models/{p}-light.png"));
+        let needed =
+            [&places.map(|p| format!("signs/{p}.png"))[..], &SOUNDS.map(|s| format!("sound/{s}.ogg"))].concat();
+        let all = [&maps[..], &needed].concat();
         assert_eq!(whole(all.clone()).unwrap(), all);
-        for place in places {
-            let mut some = all.clone();
-            some.retain(|n| *n != format!("signs/{place}.png"));
-            assert!(whole(some).unwrap_err().contains(place));
+        for missing in needed {
+            let some = all.iter().filter(|n| **n != missing).cloned().collect();
+            assert!(whole(some).unwrap_err().contains(&missing));
         }
     }
 
