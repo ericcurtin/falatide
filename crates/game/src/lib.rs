@@ -18,6 +18,7 @@ mod download;
 mod echo;
 mod faults;
 mod festival;
+mod finale;
 mod frame;
 mod hands;
 mod heat;
@@ -172,6 +173,7 @@ pub fn run() -> AppExit {
             arrival::ArrivalPlugin,
             way::WayPlugin,
             festival::FestivalPlugin,
+            finale::FinalePlugin,
             how::HowPlugin,
             catch::CatchPlugin,
         ))

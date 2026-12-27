@@ -6,6 +6,7 @@ use crate::{
     args::Args,
     band::{self, Band, Player},
     book::Book,
+    finale::Finale,
     frame::Scene,
     paint::Colour,
     voice::Speech,
@@ -118,6 +119,7 @@ fn follow(
     speech: Res<Speech>,
     scene: Res<State<Scene>>,
     book: Res<Book>,
+    finale: Option<Res<Finale>>,
     mut music: ResMut<Music>,
 ) {
     // During a round the words matter most.
@@ -126,10 +128,12 @@ fn follow(
         Scene::Round => 0.6,
         _ => 1.0,
     };
-    let coming = colour.share().max(colour.heading());
+    // At the end of a unit everybody plays, whatever the tide has left.
+    let share = if finale.is_some() { 1.0 } else { colour.share() };
+    let coming = share.max(colour.heading());
     let Music { band, now, .. } = &mut *music;
     for (n, (_, from, full)) in LAYERS.into_iter().enumerate() {
-        let want = wanted(from, full, colour.share(), speech.busy()) * calm;
+        let want = wanted(from, full, share, speech.busy()) * calm;
         now[n] = step(now[n], want, time.delta_secs());
         band.set(n, now[n], now[n] > 0.0 || calm > 0.0 && coming > from - SOON);
     }

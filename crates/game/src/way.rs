@@ -7,6 +7,7 @@ use crate::{
     arrival::Asking,
     book::{Book, now},
     camera::Gaze,
+    finale::{Enough, Finale, Resting},
     frame::{Begin, GoOn, Goal, Only, Running, Scene, life, paper_button, tr},
     leave::leave,
     paint::Colour,
@@ -68,7 +69,15 @@ impl Plugin for WayPlugin {
                 commands.remove_resource::<Ebb>();
                 colour.piece = Vec2::ZERO;
             })
-            .add_systems(Update, ((choose, fill, beckon, recede).chain().run_if(in_state(Scene::Way)), go_on, back));
+            .add_systems(
+                Update,
+                (
+                    (choose, fill, beckon).chain().run_if(in_state(Scene::Way)),
+                    recede.run_if(in_state(Scene::Way).or_else(resource_exists::<Finale>)),
+                    go_on,
+                    back,
+                ),
+            );
     }
 }
 
@@ -90,6 +99,11 @@ impl Ebb {
         Ebb { before, now, t: 0.0 }
     }
 
+    /// The same after some seconds.
+    pub fn after(wait: f32, before: f32, now: f32) -> Self {
+        Ebb { t: -wait, ..Self::new(before, now) }
+    }
+
     /// Whether anything was won.
     fn wins(&self) -> bool {
         self.now > self.before
@@ -100,7 +114,7 @@ impl Ebb {
         // What is further away than this nobody sees go.
         const FAR: f32 = 15.0;
         let line = Colour::reach(self.now);
-        let k = (self.t / Self::OUT).min(1.0);
+        let k = (self.t / Self::OUT).clamp(0.0, 1.0);
         let k = k * k * (3.0 - 2.0 * k);
         let shine = ((self.t - Self::OUT * 0.8) / Self::SHINE).clamp(0.0, 1.0);
         let shine = if self.wins() { (shine * std::f32::consts::PI).sin().max(0.0) } else { 0.0 };
@@ -250,12 +264,14 @@ fn way(
     mut page: ResMut<Page>,
     mut gaze: ResMut<Gaze>,
     mut colour: ResMut<Colour>,
-    ebb: Option<Res<Ebb>>,
+    ebb: Option<ResMut<Ebb>>,
 ) {
     gaze.want = here.shot("title");
     colour.from = here.heart();
-    if ebb.is_none() {
-        colour.aim(life(&book.save, here.place));
+    match ebb {
+        // Nobody waits here for what was already seen at the end of a unit.
+        Some(mut ebb) => ebb.t = ebb.t.max(0.0),
+        None => colour.aim(life(&book.save, here.place)),
     }
     (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
     let all = stops(a1(), book.direction());
@@ -504,6 +520,9 @@ fn stop(
         if !open {
             return;
         }
+        if let [unit] = stop.units.as_slice() {
+            p.spawn(label(unit.goal.get(book.from()), &fonts.text, 15.0, QUIET));
+        }
         p.spawn((
             Node {
                 flex_wrap: FlexWrap::Wrap,
@@ -672,7 +691,8 @@ fn choose(
 /// From the title and from the end of a round to the way through the course.
 fn go_on(
     mut commands: Commands,
-    pressed: Query<&Tap, With<GoOn>>,
+    (pressed, enough): (Query<&Tap, With<GoOn>>, Query<&Tap, With<Enough>>),
+    mut resting: ResMut<Resting>,
     buttons: Query<(), With<GoOn>>,
     keys: Res<ButtonInput<KeyCode>>,
     args: Res<Args>,
@@ -692,6 +712,13 @@ fn go_on(
     *waited += time.delta_secs();
     if args.long && scene == Scene::Festival && *waited > 3.0 {
         exit.write(AppExit::Success);
+    }
+    if enough.iter().any(|t| t.hit) {
+        effects.write(Effect::Tap);
+        commands.remove_resource::<Ebb>();
+        resting.0 = true;
+        next.set(Scene::Arrival);
+        return;
     }
     let auto = args.auto && *waited > if scene == Scene::Arrival { 4.0 } else { 9.0 };
     let yes = keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]) || auto;

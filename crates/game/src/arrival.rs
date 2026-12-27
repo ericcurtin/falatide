@@ -6,6 +6,7 @@ use crate::{
     book::{Book, now, speaks},
     camera::Gaze,
     download::{self, On},
+    finale::{Resting, until},
     frame::{Only, Scene, big_button, life, paper_button, tr, whole},
     paint::{ALL, Colour},
     person::{Mood, Person},
@@ -291,7 +292,7 @@ fn first(lang: Lang) -> &'static str {
 fn fill(
     mut commands: Commands,
     fonts: Res<Fonts>,
-    book: Res<Book>,
+    (book, resting): (Res<Book>, Res<Resting>),
     asking: Res<Asking>,
     panels: Query<(Entity, Ref<Panel>)>,
     mut slogans: Query<&mut Text, With<Slogan>>,
@@ -305,7 +306,9 @@ fn fill(
             s.0 = if matches!(*asking, Asking::Speaks | Asking::Voices) {
                 String::new()
             } else {
-                tr(&book, "first.title").into()
+                // Who has just stopped for today hears when to come back, and nothing about work.
+                let rest = resting.0.then(|| until(&book)).flatten();
+                rest.unwrap_or_else(|| tr(&book, "first.title").into())
             };
         }
         commands.entity(e).despawn_related::<Children>().with_children(|p| {

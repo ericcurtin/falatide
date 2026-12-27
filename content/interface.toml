@@ -87,6 +87,12 @@
 "points.right" = { en = "Right answers", pt = "Respostas certas", br = "Respostas certas", es = "Respuestas correctas" }
 "points.combo" = { en = "Best run", pt = "Melhor série", br = "Melhor sequência", es = "Mejor racha" }
 "stays" = { en = "This stays.", pt = "Isto fica.", br = "Isto fica.", es = "Esto se queda." }
+"unit.soon" = { en = "Soon you can:", pt = "Daqui a pouco já sabes:", br = "Daqui a pouco você já sabe:", es = "Dentro de poco sabrás:" }
+"unit.now" = { en = "Now you can:", pt = "Agora já sabes:", br = "Agora você já sabe:", es = "Ahora ya sabes:" }
+"unit.words" = { en = "{n} words won", pt = "{n} palavras ganhas", br = "{n} palavras ganhas", es = "{n} palabras ganadas" }
+"enough" = { en = "Enough for today", pt = "Por hoje chega", br = "Por hoje chega", es = "Por hoy basta" }
+"rest.one" = { en = "See you soon! The first words want to be seen again tomorrow. If it takes longer, what you have won stays.", pt = "Até breve! As primeiras palavras querem voltar a ver-te amanhã. Se demorares mais, o que ganhaste fica.", br = "Até breve! As primeiras palavras querem rever você amanhã. Se você demorar mais, o que ganhou fica.", es = "¡Hasta pronto! Las primeras palabras quieren volver a verte mañana. Si tardas más, lo que has ganado se queda." }
+"rest" = { en = "See you soon! The first words want to be seen again in {n} days. If it takes longer, what you have won stays.", pt = "Até breve! As primeiras palavras querem voltar a ver-te daqui a {n} dias. Se demorares mais, o que ganhaste fica.", br = "Até breve! As primeiras palavras querem rever você daqui a {n} dias. Se você demorar mais, o que ganhou fica.", es = "¡Hasta pronto! Las primeras palabras quieren volver a verte dentro de {n} días. Si tardas más, lo que has ganado se queda." }
 "points.clean" = { en = "No mistakes", pt = "Sem erros", br = "Sem erros", es = "Sin fallos" }
 "points.first" = { en = "New stage", pt = "Etapa nova", br = "Etapa nova", es = "Etapa nueva" }
 "points.quest" = { en = "Quest done", pt = "Missão cumprida", br = "Missão cumprida", es = "Misión cumplida" }

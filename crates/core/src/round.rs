@@ -764,6 +764,15 @@ pub fn count_due(stops: &[Stop], journey: &Journey, now: Now) -> usize {
     stops.iter().flat_map(|s| &s.words).filter(due).count()
 }
 
+/// When the first of the known words wants to be seen again, in seconds as in [`Now`].
+pub fn first_due(stops: &[Stop], journey: &Journey) -> Option<i64> {
+    let due = |w: &&Word| {
+        let cards = [w.id.clone(), format!("{}!", w.id)];
+        cards.iter().filter_map(|k| journey.cards.get(k)).map(|c| c.due).min()
+    };
+    stops.iter().flat_map(|s| s.words.iter().copied()).filter_map(|w| due(&w)).min()
+}
+
 /// Two words that share an accepted text in either language cannot stand side by side.
 fn clash(a: &Word, b: &Word, direction: Direction) -> bool {
     [direction.from(), direction.to()].into_iter().any(|lang| {

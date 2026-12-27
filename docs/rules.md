@@ -87,6 +87,13 @@ gives no points, but what you learned is kept.
   writing. You judge your speaking yourself, so it is shown but does not count.
 - After that the A1 course is complete. This is practice and not a certificate.
 
+## The end of a unit
+
+A unit begins with one line about what you will be able to do, and passing its harbour test for the first
+time ends it with the same line, the words you won and the part of town that stays. There it is as easy to
+stop for today as to go on. The title page then says when the first words want to be seen again, which is
+tomorrow at the earliest.
+
 ## For contributors
 
 `Play` runs a round and `Maker` makes one. A scene asks `Play::now` what to show, hands over what the

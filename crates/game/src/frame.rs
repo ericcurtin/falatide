@@ -15,6 +15,7 @@ use crate::{
     book::{Book, now},
     camera::{Eye, Gaze},
     faults::Covers,
+    finale::{self, Resting},
     how::{ShowHow, is_new},
     labels,
     paint::Colour,
@@ -175,6 +176,8 @@ pub enum Step {
     Meet,
     /// A page about grammar waits to be read.
     Tip,
+    /// What the unit that begins will teach.
+    Goal,
     /// The things of the task come.
     #[default]
     Coming,
@@ -222,6 +225,8 @@ pub struct Running {
     pub own_ask: bool,
     pub asks_help: bool,
     said: bool,
+    /// What the unit will teach was shown.
+    promised: bool,
     /// Whether the first task was asked for. A round in the same place has no curtain that would tell.
     pub began: bool,
     /// The share of colour at the start of the round.
@@ -252,6 +257,7 @@ impl Default for Running {
             own_ask: false,
             asks_help: false,
             said: false,
+            promised: false,
             began: false,
             life: 0.0,
         }
@@ -369,7 +375,13 @@ fn start(
     mut running: ResMut<Running>,
     here: Res<Here>,
     args: Res<Args>,
+    mut resting: ResMut<Resting>,
 ) {
+    resting.0 = args.page.as_deref() == Some("rest");
+    if args.page.as_deref() == Some("end") {
+        next.set(Scene::Festival);
+        return;
+    }
     if let Some(life) = args.life {
         colour.aim(life);
         colour.now = colour.want;
@@ -1036,6 +1048,7 @@ fn run(
     old: Query<Entity, Or<(With<OfTask>, With<Bubble>)>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     (pressed, keys): (Query<&Tap, With<GoOn>>, Res<ButtonInput<KeyCode>>),
+    (mouse, touches): (Res<ButtonInput<MouseButton>>, Res<Touches>),
 ) {
     let r = &mut *running;
     // The first task waits for the mist and the curtain.
@@ -1044,15 +1057,30 @@ fn run(
         return;
     }
     r.t += time.delta_secs();
-    let first = !std::mem::replace(&mut r.began, true);
+    let mut first = !std::mem::replace(&mut r.began, true);
     // Nobody says anything before they have come and all of it can be seen, and no time goes by.
     let come = cast.has_come(people.iter(), &server) && shaders.ready();
     if !first && r.waits(come, time.delta_secs()) {
         return;
     }
+    if first
+        && !std::mem::replace(&mut r.promised, true)
+        && let Some(stop) = opens(r, &book)
+    {
+        (r.step, r.t) = (Step::Goal, 0.0);
+        gaze.want = here.shot("wide");
+        promise(&mut commands, &fonts, &book, &stop);
+        return;
+    }
     let mut on = first;
     match r.step {
         _ if on || r.held => {}
+        Step::Goal => {
+            let touched = windows.iter().any(|w| ui::press(w, &mouse, &touches).is_some());
+            let yes = touched || keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]);
+            on = r.t > 5.0 || yes && r.t > 0.6;
+            first = on;
+        }
         Step::Meet if r.t > 0.5 && !r.said => {
             r.said = true;
             if let Some(Moment::Meet(Meet::Word { word, .. })) = r.play.as_ref().map(Play::now) {
@@ -1144,6 +1172,44 @@ fn run(
     }
     // The game may be closed at any time.
     book.save.round = r.play.clone();
+}
+
+/// The stop that begins with this round.
+fn opens(r: &Running, book: &Book) -> Option<path::Stop> {
+    let play = r.play.as_ref()?;
+    let (id, stage) = play.round().at?;
+    let new = !book.save.journey().is_some_and(|j| j.finished(id, 0) || j.passed.contains_key(id));
+    let begins = stage == 0 && play.progress().0 == 0 && play.tally().met == 0;
+    (new && begins).then(|| finale::stop_of(id, book)).flatten()
+}
+
+/// What the player will be able to do, in the words that the end of the unit takes up again.
+fn promise(commands: &mut Commands, fonts: &Fonts, book: &Book, stop: &path::Stop) {
+    let all = Node {
+        width: percent(100),
+        height: percent(100),
+        align_items: AlignItems::End,
+        justify_content: JustifyContent::Center,
+        ..default()
+    };
+    let card = Node {
+        max_width: px(340),
+        // Above the dots.
+        margin: UiRect::bottom(px(70)),
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        padding: UiRect::axes(px(24), px(16)),
+        row_gap: px(6),
+        border_radius: BorderRadius::all(px(28)),
+        ..default()
+    };
+    commands.spawn((OfTask, Free, all, GlobalZIndex(4), Pickable::IGNORE)).with_children(|p| {
+        p.spawn((Moves::up(0.2), ui::unseen(), paper(PAPER), card)).with_children(|p| {
+            p.spawn(label(tr(book, "unit.soon"), &fonts.bold, 15.0, SEA));
+            let size = if stop.units.len() > 1 { 17.0 } else { 21.0 };
+            p.spawn((label(finale::goals(stop, book), &fonts.bold, size, INK), TextLayout::justify(Justify::Center)));
+        });
+    });
 }
 
 /// Says or shows what is asked.

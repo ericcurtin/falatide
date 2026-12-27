@@ -2,9 +2,11 @@
 //! The end of a round: everything has its colour back, paper rains, and the points are told.
 
 use crate::{
+    args::Args,
     book::{Book, now},
     camera::Gaze,
     download::{self, On},
+    finale::{self, Finale},
     frame::{Goal, Only, Running, Scene, big_button, life, tr},
     paint::{ALL, Colour, Paints},
     person::{Mood, Person},
@@ -49,7 +51,7 @@ fn festival(
     mut gaze: ResMut<Gaze>,
     mut people: Query<&mut Person>,
     mut effects: MessageWriter<Effect>,
-    (ui, windows): (Res<UiScale>, Query<&Window, With<PrimaryWindow>>),
+    (ui, windows, args): (Res<UiScale>, Query<&Window, With<PrimaryWindow>>, Res<Args>),
 ) {
     colour.want = ALL;
     (colour.lamps_want, colour.dusk_want) = (1.0, 0.85);
@@ -65,6 +67,8 @@ fn festival(
     let at = play.as_ref().and_then(|p| p.round().at);
     let known = firsts.iter().filter(|r| r.credit == Some(2)).count();
     let before = life(&book.save, here.place);
+    let is_won = |book: &Book, id| book.save.journey().is_some_and(|j| j.passed.contains_key(id));
+    let was_won = at.is_some_and(|(id, _)| is_won(&book, id));
     let end = play.and_then(|mut p| p.finish(&mut book.save, now()));
     if end.is_some() {
         book.save.started = true;
@@ -77,7 +81,11 @@ fn festival(
         let stage = (0..CHECKPOINT).find(|s| !book.save.journey().is_some_and(|j| j.finished(id, *s)))?;
         Some(Goal::Stage(id, stage))
     });
-    commands.insert_resource(Ebb::new(before, life(&book.save, here.place)));
+    // A unit is won once. On the command line its end can be looked at without playing.
+    let won = at.filter(|(id, _)| !was_won && is_won(&book, id)).map(|a| a.0);
+    let won = won.or_else(|| (args.page.as_deref() == Some("end")).then(|| args.unit.as_deref().unwrap_or("u01")));
+    let whole = if won.is_some() { finale::WHOLE } else { 0.0 };
+    commands.insert_resource(Ebb::after(whole, before, life(&book.save, here.place)));
     if end.as_ref().is_some_and(|e| !e.passed) {
         // Nobody celebrates a test that has to be played again.
         (colour.lamps_want, colour.dusk_want) = (0.6, 0.4);
@@ -86,8 +94,18 @@ fn festival(
     if end.as_ref().is_none_or(|e| e.passed) {
         commands.insert_resource(Shower(90));
     }
-    let wide = running.shape > 1.2;
-    let high = windows.single().is_ok_and(|w| w.height() / ui.0 > 560.0);
+    let size = windows.single().map_or(Vec2::new(390.0, 845.0), |w| w.size() / ui.0);
+    let (wide, high) = (size.x > size.y * 1.2, size.y > 560.0);
+    if let Some(stop) = won.and_then(|id| finale::stop_of(id, &book)) {
+        let score = end.as_ref().map_or(String::new(), |e| {
+            let percent = e.percent.map_or(String::new(), |n| format!("{n} % \u{b7} "));
+            let unheard = result(&book, e, false).map_or(String::new(), |t| format!("\n{t}"));
+            format!("{percent}{}{unheard}", told(&book, e))
+        });
+        finale::show(&mut commands, &fonts, &book, &stop, &score, wide, size.y);
+        commands.insert_resource(Finale);
+        return;
+    }
     commands
         .spawn((
             Only(Scene::Festival),
@@ -119,7 +137,7 @@ fn festival(
                 },
             ))
             .with_children(|p| {
-                // The words that came back, or the start of the story.
+                // The words that came back. The story is told once, at the end of the unit.
                 let met = &running.met;
                 let unit = at.and_then(|(id, _)| a1().unit(id));
                 let unit = unit.or_else(|| {
@@ -132,8 +150,6 @@ fn festival(
                 // The town only gets something back for what was passed.
                 let text = if exam.is_some() || end.as_ref().is_some_and(|e| !e.passed) {
                     String::new()
-                } else if met.is_empty() {
-                    unit.story.get(book.from()).to_string()
                 } else {
                     met.iter().map(|w| w.text().get(book.to()).to_string()).collect::<Vec<_>>().join("  \u{b7}  ")
                 };
