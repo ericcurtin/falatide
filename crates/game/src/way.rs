@@ -11,7 +11,7 @@ use crate::{
     frame::{Begin, GoOn, Goal, Only, Running, Scene, painted, paper_button, tr},
     leave::leave,
     paint::Colour,
-    pictures::{self, Picture, Pictures},
+    pictures::{self, Picture, Pictures, Signs},
     pieces,
     stage::{Here, PLACES, chapter},
     ui::{self, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label},
@@ -65,8 +65,17 @@ impl Plugin for WayPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Page>()
             .init_resource::<Pictures>()
+            .init_resource::<Signs>()
             .add_systems(OnEnter(Scene::Way), way)
-            .add_systems(Update, ((choose, fill, beckon).chain().run_if(in_state(Scene::Way)), go_on, back));
+            .add_systems(
+                Update,
+                (
+                    (choose, fill, beckon).chain().run_if(in_state(Scene::Way)),
+                    go_on,
+                    back,
+                    (signs, pictures::grey).chain(),
+                ),
+            );
     }
 }
 
@@ -176,6 +185,13 @@ pub const DONE: Color = Color::srgb(0.74, 0.90, 0.86);
 pub const OPEN: Color = Color::srgb(0.90, 0.93, 0.92);
 pub const LOCKED: Color = Color::srgb(0.955, 0.945, 0.92);
 
+/// Fetches the signs of the place where the player is and of the page that is open.
+fn signs(server: Res<AssetServer>, here: Option<Res<Here>>, page: Res<Page>, mut signs: ResMut<Signs>) {
+    if let Some(here) = here.filter(|h| h.is_changed() || page.is_changed()) {
+        [here.place, PLACES[page.chapter]].into_iter().for_each(|p| signs.fetch(&server, p));
+    }
+}
+
 /// The name of a game. Where there is no water it is played with other things.
 fn key(game: Game, water: bool) -> &'static str {
     match game {
@@ -280,14 +296,18 @@ fn fill(
     fonts: Res<Fonts>,
     book: Res<Book>,
     running: Res<Running>,
-    pictures: Res<Pictures>,
+    (pictures, signs): (Res<Pictures>, Res<Signs>),
     page: Res<Page>,
     panels: Query<(Entity, Ref<Panel>)>,
+    mut had: Local<bool>,
 ) {
     let Ok((e, panel)) = panels.single() else { return };
-    if !panel.is_added() && !page.is_changed() {
+    // The signs of a place may come a moment after its page.
+    let has = signs.ready(PLACES[page.chapter]);
+    if !panel.is_added() && !page.is_changed() && has == *had {
         return;
     }
+    *had = has;
     let all = stops(a1(), book.direction());
     let blank = Journey::default();
     let journey = book.save.journey().unwrap_or(&blank);
@@ -311,7 +331,7 @@ fn fill(
             head(p, &fonts, &pictures, tr(&book, &format!("place.{}", PLACES[page.chapter])), page.chapter, first);
             for (n, at) in mine.iter().enumerate() {
                 let wait = first + 0.08 * n as f32;
-                stop(p, &fonts, &pictures, &book, &all, *at, journey, *at == page.stop, goal, wait);
+                stop(p, &fonts, (&pictures, &signs), &book, &all, *at, journey, *at == page.stop, goal, wait);
             }
         });
         p.spawn((column, Pickable::IGNORE)).with_children(|p| {
@@ -419,16 +439,10 @@ fn head(p: &mut ChildSpawnerCommands, fonts: &Fonts, pictures: &Pictures, name: 
 }
 
 /// A unit: its name and what is done, and unfolded all of its stages.
-/// Begins with a capital letter.
-fn capital(text: &str) -> String {
-    let mut all = text.chars();
-    all.next().map_or(String::new(), |c| c.to_uppercase().chain(all).collect())
-}
-
 fn stop(
     p: &mut ChildSpawnerCommands,
     fonts: &Fonts,
-    pictures: &Pictures,
+    (pictures, signs): (&Pictures, &Signs),
     book: &Book,
     all: &[Stop],
     at: usize,
@@ -476,17 +490,13 @@ fn stop(
         if !open {
             return;
         }
-        // What is won tells more than what was planned.
-        let own = content::pieces(PLACES[chapter(stop.id)]);
-        let won: Vec<&str> = (0..STAGES)
-            .filter(|s| !pieces::of(PLACES[chapter(stop.id)]).is_empty() && stands(all, at, *s, journey) == Stage::Done)
-            .flat_map(|s| {
-                let [a, b] = pieces::numbers(book.direction(), stop.id, s);
-                own.iter().take(b).skip(a - 1).map(|p| p.name.get(book.from()))
-            })
-            .collect();
-        if !won.is_empty() {
-            p.spawn(label(capital(&won.join("  \u{b7}  ")), &fonts.bold, 15.0, SEA));
+        // What was won last tells more than what was planned.
+        let place = PLACES[chapter(stop.id)];
+        let last = (0..STAGES).rev().find(|s| stands(all, at, *s, journey) == Stage::Done);
+        let last = last.filter(|_| !pieces::of(place).is_empty());
+        let last = last.map(|s| pieces::numbers(book.direction(), stop.id, s)[1]);
+        if let Some(piece) = last.and_then(|n| content::pieces(place).get(n - 1)) {
+            p.spawn(label(piece.line.get(book.from()), &fonts.bold, 15.0, SEA));
         } else if let [unit] = stop.units.as_slice() {
             p.spawn(label(unit.goal.get(book.from()), &fonts.text, 15.0, QUIET));
         }
@@ -524,11 +534,30 @@ fn stop(
                     },
                 ))
                 .with_children(|p| {
-                    let grey = state == Stage::Locked && here != goal;
-                    let mut e = p.spawn((
-                        pictures.show(pictures::of(game, by_the_water(here)), grey, 52.0),
-                        UiTransform::default(),
-                    ));
+                    let what = pictures::of(game, by_the_water(here));
+                    let place = PLACES[chapter(stop.id)];
+                    let piece = pieces::numbers(book.direction(), stop.id, s)[1];
+                    // What the stage wins, in its colours once it is won, and small what is played for it.
+                    let sign = signs.show(place, piece, state != Stage::Done && here != goal, 54.0);
+                    let mut e = match sign {
+                        Some(sign) => {
+                            let corner = Node {
+                                position_type: PositionType::Absolute,
+                                right: px(-3),
+                                bottom: px(-3),
+                                padding: UiRect::all(px(3)),
+                                border_radius: BorderRadius::all(px(10)),
+                                ..default()
+                            };
+                            p.spawn((corner, BackgroundColor(PAPER), ZIndex(1), Pickable::IGNORE))
+                                .with_child(pictures.show(what, state == Stage::Locked && here != goal, 21.0));
+                            p.spawn((sign, UiTransform::default()))
+                        }
+                        None => {
+                            let grey = state == Stage::Locked && here != goal;
+                            p.spawn((pictures.show(what, grey, 52.0), UiTransform::default()))
+                        }
+                    };
                     if here == goal {
                         e.insert(Beckons);
                     }

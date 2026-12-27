@@ -11,6 +11,7 @@ use crate::{
     frame::{Goal, Only, Running, Scene, big_button, life, painted, tr},
     paint::{Colour, Paints},
     person::{Mood, Person},
+    pictures::Signs,
     pieces,
     stage::Here,
     ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, RUST, SEA, label, paper},
@@ -114,7 +115,7 @@ fn festival(
     fonts: Res<Fonts>,
     mut running: ResMut<Running>,
     here: Res<Here>,
-    (mut book, voices): (ResMut<Book>, Res<download::Voices>),
+    (mut book, voices, sheets): (ResMut<Book>, Res<download::Voices>, Res<Signs>),
     mut colour: ResMut<Colour>,
     mut gaze: ResMut<Gaze>,
     mut people: Query<&mut Person>,
@@ -244,8 +245,12 @@ fn festival(
                 let shares = pieces::shares(&painted(&book.save, here.place));
                 if let Some((n, _)) = piece {
                     if let Some(own) = content::pieces(here.place).get(n - 1) {
-                        let line = own.line.get(book.from());
-                        p.spawn((label(line, &fonts.bold, 18.0, SEA), TextLayout::justify(Justify::Center)));
+                        let row = Node { align_items: AlignItems::Center, column_gap: px(10), ..default() };
+                        p.spawn((row, Pickable::IGNORE)).with_children(|p| {
+                            sheets.show(here.place, n, false, 60.0).into_iter().for_each(|sign| _ = p.spawn(sign));
+                            let line = own.line.get(book.from());
+                            p.spawn((label(line, &fonts.bold, 18.0, SEA), Node { max_width: px(226), ..default() }));
+                        });
                     }
                     signs(p, &shares, Some(n));
                 }

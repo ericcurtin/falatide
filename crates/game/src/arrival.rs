@@ -151,7 +151,10 @@ fn arrival(
     mut people: Query<&mut Person>,
     mut promise: ResMut<Promise>,
 ) {
-    gaze.want = here.shot("title");
+    // On an upright screen the name stands in the sky, and other places than the harbour have high roofs.
+    let [tall, wide] = here.shot("title");
+    let lower = if here.place == PLACES[0] { 0.0 } else { -0.17 };
+    gaze.want = [tall.put(tall.at, Vec2::new(0.0, lower), tall.away * 1.04, 0.46), wide];
     (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
     *promise = Promise((!book.save.started && args.life.is_none()).then_some(0.0));
     if promise.0.is_some() {

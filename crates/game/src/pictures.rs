@@ -9,6 +9,7 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use falatide_core::path::Game;
+use std::{collections::HashMap, path::Path};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Picture {
@@ -366,9 +367,68 @@ impl Pictures {
     }
 }
 
+/// The signs of the pieces, one picture for each place with all of them: 6 across, 4 down. They are read when somebody
+/// comes to the place or turns to its page. A place without them shows what is played instead.
+#[derive(Resource, Default)]
+pub struct Signs(HashMap<&'static str, [Option<Handle<Image>>; 2]>);
+
+impl Signs {
+    /// Asks for the signs of a place.
+    pub fn fetch(&mut self, server: &AssetServer, place: &'static str) {
+        let file = format!("signs/{place}.png");
+        // Phones cannot look into their package.
+        let there = || cfg!(target_os = "android") || Path::new(&crate::assets()).join(&file).is_file();
+        self.0.entry(place).or_insert_with(|| [there().then(|| server.load(file.clone())), None]);
+    }
+
+    pub fn ready(&self, place: &str) -> bool {
+        self.0.get(place).is_some_and(|s| s[1].is_some())
+    }
+
+    /// The sign of a piece, by its number from 1, or nothing where there are none.
+    pub fn show(&self, place: &str, piece: usize, pale: bool, size: f32) -> Option<impl Bundle + use<>> {
+        let sheet = self.0.get(place).filter(|s| s[1].is_some())?[usize::from(pale)].clone()?;
+        let image = ImageNode { rect: Some(spot(piece)), ..ImageNode::new(sheet) };
+        Some((image, Node { width: px(size), height: px(size), flex_shrink: 0.0, ..default() }, Pickable::IGNORE))
+    }
+}
+
+/// Where a sign is on its sheet.
+fn spot(piece: usize) -> Rect {
+    const SIDE: f32 = 144.0;
+    let (across, down) = ((piece - 1) % 6, (piece - 1) / 6);
+    let from = Vec2::new(across as f32, down as f32) * SIDE;
+    Rect::from_corners(from, from + SIDE)
+}
+
+/// Makes the grey ones as soon as the others are there.
+pub fn grey(mut signs: ResMut<Signs>, mut images: ResMut<Assets<Image>>) {
+    let new = |s: &[Option<Handle<Image>>; 2]| s[1].is_none() && s[0].as_ref().is_some_and(|h| images.contains(h));
+    if !signs.0.values().any(new) {
+        return;
+    }
+    for both in signs.0.values_mut().filter(|s| s[1].is_none()) {
+        let Some(mut grey) = both[0].as_ref().and_then(|h| images.get(h)).cloned() else { continue };
+        let Some(data) = grey.data.as_mut().filter(|_| grey.texture_descriptor.format == TextureFormat::Rgba8UnormSrgb)
+        else {
+            continue;
+        };
+        *data = pale(data);
+        grey.asset_usage = RenderAssetUsages::RENDER_WORLD;
+        both[1] = Some(images.add(grey));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_piece_has_its_place_on_the_sheet() {
+        assert_eq!(spot(1), Rect::new(0.0, 0.0, 144.0, 144.0));
+        assert_eq!(spot(7), Rect::new(0.0, 144.0, 144.0, 288.0));
+        assert_eq!(spot(24), Rect::new(720.0, 432.0, 864.0, 576.0));
+    }
 
     #[test]
     fn every_picture_is_whole_and_unlike_the_others() {

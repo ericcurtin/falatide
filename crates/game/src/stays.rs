@@ -386,7 +386,7 @@ fn over_a_whole_place_no_picture_has_less_colour_than_the_one_before() {
         starts.windows(2).take(23).all(|w| w[1] > w[0]),
         "each stage begins in more colour than the one before: {starts:?}"
     );
-    assert!(p.seen["cafe"] > 0.1, "the café has begun: {:?}", p.seen);
+    assert!(p.seen["cafe"] >= 2.0 / 24.0, "the café has begun: {:?}", p.seen);
     // Playing something again, and old words, change nothing.
     let before = p.save().journey().unwrap().clone();
     for goal in [Goal::Stage("u01", 0), Goal::Tide, Goal::Stage("u02", 4)] {

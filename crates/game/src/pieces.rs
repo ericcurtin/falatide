@@ -58,7 +58,8 @@ impl Piece {
     }
 }
 
-/// From the text files of the places.
+/// From the text files of the places. A radius of 3.14 metres is no circle.
+#[allow(clippy::approx_constant)]
 const ALL: &[(&str, &[Piece])] = include!(concat!(env!("OUT_DIR"), "/pieces.rs"));
 
 /// The pieces of a place, or nothing where its surfaces have no numbers yet.
