@@ -13,8 +13,8 @@
 "tab.me" = { en = "You", pt = "Tu", br = "Você", es = "Tú" }
 "game.catch" = { en = "Bottle catch", pt = "Apanha a garrafa", br = "Pegue a garrafa", es = "Atrapa la botella" }
 # The same games where there is no water: things and boards on a table, words on planks, a letter in the hand.
-"game.catch.land" = { en = "On the table", pt = "Em cima da mesa", br = "Em cima da mesa", es = "Encima de la mesa" }
-"game.causeway.land" = { en = "Words on planks", pt = "Palavras em tábuas", br = "Palavras em tábuas", es = "Palabras en tablas" }
+"game.catch.land" = { en = "On the table", pt = "Na mesa", br = "Na mesa", es = "En la mesa" }
+"game.causeway.land" = { en = "Build the sentence", pt = "Monta a frase", br = "Monte a frase", es = "Monta la frase" }
 "game.letter.land" = { en = "A letter", pt = "Uma carta", br = "Uma carta", es = "Una carta" }
 "game.checkpoint.land" = { en = "Test", pt = "Prova", br = "Prova", es = "Prueba" }
 "game.lookout" = { en = "Lookout", pt = "De vigia", br = "De vigia", es = "El vigía" }
