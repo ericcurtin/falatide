@@ -2,7 +2,7 @@
 """The harbour without music. Everything wraps round the end of its loop."""
 import numpy as np
 
-from dsp import FS, Loop, band, bell, curves, drift, fade, high_cut, hz, in_room, low_cut, seconds, shape, smooth, times, wrap_noise
+from dsp import FS, Loop, band, bell, curves, drift, fade, high_cut, in_room, low_cut, seconds, shape, smooth, times, wrap_noise
 from instruments import bubble
 
 
@@ -104,20 +104,8 @@ def _murmur(rng, length, f0, quick):
     return fade(x * smooth(beat, .03), .08, .15)
 
 
-def _tram_bell(rng, f=hz(81)):
-    """Two strokes of the foot bell, streets away."""
-    n = seconds(3.0)
-    out = np.zeros(n)
-    for s, v in ((0, 1.0), (.27, .8)):
-        i = seconds(s)
-        t = times(n - i)
-        for ratio, tau, g in ((.5, .8, .25), (1, .75, 1), (1.0025, .6, .5), (2.01, .35, .35), (2.76, .2, .22), (4.1, .1, .07)):
-            out[i:] += v * g * np.sin(2 * np.pi * f * ratio * t + rng.uniform(0, 1)) * np.exp(-t / tau)
-    return fade(out, .003, .5)
-
-
 def life(seed=22):
-    """40 s, mono: light waves, rigging, gulls, voices, a tram."""
+    """40 s, mono: light waves, rigging, gulls, voices."""
     rng = np.random.default_rng(seed)
     n = 40 * FS
     near, far = Loop(n, 1), Loop(n, 1)
@@ -140,7 +128,6 @@ def life(seed=22):
     for s, long, f0 in ((6.0, 2.1, 118), (8.5, 1.3, 205), (15.6, 2.6, 124), (18.5, 1.7, 198), (19.9, 1.2, 122),
                         (29.7, 2.0, 210), (31.9, 2.3, 116), (37.9, 1.6, 190)):
         far.put(_murmur(rng, long, f0, 5), s * FS, .085)
-    far.put(_tram_bell(rng), 21.0 * FS, .075)
     far.x = shape(far.x, curves(high_cut(2600, 1), low_cut(180, 1)))
     x = near.x + in_room(far.x, .9)
     return in_room(shape(x, curves(low_cut(80), high_cut(6500, 1.2))), .06)

@@ -16,7 +16,8 @@ from dsp import db, loudest, lufs, true_peak, write_ogg, write_wav
 MUSIC = {"music-1": -22.5, "music-2": -24.5, "music-3": -27.5, "music-4": -26.0, "music-5": -22.5}
 AMBIENCE = {"ambience-grey": (ambience.grey, -30.0), "ambience-life": (ambience.life, -29.0)}
 # The loudest 0.4 s of a short sound.
-SHORT = {"button": -27.0, "wrong": -23.0, "lamp-on": -24.0, "bottle-sink": -23.0, "wave-of-colour": -20.5, "finish": -17.5}
+SHORT = {"button": -27.0, "wrong": -23.0, "lamp-on": -24.0, "bottle-sink": -23.0, "wave-of-colour": -20.5, "finish": -17.5,
+         "tram-bell": -21.0, "school-bell": -21.0, "tower-bell": -20.0, "till": -21.0, "fountain": -24.0}
 MOST = 349_000
 PEAK = -1.5
 

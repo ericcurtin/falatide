@@ -14,7 +14,7 @@ Needs Python 3 with numpy, scipy and Pillow, and ffmpeg with libvorbis. The same
 | `dsp.py` | Loops that wrap, filters, the room, loudness (BS.1770), files |
 | `instruments.py` | Guitarra, guitar, upright bass, hand drum, brushes, shaker, concertina, whistle, glockenspiel |
 | `tune.py` | Score and arrangement: 32 bars of 3/4 in D major at 91.875 beats a minute |
-| `ambience.py` | Wind, water, rigging, gulls, voices, tram bell |
+| `ambience.py` | Wind, water, rigging, gulls, voices |
 | `effects.py` | Short sounds |
 | `make.py` | Renders, sets loudness, writes Ogg Vorbis |
 | `check.py` | Measures the finished files and draws them |
@@ -28,3 +28,5 @@ Needs Python 3 with numpy, scipy and Pillow, and ffmpeg with libvorbis. The same
 - `word-1` to `word-5` rise D E F# A B. They fit every chord of the tune, and `finish` answers them.
 - Loudness is part of the files. All five together reach about -17 LUFS at volume 1; turned down to a third they lie
   about 10 dB below a voice.
+- `tram-bell`, `school-bell`, `tower-bell` and `till` belong to pieces of the town and are heard once those are won.
+  `fountain` is a loop of 9 s.

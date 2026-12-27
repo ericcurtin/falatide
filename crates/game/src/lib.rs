@@ -43,6 +43,7 @@ mod person;
 mod photo;
 mod pictures;
 mod pieces;
+mod rings;
 mod shows;
 mod small;
 mod sound;
@@ -175,7 +176,7 @@ pub fn run() -> AppExit {
             person::PersonPlugin,
             sound::SoundPlugin,
             voice::VoicePlugin,
-            music::MusicPlugin,
+            (music::MusicPlugin, rings::RingsPlugin),
             ui::UiPlugin,
             download::DownloadPlugin,
             clock::ClockPlugin,

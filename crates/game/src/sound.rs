@@ -12,6 +12,13 @@ use rodio::{Player, mixer::Mixer};
 #[derive(Component)]
 pub struct Playing(Player);
 
+impl Playing {
+    /// 1 is as loud as it was made.
+    pub fn set(&self, loud: f32) {
+        self.0.set_volume(loud);
+    }
+}
+
 /// Goes when it has been heard to its end.
 #[derive(Component)]
 pub struct Passing;

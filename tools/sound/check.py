@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 import tune
 from dsp import FS, hz, loudest, loudness_over_time, lufs, read_sound, true_peak
 
-LOOPS = ["ambience-grey", "ambience-life", *tune.STEMS]
+LOOPS = ["ambience-grey", "ambience-life", "fountain", *tune.STEMS]
 
 
 def spectrum(x, size=4096, hop=1024):

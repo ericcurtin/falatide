@@ -54,6 +54,12 @@ pub fn on_rails(path: &[Vec3], home: Vec3, since: f32) -> Option<(Vec3, Vec3)> {
     along(path, if from_end { 1.0 - k } else { k })
 }
 
+/// Whether something on rails has just set off, so many seconds after its first start.
+pub fn sets_off(since: f32, dt: f32) -> bool {
+    let count = |t: f32| ((t - STOP / 2.0) / (RIDE + STOP)).floor();
+    since >= STOP / 2.0 && count(since) > count(since - dt)
+}
+
 fn along(path: &[Vec3], share: f32) -> Option<(Vec3, Vec3)> {
     let whole: f32 = path.windows(2).map(|w| w[0].distance(w[1])).sum();
     let mut left = whole * share;
@@ -120,6 +126,21 @@ mod tests {
             (near, far) = (near.min(a.z), far.max(a.z));
         }
         assert!(far - near > 2.0, "one sees it drive");
+    }
+
+    #[test]
+    fn it_sets_off_when_it_begins_to_move() {
+        let path = [Vec3::ZERO, Vec3::X, Vec3::X * 3.0];
+        let mut count = 0;
+        for i in 1..2000 {
+            let (t, dt) = (i as f32 * 0.05, 0.05);
+            let at = |t| on_rails(&path, Vec3::ZERO, t).unwrap().0;
+            if sets_off(t, dt) {
+                count += 1;
+                assert!(at(t).distance(at(t - 0.5)) < 0.02 && at(t).distance(at(t + 1.0)) > 0.05, "at {t}");
+            }
+        }
+        assert_eq!(count, 9, "each way once");
     }
 
     #[test]

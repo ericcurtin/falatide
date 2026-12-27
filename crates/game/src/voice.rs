@@ -48,6 +48,11 @@ pub enum Effect {
     Pop,
     Bloom,
     Win,
+    /// What the town rings with once it is won, see [`crate::rings`].
+    Tram,
+    School,
+    Tower,
+    Till,
 }
 
 /// What is being said now.
@@ -90,7 +95,21 @@ struct Line {
 struct Voice(AudioSource);
 
 #[derive(Resource)]
-struct Effects(Vec<(Effect, Handle<AudioSource>)>);
+pub struct Effects {
+    all: Vec<(Effect, Handle<AudioSource>)>,
+    /// The water of a fountain, a loop. Only in the bundle.
+    fountain: Option<Handle<AudioSource>>,
+}
+
+impl Effects {
+    pub fn find(&self, e: Effect) -> Option<&Handle<AudioSource>> {
+        self.all.iter().find(|(k, _)| *k == e).map(|(_, h)| h)
+    }
+
+    pub fn fountain(&self) -> Option<&Handle<AudioSource>> {
+        self.fountain.as_ref()
+    }
+}
 
 pub struct VoicePlugin;
 
@@ -290,6 +309,10 @@ fn sound(e: Effect) -> Vec<i16> {
                 0.0,
             )
         }
+        Effect::Tram => mix(&[(0.0, 0.9, 880.0, 880.0, 0.26), (0.24, 1.1, 880.0, 880.0, 0.20)], 0.0),
+        Effect::School => mix(&[0.0, 0.46, 0.93, 1.42].map(|s| (s, 1.2, 740.0, 740.0, 0.17)), 0.0),
+        Effect::Tower => mix(&[(0.0, 2.6, 294.0, 294.0, 0.30), (1.75, 2.8, 294.0, 294.0, 0.26)], 0.0),
+        Effect::Till => mix(&[(0.0, 0.06, 410.0, 300.0, 0.3), (0.12, 0.8, 1175.0, 1175.0, 0.24)], 0.0),
     }
 }
 
@@ -307,6 +330,10 @@ pub fn file(e: Effect) -> &'static str {
         Effect::Pop => "bottle-pop",
         Effect::Bloom => "wave-of-colour",
         Effect::Win => "finish",
+        Effect::Tram => "tram-bell",
+        Effect::School => "school-bell",
+        Effect::Tower => "tower-bell",
+        Effect::Till => "till",
     }
 }
 
@@ -323,7 +350,11 @@ fn after(e: &Effect) -> Option<Effect> {
         Effect::Splash => Effect::Pop,
         Effect::Pop => Effect::Bloom,
         Effect::Bloom => Effect::Win,
-        Effect::Win => return None,
+        Effect::Win => Effect::Tram,
+        Effect::Tram => Effect::School,
+        Effect::School => Effect::Tower,
+        Effect::Tower => Effect::Till,
+        Effect::Till => return None,
     })
 }
 
@@ -342,7 +373,10 @@ fn prepare(mut commands: Commands, mut sources: ResMut<Assets<AudioSource>>, ser
         made.push(name);
         (e, sources.add(wav(&sound(e), RATE, 1)))
     });
-    commands.insert_resource(Effects(all.collect()));
+    let all = all.collect();
+    let fountain = crate::music::there("fountain").then(|| server.load("sound/fountain.ogg"));
+    packed.extend(fountain.clone());
+    commands.insert_resource(Effects { all, fountain });
     let (send, get) = channel();
     commands.insert_resource(Packed { left: packed.len(), all: packed, send, get: Mutex::new(get) });
     info!("sounds without a recording, made here: {made:?}");
@@ -362,7 +396,7 @@ fn effects(
     }
     for e in news.read() {
         let e = if let Effect::Right(n) = e { Effect::Right((*n).min(7)) } else { *e };
-        let source = all.0.iter().find(|(k, _)| *k == e).and_then(|(_, h)| sources.get(h));
+        let source = all.find(e).and_then(|h| sources.get(h));
         if let Some(playing) = source.and_then(|s| sound.play(s.decoder(), 0.6)) {
             commands.spawn((Passing, playing));
         }
@@ -442,7 +476,7 @@ mod tests {
     #[test]
     fn effects_are_heard_and_do_not_clip() {
         let all: Vec<Effect> = successors(Some(Effect::Tap), after).collect();
-        assert_eq!(all.len(), 17);
+        assert_eq!(all.len(), 21);
         for e in all {
             let s = sound(e);
             let most = s.iter().map(|v| v.unsigned_abs()).max().unwrap();

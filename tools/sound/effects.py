@@ -2,7 +2,7 @@
 """Short sounds, mono. Those with a pitch belong to D major, the key of the tune."""
 import numpy as np
 
-from dsp import FS, band, drift, ease, fade, hz, seconds, smooth, tail_room, times
+from dsp import FS, Loop, band, bell, curves, drift, ease, fade, high_cut, hz, low_cut, seconds, shape, smooth, tail_room, times, wrap_noise
 from instruments import bars, bubble, concertina, guitar, guitarra, upright, whistle, with_body
 from tune import n as note
 
@@ -162,6 +162,78 @@ def lamp_on(rng):
     return tail_room(fade(x, .001, .3), .18)
 
 
+def _struck(f, length, partials, rng, knock=.0):
+    """Cast bronze: every partial dies at its own speed, and a pair a hair apart makes it live."""
+    n = seconds(length)
+    t = times(n)
+    x = np.zeros(n)
+    for ratio, tau, g in partials:
+        if f * ratio < 9000:
+            x += g * np.sin(2 * np.pi * f * ratio * t + rng.uniform(-.3, .3)) * np.exp(-t / tau)
+    m = min(n, seconds(.03))
+    x[:m] += knock * band(rng.standard_normal(m), 700, 3200, 1) * np.exp(-times(m) / .004)
+    return fade(x, .0025, .3)
+
+
+def tram_bell(rng):
+    """The driver steps on it twice: a small dome under the floor."""
+    f = hz(note("A5"))
+    dome = ((.5, .30, .18), (1, .55, 1), (1.003, .45, .5), (2.01, .22, .30), (2.76, .12, .18), (4.1, .05, .06))
+    x = _place(1.9, [(0, .9, _struck(f, 1.5, dome, rng, .10)), (.24, .7, _struck(f, 1.5, dome, rng, .08))])
+    return tail_room(fade(x, .002, .4), .22)
+
+
+def school_bell(rng):
+    """Four swings of a hand bell in a little tower."""
+    f = hz(note("F#5"))
+    bronze = ((.5, .7, .22), (1, .60, .9), (1.004, .5, .45), (1.5, .30, .20), (2, .40, .55), (2.51, .16, .16), (3.01, .10, .10))
+    parts, s = [], 0
+    for i, v in enumerate((.75, 1, .85, .6)):
+        parts.append((s, v, _struck(f * (1 if i % 2 else 1.0015), 1.8, bronze, rng, .07)))
+        s += .46 + .015 * i
+    return tail_room(fade(_place(3.3, parts), .002, .6), .24, length=2.2)
+
+
+def tower_bell(rng):
+    """Two slow strokes of a large bell with a major third, so that it is never sad."""
+    f = hz(note("D4"))
+    bronze = ((.5, 2.4, .45), (1, 1.5, .8), (1.0025, 1.3, .4), (1.25, 1.0, .34), (1.5, .6, .18), (2, .9, .55), (2.52, .4, .16),
+              (3, .3, .14), (4.02, .16, .08))
+    x = _place(5.6, [(0, .9, _struck(f, 4.6, bronze, rng, .06)), (1.75, .75, _struck(f, 3.8, bronze, rng, .05))])
+    return tail_room(fade(x, .004, 1.2), .26, length=2.6)
+
+
+def till(rng):
+    """Keys, the bell, and the drawer that runs to its stop."""
+    length = 1.25
+    def clack(low, high, tau, tone):
+        n = seconds(.09)
+        t = times(n)
+        return fade(band(rng.standard_normal(n), low, high, 1) * np.exp(-t / tau) + .7 * np.sin(2 * np.pi * tone * t) * np.exp(-t / (tau * 2)), .0008, .03)
+    n = seconds(.26)
+    run = band(rng.standard_normal(n), 350, 1700, 1) * np.interp(np.arange(n) / n, [0, .15, .8, 1], [0, 1, .7, 0])
+    run *= 1 + .5 * np.sin(2 * np.pi * 46 * times(n))
+    ring = ((1, .34, 1), (1.004, .28, .5), (2.72, .10, .22), (5.2, .04, .06))
+    x = _place(length, [(0, .30, clack(700, 3000, .006, 410)), (.065, .34, clack(600, 2600, .008, 330)),
+                        (.12, .85, _struck(hz(note("D6")), 1.0, ring, rng, .05)), (.14, .34, _struck(hz(note("A6")), .7, ring, rng)),
+                        (.16, .22, run), (.40, .5, clack(180, 1200, .014, 165))])
+    return tail_room(fade(x, .001, .3), .16)
+
+
+def fountain(rng):
+    """9 s without a seam: thin jets into a bowl, and the drops between them."""
+    n = 9 * FS
+    out = Loop(n, 1)
+    sheet = wrap_noise(rng, n, curves(low_cut(500, 1), high_cut(3800, 1.3), bell(1500, 6, .8)))
+    out.x[0] += .16 * sheet * (1 + .16 * drift(rng, n, 5, True))
+    out.x[0] += .10 * wrap_noise(rng, n, curves(bell(420, 18, .5), low_cut(200), high_cut(900))) * (1 + .3 * drift(rng, n, 3, True))
+    for _ in range(620):
+        f = np.exp(rng.uniform(np.log(480), np.log(2300)))
+        out.put(bubble(f, rng.uniform(.5, 2.0), rng.uniform(.008, .026) * (800 / f) ** .3, rng), rng.uniform(0, n), .30 * rng.random() ** 2)
+    return shape(out.x, curves(low_cut(160), high_cut(6000, 1.2)))[0]
+
+
 EFFECTS = {"bottle-splash": bottle_splash, "bottle-pop": bottle_pop, "bottle-sink": bottle_sink,
-           "wave-of-colour": wave_of_colour, "button": button, "wrong": wrong, "finish": finish, "lamp-on": lamp_on}
+           "wave-of-colour": wave_of_colour, "button": button, "wrong": wrong, "finish": finish, "lamp-on": lamp_on,
+           "tram-bell": tram_bell, "school-bell": school_bell, "tower-bell": tower_bell, "till": till, "fountain": fountain}
 EFFECTS.update({f"word-{i + 1}": (lambda rng, i=i: word(i, rng)) for i in range(5)})

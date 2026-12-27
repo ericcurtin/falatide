@@ -248,6 +248,11 @@ impl Colour {
         if wave == 0 { ALL } else { self.pieces.get(wave - 1).map_or(0.0, |p| p.far + 1.0) }
     }
 
+    /// Whether it is this place that is seen.
+    pub fn is_of(&self, place: &str) -> bool {
+        self.of.is_some_and(|of| of.1 == place)
+    }
+
     /// Whether all of a piece has been seen to come.
     pub fn whole(&self, piece: usize) -> bool {
         self.now[piece] >= self.full(piece) - 0.25
