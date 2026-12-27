@@ -5,6 +5,7 @@
 use crate::{
     book::Book,
     faults::Covers,
+    focus::{Focus, Passed},
     frame::{OfTask, paper_button, tr},
     ui::{Fonts, INK, PAPER, SEA, SUN, Tap, label},
 };
@@ -189,6 +190,9 @@ fn key(p: &mut ChildSpawnerCommands, fonts: &Fonts, board: Board, wide: f32, acc
     let back = if accent { Color::srgb(0.86, 0.945, 0.93) } else { PAPER };
     let mut e = p.spawn((board, Tap::default(), UiTransform::default(), paper_button(back), plain(wide)));
     e.insert(BoxShadow::new(Color::srgba(0.07, 0.09, 0.22, 0.28), px(0), px(3), px(0), px(5)));
+    if board != Board::Help {
+        e.insert(Passed);
+    }
     match board {
         Board::Letter(' ') => {
             // The long bar that everybody knows.
@@ -224,7 +228,7 @@ fn key(p: &mut ChildSpawnerCommands, fonts: &Fonts, board: Board, wide: f32, acc
 /// The key that says it is done.
 fn word(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str) {
     let node = Node { width: Val::Auto, min_width: px(128), padding: UiRect::horizontal(px(18)), ..plain(0.0) };
-    p.spawn((Board::Ready, Tap::default(), UiTransform::default(), paper_button(SUN), node))
+    p.spawn(((Board::Ready, Passed), Tap::default(), UiTransform::default(), paper_button(SUN), node))
         .with_child((label(text, &fonts.bold, 18.0, INK), TextLayout::no_wrap()));
 }
 
@@ -326,10 +330,17 @@ fn hold(
 }
 
 /// The keys of a computer.
-fn real(mut commands: Commands, mut news: MessageReader<KeyboardInput>, keys: Res<ButtonInput<KeyCode>>) {
+fn real(
+    mut commands: Commands,
+    mut news: MessageReader<KeyboardInput>,
+    keys: Res<ButtonInput<KeyCode>>,
+    focus: Res<Focus>,
+) {
     let command = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight, KeyCode::SuperLeft]);
     for k in news.read().filter(|k| k.state == ButtonState::Pressed && !command) {
         match &k.logical_key {
+            // These press what has the keys.
+            Key::Enter | Key::Space if focus.on.is_some() => {}
             Key::Backspace => commands.trigger(Typed(Board::Back)),
             Key::Enter => commands.trigger(Typed(Board::Ready)),
             Key::Space => commands.trigger(Typed(Board::Letter(' '))),

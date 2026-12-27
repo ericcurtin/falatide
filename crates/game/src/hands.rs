@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! With `--hands` a game that plays by itself really presses, drags and types: it goes the whole way that a
 //! finger goes, so that nothing is said to work that only works from inside. `touch` sends a finger into the
-//! game. `mouse` only tells where to press, for a program outside that moves the real pointer.
+//! game. `mouse` only tells where to press, for a program outside that moves the real pointer. `keys` has no pointer at
+//! all: it goes with Tab until the ring is where it wants to press, and then takes Enter.
 
 use crate::{
     args::Args,
     camera::{Eye, on_screen},
+    focus::Focus,
     frame::{Came, GoOn, Running, Scene, Step},
     keyboard::Form,
     paint::Colour,
@@ -34,6 +36,8 @@ pub enum Aim {
     World(Vec3),
     /// The middle of something that can be touched.
     Thing(Entity),
+    /// A letter on the keyboard, or none to take the last one back.
+    Letter(Option<char>),
 }
 
 #[derive(Event, Clone, Copy, Debug)]
@@ -70,6 +74,9 @@ struct Finger {
     /// Seconds until the next press.
     rests: f32,
     count: usize,
+    /// What the keys are on their way to, and how often Tab was pressed for it.
+    wants: Option<Aim>,
+    tabs: usize,
 }
 
 /// Somebody in a hurry touches the picture again and again while an answer or a new word is shown.
@@ -91,10 +98,70 @@ impl Plugin for HandsPlugin {
         app.init_resource::<Finger>()
             .add_observer(press)
             .add_systems(PreUpdate, touch.before(InputSystems).run_if(by_touch))
-            .add_systems(PreUpdate, (leave, rest).before(InputSystems))
+            .add_systems(PreUpdate, (leave, rest, turn, type_on.run_if(by_keys)).before(InputSystems))
             .add_observer(tell)
             .add_systems(Update, (go_on, hurry.run_if(in_state(Scene::Round))))
             .add_systems(Last, marks);
+    }
+}
+
+fn by_keys(args: Res<Args>) -> bool {
+    args.hands.as_deref() == Some("keys")
+}
+
+/// One key at a time: Tab as long as the ring is somewhere else, and then Enter.
+fn type_on(
+    time: Res<Time>,
+    windows: Query<Entity, With<PrimaryWindow>>,
+    focus: Res<Focus>,
+    there: Query<()>,
+    mut finger: ResMut<Finger>,
+    mut news: MessageWriter<KeyboardInput>,
+) {
+    finger.t += time.delta_secs();
+    let (Some(aim), Ok(window)) = (finger.wants, windows.single()) else { return };
+    if finger.t < 0.09 {
+        return;
+    }
+    finger.t = 0.0;
+    let (code, key, text) = match aim {
+        Aim::Letter(Some('\n')) => (KeyCode::Enter, Key::Enter, None),
+        Aim::Letter(Some(' ')) => (KeyCode::Space, Key::Space, None),
+        Aim::Letter(Some(c)) => (KeyCode::F35, Key::Character(c.to_string().into()), Some(c.to_string())),
+        Aim::Letter(None) => (KeyCode::Backspace, Key::Backspace, None),
+        Aim::Node(e) | Aim::Thing(e) if focus.on == Some(e) => (KeyCode::Enter, Key::Enter, None),
+        Aim::Node(e) | Aim::Thing(e) if there.contains(e) && finger.tabs < 60 => (KeyCode::Tab, Key::Tab, None),
+        _ => {
+            if finger.tabs >= 60 {
+                warn!("hand: no key leads to {aim:?}");
+            }
+            finger.wants = None;
+            return;
+        }
+    };
+    if code == KeyCode::Tab {
+        finger.tabs += 1;
+    } else {
+        finger.count += 1;
+        info!("hand {}: {key:?} after {} tabs", finger.count, finger.tabs);
+        (finger.wants, finger.rests) = (None, 0.25);
+    }
+    for state in [ButtonState::Pressed, ButtonState::Released] {
+        let text = text.as_deref().map(Into::into);
+        news.write(KeyboardInput { key_code: code, logical_key: key.clone(), state, text, repeat: false, window });
+    }
+}
+
+/// With `--turn` the window changes from tall to wide and back again and again, as when somebody turns a tablet or pulls
+/// at the edge of a window.
+fn turn(args: Res<Args>, time: Res<Time>, mut windows: Query<&mut Window, With<PrimaryWindow>>, mut t: Local<f32>) {
+    let (Some(every), Ok(mut w)) = (args.turn, windows.single_mut()) else { return };
+    *t += time.delta_secs();
+    if *t >= every {
+        *t = 0.0;
+        let (wide, high) = (w.physical_width(), w.physical_height());
+        w.resolution.set_physical_resolution(high, wide);
+        info!("hand: the window is {high}x{wide} now");
     }
 }
 
@@ -116,6 +183,7 @@ impl Screen<'_, '_> {
         let (_, w) = self.windows.single().ok()?;
         match aim {
             Aim::Node(e) => Some(self.nodes.get(e).ok()?.translation / w.scale_factor()),
+            Aim::Letter(_) => None,
             Aim::World(at) => on_screen(at, self.eye.single().ok()?, w.size()),
             Aim::Thing(e) => {
                 let (touch, at) = self.things.get(e).ok()?;
@@ -127,6 +195,12 @@ impl Screen<'_, '_> {
 
 fn press(on: On<Press>, args: Res<Args>, screen: Screen, mut finger: ResMut<Finger>) {
     if finger.down.is_some() || finger.rests > 0.0 || args.hands.is_none() {
+        return;
+    }
+    if args.hands.as_deref() == Some("keys") {
+        if finger.wants.is_none() {
+            (finger.wants, finger.tabs) = (Some(on.aim), 0);
+        }
         return;
     }
     let Some(at) = screen.find(on.aim) else { return };

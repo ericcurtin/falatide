@@ -6,6 +6,7 @@ use crate::{
     args::Args,
     book::Book,
     camera::{Eye, Gaze, Shot, on_screen},
+    focus::Item,
     frame::{Asked, Came, Exercise, Give, Helped, OfTask, Question, Running, Step},
     hands::Press,
     insets::Insets,
@@ -14,7 +15,8 @@ use crate::{
     person::Person,
     stage::{Here, spring},
     things::Toys,
-    ui::{CORAL, Fonts, INK, PAPER, SEA, SUN, label, paper, press},
+    ui::{CORAL, Fonts, INK, PAPER, SEA, SUN, Tap, label, paper, press},
+    verdict::ByColour,
     voice::Effect,
 };
 use bevy::{
@@ -111,7 +113,7 @@ fn asked(
         commands
             .spawn((
                 OfTask,
-                Tag { lane, spot: Rect::EMPTY },
+                (Tag { lane, spot: Rect::EMPTY }, Item, ByColour, Tap::default()),
                 paper(PAPER),
                 UiTransform::default(),
                 Node {
@@ -166,7 +168,7 @@ fn bottles(
                     // Out of the water in an arc, into Lia's hands.
                     let k = (t / 0.75).clamp(0.0, 1.0);
                     let to = hands + Vec3::new(0.18, 0.18, -0.12);
-                    place.translation = from.lerp(to, k * k * (3.0 - 2.0 * k)) + Vec3::Y * (k * PI).sin() * 0.85;
+                    place.translation = from.lerp(to, k * k * (3.0 - 2.0 * k)) + Vec3::Y * (k * PI).sin() * 0.45;
                     place.rotation = Quat::from_rotation_z(k * PI * 2.0 + 0.2) * Quat::from_rotation_y(b.own);
                     place.scale = Vec3::splat(BOTTLE - (k - 0.8).max(0.0) * 1.2);
                 } else {
@@ -292,7 +294,7 @@ fn taps(
     touches: Res<Touches>,
     eye: Query<(&Camera, &GlobalTransform), With<Eye>>,
     bottles: Query<(&Bottle, &Transform)>,
-    tags: Query<&Tag>,
+    tags: Query<(&Tag, &Tap)>,
     ui: Res<UiScale>,
     insets: Res<Insets>,
 ) {
@@ -306,23 +308,34 @@ fn taps(
     let point = press(w, &mouse, &touches).filter(|p| !keep.contains(p / ui.0));
     let reach = w.width().min(w.height()) * 0.17;
     let by_point = point.and_then(|p| {
-        if let Some(t) = tags.iter().find(|t| t.spot.contains(p / ui.0)) {
-            return Some(t.lane);
+        if let Some(t) = tags.iter().find(|t| t.0.spot.contains(p / ui.0)) {
+            return Some(t.0.lane);
         }
         let far = |b: &Bottle, t: &Transform| Some(((on_screen(t.translation, eye, w.size())? - p).length(), b.lane));
         let near = bottles.iter().filter_map(|(b, t)| far(b, t)).min_by(|a, b| a.0.total_cmp(&b.0));
         near.filter(|n| n.0 < reach).map(|n| n.1)
     });
-    if let Some(lane) = by_key.or(by_point) {
+    let by_tag = tags.iter().find(|t| t.1.hit).map(|t| t.0.lane);
+    if let Some(lane) = by_key.or(by_point).or(by_tag) {
         commands.trigger(Give(Answer::Choose(lane)));
     }
 }
 
 /// Shows the game to somebody who only watches.
-fn by_itself(args: Res<Args>, game: Res<Running>, bottles: Query<(&Bottle, &Transform)>, mut commands: Commands) {
+fn by_itself(
+    args: Res<Args>,
+    game: Res<Running>,
+    bottles: Query<(&Bottle, &Transform)>,
+    tags: Query<(Entity, &Tag)>,
+    mut commands: Commands,
+) {
     if args.auto && game.is_open() && game.t > if args.long { DRIFT - 1.7 } else { 1.1 } {
         let right = pick(game.question.as_ref()).map_or(0, |p| p.1);
         let n = if game.errs() && !args.long { (right + 1) % 4 } else { right };
+        if let (Some("keys"), Some((e, _))) = (args.hands.as_deref(), tags.iter().find(|t| t.1.lane == n)) {
+            commands.trigger(Press::node(e));
+            return;
+        }
         match bottles.iter().find(|b| b.0.lane == n) {
             Some((_, at)) if args.hands.is_some() => commands.trigger(Press::world(at.translation)),
             _ => commands.trigger(Give(Answer::Choose(n))),

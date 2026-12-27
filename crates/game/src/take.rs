@@ -144,13 +144,13 @@ fn came(
             clear(&mut commands);
             let scale = if things { 1.0 } else { 0.45 };
             let to = Transform::from_translation(here.hands(second, who)).with_scale(Vec3::splat(scale));
-            commands.entity(e).insert(Flies { long: 0.6, high: 0.6, turns: 1.0, ..Flies::new(*at, to) });
+            commands.entity(e).insert(Flies { long: 0.6, high: 0.2, turns: 1.0, ..Flies::new(*at, to) });
         } else if o.0 == right && things {
             // To the front, where there is room for its name.
             let front = (table::four(&here)[2] + table::four(&here)[3]) / 2.0;
             let to = Transform { translation: front, ..*at };
             name(&mut commands, &fonts, tag, other, SEA, PAPER);
-            commands.entity(e).insert(Flies { long: 0.45, high: 0.5, turns: 1.0, ..Flies::new(*at, to) });
+            commands.entity(e).insert(Flies { long: 0.45, high: 0.2, turns: 1.0, ..Flies::new(*at, to) });
         } else if o.0 == right {
             // The bubble says what it means.
             commands.entity(e).insert(Bounce::new(at.scale, -0.35));

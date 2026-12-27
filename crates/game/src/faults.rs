@@ -5,6 +5,7 @@
 use crate::{
     args::Args,
     camera::Eye,
+    focus::Passed,
     frame::{Bubble, OfTask, Running, Scene, Step},
     how::How,
     insets::Insets,
@@ -12,6 +13,7 @@ use crate::{
     person::{Person, tall},
     things::Flies,
     touch::{Nametag, Touchable, covers},
+    ui::{Moves, Tap},
 };
 use bevy::{
     ecs::system::SystemParam,
@@ -25,7 +27,7 @@ pub struct FaultsPlugin;
 
 impl Plugin for FaultsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Last, look.run_if(in_state(Scene::Round)));
+        app.add_systems(Last, ((look, crossed).run_if(in_state(Scene::Round)), reach));
     }
 }
 
@@ -70,7 +72,7 @@ fn faults(all: &[Part], screen: Vec2) -> Vec<String> {
             }
         }
         let edge = Rect::from_corners(Vec2::ZERO, screen).inflate(1.0);
-        if a.what != "face" && (!edge.contains(a.at.min) || !edge.contains(a.at.max)) {
+        if !["face", "rings"].contains(&a.what) && (!edge.contains(a.at.min) || !edge.contains(a.at.max)) {
             out.push(format!("{} leaves the screen", a.what));
         }
     }
@@ -156,9 +158,11 @@ fn look(
     mut bad: Local<usize>,
     (time, mut held): (Res<Time>, Local<(Vec<String>, f32)>),
 ) {
-    let settled = running.is_open() && running.t > 0.9 || running.step == Step::Told && running.t > 0.9;
+    let settled = (running.is_open() || matches!(running.step, Step::Told | Step::Tip)) && running.t > 0.9;
     let coming = running.step == Step::Coming;
-    if !args.long || !settled && !coming {
+    // Who plays by itself keeps a picture of each grammar card.
+    let looks = args.long || args.auto && args.out.is_some() && running.step == Step::Tip;
+    if !looks || !settled && !coming {
         return;
     }
     let Some((all, screen)) = parts.all() else { return };
@@ -172,7 +176,8 @@ fn look(
     let found = if held.1 > if coming { 0.15 } else { 0.6 } { now } else { vec![] };
     seen.0 += 1;
     seen.1 += usize::from(!found.is_empty());
-    let key = running.at * 2 + usize::from(running.step == Step::Told) + 1;
+    let key =
+        running.at * 2 + usize::from(running.step == Step::Told) + 1 + if running.step == Step::Tip { 500 } else { 0 };
     // The first picture of each task and of each outcome, and the first one with a fault.
     let news = !found.is_empty() && *bad != key;
     if !found.is_empty() && *last != found {
@@ -189,6 +194,95 @@ fn look(
         let out = format!("{dir}/see-{key:03}-{mark}.png");
         commands.spawn(Screenshot::primary_window()).observe(save_to_disk(out));
         info!("faults: {} of {} pictures; {:?} {key} {found:?}", seen.1, seen.0, running.exercise);
+    }
+}
+
+/// With `--long`: does something fly across a face on its way?
+fn crossed(
+    args: Res<Args>,
+    time: Res<Time>,
+    running: Res<Running>,
+    ui: Res<UiScale>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    eye: Query<(&Camera, &GlobalTransform), With<Eye>>,
+    people: Query<(&Person, &GlobalTransform)>,
+    things: Query<(Entity, &GlobalTransform), (With<OfTask>, Without<Node>)>,
+    mut were: Local<std::collections::HashMap<Entity, (Vec3, f32)>>,
+) {
+    let (true, Ok(w), Ok(eye)) = (args.long, windows.single(), eye.single()) else { return };
+    let from = eye.1.translation();
+    let dt = time.delta_secs().max(1e-3);
+    were.retain(|e, _| things.contains(*e));
+    for (e, at) in &things {
+        let at = at.translation();
+        let (was, long) = were.get(&e).copied().unwrap_or((at, 0.0));
+        let half = Vec2::splat(0.09);
+        let own = covers(at, half, eye, w.size(), ui.0).filter(|_| was.distance(at) / dt > 0.3);
+        let over = own.is_some_and(|own| {
+            people.iter().any(|(p, stands)| {
+                let face = stands.translation() + Vec3::Y * (tall(p.who) - 0.36);
+                from.distance(at) < from.distance(face)
+                    && covers(face, Vec2::new(0.15, 0.17), eye, w.size(), ui.0)
+                        .is_some_and(|f| f.intersect(own).size().min_element() > 4.0)
+            })
+        });
+        let now = if over { long + dt } else { long };
+        if long == 0.0 && over {
+            info!("flight: {:?} {:?} {:.1}: something crosses a face", running.exercise, running.step, running.t);
+        }
+        were.insert(e, (at, now));
+    }
+}
+
+/// With `--long` on every page: is each button in the picture and large enough for a finger, and does no card leave it?
+fn reach(
+    args: Res<Args>,
+    time: Res<Time>,
+    scene: Res<State<Scene>>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    taps: Query<
+        (Entity, &ComputedNode, &UiGlobalTransform, &InheritedVisibility, Option<&Moves>, Has<Tap>, Has<Passed>),
+        Or<(With<Tap>, With<BoxShadow>)>,
+    >,
+    children: Query<&Children>,
+    texts: Query<&Text>,
+    mut held: Local<Vec<(String, f32)>>,
+) {
+    /// Points that a fingertip needs, and what the letters of a keyboard have on every phone.
+    const FINGER: f32 = 44.0;
+    const LETTER: f32 = 30.0;
+    let (true, Ok(w)) = (args.long, windows.single()) else { return };
+    let edge = Rect::from_corners(Vec2::ZERO, w.size()).inflate(1.0);
+    let mut now: Vec<String> = Vec::new();
+    for (e, size, at, shown, moves, button, letter) in &taps {
+        let own = at.transform_vector2(size.size()).abs() / w.scale_factor();
+        if !shown.get() || moves.is_some_and(|m| m.t < 1.0 || m.leaving) || own.min_element() < 8.0 {
+            continue;
+        }
+        let r = Rect::from_center_size(at.translation / w.scale_factor(), own);
+        let name = children.iter_descendants(e).find_map(|c| texts.get(c).ok()).map_or("", |t| t.0.as_str());
+        let name: String = name.chars().take(24).collect();
+        let kind = if button { "button" } else { "card" };
+        if !edge.contains(r.min) || !edge.contains(r.max) {
+            now.push(format!("{:?} {kind} '{name}' leaves the screen: {:.0} to {:.0}", scene.get(), r.min, r.max));
+        }
+        let least = if letter { Vec2::new(LETTER, FINGER - 4.0) } else { Vec2::splat(FINGER) };
+        if button && (own + 0.5).cmplt(least).any() {
+            now.push(format!("{:?} button '{name}' is small: {:.0}x{:.0}", scene.get(), own.x, own.y));
+        }
+    }
+    held.retain(|h| now.contains(&h.0));
+    for n in now {
+        match held.iter_mut().find(|h| h.0 == n) {
+            // Once it has stayed for a moment it is told, and only once.
+            Some(h) => {
+                if h.1 < 0.5 && h.1 + time.delta_secs() >= 0.5 {
+                    info!("reach: {n}");
+                }
+                h.1 += time.delta_secs();
+            }
+            None => held.push((n, 0.0)),
+        }
     }
 }
 

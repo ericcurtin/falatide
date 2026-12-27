@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Things in the world that can be touched, by finger, mouse or keys, and the names that hang on them.
 
+use crate::verdict::ByColour;
 use crate::{
     camera::{Eye, on_screen},
     frame::{OfTask, Running, Scene},
     insets::Insets,
     labels,
-    things::{Bounce, Flies},
+    person::{Person, tall},
+    things::Flies,
     ui::{Fonts, Tap, label, press},
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
@@ -80,16 +82,11 @@ impl Nametag {
     }
 }
 
-/// The one that Space would touch.
-#[derive(Resource, Default)]
-struct Chosen(Option<usize>);
-
 pub struct TouchPlugin;
 
 impl Plugin for TouchPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Chosen>()
-            .add_systems(Update, touch.run_if(in_state(Scene::Round)))
+        app.add_systems(Update, touch.run_if(in_state(Scene::Round)))
             .add_systems(PostUpdate, hang.after(TransformSystems::Propagate).before(bevy::ui::UiSystems::Prepare));
     }
 }
@@ -120,10 +117,8 @@ fn touch(
     ui: Res<UiScale>,
     insets: Res<Insets>,
     taps: Query<&Tap>,
-    mut chosen: ResMut<Chosen>,
 ) {
     if !running.is_open() || all.is_empty() {
-        chosen.0 = None;
         return;
     }
     let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
@@ -154,17 +149,6 @@ fn touch(
         KeyCode::Digit8,
     ];
     hit = hit.or_else(|| NUMBERS.iter().position(|k| keys.just_pressed(*k)).filter(|n| *n < order.len()));
-    let count = order.len();
-    let step = i32::from(keys.just_pressed(KeyCode::ArrowRight)) - i32::from(keys.just_pressed(KeyCode::ArrowLeft));
-    if step != 0 {
-        let now = chosen.0.map_or(if step > 0 { count - 1 } else { 0 }, |c| c.min(count - 1));
-        let new = (now as i32 + step).rem_euclid(count as i32) as usize;
-        chosen.0 = Some(new);
-        commands.entity(order[new].0).insert(Bounce::new(order[new].3.scale, -0.35));
-    }
-    if keys.just_pressed(KeyCode::Space) {
-        hit = hit.or(chosen.0);
-    }
     if let Some((e, t, at, _)) = hit.and_then(|i| order.get(i)) {
         commands.trigger(Touched { n: t.n, thing: *e, at: at.translation() });
     }
@@ -197,7 +181,7 @@ pub fn name(commands: &mut Commands, fonts: &Fonts, tag: Nametag, text: &str, ba
         Visibility::Hidden,
     ));
     if !inside {
-        e.insert(crate::ui::paper(back));
+        e.insert((crate::ui::paper(back), ByColour));
     }
     e.with_child((label(text, &fonts.bold, size, ink), TextLayout::justify(Justify::Center)));
     e.id()
@@ -211,6 +195,7 @@ fn hang(
     eye: Query<(&Camera, &GlobalTransform), With<Eye>>,
     things: Query<&GlobalTransform>,
     flights: Query<&Flies>,
+    people: Query<(&Person, &GlobalTransform)>,
     mut tags: Query<(Entity, &Nametag, &ComputedNode, &mut UiTransform, &mut Visibility)>,
 ) {
     if tags.is_empty() {
@@ -221,6 +206,7 @@ fn hang(
     // How large a thing will be once it is there.
     let scale = |e: Entity| flights.get(e).map_or(0.2, |f| f.to.scale.x.max(f.from.scale.x));
     let mut there: Vec<(Entity, Rect, Hangs)> = Vec::new();
+    let mut own: Vec<(Entity, Rect)> = Vec::new();
     for (e, tag, size, mut place, mut seen) in &mut tags {
         let Ok(at) = things.get(tag.on) else {
             commands.entity(e).despawn();
@@ -242,6 +228,7 @@ fn hang(
         let edge = size / 2.0 + 6.0;
         let middle = middle.clamp(edge, (screen - edge).max(edge));
         there.push((e, Rect::from_center_size(middle, size), tag.hangs));
+        own.push((e, r));
         // Nothing is known about its size in the first frame, and what is still on its way has no name.
         // A board shows its word once it stands, or words would lie over each other.
         let stands = tag.hangs != Hangs::Inside || !flights.contains(tag.on);
@@ -249,6 +236,14 @@ fn hang(
         seen.set_if_neq(if there { Visibility::Inherited } else { Visibility::Hidden });
     }
     apart(&mut there);
+    let faces: Vec<Rect> = people
+        .iter()
+        .filter_map(|(p, at)| {
+            let head = at.translation() + Vec3::Y * (tall(p.who) - 0.33);
+            covers(head, Vec2::new(0.21, 0.24), eye, w.size(), ui.0)
+        })
+        .collect();
+    off_faces(&mut there, &faces, &own, screen);
     for (e, r, _) in there {
         if let Ok((_, _, _, mut place, _)) = tags.get_mut(e) {
             place.translation = Val2::px(r.min.x, r.min.y);
@@ -263,7 +258,7 @@ fn apart(all: &mut [(Entity, Rect, Hangs)]) {
     for i in 1..all.len() {
         for k in 0..i {
             let both = all[i].1.inflate(1.0).intersect(all[k].1);
-            if all[i].2 == Hangs::Below && all[k].2 == Hangs::Below && !both.is_empty() && both.width() < 24.0 {
+            if all[i].2 == Hangs::Below && all[k].2 == Hangs::Below && !both.is_empty() && both.width() < 72.0 {
                 let aside = Vec2::X * (both.width() / 2.0) * (all[i].1.center().x - all[k].1.center().x).signum();
                 for (n, way) in [(i, aside), (k, -aside)] {
                     all[n].1.min += way;
@@ -285,9 +280,61 @@ fn apart(all: &mut [(Entity, Rect, Hangs)]) {
     }
 }
 
+/// A name that would cover a face goes below its thing, or to the side of the face, where it is nearest.
+fn off_faces(all: &mut [(Entity, Rect, Hangs)], faces: &[Rect], things: &[(Entity, Rect)], screen: Vec2) {
+    const EDGE: f32 = 6.0;
+    let hits = |r: &Rect, o: &Rect| !r.inflate(1.5).intersect(*o).is_empty();
+    for i in 0..all.len() {
+        let (e, was, hangs) = all[i];
+        if hangs != Hangs::Over || !faces.iter().any(|f| hits(&was, f)) {
+            continue;
+        }
+        let Some(own) = things.iter().find(|t| t.0 == e).map(|t| t.1) else { continue };
+        let at = |x: f32, y: f32| Rect::from_center_size(Vec2::new(x, y), was.size());
+        let half = was.half_size();
+        let below = at(was.center().x, own.max.y + 3.0 + half.y);
+        let beside =
+            faces.iter().flat_map(|f| [f.min.x - 3.0 - half.x, f.max.x + 3.0 + half.x].map(|x| at(x, was.center().y)));
+        let level = [own.max.x + 3.0 + half.x, own.min.x - 3.0 - half.x].map(|x| at(x, own.center().y));
+        let free = |r: &Rect| {
+            let inside = r.min.x >= EDGE && r.max.x <= screen.x - EDGE && r.max.y <= screen.y - EDGE;
+            let others = all.iter().enumerate().filter(|(k, _)| *k != i).map(|(_, o)| &o.1);
+            inside
+                && !faces.iter().chain(others).any(|o| hits(r, o))
+                && !things.iter().any(|t| t.0 != e && hits(r, &t.1))
+        };
+        let far = |r: &Rect| r.center().distance(was.center());
+        let near = beside.filter(|r| free(r) && far(r) < 70.0).min_by(|a, b| far(a).total_cmp(&far(b)));
+        // Where nothing is free it lies on its own thing, which one still knows by its name.
+        let best = near.or_else(|| [below].into_iter().chain(level).find(free)).unwrap_or(below);
+        all[i].1 = best;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_never_covers_a_face() {
+        let e = World::new().spawn_empty().id();
+        let screen = Vec2::new(390.0, 845.0);
+        let face = |x: f32| Rect::from_center_half_size(Vec2::new(x, 300.0), Vec2::new(30.0, 34.0));
+        for x in [70.0, 120.0, 200.0, 260.0, 330.0] {
+            for y in [330.0, 370.0, 420.0] {
+                let thing = Rect::from_center_half_size(Vec2::new(x, y), Vec2::splat(24.0));
+                for wide in [70.0, 150.0] {
+                    let size = Vec2::new(wide, 52.0);
+                    let at = Vec2::new(x, thing.min.y - 3.0 - 26.0).clamp(size / 2.0 + 6.0, screen);
+                    let mut all = [(e, Rect::from_center_size(at, size), Hangs::Over)];
+                    let faces = [face(120.0), face(230.0)];
+                    off_faces(&mut all, &faces, &[(e, thing)], screen);
+                    let own = all[0].1;
+                    assert!(faces.iter().all(|f| own.intersect(*f).is_empty()), "{x} {y} {wide}: {own:?}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_finger_means_the_nearest_thing() {

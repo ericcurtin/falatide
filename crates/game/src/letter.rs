@@ -5,17 +5,20 @@
 use crate::{
     args::Args,
     book::Book,
-    camera::Gaze,
+    camera::{Gaze, Shot},
     faults::Covers,
+    focus::Item,
     frame::{Asked, Came, Exercise, Give, Helped, OfTask, Running, Step, in_words, is_exam, tr},
-    hands::Press,
+    hands::{Aim, Press},
     insets::Insets,
     keyboard::{self, Board, Typed},
+    labels::is_low,
     person::{Mood, Person, tall},
     stage::Here,
     talk,
     things::{Flies, Toys},
-    ui::{CORAL, Fonts, INK, PAPER, QUIET, SEA, SUN, Tap, label},
+    ui::{CORAL, Fonts, INK, PAPER, QUIET, SEA, Tap, label},
+    verdict::ByColour,
     voice::{Effect, Say, heard},
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
@@ -27,6 +30,8 @@ use falatide_core::{
 
 #[derive(Resource, Default)]
 struct Sheet {
+    /// How the one who reads is seen: from where, the head, its spot on the screen, and how far away.
+    head: Option<(Shot, Vec3, Vec2, f32)>,
     /// What the player has written so far.
     text: String,
     /// Letters from the first on that are known to be right.
@@ -36,8 +41,6 @@ struct Sheet {
     /// The option that was chosen, and one that is known to be wrong.
     chosen: Option<usize>,
     not: Option<usize>,
-    /// The option that the keys are at.
-    at: Option<usize>,
     /// Popped already, and what is heard was said.
     open: bool,
     said: bool,
@@ -93,7 +96,7 @@ impl Plugin for LetterPlugin {
             .add_observer(typed)
             .add_observer(came)
             .add_observer(helped)
-            .add_systems(Update, ((by_itself, choose).chain(), unroll, ink).run_if(in_state(Exercise::Letter)))
+            .add_systems(Update, ((by_itself, choose).chain(), hold, unroll, ink).run_if(in_state(Exercise::Letter)))
             .add_systems(OnExit(Exercise::Letter), |mut sheet: ResMut<Sheet>, mut running: ResMut<Running>| {
                 (*sheet, running.own_help, running.own_ask) = (Sheet::default(), false, false);
             });
@@ -127,6 +130,9 @@ fn asked(
     let Ok(w) = windows.single() else { return };
     let screen = w.size() / ui.0;
     let (over, under) = (insets.top / w.scale_factor() / ui.0, insets.bottom / w.scale_factor() / ui.0);
+    // On a short phone or above the letters all of it is a little higher, and a phone held sideways has no height to spare.
+    let up = if screen.y < 760.0 || writes && !wide { 54.0 } else { 0.0 };
+    let low = is_low(screen);
     // The head is high up, with room for a bubble, and the sheet is below or beside it.
     let (second, who) = running.roles.taker();
     let head = here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
@@ -136,9 +142,10 @@ fn asked(
         Vec2::new(-0.42, 0.36)
     } else {
         let aside = talk::aside(&here, running.roles, shot, deep, running.shape);
-        Vec2::new(aside, 1.0 - 2.0 * (over + 150.0) / screen.y)
+        Vec2::new(aside, 1.0 - 2.0 * (over + 150.0 - up) / screen.y)
     };
     gaze.want = [shot.put(head, spot, deep, running.shape); 2];
+    sheet.head = Some((shot, head, spot, deep));
     running.comes = POPS + LONG + 0.35;
     people.iter_mut().for_each(|mut p| p.look = Some(head - Vec3::Y * 0.6 + Vec3::Z * 0.6));
 
@@ -151,16 +158,16 @@ fn asked(
     toys.piece(&mut commands, "bottle", from).insert((
         OfTask,
         Bottle,
-        Flies { wait: 0.05, long: 0.55, high: 0.55, ..Flies::new(from, to) },
+        Flies { wait: 0.05, long: 0.55, high: 0.10, ..Flies::new(from, to) },
     ));
 
     let board = keyboard::height(!wide);
     let place = if wide {
         Node {
             position_type: PositionType::Absolute,
-            right: percent(5),
-            top: px(over + 70.0),
-            width: px(560),
+            right: if low { px(14) } else { percent(5) },
+            top: px(over + if low { 10.0 } else { 70.0 }),
+            width: px(if low { 530 } else { 560 }),
             justify_content: JustifyContent::Center,
             ..default()
         }
@@ -169,8 +176,8 @@ fn asked(
             position_type: PositionType::Absolute,
             left: px(0),
             right: px(0),
-            top: px(over + 272.0),
-            height: px(screen.y - under - over - 272.0 - if writes { board + 46.0 } else { 122.0 }),
+            top: px(over + 272.0 - up),
+            height: px(screen.y - under - over - 272.0 + up - if writes { board + 46.0 } else { 122.0 }),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
             ..default()
@@ -179,7 +186,13 @@ fn asked(
     commands.spawn((OfTask, place, GlobalZIndex(2), Pickable::IGNORE)).with_children(|p| {
         p.spawn((
             Node {
-                width: px(if wide { 540 } else { 364 }),
+                width: px(if low {
+                    522
+                } else if wide {
+                    540
+                } else {
+                    364
+                }),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Stretch,
                 ..default()
@@ -211,6 +224,12 @@ fn asked(
     if writes {
         keyboard::spawn(&mut commands, &fonts, &book, !wide, !is_exam(&running), under);
     }
+}
+
+/// The piece that is won turns the eye, but the heads stay above the sheet.
+fn hold(sheet: Res<Sheet>, running: Res<Running>, mut gaze: ResMut<Gaze>) {
+    let Some((shot, head, spot, deep)) = sheet.head else { return };
+    gaze.hold(shot, head, spot, deep, running.shape);
 }
 
 /// The end of the sheet that is still rolled up.
@@ -302,7 +321,7 @@ fn content(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, task: &Task
             p.spawn(label(notice.ask.get(from), &fonts.bold, 18.0, SEA));
             for (i, o) in options.iter().enumerate() {
                 p.spawn((
-                    Choice(i),
+                    (Choice(i), Item, ByColour),
                     Tap::default(),
                     UiTransform::default(),
                     BackgroundColor(INK.with_alpha(0.07)),
@@ -387,7 +406,7 @@ fn unroll(
         effects.write(Effect::Pop);
         for (e, at) in &bottles {
             let to = Transform { scale: Vec3::splat(0.001), ..*at };
-            commands.entity(e).insert(Flies { gone: true, long: 0.35, high: 0.2, turns: 1.0, ..Flies::new(*at, to) });
+            commands.entity(e).insert(Flies { gone: true, long: 0.30, high: 0.02, turns: 1.0, ..Flies::new(*at, to) });
         }
     }
     if let (true, false, Some(id)) =
@@ -452,7 +471,7 @@ fn typed(
 
 fn choose(
     mut commands: Commands,
-    mut sheet: ResMut<Sheet>,
+    sheet: Res<Sheet>,
     running: Res<Running>,
     keys: Res<ButtonInput<KeyCode>>,
     options: Query<(&Choice, &Tap)>,
@@ -462,16 +481,10 @@ fn choose(
         return;
     }
     let count = all.len();
-    let step = i32::from(keys.just_pressed(KeyCode::ArrowDown)) - i32::from(keys.just_pressed(KeyCode::ArrowUp));
-    if step != 0 {
-        let now = sheet.at.unwrap_or(if step > 0 { count - 1 } else { 0 });
-        sheet.at = Some((now as i32 + step).rem_euclid(count as i32) as usize);
-    }
     let numbers = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3];
     let by_number = numbers.iter().position(|k| keys.just_pressed(*k)).filter(|n| *n < count);
-    let by_key = keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]).then_some(sheet.at).flatten();
     let by_hand = options.iter().find(|o| o.1.hit).map(|o| o.0.0);
-    if let Some(n) = by_hand.or(by_number).or(by_key).filter(|n| sheet.not != Some(*n)) {
+    if let Some(n) = by_hand.or(by_number).filter(|n| sheet.not != Some(*n)) {
         commands.trigger(Give(Answer::Choose(n)));
     }
 }
@@ -593,7 +606,6 @@ fn ink(
             () if told && o.0 == *right => (SEA, SEA, PAPER),
             () if told && sheet.chosen == Some(o.0) => (CORAL, CORAL, INK),
             () if sheet.not == Some(o.0) => (Color::NONE, INK.with_alpha(0.08), INK.with_alpha(0.35)),
-            () if sheet.at == Some(o.0) => (SUN.with_alpha(0.35), SUN, INK),
             () => (INK.with_alpha(0.07), INK.with_alpha(0.16), INK),
         };
         back.set_if_neq(BackgroundColor(b));
@@ -684,6 +696,15 @@ fn by_itself(
             Board::Letter(c) => info!("hand: type {c}"),
             _ => info!("hand: back space"),
         }
+    }
+    if args.hands.as_deref() == Some("keys") {
+        let aim = match key {
+            Board::Letter(c) => Aim::Letter(Some(c)),
+            Board::Ready => Aim::Letter(Some('\n')),
+            _ => Aim::Letter(None),
+        };
+        commands.trigger(Press { aim, form: None });
+        return;
     }
     e.into_iter().for_each(|e| commands.trigger(Press { form, ..Press::node(e) }));
 }

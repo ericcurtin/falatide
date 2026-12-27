@@ -27,6 +27,11 @@ pub fn covers(place: &Transform, eye: (&Camera, &GlobalTransform), screen: Vec2,
     all
 }
 
+/// Whether this is a phone held sideways, or as low a window: it has no height to spare. In units of the interface.
+pub fn is_low(screen: Vec2) -> bool {
+    screen.y < 560.0 && screen.x > screen.y * 1.2
+}
+
 /// How far from the left edge the controls are on a wide screen. On an upright one they are in the middle.
 pub fn aside(screen: Vec2) -> Option<f32> {
     (screen.x > screen.y * 1.2).then_some(24.0)

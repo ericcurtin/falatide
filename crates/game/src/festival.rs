@@ -15,7 +15,7 @@ use crate::{
     pictures::Signs,
     pieces,
     stage::{Here, PLACES, chapter},
-    ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, RUST, SEA, label, paper},
+    ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, label, paper},
     voice::Effect,
     warm::Paper,
     way,
@@ -325,7 +325,7 @@ fn festival(
                 };
                 // A talk has no tasks to count.
                 if end.percent.is_some() || counted.1 > 0 {
-                    p.spawn(label(score, &fonts.bold, 34.0, if end.passed { SEA } else { RUST }));
+                    p.spawn(label(score, &fonts.bold, 34.0, if end.passed { SEA } else { INK }));
                 }
                 exam.into_iter().for_each(|e| skills(p, &fonts, &book, e));
                 if let Some(text) = result(&book, end, running.then.is_some()) {
@@ -419,17 +419,16 @@ fn skills(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, exam: &Exam)
 
 /// What a test or the exam came to, in words.
 fn result(book: &Book, end: &End, learns: bool) -> Option<String> {
-    let n = end.percent?.to_string();
+    end.percent?;
     let Some(exam) = &end.exam else {
         let key = if learns { "test.learn" } else { "done.fail" };
-        let fail = (!end.passed).then(|| tr(book, key).replace("{n}", &n));
+        let fail = (!end.passed).then(|| tr(book, key).to_string());
         // The result says what it does not stand for.
         let unheard = (!end.listened).then(|| tr(book, "test.unheard").to_string());
         let all: Vec<String> = fail.into_iter().chain(unheard).collect();
         return (!all.is_empty()).then(|| all.join("\n"));
     };
-    let mut out =
-        vec![if end.passed { tr(book, "exam.note").to_string() } else { tr(book, "exam.fail").replace("{n}", &n) }];
+    let mut out = vec![tr(book, if end.passed { "exam.note" } else { "exam.fail" }).to_string()];
     if let Some(skill) = exam.weakest {
         let skill = tr(book, &format!("skill.{}", format!("{skill:?}").to_lowercase()));
         out.push(tr(book, "exam.weakest").replace("{skill}", skill));
@@ -586,13 +585,19 @@ mod tests {
         let exam = Exam { percent: 60, skills: vec![], weakest: Some(Skill::Writing), repeat: vec!["u01", "u05"] };
         let end = End { percent: Some(60), passed: false, exam: Some(exam), ..end };
         let text = result(&book, &end, false).unwrap();
-        assert!(text.contains("60%") && text.contains("Writing") && text.contains("Washed ashore, "), "{text}");
+        assert!(
+            !text.contains("60")
+                && text.contains("75%")
+                && text.contains("Writing")
+                && text.contains("Washed ashore, "),
+            "{text}"
+        );
         let exam = Exam { percent: 90, skills: vec![], weakest: None, repeat: vec![] };
         let passed = End { percent: Some(90), passed: true, exam: Some(exam), ..end.clone() };
         assert_eq!(result(&book, &passed, false).unwrap(), "This is practice and not a certificate.");
         let end = End { exam: None, listened: true, ..end };
         let test = result(&book, &end, false).unwrap();
-        assert!(test.starts_with("60%") && !test.contains("Listening"), "{test}");
+        assert!(!test.contains("60") && test.contains("try again") && !test.contains("Listening"), "{test}");
         assert!(result(&book, &end, true).unwrap().contains("step by step"));
         let passed = End { percent: Some(90), passed: true, ..end };
         assert_eq!(result(&book, &passed, false), None);

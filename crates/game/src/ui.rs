@@ -2,6 +2,7 @@
 //! The small design system of the interface.
 
 use crate::insets::Insets;
+use crate::labels::is_low;
 use bevy::{prelude::*, text::FontSource, ui::UiScale, window::PrimaryWindow};
 
 pub const INK: Color = Color::srgb(0.106, 0.137, 0.314);
@@ -10,8 +11,6 @@ pub const CORAL: Color = Color::srgb(1.0, 0.420, 0.290);
 pub const SUN: Color = Color::srgb(1.0, 0.761, 0.278);
 pub const SEA: Color = Color::srgb(0.055, 0.490, 0.475);
 pub const QUIET: Color = Color::srgb(0.36, 0.39, 0.52);
-/// Coral for letters on paper.
-pub const RUST: Color = Color::srgb(0.75, 0.235, 0.130);
 
 /// How well a colour can be told from another one, 1 to 21, as in the guidelines for the web.
 pub fn contrast(a: Color, b: Color) -> f32 {
@@ -87,6 +86,17 @@ fn touch(
     }
 }
 
+impl Tap {
+    /// By a key.
+    pub fn press(&mut self) {
+        (self.hit, self.deep) = (true, 1.0);
+    }
+}
+
+/// It is known what a finger or the mouse has pressed.
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Pressed;
+
 /// Keeps clear of holes and bars: the inner screen.
 #[derive(Component)]
 pub struct Free;
@@ -96,7 +106,7 @@ pub struct UiPlugin;
 impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(PreStartup, load)
-            .add_systems(PreUpdate, touch.after(bevy::input::InputSystems))
+            .add_systems(PreUpdate, touch.in_set(Pressed).after(bevy::input::InputSystems))
             .add_systems(Update, (scale, free, fit, moves));
     }
 }
@@ -139,14 +149,26 @@ fn free(
 pub struct Fits {
     pub tall: Node,
     pub wide: Node,
+    /// On a phone held sideways, if not as on every wide screen.
+    pub low: Option<Node>,
 }
 
-fn fit(windows: Query<&Window, With<PrimaryWindow>>, mut all: Query<(&Fits, &mut Node)>, mut was: Local<bool>) {
+fn fit(
+    windows: Query<&Window, With<PrimaryWindow>>,
+    ui: Res<UiScale>,
+    mut all: Query<(&Fits, &mut Node)>,
+    mut was: Local<(bool, bool)>,
+) {
     let Ok(w) = windows.single() else { return };
     let wide = w.width() > w.height() * 1.2;
-    let turned = std::mem::replace(&mut *was, wide) != wide;
+    let low = is_low(w.size() / ui.0);
+    let turned = std::mem::replace(&mut *was, (wide, low)) != (wide, low);
     for (f, mut n) in &mut all {
-        let want = if wide { &f.wide } else { &f.tall };
+        let want = match &f.low {
+            Some(own) if low => own,
+            _ if wide => &f.wide,
+            _ => &f.tall,
+        };
         if turned || *n != *want {
             *n = want.clone();
         }
@@ -203,7 +225,7 @@ mod tests {
         for ground in [PAPER, CORAL, SUN, SEA, INK, QUIET, crate::way::DONE, crate::way::OPEN, crate::way::LOCKED] {
             assert!(contrast(ground, on(ground)) >= LEAST, "{ground:?}: {}", contrast(ground, on(ground)));
         }
-        for ink in [INK, QUIET, SEA, RUST] {
+        for ink in [INK, QUIET, SEA] {
             assert!(contrast(PAPER, ink) >= LEAST, "{ink:?} on paper: {}", contrast(PAPER, ink));
         }
         for n in 0..4 {

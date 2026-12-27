@@ -8,6 +8,7 @@ use crate::{
     download::{self, On},
     finale::{Resting, until},
     frame::{Only, Scene, big_button, lamps, paper_button, tr, whole},
+    labels::is_low,
     paint::Colour,
     person::{Mood, Person},
     stage::{Here, PLACES},
@@ -15,7 +16,7 @@ use crate::{
     voice::Effect,
     warm::Ready,
 };
-use bevy::{prelude::*, window::PrimaryWindow};
+use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
     Direction, Lang,
     content::interface,
@@ -41,6 +42,10 @@ pub enum Asking {
 /// The lower half of the page, filled anew for every question.
 #[derive(Component)]
 struct Panel;
+
+/// The name of the game and the line below it.
+#[derive(Component)]
+struct Title;
 
 #[derive(Component)]
 struct Slogan;
@@ -185,7 +190,7 @@ fn arrival(
             ..title.clone()
         };
         let wide = Node { align_items: AlignItems::Start, margin: UiRect::new(px(44), px(0), px(34), px(0)), ..title };
-        p.spawn((tall.clone(), Fits { tall, wide }, Pickable::IGNORE)).with_children(|p| {
+        p.spawn((Title, tall.clone(), Fits { tall, wide, low: None }, Pickable::IGNORE)).with_children(|p| {
             p.spawn((Moves::up(0.3), ui::unseen(), label("Falatide", &fonts.bold, 58.0, INK)));
             let lines = TextLayout::justify(if wide_now { Justify::Left } else { Justify::Center });
             let slogan = label("", &fonts.text, 19.0, INK);
@@ -204,9 +209,10 @@ fn arrival(
             align_items: AlignItems::Start,
             align_self: AlignSelf::Start,
             margin: UiRect::new(px(44), px(0), px(0), px(40)),
-            ..part
+            ..part.clone()
         };
-        p.spawn((Panel, tall.clone(), Fits { tall, wide }, Pickable::IGNORE));
+        let low = Some(Node { margin: UiRect::new(px(24), px(0), px(0), px(12)), ..wide.clone() });
+        p.spawn((Panel, tall.clone(), Fits { tall, wide, low }, Pickable::IGNORE));
     });
 }
 
@@ -311,11 +317,21 @@ fn fill(
     panels: Query<(Entity, Ref<Panel>)>,
     mut slogans: Query<(&mut Text, &mut BackgroundColor), With<Slogan>>,
     here: Res<Here>,
+    (windows, ui): (Query<&Window, With<PrimaryWindow>>, Res<UiScale>),
+    mut titles: Query<&mut Fits, With<Title>>,
+    mut was: Local<bool>,
 ) {
+    let screen = windows.single().map_or(Vec2::new(390.0, 845.0), |w| w.size() / ui.0);
+    let low = is_low(screen);
+    let turned = std::mem::replace(&mut *was, low) != low;
     for (e, panel) in &panels {
-        if !panel.is_added() && !asking.is_changed() {
+        if !panel.is_added() && !asking.is_changed() && !turned {
             continue;
         }
+        // A large card needs all of a low screen.
+        let covers = screen.y < 700.0 && screen.x > screen.y && matches!(*asking, Asking::Settings | Asking::Plan);
+        let want = if covers { Display::None } else { Display::Flex };
+        titles.iter_mut().for_each(|mut t| (t.tall.display, t.wide.display) = (want, want));
         let wait = if panel.is_added() { 1.1 } else { 0.05 };
         // The story begins in the harbour, and later the title says where one is.
         let first = here.place == PLACES[0];
@@ -342,22 +358,24 @@ fn fill(
                         pill(p, &fonts, tr(&book, "settings"), 15.0, late(3), Choice::Settings);
                     });
                 }
-                Asking::Settings => {
-                    p.spawn((Moves::up(wait), card(8.0))).with_children(|p| {
+                Asking::Settings => beside(p, low, |p| {
+                    p.spawn((Moves::up(wait), card(8.0, low))).with_children(|p| {
                         Switch::ALL.into_iter().for_each(|s| row(p, &fonts, tr(&book, s.key()), s));
                         download::row(p, On::Settings);
                         p.spawn(label(format!("Falatide {}", crate::VERSION), &fonts.text, 15.0, QUIET));
                     });
                     let pair = format!("{} \u{203a} {}", book.from().name(), book.to().name());
-                    pill(p, &fonts, &pair, 15.0, late(1), Choice::Change);
-                    pill(p, &fonts, tr(&book, "close"), 19.0, late(2), Choice::Close);
-                }
-                Asking::Plan => {
-                    p.spawn((Moves::up(wait), card(18.0))).with_children(|p| plan_page(p, &fonts, &book));
-                    pill(p, &fonts, tr(&book, "close"), 19.0, late(1), Choice::Close);
-                }
+                    under(p, |p| {
+                        pill(p, &fonts, &pair, 15.0, late(1), Choice::Change);
+                        close(p, &fonts, tr(&book, "close"), late(2), low);
+                    });
+                }),
+                Asking::Plan => beside(p, low, |p| {
+                    p.spawn((Moves::up(wait), card(18.0, low))).with_children(|p| plan_page(p, &fonts, &book));
+                    under(p, |p| close(p, &fonts, tr(&book, "close"), late(1), low));
+                }),
                 Asking::Voices => {
-                    p.spawn((Moves::up(wait), card(14.0))).with_children(|p| download::row(p, On::Title));
+                    p.spawn((Moves::up(wait), card(14.0, false))).with_children(|p| download::row(p, On::Title));
                 }
                 Asking::Speaks => {
                     for (n, l) in Lang::ALL.into_iter().enumerate() {
@@ -381,14 +399,38 @@ fn fill(
     }
 }
 
-fn card(above: f32) -> impl Bundle {
+/// A card and its buttons: side by side on a phone held sideways, and one below the other everywhere else.
+fn beside(p: &mut ChildSpawnerCommands, low: bool, fill: impl FnOnce(&mut ChildSpawnerCommands)) {
+    let all = Node {
+        flex_direction: if low { FlexDirection::Row } else { FlexDirection::Column },
+        align_items: if low { AlignItems::End } else { AlignItems::Start },
+        column_gap: px(12),
+        row_gap: px(11),
+        ..default()
+    };
+    p.spawn((all, Pickable::IGNORE)).with_children(fill);
+}
+
+fn under(p: &mut ChildSpawnerCommands, fill: impl FnOnce(&mut ChildSpawnerCommands)) {
+    let node = |align_items| Node { flex_direction: FlexDirection::Column, align_items, row_gap: px(11), ..default() };
+    let (tall, wide) = (node(AlignItems::Center), node(AlignItems::Start));
+    let tall = Node { align_self: AlignSelf::Center, ..tall };
+    p.spawn((tall.clone(), Fits { tall, wide, low: None }, Pickable::IGNORE)).with_children(fill);
+}
+
+fn close(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, wait: f32, low: bool) {
+    let size = if low { 16.0 } else { 19.0 };
+    pill(p, fonts, text, size, wait, Choice::Close);
+}
+
+fn card(above: f32, low: bool) -> impl Bundle {
     (
         ui::unseen(),
         paper_button(PAPER),
         Node {
-            width: px(330),
+            width: px(if low && above > 10.0 { 400 } else { 330 }),
             flex_direction: FlexDirection::Column,
-            padding: UiRect::axes(px(22), px(above)),
+            padding: UiRect::axes(px(22), px(if low { above.min(12.0) } else { above })),
             row_gap: px(if above > 10.0 { 8 } else { 0 }),
             border_radius: BorderRadius::all(px(28)),
             ..default()
@@ -432,11 +474,11 @@ fn chips(p: &mut ChildSpawnerCommands, fonts: &Fonts, all: [(String, Choice); 4]
                 BorderColor::all(QUIET),
                 Node {
                     width: px(66),
-                    height: px(46),
+                    height: px(49),
                     border: UiRect::all(px(2)),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
-                    border_radius: BorderRadius::all(px(23)),
+                    border_radius: BorderRadius::all(px(24.5)),
                     ..default()
                 },
             ))

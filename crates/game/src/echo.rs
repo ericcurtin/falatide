@@ -7,6 +7,7 @@ use crate::{
     book::Book,
     camera::{Eye, Gaze, on_screen},
     faults::Covers,
+    focus::Item,
     frame::{Asked, Came, Exercise, Give, OfTask, Running, Step, paper_button, tr},
     hands::Press,
     person::{Mood, Person},
@@ -110,10 +111,10 @@ fn asked(
     gaze.want = [shot; 2];
     // The horn lies in front, and goes up when it is the player's turn.
     let wide = running.shape > 1.2;
-    let spot = if wide { Vec2::new(0.42, -0.10) } else { Vec2::new(0.0, -0.40) };
+    let spot = if wide { Vec2::new(0.0, -0.74) } else { Vec2::new(0.0, -0.40) };
     let to = Transform::from_translation(shot.place(spot, shot.away * 0.62, running.shape))
         .with_rotation(Quat::from_rotation_y(shot.yaw - 0.9))
-        .with_scale(Vec3::splat(if wide { 0.9 } else { 0.72 }));
+        .with_scale(Vec3::splat(if wide { 0.8 } else { 0.72 }));
     let from = to.with_translation(to.translation - Vec3::Y * 1.2).with_scale(Vec3::splat(0.2));
     toys.piece(&mut commands, "shell-horn", from).insert((
         OfTask,
@@ -231,7 +232,7 @@ fn button(
     wait: f32,
 ) {
     p.spawn((
-        (what, Covers("choice")),
+        (what, Covers("choice"), Item),
         Tap::default(),
         Moves::up(wait),
         ui::unseen(),
@@ -257,7 +258,7 @@ fn yours(commands: &mut Commands, fonts: &Fonts, book: &Book, wide: bool) {
         commands.spawn((
             OfTask,
             Panel,
-            Ring(i as f32 / 3.0),
+            (Ring(i as f32 / 3.0), Covers("rings")),
             UiTransform::from_scale(Vec2::ZERO),
             BorderColor::all(PAPER),
             Node {

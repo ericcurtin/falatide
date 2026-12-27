@@ -21,6 +21,7 @@ mod echo;
 mod faults;
 mod festival;
 mod finale;
+mod focus;
 mod frame;
 mod given;
 mod hands;
@@ -59,6 +60,7 @@ mod threads;
 mod touch;
 mod ui;
 mod unsaved;
+mod verdict;
 mod voice;
 mod warm;
 mod watch;
@@ -193,6 +195,8 @@ pub fn run() -> AppExit {
             festival::FestivalPlugin,
             finale::FinalePlugin,
             how::HowPlugin,
+            focus::FocusPlugin,
+            verdict::VerdictPlugin,
             unsaved::UnsavedPlugin,
             catch::CatchPlugin,
         ))

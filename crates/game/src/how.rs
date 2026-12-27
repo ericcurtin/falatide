@@ -58,6 +58,9 @@ pub fn is_new(save: &Save, exercise: Exercise) -> bool {
     !save.told.contains(&name(exercise))
 }
 
+/// Under this name a save knows that the player was told about reading what is not heard.
+const SILENT: &str = "silent";
+
 fn name(exercise: Exercise) -> String {
     format!("{exercise:?}").to_lowercase()
 }
@@ -71,6 +74,10 @@ fn line(book: &Book, running: &Running, water: bool, long: bool) -> Option<&'sta
     let hears = running.question.as_ref().is_some_and(|q| q.hear.is_some());
     if long || is_new(&book.save, running.exercise) {
         return key(running.exercise, hears, water);
+    }
+    // Once somebody is told why nothing is heard.
+    if running.play.as_ref().is_some_and(|p| p.silent) && !book.save.told.contains(SILENT) {
+        return Some("how.silent");
     }
     match game {
         Game::Checkpoint if !book.save.told.contains("checkpoint") => Some("how.checkpoint"),
@@ -143,7 +150,11 @@ fn followed(on: On<Came>, running: Res<Running>, mut book: ResMut<Book>, mut all
     }
     all.iter_mut().for_each(|mut m| (m.leaving, m.t) = (true, 0.0));
     let was_new = book.save.told.insert(name(running.exercise));
-    let game = running.play.as_ref().map(|p| p.round().game);
+    let play = running.play.as_ref();
+    if !was_new && play.is_some_and(|p| p.silent) && book.save.told.insert(SILENT.into()) {
+        return;
+    }
+    let game = play.map(|p| p.round().game);
     let round = match game {
         // Its own line comes after those of its exercises.
         Some(Game::Checkpoint) if !was_new => "checkpoint",

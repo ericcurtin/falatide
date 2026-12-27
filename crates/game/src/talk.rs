@@ -7,6 +7,7 @@ use crate::{
     book::Book,
     camera::{Eye, Gaze, Shot, on_screen},
     faults::Covers,
+    focus::Item,
     frame::{Asked, Came, Exercise, Give, Helped, Only, Roles, Running, Scene},
     hands::Press,
     insets::Insets,
@@ -63,8 +64,6 @@ struct Chat {
     chosen: Option<usize>,
     /// Handed something over with the last line.
     gave: bool,
-    /// The choice that the keys are at.
-    at: Option<usize>,
     /// Things that the line names, and how far into it, until they are shown.
     names: Vec<(&'static str, f32)>,
     /// How many of them there are already.
@@ -310,9 +309,9 @@ fn beat(
             let (second, who) = running.roles.taker();
             let shot = view(&here, running.roles, running.shape, 1.0);
             let shoulder =
-                here.stand(second, who).translation + shot.turn() * Vec3::X * 0.50 + Vec3::Y * tall(who) * 0.7;
+                here.stand(second, who).translation + shot.turn() * Vec3::X * 0.60 + Vec3::Y * tall(who) * 0.7;
             let beside = shot.sees(shoulder, running.shape).map_or(0.0, |s| (s.x + 1.0) / 2.0 * w.width() / ui.0);
-            offer(&mut commands, &fonts, &book, &running, &ask, c, beside);
+            offer(&mut commands, &fonts, &book, &running, &ask, c, beside, labels::is_low(w.size() / ui.0));
         }
         Beat::Reply if is_over(c, &speech) => {
             c.beat = Beat::Rest;
@@ -495,6 +494,7 @@ fn offer(
     ask: &TalkAsk,
     chat: &Chat,
     beside: f32,
+    low: bool,
 ) {
     let wide = running.shape > 1.2;
     let new = |i: usize| {
@@ -514,7 +514,10 @@ fn offer(
         align_items: if wide { AlignItems::Start } else { AlignItems::End },
         row_gap: px(11),
         width: px(if wide { 400 } else { 352 }),
-        margin: if wide {
+        margin: if low {
+            // Beside the buttons too, and down to the edge.
+            UiRect::new(px(beside.max(330.0)), px(0), px(0), px(12))
+        } else if wide {
             // Beside the shoulder of the one who speaks.
             UiRect::new(px(beside), px(0), px(0), percent(19))
         } else {
@@ -537,7 +540,7 @@ fn offer(
 
 fn one(p: &mut ChildSpawnerCommands, fonts: &Fonts, i: usize, (text, meaning): (&str, &str), hears: bool, new: bool) {
     p.spawn((
-        (Offer(i), Covers("choice")),
+        (Offer(i), Covers("choice"), Item),
         Tap::default(),
         Moves { from: Vec2::new(60.0, 10.0), ..Moves::up(0.05 + i as f32 * 0.11) },
         ui::unseen(),
@@ -633,17 +636,10 @@ fn choose(
         }
         return;
     }
-    let step = i32::from(keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::ArrowRight]))
-        - i32::from(keys.any_just_pressed([KeyCode::ArrowUp, KeyCode::ArrowLeft]));
-    if step != 0 {
-        let now = chat.at.unwrap_or(if step > 0 { count - 1 } else { 0 });
-        chat.at = Some((now as i32 + step).rem_euclid(count as i32) as usize);
-    }
     let numbers = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3];
     let by_number = numbers.iter().position(|k| keys.just_pressed(*k)).filter(|n| *n < count);
-    let by_key = keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]).then_some(chat.at).flatten();
     let by_hand = offers.iter().find(|o| o.1.hit).map(|o| o.0.0);
-    if let Some(i) = by_hand.or(by_number).or(by_key) {
+    if let Some(i) = by_hand.or(by_number) {
         commands.trigger(Give(Answer::Choose(i)));
     }
 }
@@ -709,12 +705,6 @@ fn said_aloud(
     all: Query<Entity, (With<Offers>, Without<Passing>)>,
 ) {
     if chat.beat == Beat::Choose {
-        for (o, moves, mut shape, ..) in &mut offers {
-            // Where the keys are.
-            if moves.t >= 1.0 && chat.at.is_some() {
-                shape.scale = Vec2::splat(if chat.at == Some(o.0) { 1.05 } else { 1.0 });
-            }
-        }
         return;
     }
     let Some(chosen) = chat.chosen else {

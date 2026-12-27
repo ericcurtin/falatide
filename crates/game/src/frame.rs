@@ -34,7 +34,7 @@ use crate::{
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
-    Direction, Lang,
+    Direction, Lang, card,
     content::{Hint, Line, Who, Word, a1, blank, interface},
     path::{self, STAGES, all_stops, stops},
     play::{Answer, Ask, Feel, Mark, Moment, Note, Outcome, Play, Slip},
@@ -905,7 +905,15 @@ fn dot(i: usize) -> impl Bundle {
     (
         Dot(i),
         BackgroundColor(QUIET.with_alpha(0.22)),
-        Node { width: px(12), height: px(12), flex_shrink: 1.0, border_radius: BorderRadius::all(px(6)), ..default() },
+        BorderColor::all(Color::NONE),
+        Node {
+            width: px(12),
+            height: px(12),
+            border: UiRect::all(px(3)),
+            flex_shrink: 1.0,
+            border_radius: BorderRadius::all(px(6)),
+            ..default()
+        },
     )
 }
 
@@ -914,7 +922,7 @@ fn dots(
     mut commands: Commands,
     running: Res<Running>,
     mut rows: Query<(Entity, &mut Node), With<Row>>,
-    mut all: Query<(&Dot, &mut BackgroundColor)>,
+    mut all: Query<(&Dot, &mut BackgroundColor, &mut BorderColor), Without<Row>>,
 ) {
     let (Some(play), Ok((row, mut node))) = (&running.play, rows.single_mut()) else { return };
     let results = play.results();
@@ -924,7 +932,7 @@ fn dots(
     if node.display != display {
         node.display = display;
     }
-    for (d, mut c) in &mut all {
+    for (d, mut c, mut edge) in &mut all {
         // The first tries come first in both. What came back has only been done or not.
         let colour = match results.get(d.0) {
             Some(r) if r.credit == Some(0) => CORAL,
@@ -932,7 +940,10 @@ fn dots(
             None if d.0 < done => SEA.with_alpha(0.6),
             None => QUIET.with_alpha(0.22),
         };
-        c.set_if_neq(BackgroundColor(colour));
+        // What was missed is a ring, for those who do not see the colours.
+        let missed = colour == CORAL;
+        c.set_if_neq(BackgroundColor(if missed { PAPER } else { colour }));
+        edge.set_if_neq(BorderColor::all(if missed { colour } else { Color::NONE }));
     }
     let there = all.iter().count();
     if there > 0 && there < count {
@@ -1097,7 +1108,7 @@ pub fn run(
     mut say: MessageWriter<Say>,
     mut people: Query<&mut Person>,
     old: Query<Entity, Or<(With<OfTask>, With<Bubble>)>>,
-    windows: Query<&Window, With<PrimaryWindow>>,
+    (windows, ui): (Query<&Window, With<PrimaryWindow>>, Res<UiScale>),
     (pressed, keys): (Query<&Tap, With<GoOn>>, Res<ButtonInput<KeyCode>>),
     onward: Onward,
 ) {
@@ -1208,9 +1219,10 @@ pub fn run(
     if *playing.get() != r.exercise {
         exercise.set(r.exercise);
     }
+    let low = windows.single().is_ok_and(|w| labels::is_low(w.size() / ui.0));
     if r.step == Step::Tip
         && let Some(Moment::Meet(Meet::Tip(point))) = r.play.as_ref().map(Play::now)
-        && !tip(&mut commands, &fonts, &book, point, r.shape > 1.2)
+        && !tip(&mut commands, &fonts, &book, point, (r.shape > 1.2, low))
     {
         // Not every point is explained to everybody.
         r.play.as_mut().map(|p| p.next(0.0));
@@ -1226,6 +1238,19 @@ pub fn run(
             commands.trigger(Met(word));
         }
         gaze.want = here.talk(&r.roles.all(), shown, r.shape);
+        if r.step == Step::Tip {
+            // Whoever tells it is above the card, or beside it.
+            let ((second, who), wide) = (r.roles.taker(), r.shape > 1.2);
+            let head = here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
+            let high = windows.single().map_or(845.0, |w| w.height() / ui.0);
+            let (spot, deep) = match () {
+                () if low => (Vec2::new(-0.76, 0.36), 5.4),
+                () if wide => (Vec2::new(-0.42, 0.36), 4.6),
+                () if high < 760.0 => (Vec2::new(0.0, 1.0 - 2.0 * 40.0 / high), 6.2),
+                () => (Vec2::new(0.0, 1.0 - 2.0 * 84.0 / high), 4.9),
+            };
+            gaze.hold(here.shot("talk")[usize::from(wide)], head, spot, deep, r.shape);
+        }
     }
     // The game may be closed at any time.
     book.save.round = r.play.clone();
@@ -1320,8 +1345,40 @@ fn said(task: &Task) -> Option<falatide_core::content::Text> {
     }
 }
 
+/// The rule is large, an example stands apart with its meaning below it, and in it the point is strong and coloured.
+fn part(p: &mut ChildSpawnerCommands, fonts: &Fonts, part: &card::Part) {
+    let (text, meaning) = match part {
+        card::Part::Rule(text) => {
+            p.spawn(label(*text, &fonts.text, 19.0, INK));
+            return;
+        }
+        card::Part::More(text) => {
+            p.spawn(label(*text, &fonts.text, 15.0, INK));
+            return;
+        }
+        card::Part::Example { text, meaning } => (text, meaning),
+    };
+    let node = Node {
+        flex_direction: FlexDirection::Column,
+        padding: UiRect::new(px(12), px(10), px(6), px(7)),
+        border: UiRect::left(px(4)),
+        border_radius: BorderRadius::all(px(8)),
+        ..default()
+    };
+    let look = (BackgroundColor(crate::way::OPEN), BorderColor::all(SEA), Pickable::IGNORE);
+    p.spawn((node, look)).with_children(|p| {
+        p.spawn(label("", &fonts.text, 17.0, INK)).with_children(|p| {
+            for (words, point) in text {
+                let (f, colour) = if *point { (&fonts.bold, SEA) } else { (&fonts.text, INK) };
+                p.spawn((TextSpan::new(*words), ui::font(f, if *point { 18.0 } else { 17.0 }), TextColor(colour)));
+            }
+        });
+        p.spawn(label(*meaning, &fonts.text, 15.0, QUIET));
+    });
+}
+
 /// A page about how the language works. False if there is none for this player.
-fn tip(commands: &mut Commands, fonts: &Fonts, book: &Book, point: &str, wide: bool) -> bool {
+fn tip(commands: &mut Commands, fonts: &Fonts, book: &Book, point: &str, (wide, low): (bool, bool)) -> bool {
     let Some(note) = a1().note(point, book.direction()) else { return false };
     let all = Node {
         width: percent(100),
@@ -1337,28 +1394,51 @@ fn tip(commands: &mut Commands, fonts: &Fonts, book: &Book, point: &str, wide: b
         flex_direction: FlexDirection::Column,
         align_items: AlignItems::Center,
         row_gap: px(14),
-        margin: UiRect::right(if wide { percent(5) } else { px(0) }),
+        margin: UiRect::right(if low {
+            px(12)
+        } else if wide {
+            percent(5)
+        } else {
+            px(0)
+        }),
         ..default()
     };
     commands.spawn((OfTask, Free, all, GlobalZIndex(4), Pickable::IGNORE)).with_children(|p| {
         p.spawn((column, Pickable::IGNORE)).with_children(|p| {
             p.spawn((
+                Covers("sheet"),
                 Moves::up(0.2),
                 ui::unseen(),
                 paper(PAPER),
                 Node {
-                    width: px(340),
-                    flex_direction: FlexDirection::Column,
-                    padding: UiRect::axes(px(26), px(22)),
-                    row_gap: px(9),
+                    width: px(if low { 640 } else { 350 }),
+                    flex_direction: if low { FlexDirection::Row } else { FlexDirection::Column },
+                    justify_content: JustifyContent::SpaceBetween,
+                    padding: if low { UiRect::axes(px(22), px(14)) } else { UiRect::axes(px(24), px(20)) },
                     border_radius: BorderRadius::all(px(28)),
                     ..default()
                 },
             ))
             .with_children(|p| {
-                p.spawn(label(tr(book, "tip"), &fonts.bold, 15.0, SEA));
-                p.spawn(label(note.title.clone(), &fonts.bold, 25.0, INK));
-                p.spawn(label(note.text.clone(), &fonts.text, 17.0, INK));
+                let of_a_kind = |low: bool| Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(9),
+                    flex_basis: if low { percent(48) } else { Val::Auto },
+                    ..default()
+                };
+                let parts = note.parts();
+                // A phone held sideways shows the examples beside the rule.
+                let example = |p: &card::Part| matches!(p, card::Part::Example { .. });
+                let first = parts.iter().position(example).filter(|_| low).unwrap_or(parts.len());
+                p.spawn((of_a_kind(low), Pickable::IGNORE)).with_children(|p| {
+                    p.spawn(label(tr(book, "tip"), &fonts.bold, 15.0, SEA));
+                    p.spawn(label(note.title.clone(), &fonts.bold, 25.0, INK));
+                    parts[..first].iter().for_each(|t| part(p, fonts, t));
+                });
+                if low {
+                    p.spawn((of_a_kind(low), Pickable::IGNORE))
+                        .with_children(|p| parts[first..].iter().for_each(|t| part(p, fonts, t)));
+                }
             });
             big_button(p, fonts, tr(book, "go-on"), 0.9);
             // Room for the dots.
@@ -1503,6 +1583,10 @@ pub struct Speak {
 #[derive(Component)]
 pub struct Bubble {
     who: Option<Who>,
+    /// How often it had to become flatter, because it covered a face.
+    flat: usize,
+    /// Seconds in which it covers one.
+    covers: f32,
 }
 
 fn speak(
@@ -1520,7 +1604,7 @@ fn speak(
     commands
         .spawn((
             Only(Scene::Round),
-            Bubble { who: on.who.or(running.roles.voice) },
+            Bubble { who: on.who.or(running.roles.voice), flat: 0, covers: 0.0 },
             // Moved without a new layout, because the eye never stands still.
             UiTransform::default(),
             place,
@@ -1568,7 +1652,10 @@ fn bubble(
     eye: Query<(&Camera, &GlobalTransform), With<Eye>>,
     people: Query<&Person>,
     things: Query<(&Touchable, &GlobalTransform), Without<Flies>>,
-    mut all: Query<(&Bubble, &mut UiTransform, &ComputedNode)>,
+    time: Res<Time>,
+    mut all: Query<(&mut Bubble, &mut UiTransform, &ComputedNode, &Children)>,
+    mut papers: Query<(&mut Node, &Children), With<Moves>>,
+    mut texts: Query<&mut TextFont>,
 ) {
     if all.is_empty() {
         return;
@@ -1581,14 +1668,39 @@ fn bubble(
     };
     let heads: Vec<Rect> = people.iter().filter_map(head).collect();
     let things: Vec<Rect> = things.iter().filter_map(|(t, at)| t.covers(at, eye, w.size(), ui.0)).collect();
-    for (b, mut n, size) in &mut all {
+    for (mut b, mut n, size, inside) in &mut all {
         let who = people.iter().find(|p| Some(p.who) == b.who).or_else(|| people.iter().find(|p| !p.second));
         let Some(own) = who.and_then(head) else { continue };
         let size = size.size() * size.inverse_scale_factor();
         let at = beside(own, size, &heads, &things, w.size() / ui.0);
         n.translation = Val2::px(at.x, at.y);
+        let own = Rect::from_corners(at, at + size);
+        let on_face = heads.iter().any(|h| own.intersect(*h).size().min_element() > 2.0);
+        b.covers = if on_face && size.x > 1.0 { b.covers + time.delta_secs() } else { 0.0 };
+        if b.covers < 0.1 || b.flat >= FLAT.len() {
+            continue;
+        }
+        // Too high for the room over the heads: wider, and then with smaller letters.
+        let (wide, letters) = FLAT[b.flat];
+        (b.flat, b.covers) = (b.flat + 1, 0.0);
+        for e in inside.iter() {
+            let Ok((mut node, lines)) = papers.get_mut(e) else { continue };
+            node.max_width = px(wide.min(w.width() / ui.0 - 20.0));
+            node.padding = UiRect::axes(px(16), px(8));
+            for line in lines.iter() {
+                if let Ok(mut font) = texts.get_mut(line)
+                    && let FontSize::Px(now) = font.font_size
+                    && now > letters
+                {
+                    font.font_size = FontSize::Px(if now > 17.0 { letters } else { 15.0 });
+                }
+            }
+        }
     }
 }
+
+/// How wide a bubble may be that covers a face, and how large its letters are, step by step.
+const FLAT: [(f32, f32); 3] = [(350.0, 21.0), (370.0, 18.0), (460.0, 15.0)];
 
 /// Where a bubble goes: to the right of the head, over it, or to the left, and if somebody is there, over all.
 /// Where there is a choice it leaves the things free too.
@@ -1609,12 +1721,14 @@ fn beside(own: Rect, size: Vec2, heads: &[Rect], things: &[Rect], screen: Vec2) 
     let all = [right, over, fits(over), left, aside, fits(aside), fits(left)];
     let top = heads.iter().map(|h| h.min.y).fold(own.min.y, f32::min);
     let high = fits(Vec2::new(over.x, (top - size.y - 6.0).max(EDGE)));
-    let free = all.into_iter().chain([high]).find(|at| clear(at, heads) && clear(at, things));
+    // Beside the head without touching it, where nothing is free above.
+    let next = [Vec2::new(own.max.x + 4.0, right.y), Vec2::new(own.min.x - 4.0 - size.x, right.y)];
+    let free = all.into_iter().chain([high]).chain(next).find(|at| clear(at, heads) && clear(at, things));
     let least = |at: &Vec2| {
         let r = Rect::from_corners(*at, *at + size);
         heads.iter().map(|h| r.intersect(*h)).filter(|r| !r.is_empty()).map(|r| r.size().element_product()).sum::<f32>()
     };
-    free.or_else(|| all.into_iter().find(|at| clear(at, heads))).unwrap_or_else(|| {
+    free.or_else(|| all.into_iter().chain(next).find(|at| clear(at, heads))).unwrap_or_else(|| {
         let own = [high, fits(right), fits(left)];
         own.into_iter().min_by(|a, b| least(a).total_cmp(&least(b))).unwrap_or(high)
     })
@@ -1629,6 +1743,27 @@ pub fn hop(k: f32) -> f32 {
 mod tests {
     use super::*;
     use falatide_core::play::Said;
+
+    #[test]
+    fn a_bubble_finds_room_beside_every_face() {
+        let head = |x: f32, y: f32| Rect::from_center_half_size(Vec2::new(x, y), Vec2::new(42.0, 50.0));
+        let covers = |at: Vec2, size: Vec2, heads: &[Rect]| {
+            let own = Rect::from_corners(at, at + size);
+            heads.iter().any(|h| own.intersect(*h).size().min_element() > 0.0)
+        };
+        for screen in
+            [Vec2::new(390.0, 693.0), Vec2::new(390.0, 845.0), Vec2::new(867.0, 390.0), Vec2::new(1280.0, 800.0)]
+        {
+            for own in [head(screen.x * 0.35, 190.0), head(screen.x * 0.6, 170.0), head(60.0, 200.0)] {
+                let heads = [own, head(own.center().x + 110.0, 215.0)];
+                for size in [Vec2::new(200.0, 40.0), Vec2::new(270.0, 90.0), Vec2::new(350.0, 104.0)] {
+                    let at = beside(own, size, &heads, &[], screen);
+                    assert!(!covers(at, size, &heads), "{screen} {own:?} {size}: {at}");
+                    assert!(at.x >= 0.0 && at.y >= 0.0 && at.x + size.x <= screen.x, "{screen} {size}: {at}");
+                }
+            }
+        }
+    }
 
     fn book() -> Book {
         Book::open(&Args { auto: true, ..default() })

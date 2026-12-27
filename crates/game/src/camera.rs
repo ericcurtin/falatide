@@ -51,6 +51,11 @@ impl Lean {
     pub fn of(&self, s: Shot) -> Shot {
         Shot::new(s.at + self.aim, s.away * self.away, s.yaw + self.yaw, s.pitch + self.pitch)
     }
+
+    /// The shot that becomes this one with the lean, for what needs its exact spot on the screen.
+    pub fn before(&self, s: Shot) -> Shot {
+        Shot::new(s.at - self.aim, s.away / self.away, s.yaw - self.yaw, s.pitch - self.pitch)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -64,6 +69,16 @@ pub struct Shot {
 impl Shot {
     pub const fn new(at: Vec3, away: f32, yaw: f32, pitch: f32) -> Self {
         Self { at, away, yaw, pitch }
+    }
+}
+
+impl Gaze {
+    /// Looks at a place, usually a head, that has to be at this spot of the screen and this far away, whatever turns the
+    /// eye for the piece that is won.
+    pub fn hold(&mut self, shot: Shot, at: Vec3, spot: Vec2, deep: f32, shape: f32) {
+        let lean = self.lean[usize::from(shape > 1.2)];
+        let shot = Shot { yaw: shot.yaw + lean.yaw, pitch: shot.pitch + lean.pitch, ..shot };
+        self.want = [lean.before(shot.put(at, spot, deep, shape)); 2];
     }
 }
 

@@ -219,7 +219,7 @@ fn came(
                 // Into the hands of whoever asked for it.
                 let (second, who) = running.roles.taker();
                 let to = Transform::from_translation(here.hands(second, who));
-                commands.entity(e).insert(Flies { long: 0.7, high: 0.75, turns: 1.0, ..Flies::new(*at, to) });
+                commands.entity(e).insert(Flies { long: 0.6, high: 0.25, turns: 1.0, ..Flies::new(*at, to) });
             }
         } else if chosen == Some(t.0) {
             name(&mut commands, &fonts, tag, &both, CORAL, INK);

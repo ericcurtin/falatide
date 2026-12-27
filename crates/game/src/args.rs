@@ -24,9 +24,10 @@ Usage: falatide [options]
                   checkpoint, tide or exam.
   --unit uNN      Start with a round of this unit.
   --clumsy        Make many mistakes when it plays by itself.
-  --hands HOW     Play by itself with real presses: touch, or mouse for a pointer moved from outside.
+  --hands HOW     Play by itself with real presses: touch, keys, or mouse for a pointer moved from outside.
   --hurry         Touch the picture to go on as soon as possible, with --hands.
   --leave N       Leave the first round after N seconds, and go on with another.
+  --turn N        Turn the window from tall to wide and back every N seconds.
   --end N         Head for this ending of a talk, from 1, when it plays by itself.
   --stage N       Start with this stage of a unit, 1 to 8.
   --save DIR      Keep the progress in this folder, also when it plays by itself.
@@ -60,6 +61,7 @@ pub struct Args {
     pub clumsy: bool,
     pub hurry: bool,
     pub leave: Option<f32>,
+    pub turn: Option<f32>,
     pub hands: Option<String>,
     pub pace: bool,
     pub small_tables: bool,
@@ -120,6 +122,7 @@ impl Args {
                 "--game" => a.game = all.next(),
                 "--unit" => a.unit = all.next(),
                 "--leave" => a.leave = all.next().and_then(|n| n.parse().ok()),
+                "--turn" => a.turn = all.next().and_then(|n| n.parse().ok()),
                 "--clumsy" => a.clumsy = true,
                 "--hurry" => a.hurry = true,
                 "--hands" => (a.hands, a.auto) = (all.next(), true),
