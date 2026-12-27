@@ -823,6 +823,7 @@ fn aside(windows: Query<&Window, With<PrimaryWindow>>, ui: Res<UiScale>, mut all
 /// Dots and buttons at the bottom, so that nothing covers the place.
 fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &Running) {
     let count = running.play.as_ref().map_or(0, |p| p.progress().1);
+    let (gap, widest) = room_for(count);
     let whole = Node {
         width: percent(100),
         height: percent(100),
@@ -839,9 +840,8 @@ fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &
             Node {
                 margin: UiRect::bottom(px(12)),
                 padding: UiRect::axes(px(12), px(7)),
-                // The exam has thirty of them.
-                column_gap: px(if count > 20 { 3.0 } else { 6.0 }),
-                max_width: px(if count > 20 { 330 } else { 290 }),
+                column_gap: gap,
+                max_width: widest,
                 border_radius: BorderRadius::all(px(13)),
                 ..default()
             },
@@ -906,19 +906,17 @@ fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &
     });
 }
 
+/// The gap between so many dots, and how wide their row may be. The exam has thirty of them.
+fn room_for(count: usize) -> (Val, Val) {
+    if count > 20 { (px(3), px(330)) } else { (px(6), px(290)) }
+}
+
 fn dot(i: usize) -> impl Bundle {
     (
         Dot(i),
         BackgroundColor(QUIET.with_alpha(0.22)),
         BorderColor::all(Color::NONE),
-        Node {
-            width: px(12),
-            height: px(12),
-            border: UiRect::all(px(3)),
-            flex_shrink: 1.0,
-            border_radius: BorderRadius::all(px(6)),
-            ..default()
-        },
+        Node { width: px(12), height: px(12), flex_shrink: 1.0, border_radius: BorderRadius::all(px(6)), ..default() },
     )
 }
 
@@ -927,7 +925,7 @@ fn dots(
     mut commands: Commands,
     running: Res<Running>,
     mut rows: Query<(Entity, &mut Node), With<Row>>,
-    mut all: Query<(&Dot, &mut BackgroundColor, &mut BorderColor), Without<Row>>,
+    mut all: Query<(&Dot, &mut Node, &mut BackgroundColor, &mut BorderColor), Without<Row>>,
 ) {
     let (Some(play), Ok((row, mut node))) = (&running.play, rows.single_mut()) else { return };
     let results = play.results();
@@ -937,7 +935,12 @@ fn dots(
     if node.display != display {
         node.display = display;
     }
-    for (d, mut c, mut edge) in &mut all {
+    // What was missed comes again, so there are more and more.
+    let (gap, widest) = room_for(count);
+    if node.column_gap != gap {
+        (node.column_gap, node.max_width) = (gap, widest);
+    }
+    for (d, mut node, mut c, mut edge) in &mut all {
         // The first tries come first in both. What came back has only been done or not.
         let colour = match results.get(d.0) {
             Some(r) if r.credit == Some(0) => CORAL,
@@ -949,6 +952,12 @@ fn dots(
         let missed = colour == CORAL;
         c.set_if_neq(BackgroundColor(if missed { PAPER } else { colour }));
         edge.set_if_neq(BorderColor::all(if missed { colour } else { Color::NONE }));
+        // Only a ring has an edge: a dot with one would be small, and gone where many share the row.
+        let ring = if count > 20 { 2.0 } else { 3.0 };
+        let thick = UiRect::all(px(if missed { ring } else { 0.0 }));
+        if node.border != thick {
+            node.border = thick;
+        }
     }
     let there = all.iter().count();
     if there > 0 && there < count {
