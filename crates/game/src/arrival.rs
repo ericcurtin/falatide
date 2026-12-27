@@ -325,7 +325,7 @@ fn greeting(save: &Save, today: i64) -> Option<usize> {
 /// it all ended. At the very beginning also what one learns here, once that is `chosen`.
 fn story(book: &Book, place: &str, chosen: bool) -> String {
     if way::next_stage(book).is_none() {
-        let passed = book.save.journey().is_some_and(|j| j.exam.is_some());
+        let passed = has_passed(book);
         return tr(book, if passed { "first.exam" } else { "first.whole" }).into();
     }
     let newest = pieces::Plan::of(&book.save, place).newest();
@@ -491,7 +491,13 @@ fn card(above: f32, low: bool) -> impl Bundle {
             width: px(if low && above > 10.0 { 400 } else { 330 }),
             flex_direction: FlexDirection::Column,
             padding: UiRect::axes(px(22), px(if low { above.min(12.0) } else { above })),
-            row_gap: px(if above > 10.0 { 8 } else { 0 }),
+            row_gap: px(if above <= 10.0 {
+                0
+            } else if low {
+                5
+            } else {
+                8
+            }),
             border_radius: BorderRadius::all(px(28)),
             ..default()
         },
@@ -518,7 +524,9 @@ fn plan_page(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book) {
     chips(p, fonts, [10, 20, 45, 90].map(|n| (n.to_string(), Choice::Minutes(n))));
     p.spawn((Told::When, label("", &fonts.bold, 18.0, INK)));
     p.spawn((Told::Need, label("", &fonts.text, 15.0, INK)));
-    p.spawn(label(tr(book, "plan.truth"), &fonts.text, 15.0, QUIET));
+    // After the exam it says how to go on. That is not small print.
+    let (last, colour) = if has_passed(book) { ("plan.after", INK) } else { ("plan.truth", QUIET) };
+    p.spawn(label(tr(book, last), &fonts.text, 15.0, colour));
 }
 
 /// One of four, side by side.
@@ -550,9 +558,17 @@ fn chips(p: &mut ChildSpawnerCommands, fonts: &Fonts, all: [(String, Choice); 4]
 #[derive(Component)]
 struct Chip;
 
-/// Where the player gets when, in words: the honest one when it takes too long.
+/// Whether the exam of this course is passed.
+fn has_passed(book: &Book) -> bool {
+    book.save.journey().is_some_and(|j| j.exam.is_some())
+}
+
+/// Where the player gets when, in words: the honest one when it takes too long, and none for what is reached.
 fn told(what: Told, book: &Book) -> String {
     let (s, d) = (&book.save.settings, book.direction());
+    if s.target == Level::A1 && has_passed(book) {
+        return String::new();
+    }
     let done = plan::hours_done(&book.save);
     match what {
         Told::When => match plan::months(s.target, d, done, f64::from(s.minutes)) {
@@ -564,7 +580,8 @@ fn told(what: Told, book: &Book) -> String {
             let hours = plan::hours(s.target, d).unwrap_or(0);
             let text =
                 tr(book, "plan.need").replace("{n}", &hours.to_string()).replace("{level}", &format!("{:?}", s.target));
-            match plan::pace(&book.save, now()) {
+            // Beside how to go on there is no room for the last two weeks on a small phone.
+            match plan::pace(&book.save, now()).filter(|_| !has_passed(book)) {
                 Some(real) => format!("{text} {}", tr(book, "plan.real").replace("{n}", &format!("{real:.0}"))),
                 None => text,
             }
@@ -575,7 +592,7 @@ fn told(what: Told, book: &Book) -> String {
 fn forecast(
     book: Res<Book>,
     mut chips: Query<(&Choice, &mut BackgroundColor, &mut BorderColor), With<Chip>>,
-    mut lines: Query<(&Told, &mut Text)>,
+    mut lines: Query<(&Told, &mut Text, &mut Node), Without<Chip>>,
 ) {
     let s = &book.save.settings;
     for (c, mut back, mut edge) in &mut chips {
@@ -587,9 +604,10 @@ fn forecast(
         back.set_if_neq(BackgroundColor(if on { SUN } else { PAPER }));
         edge.set_if_neq(BorderColor::all(if on { INK } else { Color::srgba(0.36, 0.39, 0.52, 0.45) }));
     }
-    for (what, mut text) in &mut lines {
-        if book.is_changed() || text.0.is_empty() {
+    for (what, mut text, mut node) in &mut lines {
+        if book.is_changed() || text.is_added() {
             text.0 = told(*what, &book);
+            node.display = if text.0.is_empty() { Display::None } else { Display::Flex };
         }
     }
 }
@@ -666,6 +684,7 @@ fn pill(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, size: f32, wait
 mod tests {
     use super::*;
     use crate::args::Args;
+    use falatide_core::progress::Day;
 
     #[test]
     fn a_welcome_is_never_the_same_twice_and_true() {
@@ -767,6 +786,56 @@ mod tests {
         assert_eq!(say(Level::A1, 90), "At this pace: about 2 months.");
         assert!(say(Level::B2, 0).contains("more than ten years"));
         assert!(say(Level::B2, 10).contains("more than ten years") || say(Level::B2, 10).contains("months"));
+    }
+
+    /// What stands on the plan page.
+    fn plan_of(book: Book) -> Vec<String> {
+        let mut app = App::new();
+        app.insert_resource(book).insert_resource(Fonts { bold: default(), text: default() });
+        app.add_systems(Startup, |mut commands: Commands, fonts: Res<Fonts>, book: Res<Book>| {
+            commands.spawn(Node::default()).with_children(|p| plan_page(p, &fonts, &book));
+        });
+        app.add_systems(Update, forecast);
+        app.update();
+        let mut all = app.world_mut().query::<(&Text, &Node)>();
+        all.iter(app.world()).filter(|(_, n)| n.display != Display::None).map(|(t, _)| t.0.clone()).collect()
+    }
+
+    #[test]
+    fn the_plan_says_how_to_go_on_only_after_the_exam() {
+        for direction in Direction::all() {
+            let text = |key: &str| interface(key, direction.from()).unwrap().to_string();
+            let page = |target, passed: Option<Direction>| {
+                let mut book = Book::open(&Args { auto: true, ..default() });
+                let s = &mut book.save.settings;
+                (s.from, s.to, s.target) = (direction.from(), direction.to(), target);
+                passed.into_iter().for_each(|d| book.save.journey_of(d).exam = Some(80));
+                let today = now().day;
+                book.save.days = (today - 5..=today).map(|d| (d, Day { seconds: 900, ..default() })).collect();
+                plan_of(book)
+            };
+            let has = |page: &[String], key: &str| page.contains(&text(key));
+            if direction.is_contrast() {
+                assert!(!has(&page(Level::A1, Some(direction)), "plan.after"), "{}", direction.key());
+                continue;
+            }
+            // Beside the title, two headings, eight choices and the last lines.
+            let forecasts = |page: &[String]| page.len() - 12;
+            // Another course that was passed does not count.
+            let other = Direction::all().into_iter().find(|d| *d != direction);
+            for before in [page(Level::A1, None), page(Level::A1, other)] {
+                assert!(has(&before, "plan.truth") && !has(&before, "plan.after"), "{before:?}");
+                assert_eq!(forecasts(&before), 2, "{before:?}");
+            }
+            let after = page(Level::A1, Some(direction));
+            assert!(has(&after, "plan.after") && !has(&after, "plan.truth"), "{after:?}");
+            assert_eq!(forecasts(&after), 0, "A1 is reached: {after:?}");
+            let further = page(Level::A2, Some(direction));
+            assert!(has(&further, "plan.after") && forecasts(&further) == 2, "{further:?}");
+            let real = text("plan.real").split('{').next().unwrap().to_string();
+            let tells_pace = |page: &[String]| page.iter().any(|t| t.contains(&real));
+            assert!(tells_pace(&page(Level::A2, None)) && !tells_pace(&further), "{further:?}");
+        }
     }
 
     #[test]

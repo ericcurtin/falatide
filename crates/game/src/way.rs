@@ -399,7 +399,7 @@ fn fill(
             // After the exam nothing has to be done any more.
             let (over, free) = (journey.exam.is_some() && exam == Exam::Open, goal == Goal::Exam);
             if over && free {
-                note(p, &fonts, tr(&book, "way.free"), first + 0.2);
+                note(p, &fonts, &free_now(&book), first + 0.2);
             } else {
                 let on = matches!(goal, Goal::Stage(..)) && moves_on(&book, here.place);
                 let place = format!("place.{}", goal.place(&book));
@@ -418,6 +418,12 @@ fn fill(
             }
         });
     });
+}
+
+/// What is said when nothing has to be done any more. The plan of a contrast course says nothing about later.
+fn free_now(book: &Book) -> String {
+    let free = tr(book, "way.free");
+    if book.direction().is_contrast() { free.into() } else { format!("{free} {}", tr(book, "way.then")) }
 }
 
 /// How wide what stands beside the open unit may be on a phone held sideways.
@@ -976,6 +982,18 @@ mod tests {
             for key in ["exam.wait", "exam.rest", "exam.quiet"] {
                 assert!(falatide_core::content::interface(key, lang).is_some_and(|t| t.len() > 20));
             }
+        }
+    }
+
+    #[test]
+    fn who_is_free_is_sent_to_the_plan() {
+        for direction in Direction::all() {
+            let mut book = Book::open(&Args { auto: true, ..default() });
+            (book.save.settings.from, book.save.settings.to) = (direction.from(), direction.to());
+            let text = |key| falatide_core::content::interface(key, direction.from()).unwrap();
+            let line = free_now(&book);
+            assert!(line.starts_with(text("way.free")));
+            assert_eq!(line.ends_with(text("way.then")), !direction.is_contrast(), "{line}");
         }
     }
 
