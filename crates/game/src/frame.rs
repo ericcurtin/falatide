@@ -271,6 +271,9 @@ impl Default for Running {
     }
 }
 
+/// Seconds that a round stands still at most once somebody has answered.
+const SHORT: f32 = 1.5;
+
 impl Running {
     pub fn task(&self) -> Option<&Task> {
         self.question.as_ref().map(|q| &q.task)
@@ -291,10 +294,12 @@ impl Running {
             Step::Coming => self.comes - 0.5,
             _ => return false,
         };
-        if come || self.t < begins || self.late > STUCK {
+        // After the first answer nobody waits long: who is late comes while the round goes on.
+        let most = if self.at == 0 { STUCK } else { SHORT };
+        if come || self.t < begins || self.late > most {
             return false;
         }
-        self.late += seconds.min(0.1);
+        self.late += if self.at == 0 { seconds.min(0.1) } else { seconds };
         self.t = begins;
         true
     }
@@ -384,7 +389,7 @@ fn start(
     mut resting: ResMut<Resting>,
 ) {
     resting.0 = args.page.as_deref() == Some("rest");
-    if args.page.as_deref() == Some("end") {
+    if matches!(args.page.as_deref(), Some("end" | "result")) {
         next.set(Scene::Festival);
         return;
     }
@@ -1610,6 +1615,24 @@ mod tests {
 
     fn book() -> Book {
         Book::open(&Args { auto: true, ..default() })
+    }
+
+    #[test]
+    fn nothing_holds_a_round_up_for_long_after_an_answer() {
+        // A slow phone, and somebody who never comes.
+        for frame in [0.016, 0.1, 0.4] {
+            for (at, most) in [(1, SHORT + 0.5), (7, SHORT + 0.5), (0, f32::MAX)] {
+                let mut r = Running { at, step: Step::Coming, comes: 1.2, ..default() };
+                let (mut passed, mut stood) = (0.0, 0.0);
+                while passed < 200.0 && r.t < r.comes {
+                    r.t += frame;
+                    passed += frame;
+                    stood += if r.waits(false, frame) { frame } else { 0.0 };
+                }
+                assert!(stood <= most && r.t >= r.comes, "{at} {frame}: {stood}");
+                assert!(at > 0 || stood >= STUCK, "the first task waits for everybody: {stood}");
+            }
+        }
     }
 
     #[test]

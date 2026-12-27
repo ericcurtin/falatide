@@ -6,11 +6,12 @@ use crate::{
     args::Args,
     book::{Book, now},
     camera::Gaze,
+    cards,
     download::{self, On},
     finale,
     frame::{Goal, Only, Running, Scene, big_button, life, tr},
     paint::{Colour, Paints},
-    person::{Mood, Person},
+    person::{Mood, Person, tall},
     pictures::Signs,
     pieces,
     stage::Here,
@@ -150,7 +151,7 @@ fn festival(
     // A unit is won once. On the command line its end can be looked at without playing.
     let won = at.filter(|(id, _)| !was_won && is_won(&book, id)).map(|a| a.0);
     let won = won.or_else(|| (args.page.as_deref() == Some("end")).then(|| args.unit.as_deref().unwrap_or("u01")));
-    let shown = args.life.is_some_and(|l| l >= 1.0);
+    let shown = args.life.is_some_and(|l| l >= 1.0) && args.page.as_deref() != Some("result");
     let party = match () {
         // Nobody celebrates a test that has to be played again.
         () if end.as_ref().is_some_and(|e| !e.passed) => Party::None,
@@ -173,14 +174,17 @@ fn festival(
     if !was_done && party != Party::None {
         // Who passes a test wins the whole unit.
         let plan = pieces::Plan::of(&book.save, here.place);
-        let new = at.map_or([0; 2], |(id, stage)| {
+        let new: Vec<usize> = at.map_or(vec![], |(id, stage)| {
             let first = if won.is_some() { 0 } else { stage };
-            let all = (first..=stage).map(|s| plan.numbers(id, s));
-            let last = plan.numbers(id, stage)[1];
-            [all.map(|n| n[0]).filter(|n| *n <= last).min().unwrap_or(last), last]
+            (first..=stage).flat_map(|s| plan.numbers(id, s)).collect()
         });
-        colour.shine(running.before, new);
-        piece = pieces::of(here.place).get(new[1].wrapping_sub(1)).map(|p| (new[1], p));
+        colour.shine(running.before, pieces::bits(&new));
+        piece = new.last().and_then(|n| pieces::of(here.place).get(n - 1).map(|p| (*n, p)));
+    }
+    // On the command line: `--page result --life 0.5` is the result of the twelfth piece.
+    if args.page.as_deref() == Some("result") {
+        let n = (args.life.unwrap_or(0.0) * pieces::MOST as f32).round().max(1.0) as usize;
+        piece = pieces::of(here.place).get(n - 1).map(|p| (n, p));
     }
     // First the new piece shines, and nothing lies over it.
     let later = match piece {
@@ -188,9 +192,16 @@ fn festival(
         None if party == Party::Stage => 1.1,
         None => 0.0,
     };
-    if let Some((_, p)) = piece {
-        gaze.want = p.seen(here.shot("end"), pieces::AFTER, 1.0);
-        commands.insert_resource(Turns(later + 0.7));
+    if let Some((n, p)) = piece {
+        let turns = [0, 1].map(|wide| cards::turn(here.place, n, wide));
+        let heads: Vec<Vec3> =
+            people.iter().map(|p| here.stand(p.second, p.who).translation + Vec3::Y * tall(p.who)).collect();
+        let spots = if won.is_some() { pieces::AT_THE_END } else { pieces::AFTER };
+        gaze.want = p.beside(here.shot("end"), spots, turns, &heads);
+        // The whole place is seen at its very end only, and else the piece stays where it can be seen.
+        if party == Party::Place {
+            commands.insert_resource(Turns(later + 0.7));
+        }
     }
     let size = windows.single().map_or(Vec2::new(390.0, 845.0), |w| w.size() / ui.0);
     let (wide, high) = (size.x > size.y * 1.2, size.y > 560.0);

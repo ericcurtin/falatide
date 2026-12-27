@@ -13,7 +13,7 @@ use falatide_core::{
     Lang,
     content::{self, a1},
     path::stops,
-    progress::{Journey, Save},
+    progress::{Given, Journey, Save},
 };
 
 /// The most pieces of a place. The shaders have room for them and for what has no number.
@@ -35,29 +35,63 @@ pub struct Piece {
     pub looks: [Option<Shot>; 2],
 }
 
+/// The shapes of a phone and of a window. Others see a little more at the sides.
+const SHAPES: [f32; 2] = [0.46, 1.6];
+
 impl Piece {
-    /// The piece alone, at a spot of the picture from -1 to 1, seen as in `from` or as in its own look.
-    /// Its own look may be taken from `back` times as far away.
-    pub fn seen(&self, from: [Shot; 2], spots: [Vec2; 2], back: f32) -> [Shot; 2] {
-        // The shapes of a phone and of a window. Others see a little more at the sides.
-        const SHAPES: [f32; 2] = [0.46, 1.6];
-        const NEAR: f32 = 0.9;
+    /// The piece beside the cards, at a spot of the free part from -1 to 1. The eye comes nearer on the line on which it sees the piece in
+    /// `from` or in its own look, or a little beside it, and turns away until the piece is at its spot. A head that would
+    /// be cut off by the edge above comes into the picture.
+    pub fn beside(&self, from: [Shot; 2], spots: [Vec2; 2], turns: [[f32; 3]; 2], heads: &[Vec3]) -> [Shot; 2] {
+        /// The nearest and the farthest without a look, and how much farther than its own look.
+        const NEAR: f32 = 5.0;
+        const FAR: [f32; 2] = [7.5, 6.5];
+        const BACK: [f32; 2] = [1.2, 1.1];
+        /// Metres from the eye to a face.
+        const CLOSE: f32 = 2.3;
         std::array::from_fn(|i| {
             let own = self.looks[i];
-            if own.is_none() && self.sky && self.centre == Vec3::ZERO {
+            if own.is_none() && self.is_only_sky() {
                 return from[i];
             }
-            // What lies low is seen from above, or whatever stands before it hides it.
-            let steep = from[i].pitch.max(0.34 - 0.12 * self.centre.y);
-            let shot = own.unwrap_or(Shot { pitch: steep, ..from[i] });
-            let deep = if own.is_some() { shot.away * back } else { (self.radius * 3.6).clamp(5.5, from[i].away) };
-            let mut shot = shot.put(own.map_or(self.centre, |l| l.at), spots[i], deep, SHAPES[i]);
-            // The world ends behind the player.
-            if own.is_none() {
-                shot.at.z = shot.at.z.min(NEAR);
-            }
-            shot
+            let at = own.map_or(self.centre, |l| l.at);
+            let line = at - own.unwrap_or(from[i]).eye();
+            let [aside_by, down_by, back] = turns[i];
+            let deep =
+                back * own.map_or((self.radius * 4.0).clamp(NEAR, FAR[i]).min(line.length()), |l| l.away * BACK[i]);
+            let up = (crate::camera::angle(SHAPES[i]) / 2.0).tan();
+            let put = |spot: Vec2, deep: f32, more: f32| {
+                // How far the spot is from the middle, as angles.
+                let (aside, above) = ((spot.x * up * SHAPES[i]).atan(), (spot.y * up).atan());
+                let yaw = f32::atan2(-line.x, -line.z) + aside + aside_by + more;
+                let pitch = (-line.y / line.length()).asin() + above + down_by;
+                Shot { yaw, pitch, ..from[i] }.put(at, spot, deep, SHAPES[i])
+            };
+            let cut = |shot: &Shot| {
+                heads.iter().filter(|_| i == 0).any(|head| {
+                    let [top, chin] =
+                        [0.0, 0.75].map(|down| shot.sees(*head - Vec3::Y * down, SHAPES[i]).unwrap_or(Vec2::MAX));
+                    top.x.abs() < 1.0 && top.y > 0.97 && chin.y < 1.0
+                })
+            };
+            // Somebody right before the eye takes all of the picture.
+            let covers = |shot: &Shot| {
+                heads.iter().any(|head| {
+                    let face = *head - Vec3::Y * 0.35;
+                    let near = face.distance(shot.eye()) < CLOSE;
+                    near && shot.sees(face, SHAPES[i]).is_some_and(|s| s.abs().max_element() < 1.2)
+                })
+            };
+            let tries = [(0.0, 1.0), (0.10, 1.0), (0.20, 1.0), (0.20, 1.12), (0.28, 1.12), (0.28, 1.25), (0.28, 1.4)];
+            let around = [0.0, 0.3, -0.3, 0.5, -0.5, 0.7, -0.7];
+            let more = around.into_iter().find(|more| !covers(&put(spots[i], deep, *more))).unwrap_or(0.0);
+            let all = tries.map(|(low, far)| put(spots[i] - Vec2::Y * low, deep * far, more));
+            all.into_iter().find(|s| !cut(s) && !covers(s)).unwrap_or(all[0])
         })
+    }
+
+    fn is_only_sky(&self) -> bool {
+        self.sky && self.centre == Vec3::ZERO
     }
 }
 
@@ -74,13 +108,10 @@ pub fn of(place: &str) -> &'static [Piece] {
 pub struct Plan {
     /// The stages in the order of play, and how much each has painted.
     stages: Vec<(&'static str, usize, f32)>,
-    /// Those that were done before the pieces, and those that win what is left.
-    done: Vec<usize>,
-    open: Vec<usize>,
-    /// How much of each piece was given, and the pieces that are left to win.
-    given: Vec<f32>,
-    left: Vec<usize>,
-    under_the_sky: bool,
+    /// The stages that win something, and the pieces of each. The last of them is told.
+    wins: Vec<(usize, Vec<usize>)>,
+    /// What an old save brought along.
+    given: Option<Given>,
     sky: Option<usize>,
 }
 
@@ -92,78 +123,94 @@ impl Plan {
         let stages: Vec<_> = all
             .flat_map(|s| s.pieces(journey).into_iter().enumerate().map(move |(n, share)| (s.id, n, share)))
             .collect();
-        let own = journey.given.as_ref().and_then(|g| g.get(place)).filter(|g| g.pieces.len() == MOST);
-        let bits = own.map_or(0, |g| g.done);
-        let (done, open) = (0..stages.len()).partition(|n| bits >> n & 1 == 1);
-        let given = own.map_or(vec![0.0; MOST], |g| g.pieces.clone());
-        let left = (0..MOST).filter(|n| given[*n] < 1.0).collect();
-        Plan {
-            stages,
-            done,
-            open,
-            given,
-            left,
-            under_the_sky: own.is_some_and(|g| g.under_the_sky),
-            sky: of(place).iter().position(|p| p.sky),
-        }
+        let given = journey.given.as_ref().and_then(|g| g.get(place)).filter(|g| g.inside.len() == MOST).cloned();
+        let wins = match &given {
+            Some(g) => {
+                let open = (0..stages.len()).filter(|n| g.done >> n & 1 == 0);
+                open.zip(&g.wins).map(|(n, all)| (n, all.iter().map(|p| usize::from(*p)).collect())).collect()
+            }
+            // Between the two kinds of Portuguese a place has a third of the stages, and each wins three.
+            None => {
+                let each = MOST / stages.len().max(1);
+                (0..stages.len()).map(|n| (n, (n * each + 1..=(n + 1) * each).collect())).collect()
+            }
+        };
+        Plan { stages, wins, given, sky: of(place).iter().position(|p| p.sky).map(|n| n + 1) }
     }
 
-    /// The numbers of the pieces that a stage wins, the first and the last, from 1 as in the files. Between them is
-    /// nothing but what was given. Between the two kinds of Portuguese a place has a third of the stages, and each wins
-    /// three. Where much was given two stages may share a piece.
-    pub fn numbers(&self, unit: &str, stage: usize) -> [usize; 2] {
+    fn whole(&self) -> &[u8] {
+        self.given.as_ref().map_or(&[], |g| &g.whole)
+    }
+
+    /// The numbers of the pieces that a stage wins, from 1 as in the files. The last one is told.
+    pub fn numbers(&self, unit: &str, stage: usize) -> Vec<usize> {
         let at = self.stages.iter().position(|s| (s.0, s.1) == (unit, stage)).unwrap_or(0);
-        if let Some(n) = self.done.iter().position(|d| *d == at) {
-            // Its own piece, if that was given, or else another that was.
-            let own = at * MOST / self.stages.len();
-            let all: Vec<usize> = (0..MOST).filter(|n| self.given[*n] >= 1.0).collect();
-            let other = || all.get(n * all.len() / self.done.len()).copied().unwrap_or(own);
-            return [if self.given[own] >= 1.0 { own } else { other() } + 1; 2];
-        }
-        let n = self.open.iter().position(|o| *o == at).unwrap_or(0);
-        let mine = (0..self.left.len()).filter(|k| self.winners(*k).contains(&n));
-        let mine: Vec<usize> = mine.map(|k| self.left[k] + 1).collect();
-        [mine.first(), mine.last()].map(|p| p.copied().unwrap_or(MOST))
+        self.numbers_at(at)
     }
 
-    /// The stages that win a piece, both counted among what is left.
-    fn winners(&self, k: usize) -> std::ops::Range<usize> {
-        let (stages, pieces) = (self.open.len(), self.left.len());
-        if pieces >= stages {
-            let n = k * stages / pieces;
-            n..n + 1
-        } else {
-            (k * stages).div_ceil(pieces)..((k + 1) * stages).div_ceil(pieces)
+    fn numbers_at(&self, at: usize) -> Vec<usize> {
+        if let Some((_, all)) = self.wins.iter().find(|w| w.0 == at) {
+            return all.clone();
         }
+        // It was done before the pieces and has won its own, if that was in the circle, or else another that was.
+        let own = at * MOST / self.stages.len() + 1;
+        let whole = self.whole();
+        let other = || whole.get(at * whole.len() / self.stages.len()).map_or(own, |n| usize::from(*n));
+        vec![if whole.contains(&(own as u8)) { own } else { other() }]
     }
 
-    /// How much of each piece has its colour.
+    /// How much of each piece has its colour. What the circle shows of a piece counts as soon as it is begun, so that
+    /// its first step is seen.
     pub fn shares(&self) -> Vec<f32> {
-        let mut all = self.given.clone();
-        for (k, n) in self.left.iter().enumerate().filter(|_| !self.open.is_empty()) {
-            let own = self.winners(k);
-            let won = own.clone().map(|o| self.stages[self.open[o]].2).sum::<f32>() / own.len() as f32;
-            all[*n] = if won >= 1.0 { 1.0 } else { all[*n] + (1.0 - all[*n]) * won };
-        }
-        all
+        (1..=MOST).map(|n| self.share(n)).collect()
     }
 
-    /// The same for what stands in the place. Things under the sky may be whole before the sky is.
+    fn share(&self, n: usize) -> f32 {
+        if self.whole().contains(&(n as u8)) {
+            return 1.0;
+        }
+        let own = self.wins.iter().filter(|w| w.1.contains(&n)).map(|w| self.stages[w.0].2);
+        let (sum, count) = own.fold((0.0, 0), |(sum, count), share| (sum + share, count + 1));
+        let won = sum / count.max(1) as f32;
+        let given = self.given.as_ref();
+        match won {
+            _ if won >= 1.0 => 1.0,
+            _ if self.sky == Some(n) => given.map_or(won, |g| g.sky + (1.0 - g.sky) * won),
+            _ if won <= 0.0 => 0.0,
+            _ => given.map_or(won, |g| g.inside[n - 1] + (1.0 - g.inside[n - 1]) * won),
+        }
+    }
+
+    /// The same for what stands in the place. The sky was a little blue before what belongs to it was won.
     pub fn of_things(&self) -> Vec<f32> {
         let mut all = self.shares();
-        if self.under_the_sky {
-            self.sky.into_iter().for_each(|n| all[n] = 1.0);
+        if let (Some(n), Some(g)) = (self.sky, &self.given)
+            && all[n - 1] <= g.sky
+        {
+            all[n - 1] = 0.0;
         }
         all
+    }
+
+    /// The circle of an old save: its middle and how far it had come. Otherwise it is nowhere.
+    pub fn circle(&self) -> Vec4 {
+        self.given.as_ref().map_or(NOWHERE, |g| Vec4::from_array(g.circle))
     }
 
     /// The piece that was won last.
     pub fn newest(&self) -> Option<usize> {
-        let shares = self.shares();
-        let won = |n: &&usize| self.stages[**n].2 >= 1.0;
-        let last = self.open.iter().rev().filter(won).chain(self.done.iter().rev());
-        last.map(|n| self.numbers(self.stages[*n].0, self.stages[*n].1)[1]).find(|p| shares[p - 1] >= 1.0)
+        let won = |n: &usize| self.stages[*n].2 >= 1.0;
+        let mut last = (0..self.stages.len()).rev().filter(won).filter_map(|n| self.numbers_at(n).pop());
+        last.find(|n| self.share(*n) >= 1.0)
     }
+}
+
+/// A circle without anything in it.
+pub const NOWHERE: Vec4 = Vec4::new(0.0, 0.0, 0.0, -9.0);
+
+/// Pieces as one number for the shaders: a bit for each, from the second on. A float holds 24 of them exactly.
+pub fn bits(pieces: &[usize]) -> f32 {
+    pieces.iter().fold(0u32, |all, n| all | 1 << n) as f32
 }
 
 /// What is said of a piece: its line once it is won, and until then its name and how far it is.
@@ -177,17 +224,18 @@ pub fn told(place: &str, number: usize, share: f32, lang: Lang) -> Option<String
     Some(format!("{name} \u{b7} {:.0} %", share * 100.0))
 }
 
-/// Where a new piece is seen after its stage, above the card or beside it, and on the way page between the cards and
-/// the button or beside them.
-pub const AFTER: [Vec2; 2] = [Vec2::new(0.0, 0.1), Vec2::new(-0.2, 0.0)];
+/// Where a new piece is seen with the result, above the card or beside it, at the end of a unit between its two cards,
+/// and on the way page between the cards and the button or beside them.
+pub const AFTER: [Vec2; 2] = [Vec2::new(0.0, 0.44), Vec2::new(-0.30, 0.0)];
+pub const AT_THE_END: [Vec2; 2] = [Vec2::new(0.0, 0.22), Vec2::new(-0.30, 0.0)];
 pub const ON_THE_WAY: [Vec2; 2] = [Vec2::new(0.0, -0.42), Vec2::new(0.35, 0.0)];
 
 /// What the round paints, by its numbers. The eye goes to the last of them.
-pub fn at_stake(running: &Running, save: &Save) -> Option<([usize; 2], &'static Piece)> {
+pub fn at_stake(running: &Running, save: &Save) -> Option<(Vec<usize>, &'static Piece)> {
     let play = running.play.as_ref()?;
     let (unit, stage) = play.round().at?;
     let numbers = Plan::of(save, PLACES[chapter(unit)]).numbers(unit, stage);
-    of(PLACES[chapter(unit)]).get(numbers[1] - 1).map(|p| (numbers, p))
+    of(PLACES[chapter(unit)]).get(numbers.last()? - 1).map(|p| (numbers, p))
 }
 
 /// In a round the eye leans so that the piece is in the picture, and what will come back shimmers.
@@ -204,8 +252,8 @@ fn lean(
         running.play.as_ref().and_then(|p| p.round().at).is_some_and(|a| PLACES[chapter(a.0)] == here.place)
     });
     let still = matches!(running.step, Step::Look | Step::Goal);
-    gaze.lean = stake.filter(|_| !still).map_or([Lean::NONE; 2], |s| s.1.leans);
-    colour.bypass_change_detection().expect(stake.map(|s| s.0));
+    gaze.lean = stake.as_ref().filter(|_| !still).map_or([Lean::NONE; 2], |s| s.1.leans);
+    colour.bypass_change_detection().expect(stake.map_or(0.0, |s| bits(&s.0)));
 }
 
 /// Belongs to a piece and moves once it is won. Until then it has the colour that it would have at home, wherever a
@@ -266,6 +314,7 @@ fn paint(
         } else {
             let mut own = paints.get(&all.things).cloned().unwrap_or_else(Paint::grey);
             own.waves[part.piece] = along(own.waves[part.piece], &part.home, now);
+            own.circle = along(own.circle, &part.home, now);
             match &part.own {
                 Some(h) => {
                     if let Some(mut p) = paints.get_mut(h) {
@@ -298,6 +347,8 @@ impl Plugin for PiecesPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::person::tall;
+    use falatide_core::content::Who;
 
     #[test]
     fn a_numbered_place_has_a_piece_for_each_stage() {
@@ -310,19 +361,25 @@ mod tests {
         }
         assert_eq!(of("harbour").len(), MOST);
         let new = Plan::of(&Save::default(), "harbour");
-        assert_eq!([new.numbers("u01", 0), new.numbers("u02", 0), new.numbers("u03", 7)], [[1; 2], [9; 2], [24; 2]]);
+        assert_eq!([new.numbers("u01", 0), new.numbers("u02", 0), new.numbers("u03", 7)], [vec![1], vec![9], vec![24]]);
     }
 
     /// After a stage and on the way page the piece is in the free part of the picture, and the eye stays in the world.
     #[test]
     fn a_new_piece_is_in_the_picture() {
         let here = Here::at("harbour");
-        for (from, spots, back) in [("end", AFTER, 1.0), ("title", ON_THE_WAY, 1.4)] {
+        for (from, spots) in [("end", AFTER), ("end", AT_THE_END), ("title", ON_THE_WAY)] {
             for (n, p) in of("harbour").iter().enumerate().filter(|p| !p.1.sky) {
                 for (i, shape) in [0.46, 1.6].into_iter().enumerate() {
-                    let shot = p.seen(here.shot(from), spots, back)[i];
+                    let all = here.shot(from);
+                    let turns = [0, 1].map(|w| crate::cards::turn("harbour", n + 1, w));
+                    let heads = [here.stand(false, Who::Lia).translation + Vec3::Y * tall(Who::Lia)];
+                    let shot = p.beside(all, spots, turns, &heads)[i];
                     let at = shot.sees(p.looks[i].map_or(p.centre, |l| l.at), shape).unwrap_or(Vec2::MAX);
                     assert!(at.abs().max_element() < 0.85, "{from} {} {i}: {at}", n + 1);
+                    // It is where nothing lies over it: above the card, or left of it.
+                    let free = spots != AFTER || if i == 0 { at.y > 0.1 } else { at.x < 0.05 };
+                    assert!(free, "{from} {} {i}: {at}", n + 1);
                     let eye = shot.eye();
                     assert!(eye.y > 0.4 && eye.z < 11.5, "{from} {} {i}: {eye}", n + 1);
                 }

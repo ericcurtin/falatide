@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Until 0.1.58 the colour of a place was one circle that grew with every stage. Whoever played then keeps what they
-//! saw: each piece that the circle had reached is given to them, once, and the stages that are left win the others.
+//! Until 0.1.57 the colour of a place was one circle that grew with every stage. Whoever played then keeps that circle:
+//! nothing in it is ever grey again. Pieces that lie in it are won already, and the stages that are left win the others,
+//! first those that change most in the picture.
 
 use crate::{
+    circle::{HEARTS, PIECES, SKIES, Seen},
     frame::{painted_by, together},
     paint::ALL,
     pieces::{self, MOST},
@@ -13,86 +15,114 @@ use falatide_core::{
     progress::{Given, Save},
 };
 
-/// No metres: the sky had a share of its colour everywhere.
-const SKY: f32 = f32::INFINITY;
+/// So much of a piece is in the circle when it counts as won, or less if its own stage was done.
+const WHOLE: f32 = 0.75;
+const WHOLE_IF_DONE: f32 = 0.5;
+/// A stage changes at least so much of the picture, in percent.
+const LEAST: f32 = 1.2;
 
-/// How near to each piece the circle had to come, in metres from its middle, until a tenth of the piece had its colour
-/// or any spot of it that is seen in a round or on the title page. Measured once on the models, and never to be changed.
-#[allow(clippy::approx_constant)]
-const SEEN: [[f32; MOST]; PLACES.len()] = [
-    [
-        1.19, 0.6, 2.59, 0.72, 0.63, 2.45, 2.61, 3.44, 3.0, 2.82, 1.11, 0.89, 2.5, 5.81, 6.4, 1.59, 1.14, 6.91, 5.96,
-        2.81, 4.11, 4.62, 12.05, SKY,
-    ],
-    [
-        0.89, 2.36, 0.67, 0.41, 0.74, 0.85, 0.68, 3.22, 2.99, 2.65, 3.08, 2.43, 1.51, 3.39, 3.3, SKY, 4.57, 1.9, 3.54,
-        4.14, 3.1, 2.58, 5.08, 1.35,
-    ],
-    [
-        0.49, 2.0, 2.62, 1.23, 0.59, 1.0, 2.01, 0.59, 1.77, 6.67, 5.07, 0.78, 6.36, 1.61, 7.3, 5.65, 2.75, 7.39, 6.43,
-        2.91, 6.79, 2.12, 3.19, 2.11,
-    ],
-    [
-        1.34, 1.23, 0.33, 1.89, 1.71, 3.42, 0.99, 4.43, 2.07, 1.07, 2.42, 2.3, 2.86, 3.29, 4.28, SKY, 1.78, 2.96, 2.28,
-        1.35, 3.59, 1.12, 0.73, 1.74,
-    ],
-    [
-        0.22, 1.25, 0.6, 2.52, 1.88, 6.61, 7.47, 1.81, 6.9, 7.48, 1.33, 1.22, 1.21, 10.04, 2.6, 2.66, 3.87, 2.21, 3.86,
-        3.06, 7.41, 2.28, 2.7, 7.46,
-    ],
-    [
-        0.29, 2.87, 2.47, 2.23, 5.03, 1.13, 3.3, 0.61, 2.77, 2.24, 2.93, 1.96, 3.41, 2.84, 2.63, 2.43, 4.63, 6.1, 8.35,
-        6.7, 2.76, 8.61, 3.91, 7.71,
-    ],
-    [
-        0.41, 3.01, 1.9, 0.51, 0.83, 1.58, 1.89, 3.65, 3.07, 1.49, 1.53, 2.64, 3.87, 3.44, 5.63, 4.71, 4.3, 4.35, 3.98,
-        3.36, 3.91, 1.51, SKY, 1.45,
-    ],
-    [
-        0.29, 0.7, 2.07, 0.6, 5.95, 3.56, 8.82, 2.64, 1.72, 1.61, 2.78, 3.53, 11.57, 6.62, 1.4, 4.17, 2.45, 4.53, 1.93,
-        2.24, 33.33, 3.28, 1.51, 7.58,
-    ],
-];
+/// So many stages have a piece of their own, wherever that is possible.
+const NEXT: usize = 6;
 
-/// Metres that the circle came for a share. Its edge wavers a little.
-fn metres(share: f32) -> f32 {
-    share * (ALL * 0.62 + 1.0) - 1.0 + 0.1
-}
+/// Metres from the edge of the circle in which the colours are pale.
+const PALE: f32 = 0.22;
+/// No part of a later piece is smaller than that, in percent of the title page, while an earlier one can be shared.
+const SMALL: f32 = 1.5;
 
 /// Looks once at each direction of a save from before the pieces.
 pub fn settle(save: &mut Save) {
     for direction in Direction::all() {
         let Some(journey) = save.journeys.get(&direction.key()).filter(|j| j.given.is_none()) else { continue };
-        let all = PLACES.iter().zip(SEEN).filter_map(|(place, seen)| {
-            let stages = painted_by(journey, direction, place);
+        let all = (0..PLACES.len()).filter_map(|p| {
+            let stages = painted_by(journey, direction, PLACES[p]);
             let share = together(&stages);
-            let done = (0..stages.len()).filter(|n| stages[*n] >= 1.0).map(|n| 1 << n).sum();
-            let sky = pieces::of(place).iter().position(|p| p.sky);
-            (share > 0.0 && share < 1.0).then(|| {
-                let under_the_sky = sky.is_some_and(|n| seen[n] < metres(share));
-                (place.to_string(), Given { pieces: reached(sky, &seen, share), under_the_sky, done })
-            })
+            (share > 0.0 && share < 1.0).then(|| (PLACES[p].to_string(), given(p, &stages, share)))
         });
         let all = all.collect();
         save.journeys.entry(direction.key()).and_modify(|j| j.given = Some(all));
     }
 }
 
-/// What the circle showed of each piece at a share of the place. The sky was only whole at the very end, so there is
-/// always something left to win.
-fn reached(sky: Option<usize>, seen: &[f32; MOST], share: f32) -> Vec<f32> {
-    let of_the_sky = ((metres(share) + 0.9) / (ALL * 0.62)).clamp(0.0, 0.95);
-    let one = |(n, near): (usize, &f32)| match sky == Some(n) {
-        true => of_the_sky,
-        false => f32::from(u8::from(*near < metres(share))),
+fn given(p: usize, stages: &[f32], share: f32) -> Given {
+    // As far as the version before let it come.
+    let metres = share * (ALL * 0.62 + 1.0) - 1.0;
+    let sky = pieces::of(PLACES[p]).iter().position(|p| p.sky);
+    let is_done = |n: &usize| stages[*n] >= 1.0;
+    let mut all = Given {
+        circle: [HEARTS[p][0], HEARTS[p][1], HEARTS[p][2], metres],
+        // It was only whole at the very end, so there is always something left to win.
+        sky: ((metres + 1.0) / (ALL * 0.62)).clamp(0.0, 0.95),
+        done: (0..stages.len()).filter(is_done).map(|n| 1 << n).sum(),
+        inside: PIECES[p].iter().map(|s| s.inside(metres)).collect(),
+        ..Given::default()
     };
-    seen.iter().enumerate().map(one).collect()
+    let least = |n: usize| if is_done(&(n * stages.len() / MOST)) { WHOLE_IF_DONE } else { WHOLE };
+    let (whole, left): (Vec<usize>, Vec<usize>) =
+        (0..MOST).filter(|n| sky != Some(*n)).partition(|n| all.inside[*n] >= least(*n));
+    all.whole = whole.into_iter().map(|n| n as u8 + 1).collect();
+    let count = stages.len() - (0..stages.len()).filter(is_done).count();
+    // At the edge of the circle the colours are pale, and there is still much to win.
+    let bright: Vec<f32> = PIECES[p].iter().map(|s| s.inside(metres - PALE)).collect();
+    all.wins = shared_out(&PIECES[p], &bright, left, sky.map(|n| (n, SKIES[p] * (1.0 - all.sky))), count);
+    all
+}
+
+/// Which of the pieces that are left each of so many stages wins. The sky comes at the end of the place.
+fn shared_out(
+    seen: &[Seen; MOST],
+    inside: &[f32],
+    mut left: Vec<usize>,
+    sky: Option<(usize, f32)>,
+    stages: usize,
+) -> Vec<Vec<u8>> {
+    // Most people hold their phone upright.
+    let changes = |n: usize| (seen[n].title[0] + seen[n].title[1] / 10.0) * (1.0 - inside[n]);
+    left.sort_by(|a, b| changes(*b).total_cmp(&changes(*a)));
+    left.extend(sky.map(|s| s.0));
+    // What each group changes in the picture that shows most of it, and how many stages it takes.
+    let most = |n: usize| match sky {
+        Some((s, change)) if s == n => change,
+        _ => seen[n].most * (1.0 - inside[n]),
+    };
+    let mut groups: Vec<(Vec<usize>, f32, usize)> = left.iter().map(|n| (vec![*n], most(*n), 1)).collect();
+    let small = |g: &[(Vec<usize>, f32, usize)]| (0..g.len()).min_by(|a, b| g[*a].1.total_cmp(&g[*b].1)).unwrap_or(0);
+    while groups.len() > stages.max(1) || groups.len() > 1 && groups[small(&groups)].1 < LEAST {
+        // The smallest one goes along with the next smallest, and the larger one of them is told.
+        let at = small(&groups);
+        let (mut with, change, _) = groups.remove(at);
+        let to = small(&groups);
+        with.extend(&groups[to].0);
+        groups[to] = (with, groups[to].1 + change, 1);
+    }
+    // Whatever is shared is large on the title page, so that each part of it is seen. The next stages have a piece each,
+    // unless the others would be cut too small.
+    let shown = |g: &(Vec<usize>, f32, usize)| {
+        let one = |n: &usize| if sky.is_some_and(|s| s.0 == *n) { most(*n) } else { changes(*n) };
+        g.0.iter().map(one).sum::<f32>() / g.2 as f32
+    };
+    for _ in groups.len()..stages {
+        let largest =
+            |from: usize| (from..groups.len()).max_by(|a, b| shown(&groups[*a]).total_cmp(&shown(&groups[*b])));
+        let at =
+            largest(NEXT).filter(|n| shown(&groups[*n]) / (groups[*n].2 + 1) as f32 * groups[*n].2 as f32 >= SMALL);
+        if let Some(n) = at.or_else(|| largest(0)) {
+            groups[n].2 += 1;
+        }
+    }
+    let wins = |(all, _, times): (Vec<usize>, f32, usize)| {
+        std::iter::repeat_n(all.iter().map(|n| *n as u8 + 1).collect::<Vec<u8>>(), times)
+    };
+    groups.into_iter().flat_map(wins).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{frame::life, pieces::Plan, stage::chapter};
+    use crate::{
+        frame::life,
+        pieces::{Plan, bits},
+        stage::chapter,
+    };
     use falatide_core::{
         content::a1,
         path::{STAGES, stops},
@@ -113,7 +143,8 @@ mod tests {
     }
 
     #[test]
-    fn nobody_loses_what_the_circle_showed_and_every_stage_left_paints() {
+    fn the_old_circle_stays_and_every_stage_left_changes_the_picture() {
+        let mut small = vec![];
         for direction in Direction::all() {
             for (p, place) in PLACES.iter().enumerate() {
                 for done in [0, 1, 3, 5, 8, 12, 16, 20, 23] {
@@ -124,40 +155,103 @@ mod tests {
                     let share = together(&painted_by(save.journey().unwrap(), direction, place));
                     settle(&mut save);
                     let what = format!("{direction:?} {place} {done}");
+                    let circle = Plan::of(&save, place).circle();
                     let before = Plan::of(&save, place).shares();
-                    let things = Plan::of(&save, place).of_things();
-                    for (n, near) in SEEN[p].iter().enumerate().filter(|_| done > 0) {
-                        assert!(*near >= metres(share) || things[n] == 1.0, "{what}: piece {} was in colour", n + 1);
+                    if done == 0 {
+                        assert!(circle.w < -1.0 && before.iter().all(|s| *s == 0.0), "{what}: nothing for who is new");
+                    } else {
+                        // The shader keeps all of it, so it is the same circle as before.
+                        assert_eq!(circle.to_array()[..3], HEARTS[p], "{what}");
+                        assert!((circle.w - (share * (ALL * 0.62 + 1.0) - 1.0)).abs() < 1e-5, "{what}");
                     }
-                    let sky = pieces::of(place).iter().position(|p| p.sky).unwrap();
-                    assert!(
-                        done == 0 || before[sky] >= (share * 1.06).min(0.95) - 1e-3,
-                        "{what}: the sky was brighter"
-                    );
-                    assert!(done > 0 || before.iter().all(|s| *s == 0.0), "{what}: nothing is given to who is new");
                     // Whoever stops and comes back finds the same.
                     let kept: Save = serde_json::from_slice(&serde_json::to_vec(&save).unwrap()).unwrap();
                     assert_eq!(Plan::of(&kept, place).shares(), before, "{what}");
+                    let given = save.journey().unwrap().given.as_ref().unwrap().get(*place).cloned();
                     let mut last = before;
+                    let (mut sum, mut changes) = (0.0, vec![]);
                     for (unit, stage) in &mine[done..] {
                         let numbers = Plan::of(&save, place).numbers(unit, *stage);
                         save.journey_mut().finish(unit, *stage);
                         settle(&mut save);
                         let now = Plan::of(&save, place).shares();
                         assert!(now.iter().zip(&last).all(|(a, b)| a >= b), "{what}: {unit} {stage} takes something");
-                        let grown: Vec<usize> =
-                            (0..MOST).filter(|n| now[*n] > last[*n] + 0.02).map(|n| n + 1).collect();
-                        assert!(!grown.is_empty(), "{what}: {unit} {stage} paints nothing");
-                        assert_eq!([grown[0], grown[grown.len() - 1]], numbers, "{what}: {unit} {stage}");
+                        for n in 1..=MOST {
+                            assert_eq!(now[n - 1] > last[n - 1], numbers.contains(&n), "{what}: {unit} {stage}, {n}");
+                        }
+                        if let Some(g) = &given {
+                            // In percent of the picture that shows most of it.
+                            let sky = pieces::of(place).iter().position(|p| p.sky);
+                            let grey = |n: usize| if sky == Some(n) { SKIES[p] } else { PIECES[p][n].most };
+                            let inside = |n: usize| PIECES[p][n].inside(g.circle[3] - PALE);
+                            // A share counts from what one sees of the piece already.
+                            let won = |n: usize, s: f32| {
+                                if g.inside[n] < 1.0 { ((s - g.inside[n]) / (1.0 - g.inside[n])).max(0.0) } else { 1.0 }
+                            };
+                            let from =
+                                |n: usize, s: f32| if sky == Some(n) { s } else { won(n, s) * (1.0 - inside(n)) };
+                            let change: f32 = (0..MOST).map(|n| grey(n) * (from(n, now[n]) - from(n, last[n]))).sum();
+                            sum += change;
+                            changes.push((change, format!("{what}: {unit} {stage} {numbers:?}")));
+                        }
                         last = now;
                     }
+                    // Late in a place there may be too little left for all.
+                    let least = (sum / changes.len().max(1) as f32 * 0.5).min(1.0);
+                    small.extend(
+                        changes
+                            .into_iter()
+                            .filter(|c| c.0 < least)
+                            .map(|(c, what)| format!("{what} {c:.2} of {least:.2}")),
+                    );
                     assert!(last.iter().all(|s| *s == 1.0) && life(&save, place) == 1.0, "{what}: {last:?}");
                 }
             }
         }
+        assert!(small.is_empty(), "{} stages change too little:\n{}", small.len(), small.join("\n"));
     }
 
-    /// The file that 0.1.55 wrote after two stages. It keeps all that it showed, and 0.1.55 finds all that it wrote.
+    /// The very case of a player: three stages in the harbour.
+    #[test]
+    fn after_three_stages_of_the_harbour_nearly_every_stage_has_a_piece() {
+        let (mut save, mine) = old(Direction::DEFAULT, 0, 3);
+        settle(&mut save);
+        let plan = Plan::of(&save, "harbour");
+        let shares = plan.shares();
+        let whole: Vec<usize> = (1..=MOST).filter(|n| shares[n - 1] >= 1.0).collect();
+        assert!(whole == [1, 2, 3, 4, 5, 7, 12], "{whole:?}");
+        let mut next: Vec<usize> = mine[3..].iter().filter_map(|(u, s)| plan.numbers(u, *s).pop()).collect();
+        assert_eq!((next.len(), next.last()), (21, Some(&24)));
+        next.dedup();
+        assert!(next.len() >= 15, "{next:?}");
+        // On a phone each of the next stages changes what one sees at once.
+        for (unit, stage) in &mine[3..8] {
+            let n = plan.numbers(unit, *stage).pop().unwrap() - 1;
+            let grey = 1.0 - PIECES[0][n].inside(plan.circle().w - PALE);
+            assert!(PIECES[0][n].title[0] * grey > 1.2, "{unit} {stage}: {}", n + 1);
+        }
+    }
+
+    /// What each stage wins, for a table of what it changes: `cargo test -- --ignored --nocapture wins_of`.
+    #[test]
+    #[ignore]
+    fn wins_of_old_saves() {
+        for (p, done) in [(0, 3), (0, 5), (0, 8), (0, 11), (1, 3), (1, 8)] {
+            let (mut save, _) = old(Direction::DEFAULT, p, done);
+            settle(&mut save);
+            let given = &save.journey().unwrap().given.as_ref().unwrap()[PLACES[p]];
+            println!("WINS {}", serde_json::json!([PLACES[p], done, given.circle, given.sky, given.whole, given.wins]));
+        }
+    }
+
+    #[test]
+    fn a_float_holds_a_bit_for_each_piece() {
+        let all: Vec<usize> = (1..=MOST).collect();
+        assert_eq!(bits(&all) as u32, (1 << (MOST + 1)) - 2);
+        all.iter().for_each(|n| assert_eq!(bits(&all[..*n]) as u32 >> n & 1, 1));
+    }
+
+    /// The file that 0.1.55 wrote after two stages. It keeps its circle, and 0.1.55 finds all that it wrote.
     #[test]
     fn a_save_of_0_1_55_keeps_its_colours() {
         let bytes = include_bytes!("../../core/tests/saves/0.1.55.json");
@@ -167,13 +261,9 @@ mod tests {
         let args = crate::args::Args { save: dir.to_str().map(String::from), ..Default::default() };
         let book = crate::book::Book::open(&args);
         let _ = std::fs::remove_dir_all(&dir);
-        let shares = Plan::of(&book.save, "harbour").of_things();
         let share = together(&painted_by(book.save.journey().unwrap(), Direction::DEFAULT, "harbour"));
-        assert!(share > 0.0);
-        for (n, near) in SEEN[0].iter().enumerate() {
-            assert!(*near >= metres(share) || shares[n] == 1.0, "piece {}", n + 1);
-        }
-        assert!([1, 2, 4, 5].iter().all(|n| shares[n - 1] == 1.0), "{shares:?}");
+        let circle = Plan::of(&book.save, "harbour").circle();
+        assert!(share > 0.0 && (circle.w - (share * (ALL * 0.62 + 1.0) - 1.0)).abs() < 1e-5, "{circle}");
         let raw = |b: &[u8]| -> serde_json::Value { serde_json::from_slice(b).unwrap() };
         let was = raw(&bytes[bytes.iter().position(|b| *b == b'\n').unwrap() + 1..]);
         let now = raw(&serde_json::to_vec(&book.save).unwrap());
@@ -182,19 +272,5 @@ mod tests {
             assert_eq!(was.as_object().map(|o| o.len()), now.as_object().map(|o| o.len()), "{name}");
         }
         assert_eq!(was["journeys"]["en-pt"]["stages"], now["journeys"]["en-pt"]["stages"]);
-    }
-
-    /// The very case of a player: three stages in the harbour. The hut, the boat and the lamps had their colour.
-    #[test]
-    fn three_stages_of_the_harbour_keep_the_hut_and_the_boat() {
-        let (mut save, _) = old(Direction::DEFAULT, 0, 3);
-        settle(&mut save);
-        let shares = Plan::of(&save, "harbour").shares();
-        let whole: Vec<usize> = (1..=MOST).filter(|n| shares[n - 1] >= 1.0).collect();
-        assert!(whole.contains(&4) && whole.contains(&5) && whole.contains(&6), "the hut, the plants, the boat");
-        assert_eq!(whole, [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 16, 17, 20]);
-        let plan = Plan::of(&save, "harbour");
-        assert_eq!([0, 1, 2].map(|s| plan.numbers("u01", s)[1]), [1, 2, 3], "what is done shows its own piece");
-        assert_eq!(plan.numbers("u01", 3), [8, 8], "the beach is next");
     }
 }

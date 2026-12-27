@@ -7,6 +7,7 @@ use crate::{
     arrival::Asking,
     book::{Book, now},
     camera::Gaze,
+    cards,
     finale::{Enough, Resting},
     frame::{Begin, GoOn, Goal, Only, Running, Scene, paper_button, tr},
     leave::leave,
@@ -249,7 +250,9 @@ fn way(
     let won = pieces::Plan::of(&book.save, here.place).newest();
     let piece = won.and_then(|n| pieces::of(here.place).get(n - 1));
     let title = here.shot("title");
-    gaze.want = piece.map_or(title, |p| p.seen(title, pieces::ON_THE_WAY, 1.4));
+    let turns = [0, 1].map(|wide| cards::turn(here.place, won.unwrap_or(0), wide));
+    // The cards lie over the heads.
+    gaze.want = piece.map_or(title, |p| p.beside(title, pieces::ON_THE_WAY, turns, &[]));
     (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
     let all = stops(a1(), book.direction());
     let blank = Journey::default();
@@ -503,7 +506,7 @@ fn stop(
         let place = PLACES[chapter(stop.id)];
         let last = (0..STAGES).rev().find(|s| stands(all, at, *s, journey) == Stage::Done);
         let last = last.filter(|_| !pieces::of(place).is_empty());
-        let last = last.map(|s| plan.numbers(stop.id, s)[1]);
+        let last = last.and_then(|s| plan.numbers(stop.id, s).pop());
         if let Some(line) = last.and_then(|n| pieces::told(place, n, shares[n - 1], book.from())) {
             p.spawn(label(line, &fonts.bold, 15.0, SEA));
         } else if let [unit] = stop.units.as_slice() {
@@ -545,7 +548,7 @@ fn stop(
                 .with_children(|p| {
                     let what = pictures::of(game, by_the_water(here));
                     let place = PLACES[chapter(stop.id)];
-                    let piece = plan.numbers(stop.id, s)[1];
+                    let piece = plan.numbers(stop.id, s).pop().unwrap_or(1);
                     // What the stage wins, in its colours once it is won, and small what is played for it.
                     let sign = signs.show(place, piece, shares[piece - 1] < 1.0 && here != goal, 54.0);
                     let mut e = match sign {

@@ -87,16 +87,23 @@ pub enum Level {
     B2,
 }
 
-/// What a place had won while its colour was still one circle, before it came back in pieces. It keeps all of that.
+/// What a place had won while its colour was still one circle, before it came back in pieces. All that was in the circle
+/// keeps its colour, and the stages that were left then win the rest. Written once and never changed.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Given {
-    /// How much of each piece had its colour, 0 to 1.
-    pub pieces: Vec<f32>,
-    /// What belongs to the piece of the sky is whole, though the sky is not.
-    pub under_the_sky: bool,
-    /// The stages of the place that were done then, as bits in the order of play. The others win what is left.
+    /// The middle of the circle, and how many metres it had come.
+    pub circle: [f32; 4],
+    /// How blue the sky was, 0 to 1.
+    pub sky: f32,
+    /// The stages of the place that were done then, as bits in the order of play.
     pub done: u32,
+    /// The pieces that were in the circle, by their numbers from 1.
+    pub whole: Vec<u8>,
+    /// How much of each piece was in it.
+    pub inside: Vec<f32>,
+    /// The pieces that each of the other stages wins, in the order of play. The last one is told.
+    pub wins: Vec<Vec<u8>>,
 }
 
 /// Progress in one direction.

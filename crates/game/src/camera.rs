@@ -363,7 +363,7 @@ impl Shot {
 }
 
 /// The angle of the lens. An upright screen is narrow, so it sees more height.
-fn angle(shape: f32) -> f32 {
+pub fn angle(shape: f32) -> f32 {
     if shape > 1.2 { 0.60 } else { 0.86 }
 }
 

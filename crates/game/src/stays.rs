@@ -447,11 +447,11 @@ fn an_old_save_shows_what_it_always_showed() {
     let old = r#"{"writes":9,"started":true,"settings":{"from":"en","to":"pt"},"journeys":{"en-pt":{"stages":{"u01":7}}},"xp":300}"#;
     let mut save: Save = serde_json::from_str(old).unwrap();
     assert!(save.journey().unwrap().parts.is_empty());
-    // It keeps what the circle showed, and that is more than three pieces.
+    // It keeps what the circle showed, and wins the rest.
     crate::given::settle(&mut save);
     let third = life(&save, "harbour");
     save.journey_mut().given = None;
-    assert!(third > 15.0 / 24.0, "{third}");
+    assert!((5.0 / 24.0..12.0 / 24.0).contains(&third), "{third}");
     Store::at(&dir).save(&mut save).unwrap();
     let mut p = Player {
         app: game(&dir),
@@ -467,8 +467,8 @@ fn an_old_save_shows_what_it_always_showed() {
     };
     p.rest(30);
     assert!((p.seen["harbour"] - p.get::<Colour>().shown_for(third)).abs() < 1e-3, "{:?}", p.seen);
-    // The water, the crab, the bakery, the hut, the plants, the boat and the signs, and not the beach.
-    assert_eq!(p.pieces["harbour"][1..9], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0]);
+    // The water, the crab, the bakery, the hut, the plants and the signs. The boat keeps what the circle shows.
+    assert_eq!(p.pieces["harbour"][1..8], [1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0]);
     assert_eq!((p.save().xp, p.on()), (300, Goal::Stage("u01", 3)));
     let _ = now();
 }

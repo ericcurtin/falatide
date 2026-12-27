@@ -7,8 +7,10 @@ struct Water {
     waves: array<vec4<f32>, 25>,
     // Colour for all of it or below 0 for the wave, lamps, dusk, unused.
     look: vec4<f32>,
-    // The first number of what is being won, how much it shimmers, and the last number.
+    // The bits of what is being won, and how much it shimmers.
     next: vec4<f32>,
+    // What an old save brought along: a middle, and metres around it that have their colour.
+    circle: vec4<f32>,
     // Rings of touch: place on the water and age.
     rings: array<vec4<f32>, 4>,
 }
@@ -20,6 +22,11 @@ const SUN: vec3<f32> = vec3(-0.5497, 0.6197, 0.5597);
 fn film(x: vec3<f32>) -> vec3<f32> {
     let c = x * 0.78;
     return clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), vec3(0.0), vec3(1.0));
+}
+
+// Whether the bit of a piece is set.
+fn is_one_of(number: f32, bits: f32) -> bool {
+    return number > 0.0 && ((u32(bits) >> u32(number)) & 1u) == 1u;
 }
 
 @fragment
@@ -66,8 +73,9 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     let wave = water.waves[u32(number)];
     let behind = wave.w - distance(in.world_position.xyz, wave.xyz) + sin(a) * 0.12;
     let own_life = water.look.x >= 0.0;
-    let life = select(smoothstep(0.0, 0.45, behind), water.look.x, own_life);
-    let edge = select(smoothstep(-0.10, 0.03, behind) * smoothstep(0.16, 0.03, behind), 0.0, own_life);
+    let kept = smoothstep(0.0, 0.45, water.circle.w - distance(in.world_position.xyz, water.circle.xyz) + sin(a) * 0.12);
+    let life = select(max(smoothstep(0.0, 0.45, behind), kept), water.look.x, own_life);
+    let edge = select(smoothstep(-0.10, 0.03, behind) * smoothstep(0.16, 0.03, behind) * (1.0 - kept), 0.0, own_life);
 
     let shallow = mix(vec3(0.40, 0.43, 0.46), vec3(0.075, 0.56, 0.52), life);
     let deep = mix(vec3(0.20, 0.23, 0.27), vec3(0.010, 0.165, 0.245), life);
@@ -92,7 +100,7 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     foam += smoothstep(0.62, 0.92, near + sin(a * 1.7 + near * 9.0 - t) * 0.10 + sin(d) * 0.05);
     colour = mix(colour, vec3(0.92, 0.95, 0.94) * mix(1.0, 0.42, dusk), clamp(foam, 0.0, 0.9));
     colour += edge * vec3(1.0, 0.66, 0.26) * 0.75;
-    let coming = select(0.0, water.next.y * (1.0 - life), number > 0.0 && number >= water.next.x && number <= water.next.z);
+    let coming = select(0.0, water.next.y * (1.0 - life), is_one_of(number, water.next.x));
     colour += coming * vec3(0.17, 0.13, 0.06) * (0.6 + 1.2 * smoothstep(0.2, 1.0, sin(b) * sin(d)));
 
     var out: FragmentOutput;
