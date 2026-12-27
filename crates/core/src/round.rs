@@ -165,7 +165,21 @@ impl Maker<'_> {
         }
     }
 
+    /// A stage of a stop. Now and then the draw leaves too much of one kind in a row, and then it is dealt again.
     pub fn stage(&mut self, at: usize, stage: usize) -> Round {
+        const TIMES: usize = 4;
+        let mut round = self.deal(at, stage);
+        for _ in 0..TIMES {
+            // The very first round is made to be simple.
+            if at + stage == 0 || too_many(&round.tasks).is_none() {
+                break;
+            }
+            round = self.deal(at, stage);
+        }
+        round
+    }
+
+    fn deal(&mut self, at: usize, stage: usize) -> Round {
         let stop = &self.stops[at];
         let game = stop.games()[stage];
         let fresh: Vec<&'static Word> = stop.new_words(stage).to_vec();
@@ -663,11 +677,14 @@ impl Maker<'_> {
         let own = word.group.as_deref()?;
         let mut groups: Vec<&str> = Vec::new();
         for group in pool.iter().filter_map(|w| w.group.as_deref()) {
-            if group != own && !are_kin(group, own) && !groups.contains(&group) {
+            if group != own && !groups.contains(&group) {
                 groups.push(group);
             }
         }
-        let of = |g: &str| pool.iter().copied().filter(|w| w.group.as_deref() == Some(g)).collect::<Vec<_>>();
+        let of = |g: &str| {
+            let all = pool.iter().copied().filter(|w| w.group.as_deref() == Some(g));
+            all.filter(|w| is_odd_among(word, w)).collect::<Vec<_>>()
+        };
         groups.retain(|g| of(g).len() >= 3);
         // Four things to handle are better than four words, where there are enough of them.
         let things: Vec<&str> =
@@ -1048,7 +1065,7 @@ impl Maker<'_> {
 
 /// Groups that overlap: an apple is food too, so it is never the odd one among food. So do groups with a word that
 /// means something else as well, in any language: an orange is a colour, and `língua` is also the tongue.
-const KIN: [&[&str]; 43] = [
+const KIN: [&[&str]; 46] = [
     &["animal", "food"],
     &["clothes", "face"],
     &["door", "state"],
@@ -1104,7 +1121,51 @@ const KIN: [&[&str]; 43] = [
     &["contact", "talking", "tale"],
     &["contact", "lamp-room"],
     &["position", "looks"],
+    // A form asks for the street and the country.
+    &["details", "map"],
+    // Big, small and few are sizes, and then hot is the odd one.
+    &["size-heat", "how-many"],
+    // Whoever eats out pays.
+    &["meal", "money", "paying"],
 ];
+
+/// A word of the first group belongs to the second as well, but not the other way round: "good morning" is polite, and
+/// "please" is no greeting. `O português` is a man too, but "he" is no language.
+const WITHIN: [(&str, &str); 2] = [("greeting", "polite"), ("language", "people")];
+
+/// Single words that somebody could count among another group too, in at least one language, while the rest of their
+/// group is clear.
+const ALSO: [(&str, &str); 19] = [
+    ("welcome", "polite"),
+    ("nice-to-meet-you", "polite"),
+    ("water", "shore"),
+    ("water", "map"),
+    ("restaurant", "shore"),
+    // Here they come with the sea.
+    ("bottle", "shore"),
+    // `Concha` is a ladle too.
+    ("shell", "dishes"),
+    ("card", "papers"),
+    ("packet", "papers"),
+    ("half", "size-heat"),
+    ("one", "people"),
+    // `Caixa` and `caja` are where one pays.
+    ("box", "money"),
+    ("box", "paying"),
+    ("bag", "clothes"),
+    ("open", "shopping"),
+    ("closed", "shopping"),
+    ("coffee", "colour"),
+    ("wine", "colour"),
+    ("chocolate", "colour"),
+];
+
+/// Whether nobody can say that the crab's word belongs to `other`, one of the three beside it, just as well.
+pub fn is_odd_among(odd: &Word, other: &Word) -> bool {
+    let (Some(own), Some(group)) = (odd.group.as_deref(), other.group.as_deref()) else { return false };
+    let also = |word: &Word, group: &str| ALSO.contains(&(word.id.as_str(), group));
+    own != group && !are_kin(own, group) && !WITHIN.contains(&(own, group)) && !also(odd, group) && !also(other, own)
+}
 
 /// Whether a word of one group could belong to the other.
 pub fn are_kin(a: &str, b: &str) -> bool {

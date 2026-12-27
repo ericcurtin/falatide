@@ -59,7 +59,9 @@ A card in `a1/tips/` has a title and a text. Its first sentence is the rule and 
   Nouns carry their article in pt, br and es, and none in en. `group` joins words that belong
   together; the odd-one-out game needs at least four in a group and a name for it, `group.NAME`, in
   `interface.toml`. Groups that overlap, such as food and fruit, are listed in `round.rs`,
-  also those that share a word with two meanings. Leave out a word that does not fit the name of its group.
+  also those that share a word with two meanings. A single doubtful word stands there too (`ALSO`), and a group that belongs
+  to another one, but not the other way round (`WITHIN`): the crab's puzzle has one answer that nobody can dispute. Leave out a
+  word that does not fit the name of its group.
   `drawn = true` marks a concrete thing that can stand in the 3D world, be picked up and be told from
   every other one at a glance.
 - `lines`: 26 to 32 in a unit. `uses` names the words practised. Every word of the unit appears in at

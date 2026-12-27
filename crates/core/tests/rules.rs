@@ -8,7 +8,7 @@ use falatide_core::{
     play::{endings, Answer, End, Mark, Moment, Note, Outcome, Play, Said, Slip},
     progress::{Journey, Now, Repeats, Save},
     rng::Rng,
-    round::{are_kin, count_due, offers_repeat, pieces, what_next, Cue, Maker, Meet, Next, Round, Task},
+    round::{are_kin, count_due, is_odd_among, offers_repeat, pieces, what_next, Cue, Maker, Meet, Next, Round, Task},
     Direction, Lang,
 };
 
@@ -241,6 +241,24 @@ const ALSO: [(&str, &str); 24] = [
     ("candle", "lamp-room"),
 ];
 
+#[test]
+fn a_polite_word_is_no_greeting_but_a_greeting_is_polite() {
+    let greetings = ["hello", "goodbye", "good-morning", "good-afternoon", "good-night", "see-you-later"];
+    for polite in ["please", "thank-you", "youre-welcome", "sorry"] {
+        for greeting in greetings {
+            assert!(is_odd_among(word(polite), word(greeting)), "{polite} among {greeting}");
+            assert!(!is_odd_among(word(greeting), word(polite)), "{greeting} among {polite}");
+        }
+        for both in ["welcome", "nice-to-meet-you"] {
+            assert!(!is_odd_among(word(polite), word(both)) && !is_odd_among(word(both), word(polite)), "{both}");
+        }
+    }
+    assert!(is_odd_among(word("he"), word("portuguese")) && !is_odd_among(word("portuguese"), word("he")));
+    // One word can be doubtful while its group is not.
+    assert!(is_odd_among(word("milk"), word("beach")) && !is_odd_among(word("water"), word("beach")));
+    assert!(is_odd_among(word("shirt"), word("box")) && !is_odd_among(word("shirt"), word("bag")));
+}
+
 /// Nobody is told that a right answer is wrong: the crab never sets a word among three that it could belong to, by its
 /// other meanings or by the same word in another place of the course, in any language.
 #[test]
@@ -253,7 +271,7 @@ fn the_odd_one_is_odd_in_every_language() {
     let grouped = || a1().words().filter_map(|w| Some((w, w.group.as_deref()?)));
     let mut both: Vec<String> = Vec::new();
     for (odd, own) in grouped() {
-        for (word, group) in grouped().filter(|(_, g)| *g != own && !are_kin(g, own)) {
+        for (word, group) in grouped().filter(|(w, _)| is_odd_among(odd, w)) {
             for lang in Lang::ALL {
                 let shown = bare(odd, odd.text().get(lang), lang);
                 if word.text().all(lang).any(|t| bare(word, t, lang) == shown) {
@@ -284,12 +302,8 @@ fn the_odd_one_is_odd_in_every_language() {
                 assert!(enough, "{} {}: only {} for the crab", direction.key(), all[at].id, odd.len());
                 for task in odd {
                     let Task::Odd { options, right } = task else { continue };
-                    let own = options[*right].group.as_deref().unwrap();
-                    let others = options.iter().filter(|w| w.id != options[*right].id);
-                    assert!(
-                        others.filter_map(|w| w.group.as_deref()).all(|g| g != own && !are_kin(g, own)),
-                        "{task:?}"
-                    );
+                    let mut others = options.iter().filter(|w| w.id != options[*right].id);
+                    assert!(others.all(|w| is_odd_among(options[*right], w)), "{task:?}");
                 }
             }
         }
