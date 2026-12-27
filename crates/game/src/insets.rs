@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! How far camera holes, round corners and system bars reach into the screen. The world is
-//! drawn below them, text and buttons stay clear.
+//! drawn below them, text and buttons stay clear. And how often the screen of a phone shows a new picture.
 
 use bevy::prelude::*;
 
@@ -42,7 +42,13 @@ mod android {
     static SEEN: Mutex<Option<Insets>> = Mutex::new(None);
 
     /// Turning the phone from one landscape to the other sends no event, so this asks again and again.
-    pub fn read(mut insets: ResMut<Insets>, time: Res<Time<Real>>, mut wait: Local<f32>, mut last: Local<Insets>) {
+    pub fn read(
+        mut insets: ResMut<Insets>,
+        time: Res<Time<Real>>,
+        args: Res<crate::args::Args>,
+        mut wait: Local<f32>,
+        mut last: Local<Insets>,
+    ) {
         if let Some(new) = SEEN.lock().ok().and_then(|mut s| s.take()) {
             *last = new;
         }
@@ -58,16 +64,49 @@ mod android {
         *wait = 0.3;
         let Some(app) = ANDROID_APP.get() else { return };
         let own = app.clone();
+        let rate = args.refresh.unwrap_or(60.0);
         // The window belongs to the Java main thread.
         app.run_on_java_main_thread(Box::new(move || {
             // SAFETY: the machine this app runs in.
             let vm = unsafe { JavaVM::from_raw(own.vm_as_ptr().cast()) };
-            match vm.attach_current_thread(|env| measure(env, &own)) {
+            let ask = |env: &mut Env| {
+                if let Err(e) = steady(env, &own, rate) {
+                    // Without it the game goes on as before.
+                    env.exception_clear();
+                    warn_once!("the screen keeps its own pace: {e}");
+                }
+                measure(env, &own)
+            };
+            match vm.attach_current_thread(ask) {
                 Ok(Some(new)) => _ = SEEN.lock().map(|mut s| *s = Some(new)),
                 Ok(None) => {}
                 Err(e) => warn_once!("cannot read the insets of the window: {e}"),
             }
         }));
+    }
+
+    /// A screen that could show 90 pictures a second shows each of the 60 of the game for one or for two of its turns, and
+    /// what moves stutters. So it is asked for as many as the game has.
+    fn steady(env: &mut Env, app: &AndroidApp, rate: f32) -> Result<()> {
+        if rate <= 0.0 {
+            return Ok(());
+        }
+        let raw = app.activity_as_ptr() as jni::sys::jobject;
+        // SAFETY: a global reference that lives as long as `app`.
+        let activity = unsafe { env.as_cast_raw::<Global<JObject>>(&raw)? };
+        let window =
+            env.call_method(activity.as_ref(), jni_str!("getWindow"), jni_sig!("()Landroid/view/Window;"), &[])?.l()?;
+        let sig = jni_sig!("()Landroid/view/WindowManager$LayoutParams;");
+        let all = env.call_method(&window, jni_str!("getAttributes"), sig, &[])?.l()?;
+        let name = jni_str!("preferredRefreshRate");
+        if env.get_field(&all, name, jni_sig!("F"))?.f()? == rate {
+            return Ok(());
+        }
+        env.set_field(&all, name, jni_sig!("F"), rate.into())?;
+        let sig = jni_sig!("(Landroid/view/WindowManager$LayoutParams;)V");
+        env.call_method(&window, jni_str!("setAttributes"), sig, &[(&all).into()])?;
+        info!("the screen is asked for {rate} pictures a second");
+        Ok(())
     }
 
     fn measure(env: &mut Env, app: &AndroidApp) -> Result<Option<Insets>> {

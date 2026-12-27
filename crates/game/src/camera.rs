@@ -96,12 +96,15 @@ pub struct Sharp {
     size: UVec2,
     pub share: f32,
     late: u32,
+    /// Seconds since the last late picture, and since there were more pixels.
     good: f32,
-    /// Seconds without a late picture before there are more pixels.
-    wait: f32,
-    /// Seconds since there were more, and the most that did no harm.
     tried: f32,
-    most: f32,
+    /// The time of a usual picture in milliseconds.
+    usual: f32,
+    /// The most that is tried on this device, and what proved too much: from which share on, for how many seconds, and how
+    /// often.
+    top: f32,
+    much: (f32, f32, u32),
 }
 
 /// The least share of the picture. A phone begins above it, so that there is room for relief when something else on
@@ -189,39 +192,50 @@ fn resize(
     }
 }
 
-/// Milliseconds that are close to being late, and those that are.
-const CLOSE: f32 = 24.0;
+/// Milliseconds after which a picture is late, and after which the usual one is too slow. Without a number of its own a
+/// screen with 90 pictures a second shows every other one for 22.
 const LATE: f32 = 30.0;
+const SLOW: f32 = 23.5;
 const STEP: f32 = 0.04;
+/// Seconds without a late picture before there are more pixels.
+const AGAIN: f32 = 20.0;
+/// Seconds for which a share is not tried again that was too much. The second time it is for good.
+const REST: f32 = 300.0;
 
 impl Sharp {
     fn new(picture: Handle<Image>, size: UVec2) -> Self {
-        // Phones begin with what they can hold. Trying more costs a late picture, so it is done late and carefully.
-        let share = if PHONE { 0.62 } else { 1.0 };
-        Self { picture, size, share, late: 0, good: 0.0, wait: 8.0, tried: f32::MAX, most: 1.0 }
+        // Phones begin with what they can hold, and more than this only makes them warm.
+        let (share, top) = if PHONE { (0.62, 0.70) } else { (1.0, 1.0) };
+        let (late, good, tried, usual) = (0, 0.0, f32::MAX, 16.0);
+        Self { picture, size, share, late, good, tried, usual, top, much: (1.0, 0.0, 0) }
     }
 
     /// Takes the time of a picture and settles how many pixels the next one has. Two late ones soon after each
-    /// other are enough for fewer pixels, and very late ones for many fewer. They come back slowly, but never to
-    /// a share that proved too much.
+    /// other are enough for fewer pixels at once, and very late ones for many fewer. More come one step at a time after a
+    /// while without any late one. If that is what makes the next ones late, it was too much.
     fn judge(&mut self, ms: f32) {
         let dt = ms / 1000.0;
-        (self.good, self.tried) = (self.good + dt, self.tried + dt);
-        if ms > CLOSE {
-            self.late += if ms > LATE { 2 } else { 1 };
+        (self.good, self.tried, self.much.1) = (self.good + dt, self.tried + dt, self.much.1 - dt);
+        self.usual += (ms.min(LATE) - self.usual) * 0.02;
+        if ms > LATE {
+            self.late += 1;
             self.good = 0.0;
         } else if self.good > 0.6 {
             self.late = 0;
         }
-        if self.late >= 3 && self.share > LEAST {
+        let slow = self.usual > SLOW;
+        if (self.late >= 2 || slow) && self.share > LEAST {
             if self.tried < 10.0 {
-                self.most = (self.share - STEP).max(LEAST);
+                let times = self.much.2 + 1;
+                self.much = (self.share, if times > 1 { f32::INFINITY } else { REST }, times);
             }
             let step = if ms > LATE * 1.5 { 4.0 * STEP } else { 2.0 * STEP };
-            (self.share, self.late) = ((self.share - step).max(LEAST), 0);
-            self.wait = (self.wait * 1.5).min(60.0);
-        } else if self.good > self.wait && self.share < self.most {
-            (self.share, self.good, self.tried) = ((self.share + STEP).min(self.most), 0.0, 0.0);
+            (self.share, self.late, self.good, self.usual) = ((self.share - step).max(LEAST), 0, 0.0, 16.0);
+        } else if self.good > AGAIN {
+            let next = (self.share + STEP).min(self.top);
+            if next > self.share && (self.much.1 <= 0.0 || next < self.much.0 - 0.001) {
+                (self.share, self.good, self.tried) = (next, 0.0, 0.0);
+            }
         }
     }
 }
@@ -410,12 +424,37 @@ mod tests {
         // A card that is late as soon as it draws more than 0.8 of the picture.
         let mut s = Sharp { share: 0.66, ..new() };
         let mut late = 0;
-        for _ in 0..60 * 1200 {
+        for _ in 0..60 * 3600 {
             let ms = if s.share > 0.8 { 33.3 } else { 16.6 };
             late += usize::from(ms > 30.0);
             s.judge(ms);
         }
-        assert!((0.7..=0.8).contains(&s.share) && late <= 3, "{} {late}", s.share);
+        assert!((0.7..=0.8).contains(&s.share) && late <= 4, "{} {late}", s.share);
+    }
+
+    /// A phone with a screen of 90 pictures a second, where one is seen for 11 milliseconds and the next for 22.
+    #[test]
+    fn a_phone_gets_sharper_when_it_has_time() {
+        let phone = || Sharp { share: LEAST, top: 0.7, ..Sharp::new(Handle::default(), UVec2::ONE) };
+        let mut s = phone();
+        for i in 0..60 * 19 {
+            s.judge([11.1, 22.2][i % 2]);
+        }
+        assert_eq!(s.share, LEAST, "not before a while without a late one");
+        for i in 0..60 * 300 {
+            // Now and then a single one is late, as when something else on the phone begins.
+            s.judge(if i % (60 * 40) == 0 { 33.0 } else { [11.1, 22.2, 24.5][i % 3] });
+        }
+        assert_eq!(s.share, 0.7, "and never more than it is good for");
+        // Another app takes the processor for some seconds. That is not the fault of these pixels.
+        (0..40).for_each(|_| s.judge(38.0));
+        assert_eq!(s.share, LEAST);
+        (0..60 * 130).for_each(|_| s.judge(16.6));
+        assert_eq!(s.share, 0.7);
+        // No single one is late, but all are slow.
+        let mut s = Sharp { share: 0.62, ..phone() };
+        (0..60 * 5).for_each(|_| s.judge(28.0));
+        assert_eq!(s.share, LEAST);
     }
 
     #[test]

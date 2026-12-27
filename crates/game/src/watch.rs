@@ -15,7 +15,10 @@ use bevy::{
     app::MainScheduleOrder,
     ecs::{schedule::ScheduleLabel, system::SystemParam},
     prelude::*,
-    render::{Render, RenderApp, RenderSystems},
+    render::{
+        Render, RenderApp, RenderSystems,
+        renderer::{RenderGraph, RenderGraphSystems},
+    },
     text::TextLayoutInfo,
 };
 use std::{
@@ -29,7 +32,7 @@ use std::{
 const MAIN: [&str; 8] = ["input", "scene", "game", "layout", "end", "WAIT", "copy", "between"];
 /// The drawing thread: files for the card, shapes and shaders, the wait for the screen and the card, sorting, writing
 /// the commands, tidying up.
-const DRAW: [&str; 6] = ["files", "shapes", "SCREEN", "sort", "commands", "tidy"];
+const DRAW: [&str; 7] = ["files", "shapes", "SCREEN", "sort", "commands", "SHOW", "tidy"];
 
 /// Milliseconds after which a picture is late.
 pub const LATE: f32 = 33.4;
@@ -202,6 +205,8 @@ pub fn begin(app: &mut App) {
             }
         }
     };
+    // All commands have been written and sent, and what follows waits for the screen to take the picture.
+    render.add_systems(RenderGraph, look(Some(4)).after(RenderGraphSystems::Submit).before(RenderGraphSystems::Finish));
     use RenderSystems as Set;
     render.add_systems(
         Render,
@@ -211,8 +216,8 @@ pub fn begin(app: &mut App) {
             look(Some(1)).after(Set::Specialize).before(Set::PrepareViews),
             look(Some(2)).after(Set::PrepareViews).before(Set::Queue),
             look(Some(3)).after(Set::Prepare).before(Set::Render),
-            look(Some(4)).after(Set::Render).before(Set::Cleanup),
-            look(Some(5)).after(Set::PostCleanup),
+            look(Some(5)).after(Set::Render).before(Set::Cleanup),
+            look(Some(6)).after(Set::PostCleanup),
         ),
     );
 }

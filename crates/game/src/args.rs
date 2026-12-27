@@ -33,6 +33,7 @@ Usage: falatide [options]
   --save DIR      Keep the progress in this folder, also when it plays by itself.
   --phone         Use the models that phones get.
   --pace          Print the slowest frames of every scene.
+  --refresh N     Ask the screen of a phone for N pictures a second, 60 without this. 0 leaves it to the phone.
   --large-tables  Take as much room for the meshes on a phone as on a computer.
   --version       Print the version.
   --help          Print this help.";
@@ -64,6 +65,7 @@ pub struct Args {
     pub turn: Option<f32>,
     pub hands: Option<String>,
     pub pace: bool,
+    pub refresh: Option<f32>,
     pub large_tables: bool,
     pub help: bool,
     pub version: bool,
@@ -131,6 +133,7 @@ impl Args {
                 "--save" => a.save = all.next(),
                 "--phone" => a.phone = true,
                 "--pace" => a.pace = true,
+                "--refresh" => a.refresh = all.next().and_then(|n| n.parse().ok()),
                 "--large-tables" => a.large_tables = true,
                 "--help" | "-h" => a.help = true,
                 "--version" | "-V" => a.version = true,
