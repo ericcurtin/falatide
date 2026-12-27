@@ -2,7 +2,7 @@
 # Who speaks in the voice packs, measured by `cargo xtask voices pack`.
 
 [br]
-sha256 = "d73926d6b327694c6e91ba7cced60f00b4e2fe4c6fdc6cf1ab5ba0d40baa81b1"
+sha256 = "e3c5975b27149c4e7653fbdd1a70744d4a37666eadb3bc026698ad6b32d57d59"
 
 [br.cast.bruno]
 voice = "cadu"
@@ -22,27 +22,27 @@ hz = 162.7
 [br.cast.bruno.least_sure]
 clip = "u13-l18~"
 percent = 98.9
-pack = "d73926d6b327694c6e91ba7cced60f00b4e2fe4c6fdc6cf1ab5ba0d40baa81b1"
+pack = "e3c5975b27149c4e7653fbdd1a70744d4a37666eadb3bc026698ad6b32d57d59"
 
 [br.cast.lia]
 voice = "Liana Leite"
 sex = "female"
-clips = 196
+clips = 746
 needed = 1788
-pitch = 226.75
+pitch = 230.70001
 
 [br.cast.lia.lowest]
-clip = "key"
-hz = 195.4
+clip = "blond"
+hz = 181.5
 
 [br.cast.lia.highest]
-clip = "how-many"
-hz = 290.4
+clip = "bedroom"
+hz = 299.4
 
 [br.cast.lia.least_sure]
-clip = "well"
-percent = 96.2
-pack = "d73926d6b327694c6e91ba7cced60f00b4e2fe4c6fdc6cf1ab5ba0d40baa81b1"
+clip = "in"
+percent = 95.9
+pack = "e3c5975b27149c4e7653fbdd1a70744d4a37666eadb3bc026698ad6b32d57d59"
 
 [br.cast.nuno]
 voice = "faber"
@@ -62,7 +62,7 @@ hz = 165.7
 [br.cast.nuno.least_sure]
 clip = "u17-l16~"
 percent = 95.0
-pack = "d73926d6b327694c6e91ba7cced60f00b4e2fe4c6fdc6cf1ab5ba0d40baa81b1"
+pack = "e3c5975b27149c4e7653fbdd1a70744d4a37666eadb3bc026698ad6b32d57d59"
 
 [en]
 sha256 = "426931e34b111358afb3a63752c75ed14c089d3eb482af2faae0b9bd738356b6"
@@ -203,7 +203,7 @@ clip = "u05-l01~"
 hz = 237.1
 
 [es]
-sha256 = "2110959ecac3b7fb12c4af19056dc19dc68a7d16a55ba67edf5ae35bf725cd28"
+sha256 = "7b852d4e987bc39a79f8eaba74e3d28ee4b5ef210e19b0c794923f00177ee571"
 
 [es.cast.bruno]
 voice = "davefx"
@@ -223,14 +223,14 @@ hz = 154.3
 [es.cast.bruno.least_sure]
 clip = "u17-l05~"
 percent = 99.5
-pack = "2110959ecac3b7fb12c4af19056dc19dc68a7d16a55ba67edf5ae35bf725cd28"
+pack = "7b852d4e987bc39a79f8eaba74e3d28ee4b5ef210e19b0c794923f00177ee571"
 
 [es.cast.lia]
 voice = "Sharvard woman"
 sex = "female"
-clips = 171
+clips = 254
 needed = 1788
-pitch = 176.8
+pitch = 172.0
 
 [es.cast.lia.lowest]
 clip = "street"
@@ -243,7 +243,7 @@ hz = 225.4
 [es.cast.lia.least_sure]
 clip = "from~"
 percent = 95.9
-pack = "2110959ecac3b7fb12c4af19056dc19dc68a7d16a55ba67edf5ae35bf725cd28"
+pack = "7b852d4e987bc39a79f8eaba74e3d28ee4b5ef210e19b0c794923f00177ee571"
 
 [pt]
 sha256 = "cd1844d3e0999a94369edc52a80e7b71f74fd696923ef3167ace025ab3ba3f73"
@@ -320,7 +320,7 @@ clip = "u08-l18"
 hz = 106.0
 
 [pt.cast.nuno.highest]
-clip = "u13-l03~"
+clip = "u04-l24~"
 hz = 165.7
 
 [pt.cast.nuno.least_sure]
