@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# FINAL 27 Dec 07:35
+# FINAL 27 Dec 09:12
 # Parts of the café that come back with the colour or move, by node name.
 # back: share of colour at which it returns, or left out if it is always there. moves: float, wind, turn or none.
 
@@ -40,10 +40,10 @@ moves = "float"
 
 [piece.1]
 of = ["counter"]
-centre = [0.07, 0.53, -1.19]
-radius = 2.10
-far = 2.89
-wide = { yaw = 0.00, pitch = 0.10, away = 1.02, aim = [-0.02, -0.13, 0.03] }
+centre = [0.19, 0.52, -1.19]
+radius = 2.01
+far = 2.80
+wide = { yaw = 0.00, pitch = -0.10, away = 0.99, aim = [0.02, -0.11, 0.08] }
 
 [piece.2]
 of = ["waves", "stools"]

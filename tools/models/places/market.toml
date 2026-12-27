@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# FINAL 27 Dec 07:35
+# FINAL 27 Dec 09:12
 # Parts of the market that come back with the colour or move, by node name.
 # back: share of colour at which it returns, or left out if it is always there. moves: float, wind, turn or none.
 
@@ -69,11 +69,12 @@ far = 2.16
 
 [piece.3]
 of = ["greens", "green-cloth"]
-centre = [1.78, 2.35, -2.0]
-radius = 1.74
-far = 2.50
-wide = { yaw = 0.00, pitch = -0.10, away = 1.01, aim = [0.22, 0.03, 0.03] }
+centre = [2.22, 1.39, -2.47]
+radius = 1.57
+far = 2.00
 look_tall = { at = [2.1, 1.7, -2.4], away = 5.20, yaw = 0.00, pitch = 0.14 }
+tall = { yaw = -0.15, pitch = -0.10, away = 1.09, aim = [0.0, 0.05, 0.0] }
+wide = { yaw = 0.00, pitch = -0.10, away = 1.01, aim = [0.22, 0.03, 0.03] }
 
 [piece.4]
 of = ["sea", "across", "sail"]
@@ -108,7 +109,7 @@ centre = [1.22, 1.59, -1.69]
 radius = 0.73
 far = 1.20
 tall = { yaw = -0.45, pitch = 0.10, away = 1.06, aim = [0.04, -0.02, 0.05] }
-wide = { yaw = -0.45, pitch = 0.00, away = 1.14, aim = [0.73, -0.07, 0.59] }
+wide = { yaw = -0.45, pitch = 0.00, away = 1.12, aim = [0.38, -0.06, 0.52] }
 
 [piece.8]
 of = ["paving"]

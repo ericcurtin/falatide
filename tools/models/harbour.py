@@ -508,8 +508,8 @@ def build_static():
 # ---- running -----------------------------------------------------------------------------------
 
 def of_water(x, y):
-    """The pool between quay and jetties, or the open sea."""
-    return "pool" if -4.6 < x < 4.4 and -4.1 < y < 1 else "sea"
+    """The water before the quay and round the jetties, or the open sea."""
+    return "pool" if x > -4.8 and y < 0.3 else "sea"
 
 
 JOBS = []

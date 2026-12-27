@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# FINAL 27 Dec 07:35
+# FINAL 27 Dec 09:12
 # Parts of the town hall that come back with the colour or move, by node name.
 # back: share of colour at which it returns, or left out if it is always there. moves: float, wind, turn or none.
 
@@ -76,11 +76,11 @@ look_wide = { at = [0.1, 0.3, -1.0], away = 4.95, yaw = -0.39, pitch = 0.56 }
 
 [piece.7]
 of = ["lamp-left", "lamp-right", "lamp-office"]
-centre = [-1.05, 2.66, 0.06]
-radius = 2.57
+centre = [1.03, 2.66, 0.06]
+radius = 2.59
 far = 2.69
 lives = "they glow"
-tall = { yaw = -0.30, pitch = 0.10, away = 0.99, aim = [-0.07, 0.33, -0.01] }
+tall = { yaw = -0.15, pitch = 0.00, away = 1.20, aim = [-0.03, -0.01, -0.05] }
 wide = { yaw = 0.00, pitch = 0.00, away = 1.00, aim = [0.27, 0.0, -0.01] }
 
 [piece.8]
@@ -117,7 +117,7 @@ far = 2.70
 lives = "the lamp glows"
 look_tall = { at = [-2.2, 1.6, -1.7], away = 4.81, yaw = 0.15, pitch = 0.28 }
 look_wide = { at = [-2.1, 1.6, -1.6], away = 3.60, yaw = 0.35, pitch = 0.15 }
-wide = { yaw = -0.15, pitch = -0.10, away = 1.12, aim = [-0.54, 0.09, -0.05] }
+wide = { yaw = 0.00, pitch = -0.10, away = 1.14, aim = [-0.48, 0.05, 0.03] }
 
 [piece.12]
 of = ["square", "pigeons"]
@@ -129,10 +129,10 @@ look_wide = { at = [0.0, 0.0, 2.7], away = 10.47, yaw = 0.30, pitch = 0.52 }
 
 [piece.13]
 of = ["orange-trees", "bench"]
-centre = [-2.38, 1.42, 1.39]
-radius = 4.71
-far = 5.26
-tall = { yaw = -0.45, pitch = -0.07, away = 1.16, aim = [-0.22, -0.02, -0.23] }
+centre = [-2.46, 0.73, 1.55]
+radius = 4.68
+far = 5.39
+look_tall = { at = [-1.6, 0.8, 1.8], away = 9.67, yaw = -0.01, pitch = 0.29 }
 look_wide = { at = [-0.06, 1.0, 2.56], away = 7.97, yaw = -0.45, pitch = 0.10 }
 
 [piece.14]

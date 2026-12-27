@@ -150,7 +150,7 @@ SIGNS = {
         WATER,
         [m("station-doors", (0.95, 2.05), (5, 6.9), (0.95, 3), yaw=0, pitch=0)],
         [m("clock clock-hand", yaw=0.1, pitch=0)],
-        [m("bunting", (-1.5, -0.3), (-2, 1), yaw=0, pitch=0, size=1.04, at=(0, -0.32)), m("bunting", (0.3, 1.5), (-2, 1), yaw=0, pitch=0, at=(0, 0.32))],
+        [m("bunting", (-1.5, -0.3), (-2, 2), yaw=0, pitch=0, size=1.04, at=(0, -0.32)), m("bunting", (0.3, 1.5), (-2, 2), yaw=0, pitch=0, at=(0, 0.32))],
         [m("pigeons", (0.1, 0.9), (1.9, 2.3), yaw=0.6, pitch=0.2)],
         [m("bus-stop", z=(1.15, 3.2), yaw=0.2, pitch=0.05)],
         [m("far-houses", (-5.1, -2.1), (8.9, 11.3), yaw=0.35, pitch=0.12)],

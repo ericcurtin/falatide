@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# FINAL 27 Dec 07:20
+# FINAL 27 Dec 09:12
 # The harbour in 24 pieces, one for each stage in the order of play. A stage gives its piece its colours, for good.
 # Places are in metres and in the axes of the game, angles in radians.
 #
@@ -14,7 +14,8 @@
 of = ["pool"]
 centre = [0.05, 0.0, 2.43]
 radius = 2.68
-far = 5.26
+# As far as the water before the jetty, which belongs to it in the game.
+far = 60.2
 lives = "rings and light on the water, as now"
 
 [piece.2]

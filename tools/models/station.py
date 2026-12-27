@@ -538,7 +538,8 @@ def parts():
     out = [("bus", bus(), None), ("arrows", arrows(), None), ("spray", spray(), None), ("clock-hand", clock_hand(), None)]
     for i, (x, y, near) in enumerate(((-2.05, -1.2, True), (2.5, 0.5, True), (-2.6, 4.4, False), (2.6, 4.4, False))):
         out.append((f"lamp-{i + 1}", hp.lamp_post(i, x, y, FLOOR, near), None))
-    out.append(("bunting", hp.bunting((-2.05, -1.2, FLOOR + 2.3), (2.5, 0.5, FLOOR + 2.24), 15, 0.2), None))
+    # From the top of the kiosk to a lamp, behind whoever stands at the desk, so that no flag hangs before a face.
+    out.append(("bunting", hp.bunting((*KIOSK, FLOOR + 3.0), (2.5, 0.5, FLOOR + 2.24), 15, 0.25), None))
     out.append(("bunting-2", hp.bunting((-2.6, 4.4, FLOOR + 1.86), (2.6, 4.4, FLOOR + 1.86), 17, 0.42, "bunting-2"), None))
     out += hp.gull("gull-1", (-1.1, 5.2, 5.6), 0.8) + hp.gull("gull-2", (1.3, 6.9, 5.5), -0.7)
     g = Geo("bell", 53)
