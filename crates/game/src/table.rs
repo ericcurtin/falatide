@@ -104,6 +104,11 @@ pub const NUNO: f32 = 0.46;
 /// The table with what lies on it, and the faces behind it, as large as the screen allows. Each of the spots
 /// needs room to both sides and up.
 pub fn shot(here: &Here, people: &[(bool, Who)], shape: f32, spots: &[Vec3], size: Vec2) -> [Shot; 2] {
+    flatter(here, people, shape, spots, size, f32::MAX)
+}
+
+/// The same, but looking down no more steeply than `most`.
+pub fn flatter(here: &Here, people: &[(bool, Who)], shape: f32, spots: &[Vec3], size: Vec2, most: f32) -> [Shot; 2] {
     let wide = usize::from(shape > 1.2);
     let mut all: Vec<Vec3> = spots
         .iter()
@@ -119,7 +124,7 @@ pub fn shot(here: &Here, people: &[(bool, Who)], shape: f32, spots: &[Vec3], siz
     let steep = if people.iter().any(|p| p.1 == Who::Nuno) { steep.min(NUNO) } else { steep };
     // The raft is far before the quay. Seen flatly on a wide screen they are closer together, and all of it is larger.
     let steep = if here.has_water() && wide == 1 { steep.min(0.38) } else { steep };
-    [Shot { pitch: steep, yaw: 0.0, ..own }.fit(&all, shape); 2]
+    [Shot { pitch: steep.min(most), yaw: 0.0, ..own }.fit(&all, shape); 2]
 }
 
 /// How large things are when there are only four.

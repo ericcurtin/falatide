@@ -315,7 +315,11 @@ fn asked(
         SHOTS
     } else {
         let all: Vec<Vec3> = (0..8).map(|i| here.slot(i)).collect();
-        let shot = table::shot(&here, &running.roles.all(), running.shape, &all, Vec2::new(0.30, 0.12));
+        // The words need room, so the eye is further away here, and an awning would hang before the heads.
+        const UNDER_A_ROOF: f32 = 0.30;
+        let low = running.shape <= 1.2 && here.steepest().is_some();
+        let most = if low { UNDER_A_ROOF } else { f32::MAX };
+        let shot = table::flatter(&here, &running.roles.all(), running.shape, &all, Vec2::new(0.30, 0.12), most);
         if running.shape > 1.2 { [near(&here, &running, shot[1]); 2] } else { shot }
     };
     let shot = gaze.want[usize::from(running.shape > 1.2)];
