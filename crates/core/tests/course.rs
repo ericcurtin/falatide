@@ -81,9 +81,15 @@ fn every_stage_of_a_place_wins_a_piece_with_a_name_and_a_line() {
     for heading in source.lines().filter_map(|l| l.strip_prefix('[')) {
         let place = heading.split('.').next().unwrap();
         assert!(PLACES.contains(&place), "there is no place {place}");
-        assert_eq!(pieces(place).len(), 3 * STAGES, "{place}");
     }
     for place in PLACES {
+        assert_eq!(pieces(place).len(), 3 * STAGES, "{place}");
+        // The table of the models gives the same stages their parts and cameras.
+        let table = format!("{}/../../tools/models/places/{place}.toml", env!("CARGO_MANIFEST_DIR"));
+        let table = std::fs::read_to_string(table).unwrap_or_default();
+        let numbers: Vec<_> = table.lines().filter_map(|l| l.strip_prefix("[piece.")?.strip_suffix(']')).collect();
+        let wanted: Vec<_> = (1..=pieces(place).len()).map(|n| n.to_string()).collect();
+        assert!(numbers.is_empty() || numbers == wanted, "{place}: {numbers:?} in the table of the models");
         for lang in Lang::ALL {
             let mut seen = BTreeSet::new();
             for (i, piece) in pieces(place).iter().enumerate() {

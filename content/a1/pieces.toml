@@ -64,12 +64,12 @@ name = { en = "the washing", pt = "a roupa estendida", br = "a roupa no varal", 
 line = { en = "The washing flaps over the street.", pt = "A roupa estendida dança ao vento.", br = "A roupa no varal balança ao vento.", es = "La ropa tendida baila al viento." }
 
 [harbour.16]
-name = { en = "the street lamps", pt = "os candeeiros da rua", br = "os postes de luz", es = "las farolas" }
-line = { en = "The street lamps are lit.", pt = "Os candeeiros da rua estão acesos.", br = "Os postes de luz estão acesos.", es = "Las farolas están encendidas." }
-
-[harbour.17]
 name = { en = "the tram", pt = "o elétrico", br = "o bonde", es = "el tranvía" }
 line = { en = "The tram runs again.", pt = "O elétrico volta a andar.", br = "O bonde volta a andar.", es = "El tranvía vuelve a circular." }
+
+[harbour.17]
+name = { en = "the street lamps", pt = "os candeeiros da rua", br = "os postes de luz", es = "las farolas" }
+line = { en = "The street lamps are lit.", pt = "Os candeeiros da rua estão acesos.", br = "Os postes de luz estão acesos.", es = "Las farolas están encendidas." }
 
 [harbour.18]
 name = { en = "the white house", pt = "a casa branca", br = "a casa branca", es = "la casa blanca" }
@@ -128,64 +128,64 @@ name = { en = "Bruno's crooked spoon", pt = "a colher torta do Bruno", br = "a c
 line = { en = "Bruno's crooked spoon is on the wall.", pt = "A colher torta do Bruno está na parede.", br = "A colher torta do Bruno está na parede.", es = "La cuchara de Bruno está en la pared." }
 
 [cafe.8]
-name = { en = "the coffee machine", pt = "a máquina de café", br = "a máquina de café", es = "la cafetera" }
-line = { en = "Steam rises from the coffee machine.", pt = "Sai vapor da máquina de café.", br = "Sai vapor da máquina de café.", es = "Sale vapor de la cafetera." }
+name = { en = "the rooms upstairs", pt = "o andar de cima", br = "o andar de cima", es = "el piso de arriba" }
+line = { en = "There is light upstairs.", pt = "Há luz no andar de cima.", br = "Tem luz no andar de cima.", es = "Hay luz en el piso de arriba." }
 
 [cafe.9]
 name = { en = "the awning", pt = "o toldo", br = "o toldo", es = "el toldo" }
 line = { en = "The awning opens over the counter.", pt = "O toldo abre-se por cima do balcão.", br = "O toldo se abre em cima do balcão.", es = "El toldo se abre sobre la barra." }
 
 [cafe.10]
-name = { en = "the first table", pt = "a primeira mesa", br = "a primeira mesa", es = "la primera mesa" }
-line = { en = "The first table is free. Sit down!", pt = "A primeira mesa está livre. Senta-te!", br = "A primeira mesa está livre. Sente-se!", es = "La primera mesa está libre. ¡Siéntate!" }
+name = { en = "the parasol", pt = "o guarda-sol", br = "o guarda-sol", es = "la sombrilla" }
+line = { en = "The parasol sways in the wind.", pt = "O guarda-sol balança ao vento.", br = "O guarda-sol balança ao vento.", es = "La sombrilla se mece al viento." }
 
 [cafe.11]
 name = { en = "the board over the door", pt = "a placa do café", br = "a placa do café", es = "el letrero" }
 line = { en = "The board is over the door again.", pt = "A placa está outra vez sobre a porta.", br = "A placa está de novo sobre a porta.", es = "El letrero vuelve a estar en su sitio." }
 
 [cafe.12]
-name = { en = "the lamps", pt = "os candeeiros do balcão", br = "as luminárias do balcão", es = "las lámparas de la barra" }
-line = { en = "The lamps over the counter are lit.", pt = "Os candeeiros do balcão estão acesos.", br = "As luminárias do balcão estão acesas.", es = "Las lámparas de la barra dan luz." }
+name = { en = "the café front", pt = "a fachada do café", br = "a fachada do café", es = "la fachada" }
+line = { en = "The café is open, its lamps are lit.", pt = "O café está aberto, com as luzes acesas.", br = "O café está aberto, com as luzes acesas.", es = "El café está abierto y con luz." }
 
 [cafe.13]
-name = { en = "the upper floor", pt = "o andar de cima", br = "o andar de cima", es = "el piso de arriba" }
-line = { en = "The house is yellow again.", pt = "A casa volta a ser amarela.", br = "A casa volta a ser amarela.", es = "La casa vuelve a ser amarilla." }
+name = { en = "the coffee machine", pt = "a máquina de café", br = "a máquina de café", es = "la cafetera" }
+line = { en = "Steam rises from the coffee machine.", pt = "Sai vapor da máquina de café.", br = "Sai vapor da máquina de café.", es = "Sale vapor de la cafetera." }
 
 [cafe.14]
 name = { en = "the balcony", pt = "a varanda", br = "a sacada", es = "el balcón" }
 line = { en = "The washing flaps on the balcony.", pt = "A roupa dança ao vento na varanda.", br = "A roupa balança ao vento na sacada.", es = "La ropa baila al viento en el balcón." }
 
 [cafe.15]
-name = { en = "the windows", pt = "as janelas", br = "as janelas", es = "las ventanas" }
-line = { en = "There is light in the windows.", pt = "Há luz nas janelas.", br = "Tem luz nas janelas.", es = "Hay luz en las ventanas." }
+name = { en = "the first table", pt = "a primeira mesa", br = "a primeira mesa", es = "la primera mesa" }
+line = { en = "The first table is free. Sit down!", pt = "A primeira mesa está livre. Senta-te!", br = "A primeira mesa está livre. Sente-se!", es = "La primera mesa está libre. ¡Siéntate!" }
 
 [cafe.16]
-name = { en = "the parasol", pt = "o guarda-sol", br = "o guarda-sol", es = "la sombrilla" }
-line = { en = "The parasol sways in the wind.", pt = "O guarda-sol balança ao vento.", br = "O guarda-sol balança ao vento.", es = "La sombrilla se mece al viento." }
-
-[cafe.17]
 name = { en = "the sky", pt = "o céu", br = "o céu", es = "el cielo" }
 line = { en = "The sky over the café is blue again.", pt = "O céu por cima do café está azul.", br = "O céu sobre o café está azul.", es = "El cielo está azul sobre el café." }
 
-[cafe.18]
+[cafe.17]
 name = { en = "the roof", pt = "o telhado", br = "o telhado", es = "el tejado" }
 line = { en = "The roof has its colour back.", pt = "O telhado volta a ter cor.", br = "O telhado volta a ter cor.", es = "El tejado vuelve a tener color." }
 
+[cafe.18]
+name = { en = "the floor", pt = "o chão", br = "o chão", es = "el suelo" }
+line = { en = "The floor shines again.", pt = "O chão volta a brilhar.", br = "O chão volta a brilhar.", es = "El suelo vuelve a brillar." }
+
 [cafe.19]
-name = { en = "the houses next door", pt = "as casas do lado", br = "as casas do lado", es = "las casas de al lado" }
+name = { en = "the houses on the left", pt = "as casas da esquerda", br = "as casas da esquerda", es = "las casas de la izquierda" }
 line = { en = "The houses next door light up.", pt = "As casas do lado acendem as luzes.", br = "As casas do lado acendem as luzes.", es = "Las casas de al lado encienden la luz." }
 
 [cafe.20]
-name = { en = "the floor", pt = "o chão", br = "o chão", es = "el suelo" }
-line = { en = "The floor shines again.", pt = "O chão volta a brilhar.", br = "O chão volta a brilhar.", es = "El suelo vuelve a brillar." }
+name = { en = "the table with flowers", pt = "a mesa com flores", br = "a mesa com flores", es = "la mesa con flores" }
+line = { en = "There are flowers on the table.", pt = "Há flores na mesa.", br = "Tem flores na mesa.", es = "Hay flores en la mesa." }
 
 [cafe.21]
 name = { en = "the oranges and the lights", pt = "as laranjas e as luzinhas", br = "as laranjas e as luzinhas", es = "las naranjas y las luces" }
 line = { en = "Oranges below, little lights above.", pt = "Laranjas em baixo, luzinhas em cima.", br = "Laranjas embaixo, luzinhas em cima.", es = "Naranjas abajo, lucecitas arriba." }
 
 [cafe.22]
-name = { en = "the table with flowers", pt = "a mesa com flores", br = "a mesa com flores", es = "la mesa con flores" }
-line = { en = "There are flowers on the table.", pt = "Há flores na mesa.", br = "Tem flores na mesa.", es = "Hay flores en la mesa." }
+name = { en = "the street", pt = "a rua", br = "a rua", es = "la calle" }
+line = { en = "The whole street lights up.", pt = "Toda a rua acende as luzes.", br = "A rua toda acende as luzes.", es = "Toda la calle enciende la luz." }
 
 [cafe.23]
 name = { en = "the big cup on the roof", pt = "a chávena do telhado", br = "a xícara do telhado", es = "la taza del tejado" }
@@ -194,3 +194,579 @@ line = { en = "The big cup on the roof is steaming.", pt = "Sai vapor da cháven
 [cafe.24]
 name = { en = "the till", pt = "a caixa", br = "a caixa registradora", es = "la caja" }
 line = { en = "The till rings. The café is whole again.", pt = "A caixa toca! O café está completo.", br = "A caixa toca! O café está completo.", es = "¡Suena la caja! El café está completo." }
+
+[market.1]
+name = { en = "the striped table", pt = "a mesa às riscas", br = "a mesa listrada", es = "la mesa de rayas" }
+line = { en = "The striped cloth is on the table.", pt = "A toalha às riscas está na mesa.", br = "A toalha listrada está na mesa.", es = "El mantel de rayas está en la mesa." }
+
+[market.2]
+name = { en = "the flower stall", pt = "a banca das flores", br = "a barraca de flores", es = "el puesto de flores" }
+line = { en = "The flower stall is full of colour.", pt = "A banca das flores está cheia de cor.", br = "A barraca de flores está cheia de cor.", es = "El puesto de flores se llena de color." }
+
+[market.3]
+name = { en = "the vegetable stall", pt = "a banca dos legumes", br = "a barraca de verduras", es = "el puesto de verduras" }
+line = { en = "There are fresh vegetables again.", pt = "Há outra vez legumes frescos.", br = "Tem verdura fresca de novo.", es = "Vuelve a haber verdura fresca." }
+
+[market.4]
+name = { en = "the sea", pt = "o mar", br = "o mar", es = "el mar" }
+line = { en = "Sails glide across the sea.", pt = "As velas deslizam pelo mar.", br = "As velas deslizam pelo mar.", es = "Las velas se deslizan por el mar." }
+
+[market.5]
+name = { en = "the quay", pt = "o cais", br = "o cais", es = "el muelle" }
+line = { en = "The barrels are back on the quay.", pt = "Os barris voltaram ao cais.", br = "Os barris voltaram ao cais.", es = "Los barriles han vuelto al muelle." }
+
+[market.6]
+name = { en = "the fish", pt = "o peixe", br = "o peixe", es = "el pescado" }
+line = { en = "The fish is fresh, the grill smokes.", pt = "O peixe está fresco e a grelha fumega.", br = "O peixe está fresco e a grelha fumega.", es = "Hay pescado fresco y la parrilla humea." }
+
+[market.7]
+name = { en = "the weather board", pt = "o quadro do tempo", br = "o quadro do tempo", es = "el tablón del tiempo" }
+line = { en = "Rain, wind or cloud? The board knows.", pt = "Chuva, vento ou nuvens? O quadro sabe.", br = "Chuva, vento ou nuvens? O quadro sabe.", es = "¿Lluvia o viento? El tablón lo sabe." }
+
+[market.8]
+name = { en = "the wavy stones", pt = "a calçada", br = "a calçada", es = "el empedrado" }
+line = { en = "The stones have their waves back.", pt = "A calçada volta a ter ondas.", br = "A calçada volta a ter ondas.", es = "El empedrado vuelve a tener olas." }
+
+[market.9]
+name = { en = "the steps", pt = "os degraus", br = "os degraus", es = "los escalones" }
+line = { en = "Flower pots stand on the steps again.", pt = "Há vasos de flores nos degraus.", br = "Tem vasos de flores nos degraus.", es = "Hay macetas en los escalones." }
+
+[market.10]
+name = { en = "the roofs", pt = "os telhados", br = "os telhados", es = "los tejados" }
+line = { en = "The roofs have their colour back.", pt = "Os telhados voltam a ter cor.", br = "Os telhados voltam a ter cor.", es = "Los tejados vuelven a tener color." }
+
+[market.11]
+name = { en = "the shop window", pt = "a montra", br = "a vitrine", es = "el escaparate" }
+line = { en = "The window glows. One sock is missing.", pt = "A montra brilha. Falta uma meia.", br = "A vitrine brilha. Falta uma meia.", es = "El escaparate brilla. Falta un calcetín." }
+
+[market.12]
+name = { en = "the way to the shops", pt = "o caminho para as lojas", br = "o caminho para as lojas", es = "el camino a las tiendas" }
+line = { en = "The way to the shops is free.", pt = "O caminho para as lojas está livre.", br = "O caminho para as lojas está livre.", es = "El camino a las tiendas está libre." }
+
+[market.13]
+name = { en = "the yellow house", pt = "a casa amarela", br = "a casa amarela", es = "la casa amarilla" }
+line = { en = "The yellow house lights its windows.", pt = "A casa amarela acende as janelas.", br = "A casa amarela acende as janelas.", es = "La casa amarilla enciende sus ventanas." }
+
+[market.14]
+name = { en = "Teo's umbrella", pt = "o guarda-chuva do Teo", br = "o guarda-chuva do Teo", es = "el paraguas de Teo" }
+line = { en = "Teo's umbrella is ready for the rain.", pt = "O guarda-chuva do Teo espera a chuva.", br = "O guarda-chuva do Teo espera a chuva.", es = "El paraguas de Teo espera la lluvia." }
+
+[market.15]
+name = { en = "the houses at the back", pt = "as casas de trás", br = "as casas de trás", es = "las casas del fondo" }
+line = { en = "The houses at the back light up.", pt = "As casas de trás acendem as luzes.", br = "As casas de trás acendem as luzes.", es = "Las casas del fondo encienden la luz." }
+
+[market.16]
+name = { en = "the clothes shop", pt = "a loja de roupa", br = "a loja de roupas", es = "la tienda de ropa" }
+line = { en = "The clothes shop turns on its lights.", pt = "A loja de roupa acende as luzes.", br = "A loja de roupas acende as luzes.", es = "La tienda de ropa enciende las luces." }
+
+[market.17]
+name = { en = "the shop signs", pt = "os letreiros", br = "as placas das lojas", es = "los letreros" }
+line = { en = "The signs swing in the wind.", pt = "Os letreiros balançam ao vento.", br = "As placas balançam ao vento.", es = "Los letreros se mecen al viento." }
+
+[market.18]
+name = { en = "the windmill", pt = "o moinho", br = "o moinho", es = "el molino" }
+line = { en = "The windmill turns again.", pt = "O moinho volta a girar.", br = "O moinho volta a girar.", es = "El molino vuelve a girar." }
+
+[market.19]
+name = { en = "the white house", pt = "a casa branca", br = "a casa branca", es = "la casa blanca" }
+line = { en = "There is light in the white house.", pt = "Há luz na casa branca.", br = "Tem luz na casa branca.", es = "Hay luz en la casa blanca." }
+
+[market.20]
+name = { en = "the street lamps", pt = "os candeeiros da rua", br = "os postes de luz", es = "las farolas" }
+line = { en = "The lamps light up the market.", pt = "Os candeeiros iluminam o mercado.", br = "Os postes de luz iluminam o mercado.", es = "Las farolas iluminan el mercado." }
+
+[market.21]
+name = { en = "the hill", pt = "a colina", br = "o morro", es = "la colina" }
+line = { en = "The hill is green again.", pt = "A colina está verde outra vez.", br = "O morro está verde de novo.", es = "La colina vuelve a estar verde." }
+
+[market.22]
+name = { en = "the yellow boat", pt = "o barco amarelo", br = "o barco amarelo", es = "la barca amarilla" }
+line = { en = "The yellow boat rocks by the quay.", pt = "O barco amarelo balança junto ao cais.", br = "O barco amarelo balança junto ao cais.", es = "La barca amarilla se mece en el agua." }
+
+[market.23]
+name = { en = "the melons and the bread", pt = "os melões e o pão", br = "os melões e o pão", es = "los melones y el pan" }
+line = { en = "There are melons and fresh bread.", pt = "Há melões e pão fresco.", br = "Tem melão e pão fresco.", es = "Hay melones y pan recién hecho." }
+
+[market.24]
+name = { en = "the sky and the sun", pt = "o céu e o sol", br = "o céu e o sol", es = "el cielo y el sol" }
+line = { en = "The sun is out! The market is whole.", pt = "Já há sol! O mercado está completo.", br = "O sol saiu! O mercado está completo.", es = "¡Sale el sol! El mercado está completo." }
+
+[house.1]
+name = { en = "the sofa", pt = "o sofá", br = "o sofá", es = "el sofá" }
+line = { en = "The cat sleeps on the sofa.", pt = "A gata dorme no sofá.", br = "A gata dorme no sofá.", es = "La gata duerme en el sofá." }
+
+[house.2]
+name = { en = "the garden path", pt = "o caminho do jardim", br = "o caminho do jardim", es = "el camino del jardín" }
+line = { en = "Lemons wait beside the garden path.", pt = "Há limões junto ao caminho do jardim.", br = "Tem limões no caminho do jardim.", es = "Hay limones junto al camino." }
+
+[house.3]
+name = { en = "the long table", pt = "a mesa comprida", br = "a mesa comprida", es = "la mesa larga" }
+line = { en = "The long table waits for the guests.", pt = "A mesa comprida espera os convidados.", br = "A mesa comprida espera os convidados.", es = "La mesa larga espera a los invitados." }
+
+[house.4]
+name = { en = "the red stairs", pt = "as escadas vermelhas", br = "a escada vermelha", es = "la escalera roja" }
+line = { en = "The stairs are red again.", pt = "As escadas voltam a ser vermelhas.", br = "A escada volta a ser vermelha.", es = "La escalera vuelve a ser roja." }
+
+[house.5]
+name = { en = "the kitchen", pt = "a cozinha", br = "a cozinha", es = "la cocina" }
+line = { en = "The blue pot is back on the stove.", pt = "A panela azul voltou ao fogão.", br = "A panela azul voltou ao fogão.", es = "La olla azul ha vuelto al fuego." }
+
+[house.6]
+name = { en = "Rosa's photos", pt = "as fotografias da Rosa", br = "as fotos da Rosa", es = "las fotos de Rosa" }
+line = { en = "The faces are back in the photos.", pt = "As caras voltaram às fotografias.", br = "Os rostos voltaram às fotos.", es = "Las caras han vuelto a las fotos." }
+
+[house.7]
+name = { en = "the living room", pt = "a sala", br = "a sala", es = "el salón" }
+line = { en = "The living room is cosy again.", pt = "A sala volta a ser acolhedora.", br = "A sala está aconchegante de novo.", es = "El salón vuelve a ser acogedor." }
+
+[house.8]
+name = { en = "the roof", pt = "o telhado", br = "o telhado", es = "el tejado" }
+line = { en = "Smoke rises from the chimney.", pt = "Sai fumo da chaminé.", br = "Sai fumaça da chaminé.", es = "Sale humo de la chimenea." }
+
+[house.9]
+name = { en = "the bedroom", pt = "o quarto", br = "o quarto", es = "el dormitorio" }
+line = { en = "The curtain sways in the bedroom.", pt = "A cortina balança no quarto.", br = "A cortina balança no quarto.", es = "La cortina se mece en el dormitorio." }
+
+[house.10]
+name = { en = "the walls", pt = "as paredes", br = "as paredes", es = "las paredes" }
+line = { en = "The house has white walls again.", pt = "A casa volta a ter paredes brancas.", br = "A casa volta a ter paredes brancas.", es = "La casa vuelve a tener paredes blancas." }
+
+[house.11]
+name = { en = "the bed", pt = "a cama", br = "a cama", es = "la cama" }
+line = { en = "The bed is made, in many colours.", pt = "A cama está feita, com muitas cores.", br = "A cama está feita, com muitas cores.", es = "La cama está hecha, de mil colores." }
+
+[house.12]
+name = { en = "the bathroom", pt = "a casa de banho", br = "o banheiro", es = "el baño" }
+line = { en = "The towel sways in the bathroom.", pt = "A toalha balança na casa de banho.", br = "A toalha balança no banheiro.", es = "La toalla se mece en el baño." }
+
+[house.13]
+name = { en = "the fridge", pt = "o frigorífico", br = "a geladeira", es = "la nevera" }
+line = { en = "There is light, and the fridge is back.", pt = "Há luz, e o frigorífico voltou.", br = "Tem luz, e a geladeira voltou.", es = "Hay luz y la nevera ha vuelto." }
+
+[house.14]
+name = { en = "the bath", pt = "a banheira", br = "a banheira", es = "la bañera" }
+line = { en = "The bath is full of foam.", pt = "A banheira está cheia de espuma.", br = "A banheira está cheia de espuma.", es = "La bañera está llena de espuma." }
+
+[house.15]
+name = { en = "the attic", pt = "o sótão", br = "o sótão", es = "el desván" }
+line = { en = "The kite sways in the attic.", pt = "O papagaio de papel balança no sótão.", br = "A pipa balança no sótão.", es = "La cometa se mece en el desván." }
+
+[house.16]
+name = { en = "the sky", pt = "o céu", br = "o céu", es = "el cielo" }
+line = { en = "The sky over the house is blue again.", pt = "O céu por cima da casa está azul.", br = "O céu sobre a casa está azul.", es = "El cielo está azul sobre la casa." }
+
+[house.17]
+name = { en = "Rosa's scooter", pt = "a scooter da Rosa", br = "a lambreta da Rosa", es = "la moto de Rosa" }
+line = { en = "Rosa's scooter is ready to go.", pt = "A scooter da Rosa está pronta.", br = "A lambreta da Rosa está pronta.", es = "La moto de Rosa está lista." }
+
+[house.18]
+name = { en = "the lemon tree", pt = "o limoeiro", br = "o limoeiro", es = "el limonero" }
+line = { en = "The lemon tree is full of lemons.", pt = "O limoeiro está cheio de limões.", br = "O limoeiro está cheio de limões.", es = "El limonero está lleno de limones." }
+
+[house.19]
+name = { en = "the house on the left", pt = "a casa da esquerda", br = "a casa da esquerda", es = "la casa de la izquierda" }
+line = { en = "The neighbours are home again.", pt = "Os vizinhos estão outra vez em casa.", br = "Os vizinhos estão em casa de novo.", es = "Los vecinos están otra vez en casa." }
+
+[house.20]
+name = { en = "the gramophone", pt = "o gramofone", br = "o gramofone", es = "el gramófono" }
+line = { en = "The gramophone plays: let's dance!", pt = "O gramofone toca: vamos dançar!", br = "O gramofone toca: vamos dançar!", es = "Suena el gramófono: ¡a bailar!" }
+
+[house.21]
+name = { en = "the house on the right", pt = "a casa da direita", br = "a casa da direita", es = "la casa de la derecha" }
+line = { en = "Another neighbour turns on the light.", pt = "Outro vizinho acende a luz.", br = "Outro vizinho acende a luz.", es = "Otro vecino enciende la luz." }
+
+[house.22]
+name = { en = "the flowers", pt = "as flores", br = "as flores", es = "las flores" }
+line = { en = "The flowers sway by the house.", pt = "As flores balançam junto à casa.", br = "As flores balançam ao lado da casa.", es = "Las flores se mecen junto a la casa." }
+
+[house.23]
+name = { en = "the grass", pt = "a relva", br = "a grama", es = "el césped" }
+line = { en = "The grass is green again.", pt = "A relva está verde outra vez.", br = "A grama está verde de novo.", es = "El césped vuelve a estar verde." }
+
+[house.24]
+name = { en = "the lanterns", pt = "as lanternas", br = "as lanternas", es = "los farolillos" }
+line = { en = "The lanterns glow. The house is whole.", pt = "Lanternas acesas! A casa está completa.", br = "Lanternas acesas! A casa está completa.", es = "Brillan los farolillos. ¡Casa completa!" }
+
+[station.1]
+name = { en = "the ticket desk", pt = "o balcão dos bilhetes", br = "o balcão das passagens", es = "el mostrador" }
+line = { en = "You can buy a ticket again.", pt = "Já podes comprar um bilhete.", br = "Você já pode comprar uma passagem.", es = "Ya puedes comprar un billete." }
+
+[station.2]
+name = { en = "the quay", pt = "o cais", br = "o cais", es = "el muelle" }
+line = { en = "The stones of the quay shine again.", pt = "As pedras do cais voltam a brilhar.", br = "As pedras do cais voltam a brilhar.", es = "Las piedras del muelle brillan." }
+
+[station.3]
+name = { en = "the wavy stones", pt = "a calçada", br = "a calçada", es = "el empedrado" }
+line = { en = "The stones have their waves back.", pt = "A calçada volta a ter ondas.", br = "A calçada volta a ter ondas.", es = "El empedrado vuelve a tener olas." }
+
+[station.4]
+name = { en = "the kiosk", pt = "o quiosque", br = "o quiosque", es = "el quiosco" }
+line = { en = "The kiosk is open again.", pt = "O quiosque volta a abrir.", br = "O quiosque está aberto de novo.", es = "El quiosco vuelve a abrir." }
+
+[station.5]
+name = { en = "the orange trees", pt = "as laranjeiras", br = "as laranjeiras", es = "los naranjos" }
+line = { en = "The orange trees are full of fruit.", pt = "As laranjeiras estão cheias de fruta.", br = "As laranjeiras estão cheias de fruta.", es = "Los naranjos están llenos de fruta." }
+
+[station.6]
+name = { en = "the station", pt = "a estação", br = "a estação", es = "la estación" }
+line = { en = "The station has its colour back.", pt = "A estação volta a ter cor.", br = "A estação volta a ter cor.", es = "La estación vuelve a tener color." }
+
+[station.7]
+name = { en = "the station roof", pt = "o telhado da estação", br = "o telhado da estação", es = "el tejado de la estación" }
+line = { en = "The station roof has its colour back.", pt = "O telhado da estação volta a ter cor.", br = "O telhado da estação volta a ter cor.", es = "El tejado de la estación tiene color." }
+
+[station.8]
+name = { en = "the water", pt = "a água", br = "a água", es = "el agua" }
+line = { en = "The water sparkles by the quay.", pt = "A água brilha junto ao cais.", br = "A água brilha junto ao cais.", es = "El agua brilla junto al muelle." }
+
+[station.9]
+name = { en = "the station windows", pt = "as janelas da estação", br = "as janelas da estação", es = "las ventanas" }
+line = { en = "There is light in the station.", pt = "Há luz na estação.", br = "Tem luz na estação.", es = "Hay luz en la estación." }
+
+[station.10]
+name = { en = "the station clock", pt = "o relógio da estação", br = "o relógio da estação", es = "el reloj de la estación" }
+line = { en = "The clock ticks, four minutes late.", pt = "O relógio anda, quatro minutos atrasado.", br = "O relógio anda, quatro minutos atrasado.", es = "El reloj anda, cuatro minutos tarde." }
+
+[station.11]
+name = { en = "the little flags", pt = "as bandeirinhas", br = "as bandeirinhas", es = "los banderines" }
+line = { en = "Little flags wave over the square.", pt = "As bandeirinhas dançam sobre a praça.", br = "As bandeirinhas balançam sobre a praça.", es = "Los banderines ondean sobre la plaza." }
+
+[station.12]
+name = { en = "the square", pt = "a praça", br = "a praça", es = "la plaza" }
+line = { en = "The pigeons are back in the square.", pt = "Os pombos voltaram à praça.", br = "Os pombos voltaram à praça.", es = "Las palomas han vuelto a la plaza." }
+
+[station.13]
+name = { en = "the bus stop", pt = "a paragem", br = "o ponto de ônibus", es = "la parada" }
+line = { en = "The bus stop is in its place again.", pt = "A paragem está outra vez no lugar.", br = "O ponto de ônibus voltou ao lugar.", es = "La parada vuelve a estar en su sitio." }
+
+[station.14]
+name = { en = "the houses at the back", pt = "as casas de trás", br = "as casas de trás", es = "las casas del fondo" }
+line = { en = "The houses at the back light up.", pt = "As casas de trás acendem as luzes.", br = "As casas de trás acendem as luzes.", es = "Las casas del fondo encienden la luz." }
+
+[station.15]
+name = { en = "the fountain", pt = "a fonte", br = "a fonte", es = "la fuente" }
+line = { en = "The fountain is running again.", pt = "A água volta a correr na fonte.", br = "A água volta a jorrar na fonte.", es = "El agua vuelve a correr en la fuente." }
+
+[station.16]
+name = { en = "Nuno's bus", pt = "o autocarro do Nuno", br = "o ônibus do Nuno", es = "el autobús de Nuno" }
+line = { en = "Nuno's bus rocks and rings its bell.", pt = "O autocarro do Nuno toca o sino.", br = "O ônibus do Nuno toca o sino.", es = "El autobús de Nuno toca la campana." }
+
+[station.17]
+name = { en = "the blue awning", pt = "o toldo azul", br = "o toldo azul", es = "el toldo azul" }
+line = { en = "The blue awning gives shade again.", pt = "O toldo azul volta a dar sombra.", br = "O toldo azul volta a dar sombra.", es = "El toldo azul vuelve a dar sombra." }
+
+[station.18]
+name = { en = "the street lamps", pt = "os candeeiros da praça", br = "os postes de luz", es = "las farolas" }
+line = { en = "The lamps light up the square.", pt = "Os candeeiros iluminam a praça.", br = "Os postes de luz iluminam a praça.", es = "Las farolas iluminan la plaza." }
+
+[station.19]
+name = { en = "the coral house", pt = "a casa cor de coral", br = "a casa cor de coral", es = "la casa de color coral" }
+line = { en = "There is light in the coral house.", pt = "Há luz na casa cor de coral.", br = "Tem luz na casa cor de coral.", es = "Hay luz en la casa de color coral." }
+
+[station.20]
+name = { en = "the train", pt = "o comboio", br = "o trem", es = "el tren" }
+line = { en = "The train waits at the platform.", pt = "O comboio espera na plataforma.", br = "O trem espera na plataforma.", es = "El tren espera en el andén." }
+
+[station.21]
+name = { en = "the hill", pt = "a colina", br = "o morro", es = "la colina" }
+line = { en = "The hill is green again.", pt = "A colina está verde outra vez.", br = "O morro está verde de novo.", es = "La colina vuelve a estar verde." }
+
+[station.22]
+name = { en = "the roof of the kiosk", pt = "o telhado do quiosque", br = "o telhado do quiosque", es = "el tejado del quiosco" }
+line = { en = "The kiosk wears its red hat again.", pt = "O quiosque tem outra vez o seu chapéu.", br = "O quiosque está de chapéu de novo.", es = "El quiosco lleva otra vez su sombrero." }
+
+[station.23]
+name = { en = "the arrows", pt = "as setas", br = "as setas", es = "las flechas" }
+line = { en = "The arrows sway in the wind.", pt = "As setas balançam ao vento.", br = "As setas balançam ao vento.", es = "Las flechas se mecen al viento." }
+
+[station.24]
+name = { en = "the sky", pt = "o céu", br = "o céu", es = "el cielo" }
+line = { en = "Blue sky! The square is whole again.", pt = "Céu azul! A praça está completa.", br = "Céu azul! A praça está completa.", es = "¡Cielo azul! La plaza está completa." }
+
+[school.1]
+name = { en = "the teacher's desk", pt = "a secretária", br = "a mesa da professora", es = "la mesa de la profesora" }
+line = { en = "The desk waits for the teacher.", pt = "A secretária espera pela professora.", br = "A mesa espera a professora.", es = "La mesa espera a la profesora." }
+
+[school.2]
+name = { en = "the steps", pt = "a escadaria", br = "a escadaria", es = "la escalinata" }
+line = { en = "The steps climb the hill again.", pt = "A escadaria volta a subir a colina.", br = "A escadaria volta a subir o morro.", es = "La escalinata vuelve a subir la colina." }
+
+[school.3]
+name = { en = "the classroom", pt = "a sala de aula", br = "a sala de aula", es = "el aula" }
+line = { en = "The classroom is ready.", pt = "A sala de aula está pronta.", br = "A sala de aula está pronta.", es = "El aula está lista." }
+
+[school.4]
+name = { en = "the classroom floor", pt = "o chão da sala", br = "o chão da sala", es = "el suelo del aula" }
+line = { en = "The wooden floor shines again.", pt = "O chão de madeira volta a brilhar.", br = "O chão de madeira volta a brilhar.", es = "El suelo de madera vuelve a brillar." }
+
+[school.5]
+name = { en = "the blackboard", pt = "o quadro", br = "o quadro", es = "la pizarra" }
+line = { en = "The blackboard is green again.", pt = "O quadro volta a ser verde.", br = "O quadro volta a ser verde.", es = "La pizarra vuelve a ser verde." }
+
+[school.6]
+name = { en = "the hopscotch", pt = "o jogo da macaca", br = "a amarelinha", es = "la rayuela" }
+line = { en = "Who wants to play hopscotch?", pt = "Quem quer jogar à macaca?", br = "Quem quer pular amarelinha?", es = "¿Quién juega a la rayuela?" }
+
+[school.7]
+name = { en = "the books and the globe", pt = "os livros e o globo", br = "os livros e o globo", es = "los libros y el globo" }
+line = { en = "The books are back on their shelf.", pt = "Os livros voltaram à estante.", br = "Os livros voltaram à estante.", es = "Los libros han vuelto al estante." }
+
+[school.8]
+name = { en = "the pavement", pt = "a calçada", br = "a calçada", es = "el suelo de la calle" }
+line = { en = "The pavement shines in the morning.", pt = "A calçada brilha de manhã.", br = "A calçada brilha de manhã.", es = "El suelo brilla por la mañana." }
+
+[school.9]
+name = { en = "the desks", pt = "as carteiras", br = "as carteiras", es = "los pupitres" }
+line = { en = "Every desk has its own colour.", pt = "Cada carteira tem a sua cor.", br = "Cada carteira tem a sua cor.", es = "Cada pupitre tiene su color." }
+
+[school.10]
+name = { en = "the street lamps", pt = "os candeeiros da rua", br = "os postes de luz", es = "las farolas" }
+line = { en = "The lamps light up the street.", pt = "Os candeeiros iluminam a rua.", br = "Os postes de luz iluminam a rua.", es = "Las farolas iluminan la calle." }
+
+[school.11]
+name = { en = "the school roof", pt = "o telhado da escola", br = "o telhado da escola", es = "el tejado de la escuela" }
+line = { en = "The school roof has its colour back.", pt = "O telhado da escola volta a ter cor.", br = "O telhado da escola volta a ter cor.", es = "El tejado vuelve a tener color." }
+
+[school.12]
+name = { en = "the street", pt = "a rua", br = "a rua", es = "la calle" }
+line = { en = "The street is ready for the morning.", pt = "A rua está pronta para a manhã.", br = "A rua está pronta para a manhã.", es = "La calle está lista para la mañana." }
+
+[school.13]
+name = { en = "the coral house", pt = "a casa cor de coral", br = "a casa cor de coral", es = "la casa de color coral" }
+line = { en = "Milk and bread wait at the door.", pt = "Há leite e pão à porta.", br = "Tem leite e pão na porta.", es = "Hay leche y pan en la puerta." }
+
+[school.14]
+name = { en = "the washing", pt = "a roupa estendida", br = "a roupa no varal", es = "la ropa tendida" }
+line = { en = "The washing flaps in the wind.", pt = "A roupa estendida dança ao vento.", br = "A roupa no varal balança ao vento.", es = "La ropa tendida baila al viento." }
+
+[school.15]
+name = { en = "the signs", pt = "os letreiros", br = "as placas", es = "los letreros" }
+line = { en = "The signs swing over the street.", pt = "Os letreiros balançam sobre a rua.", br = "As placas balançam sobre a rua.", es = "Los letreros se mecen sobre la calle." }
+
+[school.16]
+name = { en = "the school and its bell", pt = "a escola e o sino", br = "a escola e o sino", es = "la escuela y la campana" }
+line = { en = "The school bell rings again.", pt = "O sino da escola volta a tocar.", br = "O sino da escola volta a tocar.", es = "La campana de la escuela vuelve a sonar." }
+
+[school.17]
+name = { en = "the green house", pt = "a casa verde", br = "a casa verde", es = "la casa verde" }
+line = { en = "There is light in the green house.", pt = "Há luz na casa verde.", br = "Tem luz na casa verde.", es = "Hay luz en la casa verde." }
+
+[school.18]
+name = { en = "the blue house", pt = "a casa azul", br = "a casa azul", es = "la casa azul" }
+line = { en = "The blue house lights its windows.", pt = "A casa azul acende as janelas.", br = "A casa azul acende as janelas.", es = "La casa azul enciende sus ventanas." }
+
+[school.19]
+name = { en = "the bandstand", pt = "o coreto", br = "o coreto", es = "el quiosco" }
+line = { en = "The instruments are in the bandstand.", pt = "Os instrumentos voltaram ao coreto.", br = "Os instrumentos voltaram ao coreto.", es = "Los instrumentos han vuelto al quiosco." }
+
+[school.20]
+name = { en = "the neighbours' houses", pt = "as casas dos vizinhos", br = "as casas dos vizinhos", es = "las casas de los vecinos" }
+line = { en = "The neighbours are awake.", pt = "Os vizinhos já estão acordados.", br = "Os vizinhos já estão acordados.", es = "Los vecinos ya están despiertos." }
+
+[school.21]
+name = { en = "the hill", pt = "a colina", br = "o morro", es = "la colina" }
+line = { en = "The hill is green again.", pt = "A colina está verde outra vez.", br = "O morro está verde de novo.", es = "La colina vuelve a estar verde." }
+
+[school.22]
+name = { en = "the bandstand's roof", pt = "o telhado do coreto", br = "o telhado do coreto", es = "el tejado del quiosco" }
+line = { en = "The bandstand is red and white again.", pt = "O coreto volta a ser vermelho e branco.", br = "O coreto volta a ser vermelho e branco.", es = "El quiosco vuelve a ser rojo y blanco." }
+
+[school.23]
+name = { en = "the yellow house", pt = "a casa amarela", br = "a casa amarela", es = "la casa amarilla" }
+line = { en = "A bicycle waits at the yellow house.", pt = "Há uma bicicleta junto à casa amarela.", br = "Tem uma bicicleta na casa amarela.", es = "Hay una bici junto a la casa amarilla." }
+
+[school.24]
+name = { en = "the sky and the drum", pt = "o céu e o tambor", br = "o céu e o tambor", es = "el cielo y el tambor" }
+line = { en = "Here is the drum! The street is whole.", pt = "Aí está o tambor! A rua está completa.", br = "Olha o tambor! A rua está completa.", es = "¡Aquí está el tambor! Calle completa." }
+
+[townhall.1]
+name = { en = "the counter", pt = "o balcão", br = "o balcão", es = "el mostrador" }
+line = { en = "The counter is open again.", pt = "O balcão volta a abrir.", br = "O balcão está aberto de novo.", es = "El mostrador vuelve a abrir." }
+
+[townhall.2]
+name = { en = "the star in the square", pt = "a estrela da praça", br = "a estrela da praça", es = "la estrella de la plaza" }
+line = { en = "A star shines in the square.", pt = "Uma estrela brilha na praça.", br = "Uma estrela brilha na praça.", es = "Una estrella brilla en la plaza." }
+
+[townhall.3]
+name = { en = "the arches", pt = "os arcos", br = "os arcos", es = "los arcos" }
+line = { en = "The arches are yellow again.", pt = "Os arcos voltam a ser amarelos.", br = "Os arcos voltam a ser amarelos.", es = "Los arcos vuelven a ser amarillos." }
+
+[townhall.4]
+name = { en = "the calendar", pt = "o calendário", br = "o calendário", es = "el calendario" }
+line = { en = "The year has its twelve months again.", pt = "O ano volta a ter doze meses.", br = "O ano volta a ter doze meses.", es = "El año vuelve a tener doce meses." }
+
+[townhall.5]
+name = { en = "the office", pt = "a secretaria", br = "a secretaria", es = "la oficina" }
+line = { en = "The office is bright again.", pt = "A secretaria volta a ter cor.", br = "A secretaria volta a ter cor.", es = "La oficina vuelve a tener color." }
+
+[townhall.6]
+name = { en = "the steps", pt = "os degraus", br = "os degraus", es = "los escalones" }
+line = { en = "The steps lead inside again.", pt = "Os degraus voltam a levar à entrada.", br = "Os degraus voltam a levar à entrada.", es = "Los escalones llevan a la entrada." }
+
+[townhall.7]
+name = { en = "the iron lanterns", pt = "as lanternas de ferro", br = "as lanternas de ferro", es = "los faroles de hierro" }
+line = { en = "The iron lanterns are lit.", pt = "As lanternas de ferro estão acesas.", br = "As lanternas de ferro estão acesas.", es = "Los faroles de hierro dan luz." }
+
+[townhall.8]
+name = { en = "the upper floor", pt = "o andar de cima", br = "o andar de cima", es = "el piso de arriba" }
+line = { en = "There is light upstairs.", pt = "Há luz no andar de cima.", br = "Tem luz no andar de cima.", es = "Hay luz en el piso de arriba." }
+
+[townhall.9]
+name = { en = "the blue tiles", pt = "os azulejos", br = "os azulejos", es = "los azulejos" }
+line = { en = "The tiles are blue and white again.", pt = "Os azulejos voltam a ser azuis.", br = "Os azulejos voltam a ser azuis.", es = "Los azulejos vuelven a ser azules." }
+
+[townhall.10]
+name = { en = "the clinic", pt = "a clínica", br = "a clínica", es = "la clínica" }
+line = { en = "The clinic is clean and bright.", pt = "A clínica está limpa e clara.", br = "A clínica está limpa e clara.", es = "La clínica está limpia y clara." }
+
+[townhall.11]
+name = { en = "the medicine", pt = "os medicamentos", br = "os remédios", es = "las medicinas" }
+line = { en = "The medicine is back on its shelf.", pt = "Os medicamentos voltaram à prateleira.", br = "Os remédios voltaram para a prateleira.", es = "Las medicinas han vuelto al estante." }
+
+[townhall.12]
+name = { en = "the square", pt = "a praça", br = "a praça", es = "la plaza" }
+line = { en = "The pigeons are back in the square.", pt = "Os pombos voltaram à praça.", br = "Os pombos voltaram à praça.", es = "Las palomas han vuelto a la plaza." }
+
+[townhall.13]
+name = { en = "the orange trees", pt = "as laranjeiras", br = "as laranjeiras", es = "los naranjos" }
+line = { en = "A bench waits by the orange trees.", pt = "Há um banco junto às laranjeiras.", br = "Tem um banco ao lado das laranjeiras.", es = "Hay un banco junto a los naranjos." }
+
+[townhall.14]
+name = { en = "the balcony", pt = "a varanda", br = "a sacada", es = "el balcón" }
+line = { en = "The balcony waits for a speech.", pt = "A varanda espera por um discurso.", br = "A sacada espera um discurso.", es = "El balcón espera un discurso." }
+
+[townhall.15]
+name = { en = "the postman's bicycle", pt = "a bicicleta do carteiro", br = "a bicicleta do carteiro", es = "la bici del cartero" }
+line = { en = "The postman's bicycle is ready.", pt = "A bicicleta do carteiro está pronta.", br = "A bicicleta do carteiro está pronta.", es = "La bici del cartero está lista." }
+
+[townhall.16]
+name = { en = "the bell", pt = "o sino", br = "o sino", es = "la campana" }
+line = { en = "The bell rings over the town hall.", pt = "O sino da câmara municipal toca.", br = "O sino da prefeitura toca.", es = "Suena la campana del ayuntamiento." }
+
+[townhall.17]
+name = { en = "the houses on the left", pt = "as casas da esquerda", br = "as casas da esquerda", es = "las casas de la izquierda" }
+line = { en = "The houses next door light up.", pt = "As casas do lado acendem as luzes.", br = "As casas do lado acendem as luzes.", es = "Las casas de al lado encienden la luz." }
+
+[townhall.18]
+name = { en = "the houses on the right", pt = "as casas da direita", br = "as casas da direita", es = "las casas de la derecha" }
+line = { en = "More and more windows light up.", pt = "Há cada vez mais janelas com luz.", br = "Tem cada vez mais janelas com luz.", es = "Cada vez hay más ventanas con luz." }
+
+[townhall.19]
+name = { en = "the paving", pt = "as pedras do chão", br = "as pedras do chão", es = "los adoquines" }
+line = { en = "The stones round the square shine.", pt = "As pedras à volta da praça brilham.", br = "As pedras em volta da praça brilham.", es = "Los adoquines vuelven a brillar." }
+
+[townhall.20]
+name = { en = "the little flags", pt = "as bandeirinhas", br = "as bandeirinhas", es = "los banderines" }
+line = { en = "The flags wave in the wind.", pt = "As bandeiras dançam ao vento.", br = "As bandeiras balançam ao vento.", es = "Las banderas ondean al viento." }
+
+[townhall.21]
+name = { en = "the long board", pt = "a placa comprida", br = "a placa comprida", es = "el letrero largo" }
+line = { en = "The long board is blue and white again.", pt = "A placa volta a ser azul e branca.", br = "A placa volta a ser azul e branca.", es = "El letrero vuelve a ser azul y blanco." }
+
+[townhall.22]
+name = { en = "the post room", pt = "a sala do correio", br = "a sala do correio", es = "la sala del correo" }
+line = { en = "There is light in the post room.", pt = "Há luz na sala do correio.", br = "Tem luz na sala do correio.", es = "Hay luz en la sala del correo." }
+
+[townhall.23]
+name = { en = "the sky", pt = "o céu", br = "o céu", es = "el cielo" }
+line = { en = "The sky over the town hall is blue again.", pt = "O céu volta a ser azul.", br = "O céu volta a ser azul.", es = "El cielo vuelve a ser azul." }
+
+[townhall.24]
+name = { en = "the letters", pt = "as cartas", br = "as cartas", es = "las cartas" }
+line = { en = "The letters are back. A parcel walks!", pt = "As cartas voltaram. Uma encomenda anda!", br = "As cartas voltaram. Uma encomenda anda!", es = "Las cartas han vuelto. ¡Un paquete anda!" }
+
+[island.1]
+name = { en = "the striped table", pt = "a mesa às riscas", br = "a mesa listrada", es = "la mesa de rayas" }
+line = { en = "The striped cloth is on the table.", pt = "A toalha às riscas está na mesa.", br = "A toalha listrada está na mesa.", es = "El mantel de rayas está en la mesa." }
+
+[island.2]
+name = { en = "the beach", pt = "a praia", br = "a praia", es = "la playa" }
+line = { en = "The sand is golden again.", pt = "A areia volta a ser dourada.", br = "A areia volta a ser dourada.", es = "La arena vuelve a ser dorada." }
+
+[island.3]
+name = { en = "the meadow", pt = "o prado", br = "o campo", es = "el prado" }
+line = { en = "The meadow is green again.", pt = "O prado está verde outra vez.", br = "O campo está verde de novo.", es = "El prado vuelve a estar verde." }
+
+[island.4]
+name = { en = "the stage", pt = "o palco", br = "o palco", es = "el escenario" }
+line = { en = "The stage is ready for the band.", pt = "O palco está pronto para a banda.", br = "O palco está pronto para a banda.", es = "El escenario está listo para la banda." }
+
+[island.5]
+name = { en = "the shepherd's hut", pt = "a cabana do pastor", br = "a cabana do pastor", es = "la cabaña del pastor" }
+line = { en = "There is light in the shepherd's hut.", pt = "Há luz na cabana do pastor.", br = "Tem luz na cabana do pastor.", es = "Hay luz en la cabaña del pastor." }
+
+[island.6]
+name = { en = "the sheep", pt = "as ovelhas", br = "as ovelhas", es = "las ovejas" }
+line = { en = "The sheep are back on the grass.", pt = "As ovelhas voltaram ao prado.", br = "As ovelhas voltaram ao campo.", es = "Las ovejas han vuelto al prado." }
+
+[island.7]
+name = { en = "the mountain", pt = "a montanha", br = "a montanha", es = "la montaña" }
+line = { en = "The mountain has its white top back.", pt = "A montanha volta a ter o cume branco.", br = "A montanha tem o topo branco de novo.", es = "La montaña recupera su cima blanca." }
+
+[island.8]
+name = { en = "the sea", pt = "o mar", br = "o mar", es = "el mar" }
+line = { en = "The sea sparkles again.", pt = "O mar volta a brilhar.", br = "O mar volta a brilhar.", es = "El mar vuelve a brillar." }
+
+[island.9]
+name = { en = "the stone path", pt = "o caminho de pedra", br = "o caminho de pedra", es = "el camino de piedra" }
+line = { en = "You can walk on the stone path again.", pt = "Já podes andar no caminho de pedra.", br = "Você já pode andar no caminho de pedra.", es = "Ya puedes ir por el camino de piedra." }
+
+[island.10]
+name = { en = "the striped poles", pt = "os postes às riscas", br = "os postes listrados", es = "los postes de rayas" }
+line = { en = "The poles have their stripes back.", pt = "Os postes voltam a ter riscas.", br = "Os postes voltam a ter listras.", es = "Los postes vuelven a tener rayas." }
+
+[island.11]
+name = { en = "the flowers", pt = "as flores", br = "as flores", es = "las flores" }
+line = { en = "Flowers grow along the stone wall.", pt = "Há flores junto ao muro de pedra.", br = "Tem flores ao lado do muro de pedra.", es = "Hay flores junto al muro de piedra." }
+
+[island.12]
+name = { en = "the bushes", pt = "os arbustos", br = "os arbustos", es = "los arbustos" }
+line = { en = "The bushes have blue flowers again.", pt = "Os arbustos têm outra vez flores azuis.", br = "Os arbustos têm flores azuis de novo.", es = "Los arbustos vuelven a tener flores." }
+
+[island.13]
+name = { en = "the cloud", pt = "a nuvem", br = "a nuvem", es = "la nube" }
+line = { en = "A cloud drifts round the mountain.", pt = "Uma nuvem passa à volta da montanha.", br = "Uma nuvem passa em volta da montanha.", es = "Una nube pasa junto a la montaña." }
+
+[island.14]
+name = { en = "the pines", pt = "os pinheiros", br = "os pinheiros", es = "los pinos" }
+line = { en = "The pines are green again.", pt = "Os pinheiros estão verdes outra vez.", br = "Os pinheiros estão verdes de novo.", es = "Los pinos vuelven a estar verdes." }
+
+[island.15]
+name = { en = "the boat", pt = "o barco", br = "o barco", es = "el barco" }
+line = { en = "A sheep sits in the boat.", pt = "Há uma ovelha no barco.", br = "Tem uma ovelha no barco.", es = "Hay una oveja en el barco." }
+
+[island.16]
+name = { en = "the lighthouse", pt = "o farol", br = "o farol", es = "el faro" }
+line = { en = "The light turns in the lighthouse.", pt = "A luz do farol volta a girar.", br = "A luz do farol volta a girar.", es = "La luz del faro vuelve a girar." }
+
+[island.17]
+name = { en = "the sandcastle", pt = "o castelo de areia", br = "o castelo de areia", es = "el castillo de arena" }
+line = { en = "There is a castle in the sand.", pt = "Há um castelo na areia.", br = "Tem um castelo na areia.", es = "Hay un castillo en la arena." }
+
+[island.18]
+name = { en = "the tents", pt = "as tendas", br = "as barracas", es = "las tiendas" }
+line = { en = "The tents are up for the night.", pt = "As tendas estão prontas para a noite.", br = "As barracas estão prontas para a noite.", es = "Las tiendas están listas para la noche." }
+
+[island.19]
+name = { en = "the fire", pt = "a fogueira", br = "a fogueira", es = "la hoguera" }
+line = { en = "The fire burns on the beach.", pt = "A fogueira arde na praia.", br = "A fogueira arde na praia.", es = "La hoguera arde en la playa." }
+
+[island.20]
+name = { en = "more lanterns", pt = "mais lanternas", br = "mais lanternas", es = "más farolillos" }
+line = { en = "More and more lanterns light up.", pt = "Há cada vez mais lanternas acesas.", br = "Tem cada vez mais lanternas acesas.", es = "Se encienden cada vez más farolillos." }
+
+[island.21]
+name = { en = "the town across the water", pt = "a vila do outro lado", br = "a cidade do outro lado", es = "el pueblo de enfrente" }
+line = { en = "The town lights up across the water.", pt = "A vila do outro lado acende as luzes.", br = "A cidade do outro lado acende as luzes.", es = "El pueblo de enfrente enciende la luz." }
+
+[island.22]
+name = { en = "the paper boats", pt = "os barcos de papel", br = "os barcos de papel", es = "los barcos de papel" }
+line = { en = "Little paper boats carry lights.", pt = "Os barcos de papel levam luzes.", br = "Os barcos de papel levam luzes.", es = "Los barcos de papel llevan luces." }
+
+[island.23]
+name = { en = "the lanterns", pt = "as lanternas", br = "as lanternas", es = "los farolillos" }
+line = { en = "The lanterns glow over the stage.", pt = "As lanternas brilham sobre o palco.", br = "As lanternas brilham sobre o palco.", es = "Los farolillos brillan en el escenario." }
+
+[island.24]
+name = { en = "the sky", pt = "o céu", br = "o céu", es = "el cielo" }
+line = { en = "The sky glows. Every word is back!", pt = "O céu brilha. As palavras voltaram!", br = "O céu brilha. As palavras voltaram!", es = "Brilla el cielo: ¡todo ha vuelto!" }
