@@ -15,17 +15,19 @@ use bevy::{prelude::*, window::AppLifecycle};
 use std::{sync::Arc, thread::Thread};
 
 /// Files that go round all the time, and the share of colour from which each is heard. Those below 0
-/// belong to the grey town and fall silent instead.
+/// belong to the grey town and fall silent instead. A stage wins a 24th of a place, and the first one brings the music.
 const LAYERS: [(&str, f32, f32); 7] = [
     ("ambience-grey", -1.0, 0.55),
-    ("ambience-life", 0.12, 0.40),
-    ("music-1", 0.08, 0.42),
-    ("music-2", 0.28, 0.42),
-    ("music-3", 0.46, 0.36),
-    ("music-4", 0.64, 0.36),
-    ("music-5", 0.86, 0.40),
+    ("ambience-life", 0.05, 0.40),
+    ("music-1", 0.0, 0.42),
+    ("music-2", 0.12, 0.42),
+    ("music-3", 0.30, 0.36),
+    ("music-4", 0.52, 0.36),
+    ("music-5", 0.80, 0.40),
 ];
 
+/// The share of colour in which a layer comes in.
+const COMES_IN: f32 = 0.04;
 /// How much sooner than it is heard a layer is made ready, as a share of colour.
 const SOON: f32 = 0.05;
 /// Nobody hears less than this.
@@ -81,7 +83,7 @@ fn begin(mut commands: Commands, files: Option<Res<Files>>, sources: Res<Assets<
 
 /// How loud a layer should be: slowly in from its share on, and softer while somebody speaks.
 fn wanted(from: f32, full: f32, share: f32, busy: bool) -> f32 {
-    let k = if from < 0.0 { 1.0 - share * 0.8 } else { ((share - from) / 0.08).clamp(0.0, 1.0) };
+    let k = if from < 0.0 { 1.0 - share * 0.8 } else { ((share - from) / COMES_IN).clamp(0.0, 1.0) };
     full * k * if busy { 0.35 } else { 1.0 }
 }
 
@@ -180,6 +182,8 @@ pub mod tests {
         let steps = [0.0, 0.2, 0.4, 0.6, 0.75, 1.0].map(heard);
         assert!(steps.windows(2).all(|w| w[1] >= w[0]), "{steps:?}");
         assert_eq!((steps[0], steps[5]), (1, LAYERS.len()));
+        assert_eq!(heard(1.0 / 24.0), 2, "the first stage brings the music");
+        assert!(heard(3.0 / 24.0) > 2 && heard(8.0 / 24.0) > heard(3.0 / 24.0), "and it grows in every unit");
         assert!(wanted(0.1, 0.4, 1.0, true) < wanted(0.1, 0.4, 1.0, false));
     }
 }
