@@ -816,6 +816,9 @@ struct Level;
 #[derive(Component)]
 struct Dot(usize);
 
+/// Free at both ends of the row of dots.
+const SIDE: f32 = 12.0;
+
 /// Holds the dots.
 #[derive(Component)]
 struct Row;
@@ -845,7 +848,7 @@ fn aside(windows: Query<&Window, With<PrimaryWindow>>, ui: Res<UiScale>, mut all
 /// Dots and buttons at the bottom, so that nothing covers the place.
 fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &Running) {
     let count = running.play.as_ref().map_or(0, |p| p.progress().1);
-    let (gap, widest) = room_for(count);
+    let (gap, widest, size) = room_for(count);
     let whole = Node {
         width: percent(100),
         height: percent(100),
@@ -888,14 +891,16 @@ fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &
                 ui::unseen(),
                 paper(PAPER),
                 Node {
-                    padding: UiRect::axes(px(12), px(7)),
-                    column_gap: gap,
-                    max_width: widest,
+                    min_height: px(26),
+                    padding: UiRect::axes(px(SIDE), px(7)),
+                    align_items: AlignItems::Center,
+                    column_gap: px(gap),
+                    max_width: px(widest),
                     border_radius: BorderRadius::all(px(13)),
                     ..default()
                 },
             ))
-            .with_children(|p| (0..count).for_each(|i| _ = p.spawn(dot(i))));
+            .with_children(|p| (0..count).for_each(|i| _ = p.spawn(dot(i, size))));
         });
         p.spawn((
             Node { margin: UiRect::bottom(px(11)), column_gap: px(14), align_items: AlignItems::Center, ..default() },
@@ -960,17 +965,24 @@ fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &
     });
 }
 
-/// The gap between so many dots, and how wide their row may be. The exam has thirty of them.
-fn room_for(count: usize) -> (Val, Val) {
-    if count > 20 { (px(3), px(330)) } else { (px(6), px(290)) }
+/// The gap between so many dots, how wide their row may be, and how large each of them is. The exam has thirty.
+fn room_for(count: usize) -> (f32, f32, f32) {
+    let (gap, widest) = match count {
+        0..=14 => (6.0, 290.0),
+        15..=22 => (4.0, 330.0),
+        23..=27 => (3.0, 330.0),
+        _ => (2.0, 330.0),
+    };
+    let all = widest - 2.0 * SIDE - gap * count.saturating_sub(1) as f32;
+    (gap, widest, (all / count.max(1) as f32).min(12.0))
 }
 
-fn dot(i: usize) -> impl Bundle {
+fn dot(i: usize, size: f32) -> impl Bundle {
     (
         Dot(i),
         BackgroundColor(QUIET.with_alpha(0.22)),
         BorderColor::all(Color::NONE),
-        Node { width: px(12), height: px(12), flex_shrink: 1.0, border_radius: BorderRadius::all(px(6)), ..default() },
+        Node { width: px(size), height: px(size), border_radius: BorderRadius::all(px(6)), ..default() },
     )
 }
 
@@ -990,9 +1002,9 @@ fn dots(
         node.display = display;
     }
     // What was missed comes again, so there are more and more.
-    let (gap, widest) = room_for(count);
-    if node.column_gap != gap {
-        (node.column_gap, node.max_width) = (gap, widest);
+    let (gap, widest, size) = room_for(count);
+    if node.column_gap != px(gap) {
+        (node.column_gap, node.max_width) = (px(gap), px(widest));
     }
     for (d, mut node, mut c, mut edge) in &mut all {
         // The first tries come first in both. What came back has only been done or not.
@@ -1007,15 +1019,17 @@ fn dots(
         c.set_if_neq(BackgroundColor(if missed { PAPER } else { colour }));
         edge.set_if_neq(BorderColor::all(if missed { colour } else { Color::NONE }));
         // Only a ring has an edge: a dot with one would be small, and gone where many share the row.
-        let ring = if count > 20 { 2.0 } else { 3.0 };
-        let thick = UiRect::all(px(if missed { ring } else { 0.0 }));
+        let thick = UiRect::all(px(if missed { size / 4.0 } else { 0.0 }));
         if node.border != thick {
             node.border = thick;
+        }
+        if node.width != px(size) {
+            (node.width, node.height) = (px(size), px(size));
         }
     }
     let there = all.iter().count();
     if there > 0 && there < count {
-        commands.entity(row).with_children(|p| (there..count).for_each(|i| _ = p.spawn(dot(i))));
+        commands.entity(row).with_children(|p| (there..count).for_each(|i| _ = p.spawn(dot(i, size))));
     }
 }
 
@@ -1919,6 +1933,18 @@ pub fn hop(k: f32) -> f32 {
 mod tests {
     use super::*;
     use falatide_core::play::Said;
+
+    #[test]
+    fn dots_are_round_and_all_of_them_have_room() {
+        for count in 1..=40 {
+            let (gap, widest, size) = room_for(count);
+            let row = count as f32 * (size + gap) - gap + 2.0 * SIDE;
+            assert!(row <= widest + 0.01, "{count}: {row} of {widest}");
+            // A ring keeps its hole.
+            assert!(size >= 5.5, "{count}: {size}");
+        }
+        assert_eq!([14, 23, 34].map(|n| room_for(n).2.round()), [12.0, 10.0, 7.0]);
+    }
 
     #[test]
     fn a_bubble_finds_room_beside_every_face() {
