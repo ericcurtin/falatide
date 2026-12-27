@@ -58,7 +58,7 @@ enum Party {
     Again,
     Stage,
     Unit,
-    /// The whole place has its colour back.
+    /// The whole place has its colour back, or the course is complete.
     Place,
 }
 
@@ -180,7 +180,10 @@ fn festival(
     let was_done = at.is_none_or(|a| was_won || is_done(&book, a));
     let tide = play.as_ref().is_some_and(|p| p.round().game == Game::HighTide);
     let back = play.as_ref().filter(|_| tide).map_or(vec![], came_back);
+    let had_exam = book.save.journey().is_some_and(|j| j.exam.is_some());
     let end = play.and_then(|mut p| p.finish(&mut book.save, now()));
+    // The course is complete once.
+    let completes = !had_exam && end.as_ref().is_some_and(|e| e.passed && e.exam.is_some());
     if end.is_some() {
         book.save.started = true;
         book.save.round = None;
@@ -211,7 +214,7 @@ fn festival(
     let party = match () {
         // Nobody celebrates a test that has to be played again.
         () if end.as_ref().is_some_and(|e| !e.passed) => Party::None,
-        () if shown || !was_done && life(&book.save, here.place) >= 1.0 => Party::Place,
+        () if shown || completes || !was_done && life(&book.save, here.place) >= 1.0 => Party::Place,
         () if won.is_some() => Party::Unit,
         () if !was_done => Party::Stage,
         () => Party::Again,
@@ -279,6 +282,10 @@ fn festival(
             let unit = unit.unwrap_or(&a1().units[0]);
             let exam = end.as_ref().and_then(|e| e.exam.as_ref());
             let title = match () {
+                () if exam.is_some() && end.as_ref().is_some_and(|e| e.passed) => {
+                    p.spawn(label(tr(&book, "game.exam"), &fonts.bold, 15.0, SEA));
+                    tr(&book, "exam.done")
+                }
                 () if exam.is_some() => tr(&book, "game.exam"),
                 () if tide => tr(&book, way::key(Game::HighTide, here.has_water())),
                 () => unit.title.get(book.from()),
@@ -421,11 +428,8 @@ fn result(book: &Book, end: &End, learns: bool) -> Option<String> {
         let all: Vec<String> = fail.into_iter().chain(unheard).collect();
         return (!all.is_empty()).then(|| all.join("\n"));
     };
-    let mut out = vec![if end.passed {
-        format!("{}\n{}", tr(book, "exam.done"), tr(book, "exam.note"))
-    } else {
-        tr(book, "exam.fail").replace("{n}", &n)
-    }];
+    let mut out =
+        vec![if end.passed { tr(book, "exam.note").to_string() } else { tr(book, "exam.fail").replace("{n}", &n) }];
     if let Some(skill) = exam.weakest {
         let skill = tr(book, &format!("skill.{}", format!("{skill:?}").to_lowercase()));
         out.push(tr(book, "exam.weakest").replace("{skill}", skill));
@@ -568,6 +572,9 @@ mod tests {
         let end = End { percent: Some(60), passed: false, exam: Some(exam), ..end };
         let text = result(&book, &end, false).unwrap();
         assert!(text.contains("60%") && text.contains("Writing") && text.contains("Washed ashore, "), "{text}");
+        let exam = Exam { percent: 90, skills: vec![], weakest: None, repeat: vec![] };
+        let passed = End { percent: Some(90), passed: true, exam: Some(exam), ..end.clone() };
+        assert_eq!(result(&book, &passed, false).unwrap(), "This is practice and not a certificate.");
         let end = End { exam: None, listened: true, ..end };
         let test = result(&book, &end, false).unwrap();
         assert!(test.starts_with("60%") && !test.contains("Listening"), "{test}");
