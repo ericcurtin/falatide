@@ -12,7 +12,10 @@ use falatide_core::{
     round::{offers_repeat, pieces, what_next, Maker, Next, Round, Task},
     Direction,
 };
-use std::{collections::BTreeMap, sync::atomic::Ordering::Relaxed};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::atomic::Ordering::Relaxed,
+};
 
 fn now(day: i64, secs: i64) -> Now {
     Now { secs: day * 86_400 + 36_000 + secs, day }
@@ -433,5 +436,52 @@ fn right_answers_paint_the_piece_of_their_stage() {
             bot.play(play, &mut save, now(9, 0));
         }
         assert_eq!(save.journey().unwrap().parts, old);
+    }
+}
+
+/// What somebody meets who makes no mistake: how often each word came again, and which rounds won a piece.
+fn without_mistakes(direction: Direction) -> (Vec<(usize, &'static str)>, usize, usize) {
+    let all = stops(a1(), direction);
+    let (mut save, mut bot, mut last) = (save(direction), Bot::new(100), None);
+    let mut again: HashMap<&'static str, usize> = HashMap::new();
+    let (mut won, mut rounds) = (0, 0);
+    for day in 0..12 {
+        for sitting in 0..8 {
+            let at = now(day, sitting * 1200);
+            let blank = Journey::default();
+            let journey = save.journey().unwrap_or(&blank).clone();
+            let next = match offers_repeat(&all, &journey, at) {
+                true => Next::HighTide,
+                false => what_next(&all, &journey, at, last),
+            };
+            let play = make(&all, &save, bot.dice.roll(), at, |maker| maker.next(next));
+            for task in &play.round().tasks {
+                if let Task::Pick { word, .. } | Task::Find { word, .. } | Task::Write { word } = task {
+                    let old = journey.knows(&word.id);
+                    *again.entry(word.id.as_str()).or_default() += usize::from(old);
+                }
+            }
+            last = Some(play.round().game);
+            (won, rounds) = (won + usize::from(play.round().at.is_some()), rounds + 1);
+            bot.play(play, &mut save, at);
+        }
+    }
+    // Of those that had time to come again.
+    let journey = save.journey().unwrap();
+    again.retain(|w, _| journey.cards[*w].learned <= now(5, 0).day);
+    let mut again: Vec<(usize, &'static str)> = again.into_iter().map(|(w, n)| (n, w)).collect();
+    again.sort();
+    (again, won, rounds)
+}
+
+#[test]
+fn no_word_comes_back_for_ever() {
+    for direction in Direction::all() {
+        let (again, won, rounds) = without_mistakes(direction);
+        let (middle, most) = (again[again.len() / 2].0, again[again.len() - 1]);
+        println!("{}: middle {middle}, most {most:?}, {won} of {rounds} rounds win a piece", direction.key());
+        assert!(most.0 <= middle * 2 + 1, "{}: {most:?} and {middle} in the middle", direction.key());
+        // The course between the two kinds of Portuguese is over before that.
+        assert!(direction.is_contrast() || won * 100 >= rounds * 80, "{}: {won} of {rounds}", direction.key());
     }
 }

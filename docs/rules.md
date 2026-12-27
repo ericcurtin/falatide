@@ -77,6 +77,8 @@ gives no points, but what you learned is kept.
 
 - A task you miss comes back once, at the end of the same round. Tests are the exception.
 - Each word has two memories: understanding it, and using it yourself. Grammar points have one too.
+  A word that comes again is asked for the one that is due, or for the weaker one. Whoever uses a
+  word right understands it too.
 - After each answer the game works out when you would begin to forget, and asks again about then: after
   minutes for a missed word, after days for a new one, after months for one you know well.
 - An answer with help, at a second try or without its accents counts as "hard", and comes back sooner.

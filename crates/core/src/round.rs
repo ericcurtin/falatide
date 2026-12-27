@@ -208,7 +208,7 @@ impl Maker<'_> {
         if old > 0 {
             let due = self.due(at, old);
             for word in due {
-                let task = self.pick(word, at, true);
+                let task = self.pick(word, at, self.hears(word));
                 let place = self.rng.below(tasks.len() + 1);
                 tasks.insert(place, task);
             }
@@ -235,8 +235,9 @@ impl Maker<'_> {
         let meet = fresh.iter().map(|w| Meet::Word { word: w, line: self.example(&self.stops[at], w) }).collect();
         let mut tasks = self.catch(&fresh, at);
         for (i, word) in old.into_iter().enumerate() {
-            let mut task = self.pick(word, at, true);
-            if let Task::Pick { target, .. } = &mut task {
+            let hears = self.hears(word);
+            let mut task = self.pick(word, at, hears);
+            if let (true, Task::Pick { target, .. }) = (hears, &mut task) {
                 *target = i % 2 == 1;
             }
             let place = self.rng.below(tasks.len() + 1);
@@ -260,13 +261,20 @@ impl Maker<'_> {
             words.extend(known.into_iter().take(REVIEW - words.len()));
         }
         let mut tasks = Vec::new();
-        for (i, word) in words.iter().enumerate() {
-            let line = self.line_with(word);
-            tasks.push(match (i % 4, line) {
+        let (mut heard, mut made) = (0, 0);
+        for word in words {
+            // What was only understood so far is used now and then too, or all of it would be listening.
+            let hears = self.hears(word);
+            heard += usize::from(hears);
+            if hears && (heard % 2 == 1 || self.journey.knows(&format!("{}!", word.id))) {
+                tasks.push(if heard % 4 == 3 && word.drawn { self.find(word, at) } else { self.pick(word, at, true) });
+                continue;
+            }
+            made += 1;
+            tasks.push(match (made % 3, self.line_with(word)) {
                 (1, Some(line)) => self.build(line),
                 (2, _) if self.can_type(word) => Task::Write { word },
-                (3, _) if word.drawn => self.find(word, at),
-                (n, _) => self.pick(word, at, n == 0),
+                _ => self.pick(word, at, false),
             });
         }
         Round { game: Game::HighTide, at: None, meet: Vec::new(), tasks, talk: None }
@@ -732,6 +740,14 @@ impl Maker<'_> {
         } else {
             recall
         }
+    }
+
+    /// Whether a word that comes again is asked by ear. It has two memories, and the one that is due is asked, or the
+    /// weaker one. Otherwise the other one stays due, and the word comes back for ever.
+    fn hears(&self, word: &Word) -> bool {
+        let made = format!("{}!", word.id);
+        let rank = |key: &str| (!self.journey.is_due(key, self.now), self.journey.recall(key, self.now));
+        !self.journey.knows(&made) || rank(&word.id) <= rank(&made)
     }
 
     fn due(&self, at: usize, n: usize) -> Vec<&'static Word> {

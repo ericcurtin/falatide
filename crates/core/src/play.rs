@@ -934,6 +934,12 @@ impl Play {
         for (key, grade) in &grades {
             journey.learn(key, *grade, now);
             self.booked.insert(key.clone(), *grade);
+            // Whoever uses a word right understands it too.
+            let word = key.strip_suffix('!').filter(|w| *grade != Grade::Again && journey.is_due(w, now));
+            if let Some(word) = word.filter(|w| !self.booked.contains_key(*w)) {
+                journey.learn(word, *grade, now);
+                self.booked.insert(word.into(), *grade);
+            }
         }
         grades
     }
