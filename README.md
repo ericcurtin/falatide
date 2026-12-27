@@ -21,11 +21,12 @@ internet for nothing else and sends nothing about you.
 > pair of languages; spaced repetition; a plan page that says honestly how long a level takes; settings.
 >
 > Every unit has a test, for people who know it already or want to be sure, and at the end of the course there is a mock
-> exam. It needs recordings of announcements, so it opens only in languages that have enough of them.
+> exam. It needs recordings of announcements, so it opens only in languages that have enough of them: European
+> Portuguese and English so far.
 >
 > In European Portuguese everybody speaks: each person has a voice of their own, a woman's for women and a man's for men,
 > and every recording is measured for that before a release. Only 20 of 4,034 are missing. In English Lia says
-> nearly all single words and Marta her lines, about half of everything; the others are in work. In Brazilian Portuguese and
+> nearly all single words, Marta her lines, and the calm voice the announcements and your part, seven clips in ten; the others are in work. In Brazilian Portuguese and
 > Spanish at most one part in eight is recorded, and the single words are silent. What has no recording is shown as text. The voices are
 > generated; most are modelled on speakers of other languages. No person has listened to all recordings, and no native speaker has
 > reviewed the course yet.
