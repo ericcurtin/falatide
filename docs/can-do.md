@@ -24,7 +24,7 @@ Each statement says what a learner can do at A1, in our own words after the CEFR
 | S1 | Speaking | Say who I am, where I live and what I do | u02, u17, u24 | u02, u17, u24 |
 | S2 | Speaking | Describe people I know | u08, u10, u12 | u08, u10, u12 |
 | S3 | Speaking | Describe my home and my town | u11, u15, u22 | u11, u15, u22 |
-| S4 | Speaking | Tell what I do on a normal day | u13, u16 | u13, u16 |
+| S4 | Speaking | Say what I do on a normal day | u13, u16 | u13, u16 |
 | S5 | Speaking | Read a short prepared text aloud | u17, u24 | u17, u24 |
 | W1 | Writing | Fill in a form with my details | u03, u20 | u03, u20 |
 | W2 | Writing | Write a short postcard or greeting | u09, u22, u24 | u09, u22, u24 |

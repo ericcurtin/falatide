@@ -2,7 +2,7 @@
 id = "u23"
 place = "lamp-room"
 title = { en = "The night the light went out", pt = "A noite em que a luz se apagou", br = "A noite em que a luz se apagou", es = "La noche en que se apagó la luz" }
-goal = { en = "Tell what happened, where you were and when.", pt = "Contar o que aconteceu, onde estavas e quando.", br = "Contar o que aconteceu, onde você estava e quando.", es = "Contar qué pasó, dónde estabas y cuándo." }
+goal = { en = "Say what happened, where you were and when.", pt = "Contar o que aconteceu, onde estavas e quando.", br = "Contar o que aconteceu, onde você estava e quando.", es = "Contar qué pasó, dónde estabas y cuándo." }
 story = { en = "The lamp turns again, and the boats can find the harbour at night.", pt = "O farol volta a acender-se, e os barcos já encontram o porto à noite.", br = "O farol volta a acender, e os barcos já encontram o porto à noite.", es = "El faro vuelve a encenderse, y los barcos ya encuentran el puerto de noche." }
 can_do = ["L1", "R2", "W3"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.

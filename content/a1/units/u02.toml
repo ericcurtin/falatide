@@ -2,7 +2,7 @@
 id = "u02"
 place = "pier"
 title = { en = "From near and far", pt = "De perto e de longe", br = "De perto e de longe", es = "De cerca y de lejos" }
-goal = { en = "Say where you are from, what you speak and that you do not understand.", pt = "Dizer de onde és, que línguas falas e que não percebes.", br = "Dizer de onde você é, que línguas fala e que não entende.", es = "Decir de dónde eres, qué idiomas hablas y que no entiendes." }
+goal = { en = "Say where you are from, which languages you speak and that you do not understand.", pt = "Dizer de onde és, que línguas falas e que não percebes.", br = "Dizer de onde você é, que línguas fala e que não entende.", es = "Decir de dónde eres, qué idiomas hablas y que no entiendes." }
 story = { en = "The pier has its signpost back, and every boat has its name again.", pt = "O cais tem outra vez a sua placa, e cada barco voltou a ter nome.", br = "O píer tem sua placa de volta, e cada barco voltou a ter nome.", es = "El muelle recupera su cartel y cada barco vuelve a tener nombre." }
 can_do = ["I2", "I5", "S1"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.

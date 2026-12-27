@@ -112,7 +112,7 @@ steps = [
 [letter]
 title = { en = "A note for Bruno", pt = "Um bilhete para o Bruno", br = "Um bilhete para o Bruno", es = "Una nota para Bruno" }
 lines = [
-  { en = "Lia doesn't want sugar: a milk [without] sugar for Lia.", pt = "A Lia não quer açúcar: um leite [sem] açúcar para a Lia.", br = "A Lia não quer açúcar: um leite [sem] açúcar para a Lia.", es = "Lia no quiere azúcar: leche [sin] azúcar para Lia." },
+  { en = "Lia doesn't want sugar: milk [without] sugar for Lia.", pt = "A Lia não quer açúcar: um leite [sem] açúcar para a Lia.", br = "A Lia não quer açúcar: um leite [sem] açúcar para a Lia.", es = "Lia no quiere azúcar: leche [sin] azúcar para Lia." },
   { en = "For Rosa, a big [glass|cup] of water.", pt = "Para a Rosa, um [copo] grande de água.", br = "Para a Rosa, um [copo] grande de água.", es = "Para Rosa, un [vaso] grande de agua." },
   { en = "My coffee is cold. I'd like a [hot] coffee!", pt = "O meu café está frio. Queria um café [quente]!", br = "Meu café está frio. Eu queria um café [quente]!", es = "Mi café está frío. ¡Quería un café [caliente]!" },
   { en = "And now the [bill|check], please. Two coffees and one tea.", pt = "E agora a [conta], por favor. Dois cafés e um chá.", br = "E agora a [conta], por favor. Dois cafés e um chá.", es = "Y ahora la [cuenta], por favor. Dos cafés y un té." },
