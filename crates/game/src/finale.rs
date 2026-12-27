@@ -11,7 +11,7 @@ use crate::{
 use bevy::prelude::*;
 use falatide_core::{
     content::a1,
-    path::{Stop, stops},
+    path::{CHECKPOINT, Stop, stops},
     progress::Journey,
     round::first_due,
 };
@@ -43,6 +43,15 @@ pub fn stop_of(id: &str, book: &Book) -> Option<Stop> {
     stops(a1(), book.direction()).into_iter().find(|s| s.id == id)
 }
 
+/// Whether somebody passed the test without any stage, and otherwise the words that were met in those that were played.
+/// The words of the others are booked by the test, but nobody has seen them here.
+fn met(stop: &Stop, book: &Book) -> Option<Vec<String>> {
+    let journey = book.save.journey()?;
+    let played: Vec<usize> = (0..CHECKPOINT).filter(|s| journey.finished(stop.id, *s)).collect();
+    let words = played.iter().flat_map(|s| stop.new_words(*s));
+    (!played.is_empty()).then(|| words.map(|w| w.text().get(book.to()).to_string()).collect())
+}
+
 /// When the first words want to be seen again, and that nothing is lost by then.
 pub fn until(book: &Book) -> Option<String> {
     let blank = Journey::default();
@@ -57,7 +66,10 @@ pub fn until(book: &Book) -> Option<String> {
 
 /// `high` is the height of the screen in units of the interface. On a low one the words are only counted.
 pub fn show(commands: &mut Commands, fonts: &Fonts, book: &Book, stop: &Stop, score: &str, wide: bool, high: f32) {
-    let words: Vec<String> = stop.words.iter().map(|w| w.text().get(book.to()).to_string()).collect();
+    let met = met(stop, book);
+    let title = if met.is_some() { "unit.now" } else { "unit.knew" };
+    // Nobody wins a word that they brought along.
+    let words = met.unwrap_or_default();
     let screen = Node {
         width: percent(100),
         height: percent(100),
@@ -96,17 +108,15 @@ pub fn show(commands: &mut Commands, fonts: &Fonts, book: &Book, stop: &Stop, sc
             card(18.0, UiRect::bottom(px(if wide { 0 } else { 22 }))),
         ))
         .with_children(|p| {
-            p.spawn(label(tr(book, "unit.now"), &fonts.bold, 15.0, SEA));
+            p.spawn(label(tr(book, title), &fonts.bold, 15.0, SEA));
             let size = if stop.units.len() > 1 { 17.0 } else { 21.0 };
             p.spawn((label(goals(stop, book), &fonts.bold, size, INK), middle()));
-            let count = tr(book, "unit.words").replace("{n}", &words.len().to_string());
-            p.spawn((Node { margin: UiRect::top(px(5)), ..default() }, Pickable::IGNORE)).with_child(label(
-                count,
-                &fonts.bold,
-                15.0,
-                SEA,
-            ));
-            if high > 760.0 {
+            if !words.is_empty() {
+                let count = tr(book, "unit.words").replace("{n}", &words.len().to_string());
+                let above = Node { margin: UiRect::top(px(5)), ..default() };
+                p.spawn((above, Pickable::IGNORE)).with_child(label(count, &fonts.bold, 15.0, SEA));
+            }
+            if high > 760.0 && !words.is_empty() {
                 p.spawn((label(words.join(" \u{b7} "), &fonts.text, 15.0, QUIET), middle()));
             }
             if !score.is_empty() {
@@ -159,6 +169,25 @@ mod tests {
         let late = Now { secs: now.secs - 30 * 86_400, day: now.day - 30 };
         book.save.journey_of(direction).learn("boat", Grade::Good, late);
         assert!(until(&book).unwrap().contains("tomorrow"));
+    }
+
+    #[test]
+    fn only_words_that_were_met_are_counted() {
+        let mut book = Book::open(&Args { auto: true, ..default() });
+        let stop = stop_of("u01", &book).unwrap();
+        let direction = book.direction();
+        assert_eq!(met(&stop, &book), None);
+        // The test was passed, and all of its words are booked by that.
+        let journey = book.save.journey_of(direction);
+        journey.finish("u01", CHECKPOINT);
+        journey.passed.insert("u01".into(), 90);
+        stop.words.iter().for_each(|w| journey.learn(&w.id, Grade::Good, crate::book::now()));
+        assert_eq!(met(&stop, &book), None, "who played no stage won nothing here");
+        book.save.journey_of(direction).finish("u01", 0);
+        let first = met(&stop, &book).unwrap();
+        assert_eq!((first.len(), first[0].as_str()), (stop.new_words(0).len(), "ol\u{e1}"));
+        (1..CHECKPOINT).for_each(|s| _ = book.save.journey_of(direction).finish("u01", s));
+        assert_eq!(met(&stop, &book).unwrap().len(), stop.words.len());
     }
 
     #[test]
