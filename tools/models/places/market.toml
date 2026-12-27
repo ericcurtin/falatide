@@ -55,6 +55,10 @@ moves = "float"
 # The place in 24 pieces, one for each stage in the order of play. A stage gives its piece its colours, for good. What the words
 # below mean is written in harbour.toml. "sky" is the sky of the game.
 
+[bunch]
+back = 0.3
+moves = "wind"
+
 [piece.1]
 of = ["table"]
 centre = [-0.4, 1.21, 1.54]
@@ -66,6 +70,8 @@ of = ["flowers", "flower-cloth", "boxes"]
 centre = [-2.07, 1.24, -1.0]
 radius = 1.80
 far = 2.16
+lives = "a bunch sways"
+begins = ["bunch"]
 
 [piece.3]
 of = ["greens", "green-cloth"]

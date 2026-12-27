@@ -11,6 +11,10 @@
 # look_tall, look_wide: a camera of its own for 1.5 seconds, where no round can show the piece.
 # card_tall, card_wide: how the piece is seen beside the card with the result, where neither its look nor the ordinary view shows it well.
 
+[flowers]
+back = 0.3
+moves = "wind"
+
 [piece.1]
 of = ["pool"]
 centre = [0.05, 0.0, 2.43]
@@ -49,6 +53,8 @@ of = ["pots", "square"]
 centre = [0.06, 0.5, -1.7]
 radius = 2.71
 far = 13.48
+lives = "the flowers in the pot sway"
+begins = ["flowers"]
 
 [piece.6]
 of = ["boat", "buoy"]
@@ -101,6 +107,7 @@ centre = [-0.98, 0.44, 1.19]
 radius = 3.23
 far = 5.21
 wide = { yaw = 0.00, pitch = 0.00, away = 0.98, aim = [-0.3, 0.05, 0.12] }
+lives = "now and then a fish makes a ring on the water beside it, see rings.rs"
 
 [piece.12]
 of = ["bunting"]

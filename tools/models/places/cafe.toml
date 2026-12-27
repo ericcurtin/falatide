@@ -9,7 +9,7 @@ moves = "none"
 
 [awning]
 back = 0.3
-moves = "none"
+moves = "cloth"
 
 [parasol]
 back = 0.4
@@ -102,8 +102,8 @@ of = ["awning"]
 centre = [0.12, 3.02, -0.17]
 radius = 0.82
 far = 2.58
+lives = "its cloth moves a little in the wind"
 begins = ["awning"]
-lives = "it grows out of the wall"
 
 [piece.10]
 of = ["parasol", "menu"]

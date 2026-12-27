@@ -34,6 +34,10 @@ moves = "float"
 # The place in 24 pieces, one for each stage in the order of play. A stage gives its piece its colours, for good. What the words
 # below mean is written in harbour.toml. "sky" is the sky of the game.
 
+[pigeon]
+back = 0.3
+moves = "pecks"
+
 [piece.1]
 of = ["counter", "bell"]
 centre = [-0.02, 1.14, -1.0]
@@ -130,6 +134,8 @@ radius = 5.20
 far = 7.49
 look_tall = { at = [0.0, 0.0, 2.7], away = 10.37, yaw = 0.54, pitch = 0.41 }
 look_wide = { at = [0.0, 0.0, 2.7], away = 10.47, yaw = 0.30, pitch = 0.52 }
+lives = "one of them pecks"
+begins = ["pigeon"]
 
 [piece.13]
 of = ["orange-trees", "bench"]

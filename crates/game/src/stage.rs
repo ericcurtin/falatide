@@ -86,6 +86,11 @@ pub enum Sways {
     Rounds(Oval),
     /// Leans to one side and the other, where it lies.
     Rocks(Rocking),
+    /// Breathes in its sleep.
+    Breathes,
+    /// A bird that pecks now and then, or a head in the grass that looks up, and how it is turned from +Z.
+    Pecks(f32),
+    LooksUp(f32),
     /// To and fro on the sea far away: metres to each side, and seconds.
     Glides(f32, f32),
     /// Water that falls all around: seconds for a turn.
@@ -528,6 +533,16 @@ type Habit = (&'static str, &'static str, Option<f32>, &'static str);
 /// From the text files of the places.
 const HABITS: &[Habit] = include!(concat!(env!("OUT_DIR"), "/habits.rs"));
 
+/// Where an animal looks: its mesh is made with its turn, so the model does not say. From the scripts of the places.
+fn turned(place: &str) -> f32 {
+    match place {
+        "station" => -0.7,
+        "townhall" => 0.0,
+        // The second sheep of the island.
+        _ => -0.9,
+    }
+}
+
 fn habit(place: &str, name: &str) -> (Option<f32>, Option<Sways>) {
     let part = name.split(['-', '.']).next().unwrap_or(name);
     if name == "fire-wood" {
@@ -539,6 +554,11 @@ fn habit(place: &str, name: &str) -> (Option<f32>, Option<Sways>) {
             "float" => Some(Sways::Float(0.030, 0.05, 1.0)),
             "wind" => Some(Sways::Wind(0.06, 1.6)),
             "turn" => Some(Sways::Turn(0.08)),
+            // A cloth that is held on one side.
+            "cloth" => Some(Sways::Wind(0.035, 1.3)),
+            "breathes" => Some(Sways::Breathes),
+            "pecks" => Some(Sways::Pecks(turned(place))),
+            "looks-up" => Some(Sways::LooksUp(turned(place))),
             _ => None,
         };
         return (at.filter(|a| *a > 0.0), sways);
@@ -957,6 +977,16 @@ fn sway(
             Sways::Rocks(rocking) => {
                 let now = rocking.of(&rest.0, begins.map_or(t, |b| b.since), much);
                 (place.translation, place.rotation) = (now.translation, now.rotation);
+            }
+            Sways::Breathes => {
+                let since = begins.map_or(t, |b| b.since);
+                place.scale = rest.0.scale * Vec3::new(1.0, 1.0 + moves::breath(since) * much, 1.0);
+            }
+            Sways::Pecks(turn) | Sways::LooksUp(turn) => {
+                let since = begins.map_or(t, |b| b.since);
+                let down = if let Sways::Pecks(_) = s { moves::pecks(since) } else { -moves::looks_up(since) };
+                let across = Vec3::new(turn.cos(), 0.0, -turn.sin());
+                place.rotation = Quat::from_axis_angle(across, down * much) * rest.0.rotation;
             }
             Sways::Glides(wide, seconds) => {
                 let since = begins.map_or(t, |b| b.since);

@@ -30,6 +30,14 @@ moves = "wind"
 # The place in 24 pieces, one for each stage in the order of play. A stage gives its piece its colours, for good. What the words
 # below mean is written in harbour.toml. "sky" is the sky of the game.
 
+[cat]
+back = 0.3
+moves = "breathes"
+
+[smoke-pot]
+back = 0.3
+moves = "float"
+
 [piece.1]
 of = ["sofa"]
 centre = [-1.39, 0.5, -2.18]
@@ -37,6 +45,8 @@ radius = 1.26
 far = 1.68
 tall = { yaw = 0.15, pitch = 0.00, away = 1.10, aim = [0.02, 0.05, -0.03] }
 wide = { yaw = -0.15, pitch = 0.00, away = 1.04, aim = [0.0, 0.01, -0.01] }
+lives = "the cat breathes in its sleep"
+begins = ["cat"]
 
 [piece.2]
 of = ["slabs", "watering-can"]
@@ -66,6 +76,8 @@ centre = [1.33, 1.13, -2.69]
 radius = 2.27
 far = 2.69
 tall = { yaw = 0.00, pitch = 0.00, away = 1.12, aim = [0.14, -0.04, -0.02] }
+lives = "the pot steams"
+begins = ["smoke-pot"]
 
 [piece.6]
 of = ["photos"]

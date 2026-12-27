@@ -42,6 +42,21 @@ fn shimmer(since: f32) -> f32 {
     return min(t * 1.5, 1.0) * 0.35 + wave * 0.65;
 }
 
+// Small lights on polished stone: here and there one comes, stays for a moment and goes. A highlight of the sun would only
+// be seen from the other side, and these are seen from everywhere.
+fn glint(p: vec3<f32>) -> f32 {
+    let at = vec2(p.x + p.y, p.z) * 5.0;
+    let cell = floor(at);
+    let one = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.547);
+    let two = fract(one * 57.31);
+    let far = distance(at - cell, vec2(0.3) + 0.4 * vec2(one, two));
+    let spot = smoothstep(0.36, 0.0, far);
+    // Each has a time of its own, and fewer than half of the places ever have one.
+    let wave = max(sin(globals.time * 0.9 + one * 6.2832), 0.0);
+    let bright = wave * wave * wave * wave;
+    return spot * spot * bright * bright * step(0.55, two);
+}
+
 // Whether the bit of a piece is set.
 fn is_one_of(number: f32, bits: f32) -> bool {
     return number > 0.0 && ((u32(bits) >> u32(number)) & 1u) == 1u;
@@ -113,6 +128,10 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     let rim = (1.0 - nv) * (1.0 - nv) * (1.0 - nv);
     out_colour += (tight * tight * shine * 0.9 + sharp * sharp * 0.05) * SUNLIGHT * open * mix(0.4, 1.0, life) * (1.0 - 0.8 * dusk);
     out_colour += rim * SKY * day * (0.10 + 0.55 * shine) * open;
+    // This kind of surface is only what a line says of that it shines. The light on it is that of the sun or of the lamps.
+    if abs(kind - 0.375) < 0.065 {
+        out_colour += glint(p) * light * life * 2.6;
+    }
     // The panes of a house that is won glow by day too, and those of the others stay dark.
     let lit = select(paint.look.y, max(paint.look.y, 0.35) * life, number > 0.0);
     out_colour += (own * 0.4 + vec3(1.0, 0.70, 0.34)) * glow * lit * (0.6 + 1.6 * dusk);

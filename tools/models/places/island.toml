@@ -76,6 +76,10 @@ moves = "float"
 # The place in 24 pieces, one for each stage in the order of play. A stage gives its piece its colours, for good. What the words
 # below mean is written in harbour.toml. "sky" is the sky of the game.
 
+[grazer]
+back = 0.3
+moves = "looks-up"
+
 [piece.1]
 of = ["table"]
 centre = [-0.53, 1.21, 1.11]
@@ -119,6 +123,8 @@ centre = [-0.61, 1.9, -4.71]
 radius = 3.02
 far = 3.43
 card_tall = { at = [-1.55, 1.89, -4.44], away = 9.00, yaw = 0.30, pitch = 0.38 }
+lives = "one of them grazes and looks up"
+begins = ["grazer"]
 
 [piece.7]
 of = ["mountain"]

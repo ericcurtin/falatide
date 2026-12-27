@@ -103,6 +103,8 @@ pub struct Effects {
     all: Vec<(Effect, Handle<AudioSource>)>,
     /// The water of a fountain, a loop. Only in the bundle.
     fountain: Option<Handle<AudioSource>>,
+    /// The record of the gramophone. Only in the bundle.
+    record: Option<Handle<AudioSource>>,
 }
 
 impl Effects {
@@ -112,6 +114,10 @@ impl Effects {
 
     pub fn fountain(&self) -> Option<&Handle<AudioSource>> {
         self.fountain.as_ref()
+    }
+
+    pub fn record(&self) -> Option<&Handle<AudioSource>> {
+        self.record.as_ref()
     }
 }
 
@@ -386,9 +392,10 @@ fn prepare(mut commands: Commands, sources: Res<Assets<AudioSource>>, server: Re
         (e, handle)
     });
     let all = all.collect();
-    let fountain = crate::music::there("fountain").then(|| server.load("sound/fountain.ogg"));
-    packed.extend(fountain.clone());
-    commands.insert_resource(Effects { all, fountain });
+    let own = |name: &str| crate::music::there(name).then(|| server.load(format!("sound/{name}.ogg")));
+    let (fountain, record) = (own("fountain"), own("gramophone"));
+    packed.extend(fountain.iter().chain(&record).cloned());
+    commands.insert_resource(Effects { all, fountain, record });
     commands.insert_resource(Packed { left: packed.len() + made.len(), all: packed, send, get: Mutex::new(get) });
     info!("sounds without a recording, made here: {made:?}");
 }

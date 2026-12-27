@@ -63,6 +63,28 @@ impl Rocking {
     }
 }
 
+/// From 0 to 1 and back within a time that repeats: when it begins, how long it takes to come and to go, how long it stays.
+fn now_and_then(since: f32, every: f32, begins: f32, comes: f32, stays: f32) -> f32 {
+    let t = since.rem_euclid(every) - begins;
+    let soft = |k: f32| 0.5 - 0.5 * (k.clamp(0.0, 1.0) * PI).cos();
+    soft(t / comes).min(soft((2.0 * comes + stays - t) / comes))
+}
+
+/// How far a bird is bent down to the ground: two quick pecks, and then it only stands there.
+pub fn pecks(since: f32) -> f32 {
+    0.6 * now_and_then(since, 9.0, 2.0, 0.22, 0.05).max(now_and_then(since, 9.0, 2.75, 0.22, 0.05))
+}
+
+/// How far a head that grazes is lifted: it looks round for a while and goes on eating.
+pub fn looks_up(since: f32) -> f32 {
+    0.75 * now_and_then(since, 19.0, 4.0, 1.3, 4.0)
+}
+
+/// How much something that sleeps grows with its breath.
+pub fn breath(since: f32) -> f32 {
+    0.022 * (0.5 - 0.5 * (since * TAU / 4.2).cos())
+}
+
 /// Seconds that something on rails needs for the whole way, and waits at each end.
 const RIDE: f32 = 7.0;
 const STOP: f32 = 4.0;
@@ -131,6 +153,21 @@ mod tests {
                 assert!(step.normalize().dot(looks) > 0.97, "{name} flies sideways at {t}");
             }
         }
+    }
+
+    #[test]
+    fn what_is_alive_begins_at_rest_and_never_jumps() {
+        for (name, of, most) in
+            [("a bird", pecks as fn(f32) -> f32, 0.6), ("a sheep", looks_up, 0.75), ("a cat", breath, 0.022)]
+        {
+            let all: Vec<f32> = (0..6000).map(|i| of(i as f32 / 60.0)).collect();
+            assert_eq!(all[0], 0.0, "{name}");
+            assert!(all.iter().all(|v| (0.0..=most + 1e-4).contains(v)), "{name}");
+            assert!(all.iter().any(|v| *v > most * 0.95), "{name} does something");
+            assert!(all.windows(2).all(|w| (w[1] - w[0]).abs() < 0.08), "{name} jumps");
+        }
+        let rests = |of: fn(f32) -> f32| (0..5700).filter(|i| of(*i as f32 / 60.0) < 0.01).count();
+        assert!(rests(pecks) > 4500 && rests(looks_up) > 3300, "most of the time nothing calls the eye");
     }
 
     #[test]

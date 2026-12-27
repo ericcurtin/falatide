@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the town sounds like once it is won: a bell when its piece comes back, and then now and then, softly. Words come
-//! first: nothing rings while somebody speaks, while a word is asked by ear or while the player says one.
+//! first: nothing rings while somebody speaks, while a word is asked by ear or while the player says one. The gramophone
+//! plays for longer than a word leaves it, so it waits until no round is played.
 
 use crate::{
     book::Book,
@@ -22,18 +23,30 @@ struct Bell {
     place: &'static str,
     /// The number of its piece.
     piece: usize,
-    what: Effect,
-    /// Seconds between two times.
+    /// Nothing for the record of the gramophone.
+    what: Option<Effect>,
+    /// Seconds between two times, and from the arrival to the first.
     every: f32,
+    comes: f32,
+    /// How loud it is when it is won, and later.
+    loud: [f32; 2],
     /// It rings when the tram sets off.
     drives: bool,
 }
 
-const BELLS: [Bell; 4] = [
-    Bell { place: "harbour", piece: 16, what: Effect::Tram, every: 50.0, drives: true },
-    Bell { place: "cafe", piece: 24, what: Effect::Till, every: 60.0, drives: false },
-    Bell { place: "school", piece: 16, what: Effect::School, every: 80.0, drives: false },
-    Bell { place: "townhall", piece: 16, what: Effect::Tower, every: 90.0, drives: false },
+const fn bell(place: &'static str, piece: usize, what: Effect, every: f32) -> Bell {
+    let drives = matches!(what, Effect::Tram);
+    Bell { place, piece, what: Some(what), every, comes: every * 0.35, loud: [FIRST, LATER], drives }
+}
+
+const BELLS: [Bell; 6] = [
+    bell("harbour", 16, Effect::Tram, 50.0),
+    bell("cafe", 24, Effect::Till, 60.0),
+    bell("school", 16, Effect::School, 80.0),
+    bell("townhall", 16, Effect::Tower, 90.0),
+    // Somebody buys a ticket.
+    Bell { loud: [0.35, 0.09], ..bell("station", 1, Effect::Bell, 75.0) },
+    Bell { place: "house", piece: 20, what: None, every: 150.0, comes: 12.0, loud: [0.40, 0.17], drives: false },
 ];
 /// The place and the piece of the running water.
 const FOUNTAIN: (&str, usize) = ("station", 15);
@@ -51,7 +64,7 @@ impl Plugin for RingsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Turn>().add_systems(
             Update,
-            (ring, fade, water)
+            (ring, fade, water, fish)
                 .run_if(resource_exists::<Here>)
                 .run_if(resource_exists::<Effects>)
                 .run_if(resource_exists::<Sound>),
@@ -83,7 +96,7 @@ impl Turn {
         let bell = bell?;
         if self.place != place {
             // Whoever comes to a place that is won already hears it after a while.
-            *self = Turn { place, won: whole, left: bell.every * 0.35, ..default() };
+            *self = Turn { place, won: whole, left: bell.comes, ..default() };
         }
         if whole && !self.won {
             (self.first, self.left) = (true, if bell.drives { 0.0 } else { AFTER_WIN });
@@ -99,7 +112,7 @@ impl Turn {
         self.count += 1;
         // Never like a clock.
         self.left = bell.every * [1.0, 1.35, 0.85, 1.2][self.count as usize % 4];
-        Some(if std::mem::take(&mut self.first) { FIRST } else { LATER })
+        Some(bell.loud[usize::from(!std::mem::take(&mut self.first))])
     }
 }
 
@@ -116,6 +129,16 @@ fn is_quiet(scene: Scene, r: &Running, speaks: bool) -> bool {
 struct Rings {
     want: f32,
     now: f32,
+    place: &'static str,
+}
+
+/// The gramophone plays, and the band of the town steps back.
+#[derive(Component)]
+pub struct Record;
+
+/// Whether the gramophone may play: its waltz is longer than any pause of a round.
+fn has_time(scene: Scene) -> bool {
+    !matches!(scene, Scene::Loading | Scene::Round)
 }
 
 fn ring(
@@ -134,29 +157,37 @@ fn ring(
     let bell = BELLS.iter().find(|b| b.place == here.shown);
     let dt = time.delta_secs();
     let starts = bell.is_some_and(|b| {
+        if b.what.is_none() {
+            return has_time(*scene.get());
+        }
         !b.drives || trams.iter().any(|(s, part)| *s == Sways::Rides && moves::sets_off(part.since, dt))
     });
     let whole = bell.is_some_and(|b| colour.whole(b.piece));
     let quiet = book.save.settings.effects && is_quiet(*scene.get(), &running, speech.busy());
     let Some(loud) = turn.next(bell, here.shown, whole, quiet, starts, dt) else { return };
     debug!("{} rings at {loud}, {:?}", here.shown, scene.get());
-    let source = bell.and_then(|b| all.find(b.what)).and_then(|h| sources.get(h));
+    let what = bell.and_then(|b| b.what);
+    let source = what.map_or(all.record(), |what| all.find(what)).and_then(|h| sources.get(h));
     if let Some(playing) = source.and_then(|s| sound.play(s.decoder(), loud)) {
-        commands.spawn((Passing, playing, Rings { want: loud, now: loud }));
+        let mut e = commands.spawn((Passing, playing, Rings { want: loud, now: loud, place: here.shown }));
+        if what.is_none() {
+            e.insert(Record);
+        }
     }
 }
 
-/// A word that begins makes a bell that still rings go away softly.
+/// A word that begins makes a bell that still rings go away softly. So does another place, or a round for the gramophone.
 fn fade(
     mut commands: Commands,
     time: Res<Time>,
-    (scene, running, speech): (Res<State<Scene>>, Res<Running>, Res<Speech>),
-    mut all: Query<(Entity, &mut Rings, &Playing)>,
+    (here, scene, running, speech): (Res<Here>, Res<State<Scene>>, Res<Running>, Res<Speech>),
+    mut all: Query<(Entity, &mut Rings, &Playing, Has<Record>)>,
 ) {
-    if is_quiet(*scene.get(), &running, speech.busy()) {
-        return;
-    }
-    for (e, mut r, playing) in &mut all {
+    let quiet = is_quiet(*scene.get(), &running, speech.busy());
+    for (e, mut r, playing, record) in &mut all {
+        if r.want > 0.0 && quiet && r.place == here.shown && (!record || has_time(*scene.get())) {
+            continue;
+        }
         r.want = 0.0;
         r.now = step(r.now, 0.0, time.delta_secs());
         playing.set(r.now);
@@ -170,6 +201,28 @@ fn fade(
 fn step(now: f32, want: f32, dt: f32) -> f32 {
     let next = now + (want - now) * (dt * if want < now { 9.0 } else { 1.2 }).min(1.0);
     if want <= 0.0 && next < 0.003 { 0.0 } else { next }
+}
+
+/// The jetty of the harbour: now and then a fish comes up beside it.
+const JETTY: (&str, usize) = ("harbour", 11);
+/// Where, one after the other, and seconds between two of them.
+const FISH: [Vec3; 3] = [Vec3::new(0.9, 0.0, 2.4), Vec3::new(-0.1, 0.0, 2.8), Vec3::new(1.5, 0.0, 2.6)];
+const SELDOM: f32 = 11.0;
+
+fn fish(time: Res<Time>, here: Res<Here>, mut colour: ResMut<Colour>, mut wait: Local<f32>, mut count: Local<usize>) {
+    let (place, piece) = JETTY;
+    if here.shown != place || !colour.is_of(place) || !colour.whole(piece) {
+        *wait = 2.5;
+        return;
+    }
+    *wait -= time.delta_secs();
+    if *wait <= 0.0 {
+        let at = FISH[*count % FISH.len()];
+        debug!("a fish comes up at {at}");
+        colour.bypass_change_detection().ring(at, 0.35);
+        *count += 1;
+        *wait = SELDOM * [1.0, 1.6, 0.8][*count % 3];
+    }
 }
 
 /// The running water.
@@ -222,7 +275,7 @@ mod tests {
     #[test]
     fn every_bell_hangs_at_its_piece() {
         let all = BELLS.iter().map(|b| (b.place, b.piece)).chain([FOUNTAIN]);
-        for ((place, piece), word) in all.zip(["tram", "till", "bell", "bell", "fountain"]) {
+        for ((place, piece), word) in all.zip(["tram", "till", "bell", "bell", "ticket", "gramophone", "fountain"]) {
             let name = content::pieces(place)[piece - 1].name.get(Lang::En);
             assert!(name.contains(word), "{place} {piece} is {name}");
         }
@@ -241,9 +294,9 @@ mod tests {
                     heard.push((t, loud));
                 }
             }
-            assert!(heard[0].0 > 30.0 && heard[0].0 < 45.0 && heard[0].1 == FIRST, "{heard:?}");
-            assert!((6..14).contains(&heard.len()), "{heard:?}");
-            assert!(heard.windows(2).all(|w| w[1].0 - w[0].0 > 35.0 && w[1].1 == LATER), "{heard:?}");
+            assert!(heard[0].0 > 30.0 && heard[0].0 < 45.0 && heard[0].1 == bell.loud[0], "{heard:?}");
+            assert!((4..14).contains(&heard.len()), "{heard:?}");
+            assert!(heard.windows(2).all(|w| w[1].0 - w[0].0 > 35.0 && w[1].1 == bell.loud[1]), "{heard:?}");
             // Whoever comes later is not greeted by it.
             let mut turn = Turn::default();
             let first = (0..900).find(|_| turn.next(Some(bell), bell.place, true, true, true, 0.1).is_some());

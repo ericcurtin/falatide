@@ -8,6 +8,7 @@ use crate::{
     book::Book,
     frame::Scene,
     paint::Colour,
+    rings::Record,
     sound::Sound,
     voice::Speech,
 };
@@ -101,6 +102,7 @@ fn follow(
     speech: Res<Speech>,
     scene: Res<State<Scene>>,
     book: Res<Book>,
+    record: Query<(), With<Record>>,
     mut music: ResMut<Music>,
 ) {
     // During a round the words matter most.
@@ -112,8 +114,11 @@ fn follow(
     let share = colour.share();
     let coming = share.max(colour.heading());
     let Music { band, now, .. } = &mut *music;
-    for (n, (_, from, full)) in LAYERS.into_iter().enumerate() {
-        let want = wanted(from, full, share, speech.busy()) * calm;
+    // Two tunes at once are none.
+    let record = if record.is_empty() { 1.0 } else { 0.06 };
+    for (n, (name, from, full)) in LAYERS.into_iter().enumerate() {
+        let other = if name.starts_with("music") { record } else { 1.0 };
+        let want = wanted(from, full, share, speech.busy()) * calm * other;
         now[n] = step(now[n], want, time.delta_secs());
         band.set(n, now[n], now[n] > 0.0 || calm > 0.0 && coming > from - SOON);
     }
