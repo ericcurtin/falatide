@@ -13,7 +13,7 @@ use crate::{
     frame::{Asked, Came, Exercise, Give, Helped, OfTask, Only, Running, Scene, Speak, Step, paper_button, tr},
     hands::Press,
     insets::Insets,
-    paint::{ALL, Colour},
+    paint::{ALL, Colour, Paints},
     person::{Person, tall},
     stage::{Bell, Here, Rest},
     table,
@@ -21,7 +21,13 @@ use crate::{
     ui::{self, CORAL, Fonts, INK, PAPER, SEA, SUN, Tap, label},
     voice::Effect,
 };
-use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
+use bevy::{
+    asset::RenderAssetUsages,
+    mesh::{Indices, PrimitiveTopology},
+    prelude::*,
+    ui::UiScale,
+    window::PrimaryWindow,
+};
 use falatide_core::{
     play::{Answer, Mark, Note, Play},
     round::{Task, pieces},
@@ -37,6 +43,8 @@ struct Way {
     letters: f32,
     /// Where each piece lies when it is not used, on the screen.
     home: Vec<Rect>,
+    /// There is only room for all rows if the others close up when one is taken.
+    tight: bool,
     /// The order in which pieces are shown in the way.
     laid: Vec<usize>,
     /// The wrong one, which sinks a little before it comes back: with those that were laid, and for how long.
@@ -83,6 +91,10 @@ struct Piece {
 #[derive(Component)]
 struct Word(usize);
 
+/// Lies on the table below the planks that are still to choose, and lifts off with them.
+#[derive(Component)]
+struct Cloth;
+
 /// Calls whoever waits on the other side.
 #[derive(Component)]
 struct Cross;
@@ -104,6 +116,10 @@ const SHOTS: [Shot; 2] =
 const TOP: [f32; 2] = [0.11, 0.045];
 /// Metres of free water: for the way, and for the raft further out.
 const WATER: Vec2 = Vec2::new(1.71, 1.62);
+/// How high the cloth lies over the marks of the table, which has folds and is not flat everywhere.
+const CLOTH: f32 = 0.024;
+/// Seconds until the cloth lies on the table.
+const LAID: f32 = 0.30;
 /// Metres that the tide rises while time goes by.
 const TIDE: f32 = 0.13;
 
@@ -331,7 +347,7 @@ fn asked(
     }
     let count = all.len();
     *way = Way { shot: Some(shot), letters: LETTERS[0], words: vec![0.0; count], water: here.has_water(), ..default() };
-    running.comes = 1.3 + count as f32 * 0.05;
+    running.comes = 1.3 + count as f32 * 0.05 + if here.has_water() { 0.0 } else { LAID - 0.1 };
     let place = Node {
         position_type: PositionType::Absolute,
         width: percent(100),
@@ -384,6 +400,7 @@ fn measure(
     all: Query<(&Word, &Children)>,
     mut texts: Query<(&ComputedNode, &mut TextFont)>,
     mut stones: Query<&mut Piece>,
+    (mut meshes, paints): (ResMut<Assets<Mesh>>, Res<Paints>),
 ) {
     if !way.home.is_empty() || build(&running).is_none() {
         return;
@@ -422,14 +439,25 @@ fn measure(
         }
         return;
     }
+    way.tight = count + own > room.rows();
     way.home = room.homes(&widths);
+    // Seconds until the raft or the cloth is there.
+    let mut wait = 0.1;
     if here.has_water() {
         way.raft = Some(raft(&mut commands, &toys, &room, &shot, &way.home));
+    } else {
+        let (at, size) = cloth_place(&here, &room, &shot, &way.home);
+        let to = Transform::from_translation(at);
+        let from = Transform::from_translation(at + Vec3::Y * 0.12).with_scale(Vec3::new(1.0, 1.0, 0.04));
+        let flight = Flies { long: 0.28, high: 0.04, ..Flies::new(from, to) };
+        let mesh = Mesh3d(meshes.add(cloth(size, cloth_colour(here.place))));
+        commands.spawn((OfTask, Cloth, mesh, MeshMaterial3d(paints.things.clone()), from, flight));
+        wait = LAID;
     }
     for mut p in &mut stones {
         // One after the other they fall onto the raft.
         let (to, _) = room.ground(&shot, way.home[p.n].center(), 0.0);
-        (p.from, p.t, p.long, p.high) = (to + Vec3::Y * 2.2, -0.1 - p.n as f32 * 0.05, 0.36, 0.0);
+        (p.from, p.t, p.long, p.high) = (to + Vec3::Y * 2.2, -wait - p.n as f32 * 0.05, 0.36, 0.0);
     }
 }
 
@@ -463,6 +491,69 @@ fn raft(commands: &mut Commands, toys: &Toys, room: &Room, shot: &Shot, home: &[
     }
     // At its side, where nobody stands before the words.
     Vec3::new(half * 0.60, crate::stage::RAFT, behind.z * 0.6 + front.z * 0.4)
+}
+
+/// Where the cloth lies, and how large it is: below all pieces, but not over the sides of the table.
+fn cloth_place(here: &Here, room: &Room, shot: &Shot, home: &[Rect]) -> (Vec3, Vec2) {
+    let high = here.slot(0).y + CLOTH;
+    let all = home.iter().fold(home[0], |a, b| a.union(*b)).inflate(9.0);
+    let at = |x: f32, y: f32| room.ground(shot, Vec2::new(x, y), high).0;
+    let corners =
+        [at(all.min.x, all.min.y), at(all.max.x, all.min.y), at(all.min.x, all.max.y), at(all.max.x, all.max.y)];
+    let low = corners.into_iter().fold(Vec3::MAX, Vec3::min);
+    let top = corners.into_iter().fold(Vec3::MIN, Vec3::max);
+    let edge = 0.30;
+    let (left, right) = (low.x.max(here.slot(0).x - edge), top.x.min(here.slot(3).x + edge));
+    (Vec3::new((left + right) / 2.0, high, (low.z + top.z) / 2.0), Vec2::new(right - left, top.z - low.z))
+}
+
+/// Quiet colours that belong to a place, and in which the light wood of the planks stands out.
+fn cloth_colour(place: &str) -> Color {
+    match place {
+        "cafe" => Color::srgb(0.25, 0.47, 0.46),
+        "townhall" => Color::srgb(0.49, 0.25, 0.30),
+        "school" => Color::srgb(0.28, 0.46, 0.37),
+        "station" => Color::srgb(0.26, 0.34, 0.52),
+        "island" => Color::srgb(0.24, 0.44, 0.53),
+        _ => Color::srgb(0.31, 0.44, 0.62),
+    }
+}
+
+/// A cloth with a light stripe along its hem, lying flat, its middle at the origin.
+fn cloth(size: Vec2, colour: Color) -> Mesh {
+    const HEM: f32 = 0.022;
+    const STRIPE: f32 = 0.040;
+    let (own, light) = (colour.to_linear(), Color::srgb(0.86, 0.84, 0.76).to_linear());
+    let half = size / 2.0;
+    let stops = |h: f32, inside: &[f32]| {
+        let edge = [-h, HEM - h, STRIPE - h];
+        let all = edge.into_iter().chain(inside.iter().map(|k| k * h)).chain(edge.into_iter().rev().map(|x| -x));
+        all.collect::<Vec<f32>>()
+    };
+    let (across, along) = (stops(half.x, &[-0.35, 0.3]), stops(half.y, &[]));
+    let (mut at, mut paint, mut faces) = (vec![], vec![], vec![]);
+    let (last, end) = (across.len() - 2, along.len() - 2);
+    for (j, z) in along.windows(2).enumerate() {
+        for (i, x) in across.windows(2).enumerate() {
+            let stripe = i.min(last - i).min(j.min(end - j)) == 1;
+            let c = if stripe { light } else { own };
+            let first = at.len() as u32;
+            for (x, z) in [(x[0], z[0]), (x[0], z[1]), (x[1], z[1]), (x[1], z[0])] {
+                // Nobody lays a cloth quite straight.
+                let hand = Vec2::new((z * 9.0).sin(), (x * 7.0 + 1.0).sin()) * 0.007;
+                at.push([x + hand.x, 0.0, z + hand.y]);
+                paint.push([c.red, c.green, c.blue, 1.0]);
+            }
+            faces.extend([0, 1, 2, 0, 2, 3].map(|k| first + k));
+        }
+    }
+    let count = at.len();
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, at)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 1.0, 0.0]; count])
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, paint)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0.0, 0.0]; count])
+        .with_inserted_indices(Indices::U32(faces))
 }
 
 /// Takes what the player touches: a piece into the way or back, and the call to cross.
@@ -534,7 +625,8 @@ fn move_all(
     (ui, insets): (Res<UiScale>, Res<Insets>),
     windows: Query<&Window, With<PrimaryWindow>>,
     mut colour: ResMut<Colour>,
-    mut stones: Query<(&mut Piece, &mut Transform)>,
+    mut stones: Query<(&mut Piece, &mut Transform), Without<Cloth>>,
+    mut cloths: Query<&mut Transform, (With<Cloth>, Without<Flies>)>,
     mut effects: MessageWriter<Effect>,
 ) {
     let (Ok(w), Some(shot)) = (windows.single(), way.shot) else { return };
@@ -555,14 +647,28 @@ fn move_all(
         way.laid = running.play.as_ref().map_or(vec![], |p| p.laid().to_vec());
     }
     way.after += if way.shown { dt } else { 0.0 };
+    // With the planks that nobody needs it goes.
+    let left = if way.shown { (1.0 - way.after * 3.0).max(0.001) } else { 1.0 };
+    cloths.iter_mut().for_each(|mut c| c.scale.z = left);
     let laid = way.late.as_ref().map_or(&way.laid, |l| &l.1);
     let widths: Vec<f32> = laid.iter().map(|n| way.home[*n].width()).collect();
     let spots = room.way(&widths);
+    // Where those lie that are not used.
+    let mut home = way.home.clone();
+    if way.tight && !way.shown {
+        let left: Vec<usize> = (0..home.len()).filter(|n| !laid.contains(n)).collect();
+        let widths: Vec<f32> = left.iter().map(|n| home[*n].width()).collect();
+        left.into_iter().zip(room.homes(&widths)).for_each(|(n, r)| home[n] = r);
+    }
     let water = here.has_water();
-    let (model, up) = if water { (STONE, [0.0, crate::stage::RAFT]) } else { (PLANK, [here.slot(0).y; 2]) };
+    let (model, up) = if water {
+        (STONE, [0.0, crate::stage::RAFT])
+    } else {
+        (PLANK, [here.slot(0).y, here.slot(0).y + CLOTH - 0.004])
+    };
     for (mut p, mut place) in &mut stones {
         let at = laid.iter().position(|n| *n == p.n);
-        let spot = at.map_or(way.home[p.n], |i| spots[i]);
+        let spot = at.map_or(home[p.n], |i| spots[i]);
         let mut height = up[usize::from(at.is_none())];
         if water && at.is_some() {
             // It gives way a little, and the tide does not reach the top.
@@ -949,6 +1055,21 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_cloth_is_small_and_lies_on_the_table() {
+        let mesh = cloth(Vec2::new(1.6, 0.4), Color::WHITE);
+        assert!(mesh.indices().unwrap().len() / 3 <= 100);
+        // Seen from above every face looks up.
+        let Some(bevy::mesh::VertexAttributeValues::Float32x3(at)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
+            panic!("no corners")
+        };
+        let all: Vec<usize> = mesh.indices().unwrap().iter().collect();
+        for f in all.chunks(3) {
+            let [a, b, c] = [f[0], f[1], f[2]].map(|i| Vec3::from(at[i]));
+            assert!((b - a).cross(c - a).y > 0.0);
         }
     }
 
