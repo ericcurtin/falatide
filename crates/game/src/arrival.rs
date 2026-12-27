@@ -402,8 +402,8 @@ fn fill(
                 let rest = resting.0.then(|| until(&book)).flatten();
                 rest.unwrap_or_else(|| slogan(&book, here.place, now().day, *asking != Asking::Learns))
             };
-            // Behind it is the sky of the harbour, but the roofs of other places.
-            ground.0 = if first || s.0.is_empty() { Color::NONE } else { PAPER };
+            // Behind it is the sky of the harbour, but the roofs of other places, and roofs everywhere on a low screen.
+            ground.0 = if first && !low || s.0.is_empty() { Color::NONE } else { PAPER };
         }
         commands.entity(e).despawn_related::<Children>().with_children(|p| {
             let late = |n: usize| wait + n as f32 * 0.07;
