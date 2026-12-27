@@ -146,11 +146,21 @@ pub fn files(dir: &Path) -> Result<Vec<String>> {
     Ok(out)
 }
 
-/// The files to put in a package: none when the table is empty, an error when they were not fetched.
+/// Refuses a package in which a place has a light map but no signs of its pieces.
+fn whole(names: Vec<String>) -> Result<Vec<String>> {
+    let places = names.iter().filter_map(|n| n.strip_prefix("models/")?.strip_suffix("-light.png"));
+    let signs = places.map(|p| format!("signs/{p}.png"));
+    match signs.into_iter().find(|s| !names.contains(s)) {
+        Some(missing) => Err(format!("the package would have no {missing}")),
+        None => Ok(names),
+    }
+}
+
+/// The files to put in a package: none when the table is empty, an error when some are missing.
 pub fn shipped() -> Result<Vec<String>> {
     if let Some(dir) = own() {
         // Assets are in folders. The voices beside them are inside the program already.
-        return Ok(files(&dir)?.into_iter().filter(|f| f.contains('/')).collect());
+        return whole(files(&dir)?.into_iter().filter(|f| f.contains('/')).collect());
     }
     if table()?.is_empty() {
         eprintln!("warning: assets.toml names no archives, so this package has no assets");
@@ -159,7 +169,7 @@ pub fn shipped() -> Result<Vec<String>> {
     if !folder().join(STAMP).is_file() {
         return Err("run `cargo xtask assets fetch` first".into());
     }
-    files(&folder())
+    whole(files(&folder())?)
 }
 
 /// Copies assets into a package.
@@ -178,6 +188,19 @@ mod tests {
         }
         for bad in ["/a", "../a", "town/../../a", "C:/a", "a\\b"] {
             assert!(!safe(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_package_has_the_signs_of_all_places() {
+        let places = ["harbour", "cafe", "market", "house", "station", "school", "townhall", "island"];
+        let all: Vec<String> =
+            places.iter().flat_map(|p| [format!("models/{p}-light.png"), format!("signs/{p}.png")]).collect();
+        assert_eq!(whole(all.clone()).unwrap(), all);
+        for place in places {
+            let mut some = all.clone();
+            some.retain(|n| *n != format!("signs/{place}.png"));
+            assert!(whole(some).unwrap_err().contains(place));
         }
     }
 
