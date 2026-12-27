@@ -38,7 +38,8 @@ twelve directions come from one source. `cargo test -p falatide-core` names ever
 - `lines`: 26 to 32 in a unit. `uses` names the words practised. Every word of the unit appears in at
   least one line, most in two. `point` names the grammar point shown, with at least five lines each.
 - `about`: the words of the unit that each grammar card is about. The card comes in the stage that
-  brings the last of them, so choose the words that its examples need.
+  brings the last of them, so choose the words that its examples need. Name words that differ between
+  pt and br too where the card explains them: only these are new from one to the other.
 - `orders`: something a customer asks for; `items` are drawn words with a count.
 - `notices`: a short sign, message, menu or announcement with one question and two wrong answers.
   `heard = true` plays it without showing it. `who` names the person who signs or says it. The question is asked in the player's own language.

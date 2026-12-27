@@ -1017,8 +1017,7 @@ fn points(right: bool, half: bool) -> u32 {
 }
 
 /// Each new word right before the first task that needs it, and each grammar card as soon as every word it is about
-/// has been shown and tried once. A card about nothing new waits until half of the tasks are done, so that a round
-/// begins with play and not with reading.
+/// has been shown and tried once. A card about nothing new comes right before the first sentence that shows its point.
 fn order(round: &Round) -> Vec<Part> {
     let first = |word: &str| round.tasks.iter().position(|t| t.keys().iter().any(|k| k.trim_end_matches('!') == word));
     let new = |word: &str| round.meet.iter().any(|m| matches!(m, Meet::Word { word: w, .. } if w.id == word));
@@ -1028,7 +1027,9 @@ fn order(round: &Round) -> Vec<Part> {
         Meet::Tip(point) => {
             let words = about(point).into_iter().flatten().filter(|w| new(w));
             let last = words.filter_map(|w| first(w)).max();
-            last.map_or(round.tasks.len() / 2, |i| (i + 1).min(round.tasks.len().saturating_sub(1)))
+            let shows = |t: &Task| t.keys().iter().any(|k| k.strip_prefix('#') == Some(*point));
+            let sentence = || round.tasks.iter().position(shows).unwrap_or(round.tasks.len() / 2);
+            last.map_or_else(sentence, |i| (i + 1).min(round.tasks.len().saturating_sub(1)))
         }
     };
     let place: Vec<usize> = round.meet.iter().map(place).collect();

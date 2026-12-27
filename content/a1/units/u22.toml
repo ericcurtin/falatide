@@ -6,7 +6,7 @@ goal = { en = "Say where things are, what you want to do and what you prefer.", 
 story = { en = "The island is back on the map, and the sheep are back on the island.", pt = "A ilha volta a estar no mapa, e as ovelhas voltam a estar na ilha.", br = "A ilha está de volta ao mapa, e as ovelhas estão de volta à ilha.", es = "La isla vuelve a estar en el mapa, y las ovejas vuelven a estar en la isla." }
 can_do = ["S3", "R4", "W2"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
-about = { want-to = ["to-visit", "to-stay"], be-located = ["north", "south"], each-every = ["tree", "star"] }
+about = { want-to = ["to-visit", "to-stay"], be-located = ["village", "north", "south"], each-every = ["tree", "star"] }
 
 words = [
   { id = "hotel", kind = "noun", group = "trip", drawn = true, en = "hotel", pt = "o hotel", br = "o hotel", es = "el hotel" },

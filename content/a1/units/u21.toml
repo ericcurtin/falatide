@@ -6,7 +6,7 @@ goal = { en = "Write a short message, say why and agree when to meet.", pt = "Es
 story = { en = "Letters have addresses again, and the whole town has post to answer.", pt = "As cartas voltam a ter morada, e a vila inteira tem correio a que responder.", br = "As cartas voltam a ter endereço, e a cidade inteira tem correspondência para responder.", es = "Las cartas vuelven a tener dirección, y todo el pueblo tiene correo que contestar." }
 can_do = ["W4", "R2", "I6", "I5"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
-about = { why-because = ["why", "because"], object-pronouns = ["to-call"], arrange = ["to-meet"] }
+about = { why-because = ["why", "because"], object-pronouns = ["to-call", "to-send"], arrange = ["to-meet"] }
 
 words = [
   { id = "message", kind = "noun", group = "post", en = "message", pt = "a mensagem|o recado", br = "a mensagem|o recado", es = "el mensaje|el recado" },

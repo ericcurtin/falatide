@@ -6,7 +6,7 @@ goal = { en = "Say what you like, ask what others like, and read a menu.", pt = 
 story = { en = "The terrace opens its parasols, and the menu has words on it again.", pt = "A esplanada abre os guarda-sóis, e a ementa volta a ter palavras.", br = "A varanda abre os guarda-sóis, e o cardápio volta a ter palavras.", es = "La terraza abre sus sombrillas y el menú vuelve a tener palabras." }
 can_do = ["I7", "R3"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
-about = { like = ["to-like"], very-much = ["good", "very"], have-hunger = ["hungry", "thirsty"] }
+about = { like = ["to-like"], very-much = ["good", "bad", "very"], have-hunger = ["hungry", "thirsty"] }
 
 words = [
   { id = "to-like", kind = "verb", en = "to like", pt = "gostar|gostar de", br = "gostar|gostar de", es = "gustar" },

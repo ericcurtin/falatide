@@ -431,7 +431,8 @@ fn new_things_come_right_before_they_are_needed() {
     }
 }
 
-/// Every card once, in the stage of its words and after them, in all directions.
+/// Every card once, in the stage of its words and after them, in all directions. A card about nothing new, as between
+/// the two kinds of Portuguese, comes right before a sentence that shows its point.
 #[test]
 fn a_grammar_card_comes_with_its_words() {
     for direction in Direction::all() {
@@ -446,6 +447,7 @@ fn a_grammar_card_comes_with_its_words() {
             let mut met: Vec<&str> = (0..stage).flat_map(|s| all[at].new_words(s)).map(|w| w.id.as_str()).collect();
             let before = met.len();
             let mut waits = false;
+            let mut shows: Vec<&str> = Vec::new();
             loop {
                 match play.now() {
                     Moment::Meet(Meet::Word { word, .. }) => {
@@ -463,9 +465,19 @@ fn a_grammar_card_comes_with_its_words() {
                         assert!(new.iter().all(|w| met.contains(&w.as_str())), "{name} is too early");
                         let now = |w: &&String| met[before..].contains(&w.as_str());
                         assert!(new.is_empty() || new.iter().any(now), "{name} is too late");
+                        if new.is_empty() {
+                            shows.push(point);
+                            let on = all[at].shown(point, direction);
+                            let there = |t: &Task| matches!(t, Task::Build { line, .. } if on.contains(line));
+                            assert!(play.round().tasks.iter().any(there), "{name} has no sentence");
+                        }
                     }
-                    Moment::Task(_) => {
+                    Moment::Task(ask) => {
                         waits = false;
+                        for point in shows.drain(..) {
+                            let next = ask.task.keys();
+                            assert!(next.contains(&format!("#{point}")), "{point} is not what comes next");
+                        }
                         let any = [Answer::Choose(0), Answer::Type("x".into()), Answer::Said(Said::Good)];
                         let any = any.into_iter().chain([Answer::TimeOut, Answer::Ready]);
                         assert!(any.into_iter().any(|a| play.answer(&mut save, a, 1.0, NOW).is_some()));

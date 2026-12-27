@@ -6,7 +6,7 @@ goal = { en = "Say where you are from, what you speak and that you do not unders
 story = { en = "The pier has its signpost back, and every boat has its name again.", pt = "O cais tem outra vez a sua placa, e cada barco voltou a ter nome.", br = "O píer tem sua placa de volta, e cada barco voltou a ter nome.", es = "El muelle recupera su cartel y cada barco vuelve a tener nombre." }
 can_do = ["I2", "I5", "S1"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
-about = { be-from = ["from", "where"], verb-present = ["to-speak", "english"], negation = ["not"], drop-subject = ["we", "they"] }
+about = { be-from = ["from", "where"], verb-present = ["to-live", "to-speak", "english"], negation = ["to-understand", "not"], drop-subject = ["we", "they", "there"] }
 
 words = [
   { id = "from", kind = "little", en = "from", pt = "de", br = "de", es = "de" },

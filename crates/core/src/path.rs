@@ -94,7 +94,7 @@ impl Stop {
 
     /// The grammar cards of a stage with the words that they are about: each comes in the stage that brings the
     /// last of these. Where none of them is new, as between two languages that are close, it comes in the stage with
-    /// the fewest.
+    /// the fewest, once a line that shows it can be laid.
     pub fn cards(&self, stage: usize, direction: Direction) -> Vec<(&'static str, Vec<&'static str>)> {
         let all: Vec<_> = self.units.iter().flat_map(|u| &u.about).collect();
         let all = all.into_iter().filter(|(point, _)| a1().note(point, direction).is_some());
@@ -111,11 +111,31 @@ impl Stop {
             }
         }
         for point in left {
-            if let Some(few) = stages.iter_mut().min_by_key(|s| s.len()) {
+            let from = self.shown(point, direction).iter().map(|l| self.ready(l)).min().unwrap_or(0);
+            if let Some(few) = stages[from..].iter_mut().min_by_key(|s| s.len()) {
                 few.push((point, vec![]));
             }
         }
         stages.get(stage).cloned().unwrap_or_default()
+    }
+
+    /// The lines that show what a grammar card explains: those that stand on it, or else all with its point.
+    pub fn shown(&self, point: &str, direction: Direction) -> Vec<&'static Line> {
+        let all: Vec<_> = self.lines.iter().copied().filter(|l| l.point.as_deref() == Some(point)).collect();
+        let card = a1().note(point, direction).map_or("", |n| &n.text);
+        let on = |l: &&Line| card.contains(l.text().get(direction.to()).trim_end_matches(['.', '!', '?']));
+        let quoted: Vec<_> = all.iter().copied().filter(on).collect();
+        if quoted.is_empty() {
+            all
+        } else {
+            quoted
+        }
+    }
+
+    /// The stage by which all words of a line have been met.
+    pub fn ready(&self, line: &Line) -> usize {
+        let new = |s: &usize| self.new_words(*s).iter().any(|w| line.uses.contains(&w.id));
+        (0..PARTS).rev().find(new).unwrap_or(0)
     }
 
     /// Grammar points in the order they appear.

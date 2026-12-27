@@ -6,7 +6,7 @@ goal = { en = "Talk about your family and ask about other people's.", pt = "Fala
 story = { en = "Rosa's photos have names again. The crab has one of them.", pt = "As fotografias da Rosa voltam a ter nomes. O caranguejo ficou com uma.", br = "As fotos da Rosa voltam a ter nomes. O caranguejo ficou com uma.", es = "Las fotos de Rosa vuelven a tener nombres. El cangrejo se ha quedado con una." }
 can_do = ["S2", "I2", "W3"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
-about = { possessives = ["his", "her", "our"], family-plurals = ["brother", "parents"], names-article = ["mother"] }
+about = { possessives = ["his", "her", "our"], family-plurals = ["brother", "girl", "parents"], names-article = ["mother"] }
 
 words = [
   { id = "family", kind = "noun", en = "family", pt = "a família", br = "a família", es = "la familia" },

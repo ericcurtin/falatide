@@ -148,7 +148,8 @@ impl Maker<'_> {
         for word in fresh.iter().filter(|w| !self.journey.knows(&w.id)) {
             meet.push(Meet::Word { word, line: self.example(stop, word) });
         }
-        meet.extend(stop.cards(stage, self.direction).into_iter().map(|(point, _)| Meet::Tip(point)));
+        let cards = stop.cards(stage, self.direction);
+        meet.extend(cards.iter().map(|(point, _)| Meet::Tip(point)));
         let mut talk = None;
         let mut tasks = match game {
             Game::Catch => self.catch(&fresh, at),
@@ -166,9 +167,20 @@ impl Maker<'_> {
             }
             Game::HighTide | Game::Exam => Vec::new(),
         };
-        // The contrast course can be short of new words, but not of sentences that differ.
+        // The contrast course can be short of new words, but not of sentences that differ. A card about none of the
+        // words brings a sentence that shows what it explains.
+        for (point, _) in cards.iter().filter(|(_, words)| words.is_empty()) {
+            let mut lines = stop.shown(point, self.direction);
+            lines.retain(|l| stop.ready(l) <= stage);
+            let there = |t: &Task| matches!(t, Task::Build { line, .. } if lines.contains(line));
+            if let (false, Some(line)) = (tasks.iter().any(there), self.rng.pick(&lines).copied()) {
+                let task = self.build(line);
+                tasks.push(task);
+            }
+        }
         if stage < 4 && tasks.len() < 10 {
-            let more = self.causeway(stop, &[], 10 - tasks.len());
+            let mut more = self.causeway(stop, &[], 10 - tasks.len());
+            more.retain(|t| tasks.iter().all(|o| o.keys() != t.keys()));
             tasks.extend(more);
         }
         if stage < 4 {
