@@ -32,9 +32,10 @@ internet for nothing else and sends nothing about you.
 > generated; most of the Portuguese ones are modelled on speakers of other languages. No person has listened to all
 > recordings, and no native speaker has reviewed the course yet.
 >
-> Measured in the harbour on a real phone, a Redmi 13, with version 0.1.65: 55 pictures a second on average over one
-> round, and 524 MB of memory. 22 of 5,153 pictures took longer than a thirtieth of a second, the longest 45 ms, most of
-> them while other apps were starting. The goal is none. The other places have not been measured on a phone yet.
+> Measured in the harbour on a real phone, a Redmi 13, with version 0.1.67: 56 pictures a second on average over one
+> round, and 531 MB of memory. 3 of 5,217 pictures took longer than a thirtieth of a second, all of them in the first six
+> seconds. The goal is none. The other places have not been measured on a phone yet. After each release GitHub starts the
+> game in Apple's iPhone simulator too; nobody has tried a real iPhone.
 
 ## Build it
 
