@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The end of a unit: what somebody can do now, the words that were won, and the place with what stays. Then it is
+//! The end of a unit: what somebody can do now, the words that were won, and the place as far as it has come. Then it is
 //! as easy to stop for today as to go on.
 
 use crate::{
@@ -16,13 +16,6 @@ use falatide_core::{
     round::first_due,
 };
 
-/// There while the end of a unit is shown: the whole band plays.
-#[derive(Resource)]
-pub struct Finale;
-
-/// Seconds in which all of the town has its colour, before the tide goes out to what stays.
-pub const WHOLE: f32 = 4.0;
-
 /// Leads to the title page, for today.
 #[derive(Component)]
 pub struct Enough;
@@ -36,7 +29,6 @@ pub struct FinalePlugin;
 impl Plugin for FinalePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Resting>()
-            .add_systems(OnExit(Scene::Festival), |mut commands: Commands| commands.remove_resource::<Finale>())
             .add_systems(OnExit(Scene::Arrival), |mut resting: ResMut<Resting>| resting.0 = false);
     }
 }
@@ -96,7 +88,6 @@ pub fn show(commands: &mut Commands, fonts: &Fonts, book: &Book, stop: &Stop, sc
                 p.spawn((label(stop.units[0].title.get(from), &fonts.bold, 25.0, INK), middle()));
                 let story = stop.units.last().map_or("", |u| u.story.get(from));
                 p.spawn((label(story, &fonts.text, 17.0, QUIET), middle()));
-                p.spawn((Moves::up(WHOLE + 1.0), ui::unseen(), label(tr(book, "stays"), &fonts.bold, 18.0, SEA)));
             });
         p.spawn((
             Moves::up(1.3),

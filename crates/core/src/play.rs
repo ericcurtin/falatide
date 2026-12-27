@@ -656,6 +656,9 @@ impl Play {
             self.round.tasks.push(turned(&task));
         }
         self.at += 1;
+        if right {
+            self.paint(journey);
+        }
         self.laid.clear();
         self.tray.clear();
         (self.note, self.helped, self.second_try) = (None, false, false);
@@ -680,6 +683,36 @@ impl Play {
         })
     }
 
+    /// A right answer paints its share of what is still grey in the piece of this stage, so that all steps are equal
+    /// and the last one completes it. In a test each answer counts the same, and the rest comes when it is passed.
+    fn paint(&self, journey: &mut Journey) {
+        const TEST: f32 = 0.9;
+        let Some((stop, stage)) = self.round.at else { return };
+        let old = journey.painted(stop, stage);
+        let new = if self.is_test() {
+            (old + TEST / self.round.tasks.len().max(1) as f32).min(TEST)
+        } else {
+            old + (1.0 - old) / (self.left() + 1) as f32
+        };
+        journey.paint(stop, stage, new);
+    }
+
+    /// How many answers are still to come, on the shortest way through a talk.
+    fn left(&self) -> usize {
+        let tasks = self.parts.get(self.at..).unwrap_or_default().iter().filter(|p| !matches!(p, Part::Meet(_)));
+        let mut lines = 0;
+        if let Some((_, talk, step)) = self.talk_step() {
+            let mut now = vec![step];
+            while !now.is_empty() && lines < talk.steps.len() && now.iter().all(|s| s.ending.is_none()) {
+                now = now.iter().flat_map(|s| &s.choices).filter_map(|c| talk.step(&c.go)).collect();
+                now.sort_by(|a, b| a.id.cmp(&b.id));
+                now.dedup_by(|a, b| a.id == b.id);
+                lines += 1;
+            }
+        }
+        tasks.count() + lines
+    }
+
     /// Every line of a talk is right. What differs is where it leads.
     fn talk(&mut self, journey: &mut Journey, answer: Answer, seconds: f32) -> Option<Outcome> {
         let (unit, talk, step) = self.talk_step().filter(|_| self.at >= self.parts.len())?;
@@ -692,6 +725,7 @@ impl Play {
         if next.ending.is_some() {
             journey.endings.insert(ending_key(unit, &next.id));
         }
+        self.paint(journey);
         let text = choice.text();
         Some(Outcome {
             mark: Mark::Right,

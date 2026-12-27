@@ -83,6 +83,11 @@ impl Stop {
         ]
     }
 
+    /// How much of its piece of the place each stage has painted.
+    pub fn pieces(&self, journey: &Journey) -> [f32; STAGES] {
+        std::array::from_fn(|stage| journey.painted(self.id, stage))
+    }
+
     /// The first four stages bring the new words, a quarter each.
     pub fn new_words(&self, stage: usize) -> &[&'static Word] {
         if stage >= PARTS {

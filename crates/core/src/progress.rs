@@ -92,6 +92,8 @@ pub struct Journey {
     pub cards: BTreeMap<String, Card>,
     /// Rounds finished in each unit, as bits by stage.
     pub stages: BTreeMap<String, u32>,
+    /// How much of its piece of the place each stage of a unit has painted, 0 to 1. It only grows.
+    pub parts: BTreeMap<String, Vec<f32>>,
     /// Best checkpoint result in percent, for passed checkpoints.
     pub passed: BTreeMap<String, u8>,
     /// Endings seen, as `unit-step`.
@@ -150,6 +152,29 @@ impl Journey {
 
     pub fn finished(&self, unit: &str, stage: usize) -> bool {
         self.stages.get(unit).is_some_and(|bits| bits & 1 << stage != 0)
+    }
+
+    /// How much of its piece of the place a stage has painted: all of it once it is finished or its unit is passed,
+    /// whatever an older save knows of parts.
+    pub fn painted(&self, unit: &str, stage: usize) -> f32 {
+        if self.finished(unit, stage) || self.passed.contains_key(unit) {
+            return 1.0;
+        }
+        self.parts.get(unit).and_then(|all| all.get(stage)).map_or(0.0, |p| p.clamp(0.0, 1.0))
+    }
+
+    /// Paints a stage up to a share of its piece. What was painted stays.
+    pub fn paint(&mut self, unit: &str, stage: usize, share: f32) {
+        let old = self.painted(unit, stage);
+        let share = share.clamp(0.0, 1.0);
+        if share <= old {
+            return;
+        }
+        let all = self.parts.entry(unit.into()).or_default();
+        if all.len() <= stage {
+            all.resize(stage + 1, 0.0);
+        }
+        all[stage] = share;
     }
 }
 

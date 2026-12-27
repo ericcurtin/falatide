@@ -86,7 +86,6 @@
 "done.fail" = { en = "{n}%. You need 75. The words you missed come back soon.", pt = "{n}%. Precisas de 75. As palavras em que falhaste voltam em breve.", br = "{n}%. Você precisa de 75. As palavras que você errou voltam logo.", es = "{n} %. Necesitas 75. Las palabras falladas volverán pronto." }
 "points.right" = { en = "Right answers", pt = "Respostas certas", br = "Respostas certas", es = "Respuestas correctas" }
 "points.combo" = { en = "Best run", pt = "Melhor série", br = "Melhor sequência", es = "Mejor racha" }
-"stays" = { en = "This stays.", pt = "Isto fica.", br = "Isto fica.", es = "Esto se queda." }
 "unit.soon" = { en = "Soon you can:", pt = "Daqui a pouco já sabes:", br = "Daqui a pouco você já sabe:", es = "Dentro de poco sabrás:" }
 "unit.now" = { en = "Now you can:", pt = "Agora já sabes:", br = "Agora você já sabe:", es = "Ahora ya sabes:" }
 "unit.words" = { en = "{n} words won", pt = "{n} palavras ganhas", br = "{n} palavras ganhas", es = "{n} palabras ganadas" }

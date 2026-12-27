@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The materials of the world, and the colour that comes back to it.
 
-use crate::small;
+use crate::{args::Args, book::Book, frame::life, small, stage::Here};
 use bevy::{
     asset::{RenderAssetUsages, embedded_asset},
     image::ImageLoaderSettings,
@@ -9,6 +9,7 @@ use bevy::{
     render::render_resource::AsBindGroup,
     shader::ShaderRef,
 };
+use falatide_core::Direction;
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
 pub struct Paint {
@@ -119,14 +120,15 @@ impl Material for Shade {
     }
 }
 
-/// How much of the place has its colour back.
+/// How much of the place has its colour back. That is never an effect: it is what the save says was painted, and only
+/// this module moves it. So no scene can lend colour, and nobody has to take it back.
 #[derive(Resource, Clone, Debug)]
 pub struct Colour {
     /// Where it spreads from.
-    pub from: Vec3,
+    from: Vec3,
     /// Metres it has come, and where it is heading.
-    pub now: f32,
-    pub want: f32,
+    now: f32,
+    want: f32,
     /// Lamps, 0 to 1.
     pub lamps: f32,
     pub lamps_want: f32,
@@ -135,18 +137,26 @@ pub struct Colour {
     pub dusk_want: f32,
     pub rings: [Vec4; 4],
     next: usize,
-    /// The piece that was won last: how far out it begins, and how much it shines.
-    pub piece: Vec2,
+    /// The place that is seen, in the languages that are learned.
+    of: Option<(Direction, &'static str)>,
+    /// How far the colour was seen in each place, so that what was painted elsewhere is seen to come.
+    seen: Vec<((Direction, &'static str), f32)>,
+    /// The opening at the very first start: the town before the tide.
+    before_the_tide: bool,
+    /// What shines: how far out it begins, and for how long already.
+    shine: Option<(f32, f32)>,
 }
 
 /// Far enough to reach everything.
 pub const ALL: f32 = 26.0;
 
+/// Seconds for which a new piece shines.
+const SHINES: f32 = 1.8;
+
 impl Default for Colour {
     fn default() -> Self {
-        let from = Vec3::new(0.0, 0.0, 1.2);
         Self {
-            from,
+            from: Vec3::new(0.0, 0.0, 1.2),
             now: -1.0,
             want: -1.0,
             lamps: 0.0,
@@ -155,7 +165,10 @@ impl Default for Colour {
             dusk_want: 0.0,
             rings: [Vec4::ZERO; 4],
             next: 0,
-            piece: Vec2::ZERO,
+            of: None,
+            seen: vec![],
+            before_the_tide: false,
+            shine: None,
         }
     }
 }
@@ -168,13 +181,80 @@ impl Colour {
     }
 
     /// How many metres of colour a share is, from 0 for grey to 1 for the last corner.
-    pub fn reach(share: f32) -> f32 {
+    fn reach(share: f32) -> f32 {
         if share >= 1.0 { ALL } else { share * (ALL * 0.62 + 1.0) - 1.0 }
     }
 
-    /// Heads for a share.
-    pub fn aim(&mut self, share: f32) {
-        self.want = Self::reach(share);
+    /// Notes how much of a place somebody has seen in colour, unless that is known.
+    pub fn was_seen(&mut self, direction: Direction, place: &'static str, share: f32) {
+        if !self.seen.iter().any(|s| s.0 == (direction, place)) {
+            self.seen.push(((direction, place), Self::reach(share)));
+        }
+    }
+
+    /// What was painted beyond a share shines once.
+    pub fn shine(&mut self, share: f32) {
+        self.shine = Some((Self::reach(share), 0.0));
+    }
+
+    /// At the very first start the town is whole until the tide comes. Nothing has been won then.
+    pub fn show_before_the_tide(&mut self) {
+        self.before_the_tide = true;
+    }
+
+    #[cfg(test)]
+    pub fn is_before_the_tide(&self) -> bool {
+        self.before_the_tide
+    }
+
+    /// What [`Colour::share`] says when all of this has come.
+    #[cfg(test)]
+    pub fn shown_for(share: f32) -> f32 {
+        Self::part(Self::reach(share))
+    }
+
+    /// The tide takes a share of the way. True once it has all that it can take.
+    pub fn ebb(&mut self, share: f32) -> bool {
+        self.now += (self.want - self.now) * share;
+        if self.now - self.want < 0.05 {
+            (self.now, self.before_the_tide) = (self.want, false);
+        }
+        !self.before_the_tide
+    }
+
+    /// The place that is seen has this share, from this point on.
+    fn hold(&mut self, of: (Direction, &'static str), from: Vec3, share: f32) {
+        (self.from, self.want) = (from, Self::reach(share));
+        if self.of != Some(of) {
+            self.of = Some(of);
+            let seen = self.seen.iter().find(|s| s.0 == of).map_or(self.want, |s| s.1);
+            self.now = seen.min(self.want);
+        }
+    }
+
+    /// One picture later.
+    fn step(&mut self, dt: f32) {
+        if self.before_the_tide {
+            self.now = self.now.max(if self.now > self.want { self.now } else { ALL });
+        } else {
+            let left = (self.want - self.now).max(0.0);
+            self.now += left.min(dt * (1.2 + left * 1.1));
+        }
+        if let Some(of) = self.of.filter(|_| !self.before_the_tide) {
+            match self.seen.iter_mut().find(|s| s.0 == of) {
+                Some(s) => s.1 = s.1.max(self.now),
+                None => self.seen.push((of, self.now)),
+            }
+        }
+        if let Some((_, t)) = &mut self.shine {
+            *t += dt;
+        }
+        self.shine = self.shine.filter(|s| s.1 < SHINES);
+    }
+
+    /// From where on something shines, and how much.
+    fn piece(&self) -> Vec2 {
+        self.shine.map_or(Vec2::ZERO, |(from, t)| Vec2::new(from, (t / SHINES * std::f32::consts::PI).sin().max(0.0)))
     }
 
     /// 0 while all is grey, 1 when everything is back.
@@ -206,6 +286,21 @@ pub struct Paints {
     pub glass: Handle<Glass>,
 }
 
+/// The colour alone, with nothing to paint: for tests of the whole game without a graphics card.
+#[cfg(test)]
+pub fn without_card(app: &mut App) {
+    app.init_asset::<Paint>().init_asset::<Water>().init_asset::<Sky>().init_resource::<Colour>();
+    app.insert_resource(Paints {
+        place: default(),
+        things: default(),
+        alive: default(),
+        water: default(),
+        sky: default(),
+        glass: default(),
+    });
+    app.add_systems(PostUpdate, (hold, spread).chain());
+}
+
 pub struct PaintPlugin;
 
 impl Plugin for PaintPlugin {
@@ -223,7 +318,7 @@ impl Plugin for PaintPlugin {
                 MaterialPlugin::<Glass>::default(),
                 MaterialPlugin::<Shade>::default(),
             ))
-            .add_systems(PostUpdate, spread);
+            .add_systems(PostUpdate, (hold, spread).chain());
     }
 }
 
@@ -278,6 +373,19 @@ pub fn lit(server: &AssetServer, paints: &Assets<Paint>, all: &Paints) -> bool {
     paints.get(&all.place).is_none_or(|p| p.light.iter().chain(&p.lamps).all(there))
 }
 
+/// The one hand on the colour: what the save says of the place that is seen.
+fn hold(book: Option<Res<Book>>, here: Option<Res<Here>>, args: Option<Res<Args>>, mut colour: ResMut<Colour>) {
+    let (Some(book), Some(here)) = (book, here) else { return };
+    let of = (book.direction(), here.place);
+    if !(book.is_changed() || here.is_changed() || colour.of != Some(of)) {
+        return;
+    }
+    // Pictures of a place can be asked for on the command line.
+    let least = args.and_then(|a| a.life).unwrap_or(0.0);
+    let share = life(&book.save, here.place).max(least);
+    colour.bypass_change_detection().hold(of, here.heart(), share);
+}
+
 /// Lets the colour run towards where it is heading and tells the materials, only while it moves.
 fn spread(
     time: Res<Time>,
@@ -291,8 +399,7 @@ fn spread(
     let Some(all) = all else { return };
     let dt = time.delta_secs();
     let c = colour.bypass_change_detection();
-    let left = c.want - c.now;
-    c.now += left.signum() * left.abs().min(dt * (1.2 + left.abs() * 1.1));
+    c.step(dt);
     c.lamps += (c.lamps_want - c.lamps) * (dt * 2.0).min(1.0);
     let step = c.dusk_want - c.dusk;
     c.dusk += step.signum() * step.abs().min(dt * 0.45);
@@ -304,7 +411,8 @@ fn spread(
             *r = Vec4::ZERO;
         }
     }
-    let news = [c.now, c.lamps, c.dusk, c.piece.x, c.piece.y, c.from.x, c.from.y, c.from.z];
+    let piece = c.piece();
+    let news = [c.now, c.lamps, c.dusk, piece.x, piece.y, c.from.x, c.from.y, c.from.z];
     let moved = told.is_none_or(|t| t.iter().zip(news).any(|(a, b)| (a - b).abs() > 0.002));
     if (moved || rings)
         && let Some(mut w) = waters.get_mut(&all.water)
@@ -320,7 +428,7 @@ fn spread(
         if let Some(mut p) = paints.get_mut(h) {
             p.wave = c.from.extend(c.now);
             (p.look.y, p.look.z) = (lamps, c.dusk);
-            p.piece = c.piece.extend(0.0).extend(0.0);
+            p.piece = piece.extend(0.0).extend(0.0);
         }
     }
     if let Some(mut s) = skies.get_mut(&all.sky) {

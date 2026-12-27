@@ -508,6 +508,32 @@ fn habit(place: &str, name: &str) -> (Option<f32>, Option<Sways>) {
     }
 }
 
+/// The way from place to place without files: for tests of the whole game.
+#[cfg(test)]
+pub fn without_models(app: &mut App) {
+    app.insert_resource(Trip::new("harbour"));
+    app.add_systems(
+        Update,
+        |time: Res<Time>, mut trip: ResMut<Trip>, mut here: ResMut<Here>, mut next: ResMut<NextState<Scene>>| {
+            trip.t += time.delta_secs();
+            match trip.leg {
+                Leg::Cover if trip.t >= COVER => {
+                    *here = Here::at(trip.to);
+                    (here.behind, here.alone) = (trip.behind, trip.alone);
+                    trip.then.take().into_iter().for_each(|s| next.set(s));
+                    (trip.leg, trip.t) = (Leg::Uncover, 0.0);
+                }
+                Leg::Fetch => {
+                    trip.leg = Leg::Stay;
+                    trip.then.take().into_iter().for_each(|s| next.set(s));
+                }
+                Leg::Uncover if trip.t >= UNCOVER => trip.leg = Leg::Stay,
+                _ => {}
+            }
+        },
+    );
+}
+
 fn travel(
     mut commands: Commands,
     time: Res<Time>,

@@ -12,7 +12,6 @@ use crate::{
     insets::Insets,
     labels,
     manner::{Manner, gives, manner},
-    paint::Colour,
     person::{Mood, Person, tall},
     photo::TakePicture,
     shows,
@@ -658,7 +657,6 @@ fn came(
     running: Res<Running>,
     book: Res<Book>,
     here: Res<Here>,
-    mut colour: ResMut<Colour>,
     mut gaze: ResMut<Gaze>,
     mut people: Query<&mut Person>,
     mut lines: Query<&mut Moves, With<Spoken>>,
@@ -699,10 +697,6 @@ fn came(
         (p.speaks, p.look, p.mood, p.act) = (false, None, Mood::Calm, Some("listen"));
     }
     gaze.want = [view(&here, running.roles, running.shape, 1.0); 2];
-    // Every line gives the place some of its colour back.
-    let before = colour.want;
-    colour.aim(running.life + (1.0 - running.life) * (1.0 - 0.75f32.powi(c.said as i32)));
-    colour.want = colour.want.max(before);
 }
 
 /// The one that is said takes the colour of the player, and the others fade away.

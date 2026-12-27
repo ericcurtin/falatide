@@ -1,0 +1,417 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What is won stays won: a player goes through the harbour and into the café, through the systems of the game itself
+//! and picture by picture, and in no picture has a place less colour than in the one before. Only the models, the drawing
+//! and the hands of the exercises are left out.
+
+use crate::{
+    args::Args,
+    arrival::ArrivalPlugin,
+    book::{Book, now},
+    camera::Gaze,
+    download,
+    festival::FestivalPlugin,
+    finale::FinalePlugin,
+    frame::{Begin, Exercise, FramePlugin, Give, Goal, Running, Scene, Step, life},
+    insets::Insets,
+    paint::{self, Colour},
+    person::Cast,
+    stage::{self, Built, Here, Trip},
+    things::Things,
+    ui::Fonts,
+    voice::{Effect, Say},
+    warm::{Lifted, Paper, Ready, Shaders},
+    way::WayPlugin,
+};
+use bevy::{
+    gltf::Gltf, input::keyboard::Key, prelude::*, state::app::StatesPlugin, time::TimeUpdateStrategy, ui::UiScale,
+    window::PrimaryWindow,
+};
+use falatide_core::{
+    path::CHECKPOINT,
+    play::{Answer, Moment, Play, Said},
+    progress::Save,
+    rng::Rng,
+    round::{Task, pieces},
+    store::Store,
+};
+use std::{collections::HashMap, path::PathBuf, time::Duration};
+
+struct Player {
+    app: App,
+    dir: PathBuf,
+    dice: Rng,
+    /// Right answers in percent.
+    skill: usize,
+    /// The least that each place may show.
+    seen: HashMap<&'static str, f32>,
+    pictures: usize,
+    /// Where the game was in the last pictures, to be told when something is wrong.
+    what: String,
+}
+
+fn game(dir: &std::path::Path) -> App {
+    let mut app = App::new();
+    let args = Args {
+        from: Some(falatide_core::Lang::En),
+        to: Some(falatide_core::Lang::Pt),
+        save: dir.to_str().map(String::from),
+        ..default()
+    };
+    app.add_plugins((MinimalPlugins, AssetPlugin::default(), StatesPlugin));
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(250)));
+    app.init_asset::<Image>().init_asset::<Font>().init_asset::<Mesh>().init_asset::<Gltf>();
+    app.insert_resource(Book::open(&args)).insert_resource(args);
+    app.init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<ButtonInput<Key>>()
+        .init_resource::<ButtonInput<MouseButton>>()
+        .init_resource::<Touches>()
+        .init_resource::<UiScale>()
+        .init_resource::<Insets>()
+        .init_resource::<Gaze>()
+        .init_resource::<Things>()
+        .init_resource::<Shaders>()
+        .init_resource::<download::Voices>()
+        .add_message::<Effect>()
+        .add_message::<Say>()
+        .insert_resource(Cast::of_nobody())
+        .insert_resource(Paper(std::array::from_fn(|_| default())))
+        .insert_resource(Fonts { bold: default(), text: default() })
+        .insert_resource(Here::at("harbour"));
+    app.world_mut().spawn((Window::default(), PrimaryWindow));
+    app.add_plugins((FramePlugin, ArrivalPlugin, WayPlugin, FestivalPlugin, FinalePlugin));
+    paint::without_card(&mut app);
+    stage::without_models(&mut app);
+    app.insert_resource(Built);
+    app.insert_resource(Ready);
+    app.insert_resource(Lifted);
+    app
+}
+
+impl Player {
+    fn new(name: &str, skill: usize) -> Player {
+        let dir = std::env::temp_dir().join(format!("falatide-stays-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let app = game(&dir);
+        Player { app, dir, dice: Rng::new(5), skill, seen: HashMap::new(), pictures: 0, what: String::new() }
+    }
+
+    fn get<R: Resource>(&self) -> &R {
+        self.app.world().resource::<R>()
+    }
+
+    fn save(&self) -> &Save {
+        &self.get::<Book>().save
+    }
+
+    fn scene(&self) -> Scene {
+        *self.get::<State<Scene>>().get()
+    }
+
+    /// One picture, and a strict look at it.
+    fn picture(&mut self) {
+        self.app.update();
+        self.pictures += 1;
+        self.app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
+        self.app.world_mut().resource_mut::<ButtonInput<Key>>().reset_all();
+        let (place, scene) = (self.get::<Here>().place, self.scene());
+        let share = self.get::<Colour>().share();
+        if self.get::<Colour>().is_before_the_tide() {
+            // The one exception: nothing has been won yet.
+            assert!(self.save().journey().is_none_or(|j| j.stages.is_empty() && j.parts.is_empty()));
+            return;
+        }
+        let least = self.seen.get(place).copied().unwrap_or(0.0);
+        assert!(
+            share >= least - 1e-5,
+            "picture {}: {place} falls from {least} to {share}, {scene:?} {}",
+            self.pictures,
+            self.what
+        );
+        self.seen.insert(place, share);
+        // Nothing is lent: no more than what is won.
+        let most = life(self.save(), place);
+        assert!(share <= Colour::shown_for(most) + 1e-4, "{place} shows {share} and has won {most}, {scene:?}");
+    }
+
+    fn press(&mut self, key: KeyCode) {
+        self.app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(key);
+    }
+
+    /// The right answer, or one that is not, for whatever is asked.
+    fn answer(&mut self) {
+        let good = self.dice.below(100) < self.skill;
+        let world = self.app.world_mut();
+        let mut running = world.resource_mut::<Running>();
+        let Some(play) = running.play.as_mut() else { return };
+        let to = play.direction().to();
+        let talk = match play.now() {
+            Moment::Talk(ask) => Some(ask.choices.len()),
+            _ => None,
+        };
+        if let Some(count) = talk {
+            if count == 0 {
+                // The ending has been read.
+                play.next(5.0);
+                (running.step, running.t, running.stays) = (Step::Told, 1.0, 0.0);
+                return;
+            }
+            let n = self.dice.below(count);
+            world.trigger(Give(Answer::Choose(n)));
+            let mut running = world.resource_mut::<Running>();
+            running.stays = 0.5;
+            return;
+        }
+        let Moment::Task(ask) = play.now() else { return };
+        let task = ask.task.clone();
+        let choose = |right: usize, count: usize| Answer::Choose(if good { right } else { (right + 1) % count.max(1) });
+        let answer = match &task {
+            Task::Pick { options, right, .. } | Task::Odd { options, right } => choose(*right, options.len()),
+            Task::Notice { options, right, .. } => choose(*right, options.len()),
+            Task::Find { word, among } => choose(among.iter().position(|w| w.id == word.id).unwrap(), among.len()),
+            Task::Build { line, pieces: all } => {
+                play.laid().to_vec().into_iter().for_each(|p| _ = play.lift(p));
+                let right = pieces(line.text().get(to));
+                for piece in right.iter().take(if good { usize::MAX } else { 1 }) {
+                    let at = (0..all.len()).find(|i| all[*i] == *piece && !play.laid().contains(i));
+                    play.lay(at.unwrap());
+                }
+                Answer::Ready
+            }
+            Task::Serve { order, shelf } => {
+                for item in order.items.iter().take(if good { usize::MAX } else { 0 }) {
+                    let thing = shelf.iter().position(|w| w.id == item.word).unwrap();
+                    while play.tray().get(&thing).copied().unwrap_or(0) < item.count && play.put(thing) {}
+                }
+                Answer::Ready
+            }
+            Task::Write { word } if good => Answer::Type(word.text().get(to).into()),
+            Task::Fill { answers, .. } if good => Answer::Type(answers[0].clone()),
+            Task::Write { .. } | Task::Fill { .. } => Answer::Type("zzz".into()),
+            Task::Say { .. } => Answer::Said(if good { Said::Good } else { Said::Close }),
+        };
+        world.trigger(Give(answer));
+    }
+
+    /// Goes on in the round that is open until it is over or so many answers were given. True at its end.
+    fn round(&mut self, most: usize) -> bool {
+        let mut answers = 0;
+        for n in 0..60_000 {
+            if self.scene() == Scene::Festival {
+                return true;
+            }
+            let r = self.get::<Running>();
+            let what = format!("{:?} {:?} {:?}", r.play.as_ref().and_then(|p| p.round().at), r.exercise, r.step);
+            let (open, tip, waits) =
+                (r.is_open() && r.t > 0.2, r.step == Step::Tip, r.exercise == Exercise::None && n % 9 == 0);
+            self.what = what;
+            if self.scene() == Scene::Round && open {
+                if answers == most {
+                    return false;
+                }
+                answers += 1;
+                self.answer();
+            } else if tip || waits {
+                self.press(KeyCode::Enter);
+            }
+            self.picture();
+        }
+        panic!("a round without an end: {}", self.what);
+    }
+
+    /// Presses the large button until a round begins, and says which.
+    fn on(&mut self) -> Goal {
+        for n in 0..4000 {
+            if self.scene() == Scene::Round && self.get::<Running>().play.is_some() && !self.get::<Trip>().busy() {
+                return Goal::of(self.get::<Running>().play.as_ref().map(Play::round).unwrap());
+            }
+            if n % 12 == 11 && self.scene() != Scene::Round {
+                self.press(KeyCode::Enter);
+            }
+            self.picture();
+        }
+        panic!("the large button leads nowhere from {:?}", self.scene());
+    }
+
+    fn begin(&mut self, goal: Goal) {
+        self.app.world_mut().trigger(Begin(goal));
+        for _ in 0..200 {
+            self.picture();
+            if self.scene() == Scene::Round && !self.get::<Trip>().busy() {
+                return;
+            }
+        }
+        panic!("{goal:?} does not begin");
+    }
+
+    fn rest(&mut self, pictures: usize) {
+        (0..pictures).for_each(|_| self.picture());
+    }
+
+    /// The game is closed without a word and started again from what is on the disk.
+    fn restart(&mut self) {
+        self.get::<Book>().finish();
+        let before = self.save().clone();
+        self.app = game(&self.dir);
+        let (Some(old), Some(new)) = (before.journey(), self.save().journey()) else { return };
+        assert_eq!((&old.stages, &old.passed), (&new.stages, &new.passed));
+        for (unit, parts) in &old.parts {
+            for (stage, part) in parts.iter().enumerate() {
+                assert!((new.painted(unit, stage) - old.painted(unit, stage)).abs() < 1e-5, "{unit} {stage}: {part}");
+            }
+        }
+        self.what = "after a restart".into();
+        // The first thing that is seen is the harbour as it was.
+        self.rest(12);
+        self.app.world_mut().resource_mut::<Running>().play = None;
+    }
+
+    fn escape(&mut self) {
+        self.app.world_mut().resource_mut::<ButtonInput<Key>>().press(Key::Escape);
+        self.what = "after leaving".into();
+        self.rest(20);
+        assert_eq!(self.scene(), Scene::Way);
+    }
+}
+
+impl Drop for Player {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+#[test]
+fn over_a_whole_place_no_picture_has_less_colour_than_the_one_before() {
+    let mut p = Player::new("whole", 80);
+    p.rest(40);
+    let mut starts = vec![];
+    let mut stages = 0;
+    for n in 0..80 {
+        let goal = p.on();
+        let Goal::Stage(id, stage) = goal else {
+            assert_eq!(goal, Goal::Tide);
+            assert!(p.round(usize::MAX));
+            p.rest(30);
+            continue;
+        };
+        if id == "u04" && stage == 2 {
+            break;
+        }
+        let at = p.save().journey().map_or(0.0, |j| j.painted(id, stage));
+        if at == 0.0 {
+            starts.push(life(p.save(), "harbour"));
+        }
+        // Now and then somebody leaves in the middle, by the button or by closing the game.
+        if n % 4 == 1 && !p.round(4) {
+            let part = p.save().journey().map_or(0.0, |j| j.painted(id, stage));
+            assert!(part > at || p.skill < 100, "{id} {stage}: {at} {part}");
+            if n % 8 == 1 {
+                p.escape()
+            } else {
+                p.restart()
+            }
+            let kept = p.save().journey().map_or(0.0, |j| j.painted(id, stage));
+            assert!((kept - part).abs() < 1e-5, "what was painted is kept: {part} {kept}");
+            continue;
+        }
+        assert!(p.round(usize::MAX));
+        p.rest(30);
+        let done = p.save().journey().unwrap().finished(id, stage);
+        assert!(done || stage == CHECKPOINT, "{id} {stage}");
+        stages += usize::from(done);
+        // The place is whole only when its last stage is done.
+        let whole = p.save().journey().is_some_and(|j| ["u01", "u02", "u03"].iter().all(|u| j.passed.contains_key(*u)));
+        assert_eq!(life(p.save(), "harbour") >= 1.0, whole, "{id} {stage}");
+        if n % 7 == 3 {
+            p.restart();
+        }
+    }
+    assert!(stages >= 25, "{stages}");
+    assert_eq!(life(p.save(), "harbour"), 1.0);
+    assert!(
+        starts.windows(2).take(23).all(|w| w[1] > w[0]),
+        "each stage begins in more colour than the one before: {starts:?}"
+    );
+    assert!(
+        p.seen["cafe"] > 0.1,
+        "the first stage of the café is played in the harbour and seen in the café: {:?}",
+        p.seen
+    );
+    // Playing something again, and old words, change nothing.
+    let before = p.save().journey().unwrap().clone();
+    for goal in [Goal::Stage("u01", 0), Goal::Tide, Goal::Stage("u02", 4)] {
+        p.begin(goal);
+        assert!(p.round(usize::MAX), "{goal:?}");
+        p.rest(30);
+    }
+    let after = p.save().journey().unwrap();
+    assert_eq!((&after.stages, &after.parts), (&before.stages, &before.parts));
+    println!("{} pictures", p.pictures);
+}
+
+#[test]
+fn a_failed_test_keeps_what_it_painted_and_a_passed_one_paints_all_of_its_unit() {
+    let mut p = Player::new("test", 55);
+    p.rest(40);
+    p.begin(Goal::Stage("u01", CHECKPOINT));
+    assert!(p.round(usize::MAX));
+    p.rest(30);
+    let j = p.save().journey().unwrap();
+    assert!(!j.passed.contains_key("u01"), "this one had to fail");
+    let part = j.painted("u01", CHECKPOINT);
+    assert!((0.2..=0.9).contains(&part), "{part}");
+    let failed = life(p.save(), "harbour");
+    p.restart();
+    p.skill = 100;
+    p.begin(Goal::Stage("u01", CHECKPOINT));
+    assert!(p.round(usize::MAX));
+    p.rest(30);
+    let j = p.save().journey().unwrap();
+    assert!(j.passed.contains_key("u01"));
+    assert!(life(p.save(), "harbour") > failed && life(p.save(), "harbour") < 1.0);
+}
+
+#[test]
+fn every_right_answer_paints_a_step_and_a_mistake_takes_none() {
+    let mut p = Player::new("steps", 100);
+    p.rest(40);
+    let mut before = 0.0;
+    p.begin(Goal::Stage("u01", 0));
+    let mut steps = vec![];
+    while !p.round(1) {
+        let now = p.save().journey().map_or(0.0, |j| j.painted("u01", 0));
+        steps.push(now - before);
+        before = now;
+        // Every second one is wrong.
+        p.skill = if p.skill == 100 { 0 } else { 100 };
+    }
+    assert!(steps.iter().all(|s| *s >= 0.0) && steps.iter().filter(|s| **s > 0.01).count() > 4, "{steps:?}");
+    assert_eq!(p.save().journey().unwrap().painted("u01", 0), 1.0);
+}
+
+#[test]
+fn an_old_save_shows_what_it_always_showed() {
+    let dir = std::env::temp_dir().join(format!("falatide-stays-old-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    // Three stages done, and nothing known of parts.
+    let old = r#"{"writes":9,"started":true,"settings":{"from":"en","to":"pt"},"journeys":{"en-pt":{"stages":{"u01":7}}},"xp":300}"#;
+    let mut save: Save = serde_json::from_str(old).unwrap();
+    assert!(save.journey().unwrap().parts.is_empty());
+    let third = life(&save, "harbour");
+    // The curve of the version before.
+    let seen = 0.125 + 0.875 * (2.0f32 / 23.0).powf(0.75);
+    assert!(third > 0.20 && seen > 0.155, "{third}");
+    Store::at(&dir).save(&mut save).unwrap();
+    let mut p = Player {
+        app: game(&dir),
+        dir,
+        dice: Rng::new(1),
+        skill: 100,
+        seen: HashMap::new(),
+        pictures: 0,
+        what: String::new(),
+    };
+    p.rest(30);
+    assert!((p.seen["harbour"] - Colour::shown_for(third)).abs() < 1e-3, "{:?}", p.seen);
+    assert_eq!((p.save().xp, p.on()), (300, Goal::Stage("u01", 3)));
+    let _ = now();
+}

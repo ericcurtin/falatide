@@ -389,3 +389,43 @@ fn anything_may_be_pressed_at_any_time() {
     };
     std::thread::scope(|scope| Direction::all().for_each(|d| _ = scope.spawn(move || run(d))));
 }
+
+/// Each right answer paints a step of the piece of its stage, a mistake paints nothing, and the piece is whole at the
+/// end. What is played again paints nothing.
+#[test]
+fn right_answers_paint_the_piece_of_their_stage() {
+    for direction in Direction::all() {
+        let mut save = save(direction);
+        let all = stops(a1(), direction);
+        let mut bot = Bot::new(80);
+        for stage in 0..STAGES - 1 {
+            let play = make(&all, &save, stage as u64, now(1, 0), |m| m.stage(0, stage));
+            let painted = |save: &Save| save.journey().map_or(0.0, |j| j.painted(all[0].id, stage));
+            let mut play = play;
+            let (mut before, mut steps) = (painted(&save), 0);
+            assert_eq!(before, 0.0);
+            loop {
+                let right = |p: &Play| p.tally().right + p.tally().half;
+                let old = right(&play);
+                if !bot.step(&mut play, &mut save, now(1, 60)) {
+                    break;
+                }
+                let new = painted(&save);
+                assert_eq!(new > before, right(&play) > old, "{direction:?} {stage}: {before} {new}");
+                steps += usize::from(new > before);
+                before = new;
+            }
+            // The shortest talk has two lines.
+            assert!(steps >= 2, "{direction:?} {stage}: {steps}");
+            play.finish(&mut save, now(1, 600)).unwrap();
+            assert_eq!(painted(&save), 1.0);
+        }
+        // The same again.
+        let old = save.journey().unwrap().parts.clone();
+        for run in [|m: &mut Maker| m.stage(0, 0), |m: &mut Maker| m.high_tide()] {
+            let play = make(&all, &save, 9, now(9, 0), run);
+            bot.play(play, &mut save, now(9, 0));
+        }
+        assert_eq!(save.journey().unwrap().parts, old);
+    }
+}

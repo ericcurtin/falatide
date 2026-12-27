@@ -229,8 +229,9 @@ pub struct Running {
     promised: bool,
     /// Whether the first task was asked for. A round in the same place has no curtain that would tell.
     pub began: bool,
-    /// The share of colour at the start of the round.
-    pub life: f32,
+    /// The place that this round paints, and how much of it had its colour before.
+    pub paints: &'static str,
+    pub before: f32,
 }
 
 impl Default for Running {
@@ -259,7 +260,8 @@ impl Default for Running {
             said: false,
             promised: false,
             began: false,
-            life: 0.0,
+            paints: PLACES[0],
+            before: 0.0,
         }
     }
 }
@@ -372,7 +374,6 @@ fn start(
     mut commands: Commands,
     mut next: ResMut<NextState<Scene>>,
     mut colour: ResMut<Colour>,
-    mut running: ResMut<Running>,
     here: Res<Here>,
     args: Res<Args>,
     mut resting: ResMut<Resting>,
@@ -382,17 +383,12 @@ fn start(
         next.set(Scene::Festival);
         return;
     }
-    if let Some(life) = args.life {
-        colour.aim(life);
-        colour.now = colour.want;
-        if life >= 1.0 {
-            (colour.lamps, colour.dusk) = (1.0, 0.85);
-            next.set(Scene::Festival);
-            return;
-        }
+    if args.life.is_some_and(|life| life >= 1.0) {
+        (colour.lamps, colour.dusk) = (1.0, 0.85);
+        next.set(Scene::Festival);
+        return;
     }
     if let Some(goal) = named(&args, here.place) {
-        running.life = args.life.unwrap_or(0.0);
         commands.trigger(Begin(goal));
         return;
     }
@@ -420,27 +416,26 @@ fn named(args: &Args, place: &str) -> Option<Goal> {
     .next()
 }
 
-/// How much of a place has its colour back for good, by the stages that are done there. Only what is done counts, not
-/// what is still known, so it never falls.
+/// How much of a place has its colour: the curve over all that its stages have painted, finished or not. It is all that
+/// the picture shows, everywhere, and it never falls: words may be forgotten, and what was painted stays.
 pub fn life(save: &Save, place: &str) -> f32 {
     let Some(journey) = save.journey() else { return 0.0 };
     let all = stops(a1(), save.direction());
-    let mine: Vec<_> = all.iter().filter(|s| PLACES[chapter(s.id)] == place).collect();
-    let done = |id: &str| match journey.passed.contains_key(id) {
-        true => STAGES,
-        false => (0..STAGES).filter(|s| journey.finished(id, *s)).count(),
-    };
-    outwards(won(mine.iter().map(|s| done(s.id)).sum(), mine.len() * STAGES))
+    let mine: Vec<f32> =
+        all.iter().filter(|s| PLACES[chapter(s.id)] == place).flat_map(|s| s.pieces(journey)).collect();
+    outwards(won(mine.iter().sum(), mine.len()))
 }
 
 /// How much of the picture has its colour. The first stage gives a piece that everybody sees, the later ones less each,
 /// and the last one the rest.
-fn won(done: usize, all: usize) -> f32 {
+fn won(done: f32, all: usize) -> f32 {
     const FIRST: f32 = 0.125;
+    let all = all as f32;
     match done {
-        0 => 0.0,
-        _ if done >= all => 1.0,
-        _ => FIRST + (1.0 - FIRST) * ((done - 1) as f32 / (all - 1) as f32).powf(0.75),
+        _ if done <= 0.0 || all <= 1.0 => 0.0,
+        _ if done > all - 0.001 => 1.0,
+        _ if done < 1.0 => FIRST * done,
+        _ => FIRST + (1.0 - FIRST) * ((done - 1.0) / (all - 1.0)).powf(0.75),
     }
 }
 
@@ -448,7 +443,8 @@ fn won(done: usize, all: usize) -> f32 {
 /// places, which hardly differ in it.
 fn outwards(seen: f32) -> f32 {
     const MEASURED: [(f32, f32); 9] = [
-        (0.0, 0.0),
+        // As soon as there is anything it is outside of whoever stands in the middle.
+        (0.0, 0.09),
         (0.045, 0.14),
         (0.155, 0.20),
         (0.32, 0.27),
@@ -458,6 +454,9 @@ fn outwards(seen: f32) -> f32 {
         (0.94, 0.70),
         (1.0, 1.0),
     ];
+    if seen <= 0.0 {
+        return 0.0;
+    }
     let within = |w: &&[(f32, f32)]| seen <= w[1].0;
     MEASURED.windows(2).find(within).map_or(1.0, |w| {
         let k = (seen - w[0].0) / (w[1].0 - w[0].0);
@@ -571,6 +570,7 @@ fn begin(
     mut things: ResMut<Things>,
     mut cast: ResMut<Cast>,
     mut here: ResMut<Here>,
+    mut colour: ResMut<Colour>,
     args: Res<Args>,
     server: Res<AssetServer>,
 ) {
@@ -605,9 +605,12 @@ fn begin(
     let talk = play.round().talk.map(|t| t.1.steps.iter().map(|s| s.who).chain([Who::You]));
     cast.fetch(&server, guests.chain(talk.into_iter().flatten()), to);
     let alone = Roles::talk(&play).filter(|_| play.round().tasks.is_empty()).map(|r| r.first);
-    let life = if args.place.is_some() { running.life } else { life(&book.save, to) };
+    // Bottles need the harbour, wherever their words belong.
+    let paints = play.round().at.filter(|_| args.place.is_none()).map_or(to, |(stop, _)| PLACES[chapter(stop)]);
+    let before = life(&book.save, paints);
+    colour.was_seen(direction, paints, before);
     let last = Some(play.round().game);
-    *running = Running { play: Some(play), life, last, clumsy: args.clumsy, ..default() };
+    *running = Running { play: Some(play), paints, before, last, clumsy: args.clumsy, ..default() };
     trip.go(&here, to, Scene::Round);
     trip.behind = running.play.as_ref().is_none_or(|p| p.round().game != path::Game::Talk);
     trip.alone = alone;
@@ -723,12 +726,10 @@ fn enter(
     mut gaze: ResMut<Gaze>,
 ) {
     gaze.want = here.shot("wide");
-    colour.from = here.heart();
-    colour.aim(running.life);
     (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
     // Behind the curtain nobody sees it change.
     if trip.curtain() > 0.0 {
-        (colour.now, colour.lamps, colour.dusk) = (colour.want, 0.0, 0.0);
+        (colour.lamps, colour.dusk) = (0.0, 0.0);
     }
     running.step = Step::Coming;
     running.exercise = Exercise::None;
@@ -1038,7 +1039,7 @@ fn run(
     args: Res<Args>,
     mut running: ResMut<Running>,
     mut book: ResMut<Book>,
-    (here, trip, lifted): (Res<Here>, Res<Trip>, Option<Res<Lifted>>),
+    (here, mut trip, lifted): (Res<Here>, ResMut<Trip>, Option<Res<Lifted>>),
     (shaders, server): (Res<Shaders>, Res<AssetServer>),
     fonts: Res<Fonts>,
     (mut cast, mut gaze): (ResMut<Cast>, ResMut<Gaze>),
@@ -1128,7 +1129,12 @@ fn run(
     if !r.held {
         old.iter().for_each(|e| commands.entity(e).try_despawn());
         if !r.open(here.has_water(), |id| voice::hears(&book.save, id), &book.save) {
-            scene.set(Scene::Festival);
+            // What was painted is seen where it is.
+            if r.paints == here.place {
+                scene.set(Scene::Festival);
+            } else {
+                trip.go(&here, r.paints, Scene::Festival);
+            }
             return;
         }
         r.roles = match &r.play {
@@ -1310,7 +1316,6 @@ fn give(
     mut commands: Commands,
     mut running: ResMut<Running>,
     mut book: ResMut<Book>,
-    mut colour: ResMut<Colour>,
     mut people: Query<&mut Person>,
     mut effects: MessageWriter<Effect>,
     mut say: MessageWriter<Say>,
@@ -1344,12 +1349,6 @@ fn give(
     }
     if right {
         effects.write(Effect::Right(outcome.combo.saturating_sub(1)));
-        // Every word brings its share of the place back.
-        let done = play.tally().right + play.tally().half;
-        let share = done as f32 / play.progress().1.max(1) as f32;
-        let before = colour.want;
-        colour.aim(r.life + (1.0 - r.life) * share.powf(0.9));
-        colour.want = colour.want.max(before);
     } else if outcome.mark != Mark::Skipped {
         effects.write(if near { Effect::Near } else { Effect::Wrong });
     }
@@ -1632,9 +1631,12 @@ mod tests {
 
     #[test]
     fn later_stages_give_a_little_less_each() {
-        let steps: Vec<f32> = (1..=24).map(|n| won(n, 24) - won(n - 1, 24)).collect();
+        let steps: Vec<f32> = (1..=24).map(|n| won(n as f32, 24) - won((n - 1) as f32, 24)).collect();
         assert!(steps[0] == 0.125 && steps.windows(2).all(|w| w[1] < w[0] && w[1] > 0.02), "{steps:?}");
-        assert_eq!((outwards(0.0), outwards(won(24, 24))), (0.0, 1.0));
+        assert_eq!((outwards(0.0), outwards(won(24.0, 24))), (0.0, 1.0));
+        // Every tenth of a stage is a step outwards.
+        let small: Vec<f32> = (0..=240).map(|n| outwards(won(n as f32 / 10.0, 24))).collect();
+        assert!(small.windows(2).all(|w| w[1] > w[0]), "{small:?}");
     }
 
     #[test]

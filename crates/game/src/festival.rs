@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The end of a round: everything has its colour back, paper rains, and the points are told.
+//! The end of a round: what was painted shines, and the points are told. Nothing is seen in colour that is not won. The
+//! great festival, with the whole place in colour, comes once in every place.
 
 use crate::{
     args::Args,
     book::{Book, now},
     camera::Gaze,
     download::{self, On},
-    finale::{self, Finale},
+    finale,
     frame::{Goal, Only, Running, Scene, big_button, life, tr},
-    paint::{ALL, Colour, Paints},
+    paint::{Colour, Paints},
     person::{Mood, Person},
     stage::Here,
     ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, RUST, SEA, label, paper},
     voice::Effect,
     warm::Paper,
-    way::Ebb,
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
@@ -41,6 +41,36 @@ impl Plugin for FestivalPlugin {
     }
 }
 
+/// How large the feast is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Party {
+    None,
+    /// Something was played again, or old words were kept from fading.
+    Again,
+    Stage,
+    Unit,
+    /// The whole place has its colour back.
+    Place,
+}
+
+impl Party {
+    /// It is evening, and the lamps burn.
+    fn is_evening(self) -> bool {
+        matches!(self, Party::Unit | Party::Place)
+    }
+
+    /// Pieces of paper.
+    fn sparks(self) -> usize {
+        match self {
+            Party::None => 0,
+            Party::Again => 12,
+            Party::Stage => 28,
+            Party::Unit => 50,
+            Party::Place => 110,
+        }
+    }
+}
+
 fn festival(
     mut commands: Commands,
     fonts: Res<Fonts>,
@@ -53,11 +83,7 @@ fn festival(
     mut effects: MessageWriter<Effect>,
     (ui, windows, args): (Res<UiScale>, Query<&Window, With<PrimaryWindow>>, Res<Args>),
 ) {
-    colour.want = ALL;
-    (colour.lamps_want, colour.dusk_want) = (1.0, 0.85);
     gaze.want = here.shot("end");
-    effects.write(Effect::Win);
-    effects.write(Effect::Bloom);
     for mut p in &mut people {
         (p.mood, p.act, p.look) = (Mood::Glad, Some("cheer"), None);
     }
@@ -66,9 +92,10 @@ fn festival(
     let firsts = play.as_ref().map_or(vec![], |p| p.results().to_vec());
     let at = play.as_ref().and_then(|p| p.round().at);
     let known = firsts.iter().filter(|r| r.credit == Some(2)).count();
-    let before = life(&book.save, here.place);
     let is_won = |book: &Book, id| book.save.journey().is_some_and(|j| j.passed.contains_key(id));
     let was_won = at.is_some_and(|(id, _)| is_won(&book, id));
+    let is_done = |book: &Book, (id, stage)| book.save.journey().is_some_and(|j| j.finished(id, stage));
+    let was_done = at.is_none_or(|a| was_won || is_done(&book, a));
     let end = play.and_then(|mut p| p.finish(&mut book.save, now()));
     if end.is_some() {
         book.save.started = true;
@@ -84,16 +111,30 @@ fn festival(
     // A unit is won once. On the command line its end can be looked at without playing.
     let won = at.filter(|(id, _)| !was_won && is_won(&book, id)).map(|a| a.0);
     let won = won.or_else(|| (args.page.as_deref() == Some("end")).then(|| args.unit.as_deref().unwrap_or("u01")));
-    let whole = if won.is_some() { finale::WHOLE } else { 0.0 };
-    commands.insert_resource(Ebb::after(whole, before, life(&book.save, here.place)));
-    if end.as_ref().is_some_and(|e| !e.passed) {
+    let shown = args.life.is_some_and(|l| l >= 1.0);
+    let party = match () {
         // Nobody celebrates a test that has to be played again.
-        (colour.lamps_want, colour.dusk_want) = (0.6, 0.4);
+        () if end.as_ref().is_some_and(|e| !e.passed) => Party::None,
+        () if shown || !was_done && life(&book.save, here.place) >= 1.0 => Party::Place,
+        () if won.is_some() => Party::Unit,
+        () if !was_done => Party::Stage,
+        () => Party::Again,
+    };
+    (colour.lamps_want, colour.dusk_want) = if party.is_evening() { (1.0, 0.85) } else { (0.0, 0.0) };
+    if party == Party::None {
         people.iter_mut().for_each(|mut p| (p.mood, p.act) = (Mood::Calm, Some("give")));
+    } else {
+        effects.write(Effect::Win);
+        commands.insert_resource(Shower(party.sparks()));
     }
-    if end.as_ref().is_none_or(|e| e.passed) {
-        commands.insert_resource(Shower(90));
+    if party.is_evening() {
+        effects.write(Effect::Bloom);
     }
+    if !was_done {
+        colour.shine(running.before);
+    }
+    // First the new piece shines, and nothing lies over it.
+    let later = if party == Party::Stage { 1.1 } else { 0.0 };
     let size = windows.single().map_or(Vec2::new(390.0, 845.0), |w| w.size() / ui.0);
     let (wide, high) = (size.x > size.y * 1.2, size.y > 560.0);
     if let Some(stop) = won.and_then(|id| finale::stop_of(id, &book)) {
@@ -103,7 +144,6 @@ fn festival(
             format!("{percent}{}{unheard}", told(&book, e))
         });
         finale::show(&mut commands, &fonts, &book, &stop, &score, wide, size.y);
-        commands.insert_resource(Finale);
         return;
     }
     commands
@@ -122,7 +162,7 @@ fn festival(
         ))
         .with_children(|p| {
             p.spawn((
-                Moves::up(1.3),
+                Moves::up(1.3 + later),
                 ui::unseen(),
                 paper(PAPER),
                 Node {
@@ -175,7 +215,7 @@ fn festival(
                 if voices.asks(&book) && high {
                     download::row(p, On::Festival);
                 } else {
-                    big_button(p, &fonts, tr(&book, "go-on"), 1.7);
+                    big_button(p, &fonts, tr(&book, "go-on"), 1.7 + later);
                 }
             });
         });

@@ -7,8 +7,8 @@ use crate::{
     camera::Gaze,
     download::{self, On},
     finale::{Resting, until},
-    frame::{Only, Scene, big_button, life, paper_button, tr, whole},
-    paint::{ALL, Colour},
+    frame::{Only, Scene, big_button, paper_button, tr, whole},
+    paint::Colour,
     person::{Mood, Person},
     stage::Here,
     ui::{self, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label},
@@ -109,13 +109,10 @@ impl Plugin for ArrivalPlugin {
     }
 }
 
-/// At the very first start the town is seen in its colours before the tide takes them, all but a little around the
-/// one who waits there: so everybody knows what there is to win back. Seconds since the mist began to lift.
+/// At the very first start the town is seen in its colours before the tide takes them: so everybody knows
+/// what there is to win back. Nothing has been won yet, and it is the only time that colour goes. Seconds since the mist began to lift.
 #[derive(Resource, Default)]
 struct Promise(Option<f32>);
-
-/// How far around the feet the colour stays.
-const LEFT: f32 = 1.5;
 
 fn ebb(
     time: Res<Time>,
@@ -136,9 +133,7 @@ fn ebb(
         return;
     }
     let share = if skips { 1.0 } else { (dt * 3.0).min(1.0) };
-    colour.want = LEFT;
-    colour.now += (LEFT - colour.now) * share;
-    if colour.now - LEFT < 0.05 {
+    if colour.ebb(share) {
         promise.0 = None;
     }
 }
@@ -157,13 +152,11 @@ fn arrival(
     mut promise: ResMut<Promise>,
 ) {
     gaze.want = here.shot("title");
-    colour.from = here.heart();
-    colour.aim(args.life.unwrap_or_else(|| life(&book.save, here.place)));
     (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
     *promise = Promise((!book.save.started && args.life.is_none()).then_some(0.0));
     if promise.0.is_some() {
         // Behind the mist the town still has its colour.
-        (colour.now, colour.want) = (ALL, ALL);
+        colour.show_before_the_tide();
     }
     for mut p in &mut people {
         p.act = Some("wave");

@@ -40,6 +40,8 @@ mod pictures;
 mod shows;
 mod small;
 mod stage;
+#[cfg(test)]
+mod stays;
 mod table;
 mod take;
 mod talk;

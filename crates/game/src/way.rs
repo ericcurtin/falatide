@@ -7,8 +7,8 @@ use crate::{
     arrival::Asking,
     book::{Book, now},
     camera::Gaze,
-    finale::{Enough, Finale, Resting},
-    frame::{Begin, GoOn, Goal, Only, Running, Scene, life, paper_button, tr},
+    finale::{Enough, Resting},
+    frame::{Begin, GoOn, Goal, Only, Running, Scene, paper_button, tr},
     leave::leave,
     paint::Colour,
     pictures::{self, Picture, Pictures},
@@ -65,72 +65,7 @@ impl Plugin for WayPlugin {
         app.init_resource::<Page>()
             .init_resource::<Pictures>()
             .add_systems(OnEnter(Scene::Way), way)
-            .add_systems(OnExit(Scene::Way), |mut commands: Commands, mut colour: ResMut<Colour>| {
-                commands.remove_resource::<Ebb>();
-                colour.piece = Vec2::ZERO;
-            })
-            .add_systems(
-                Update,
-                (
-                    (choose, fill, beckon).chain().run_if(in_state(Scene::Way)),
-                    recede.run_if(in_state(Scene::Way).or_else(resource_exists::<Finale>)),
-                    go_on,
-                    back,
-                ),
-            );
-    }
-}
-
-/// After a round the tide takes back what was only lent, up to the line of what is won for good, and the new piece
-/// shines once.
-#[derive(Resource, Clone, Copy, Debug)]
-pub struct Ebb {
-    before: f32,
-    now: f32,
-    t: f32,
-}
-
-impl Ebb {
-    /// How long the tide goes out, and how long the piece shines.
-    const OUT: f32 = 1.2;
-    const SHINE: f32 = 1.6;
-
-    pub fn new(before: f32, now: f32) -> Self {
-        Ebb { before, now, t: 0.0 }
-    }
-
-    /// The same after some seconds.
-    pub fn after(wait: f32, before: f32, now: f32) -> Self {
-        Ebb { t: -wait, ..Self::new(before, now) }
-    }
-
-    /// Whether anything was won.
-    fn wins(&self) -> bool {
-        self.now > self.before
-    }
-
-    /// Metres of colour at this moment, and how much the new piece shines.
-    fn at(&self) -> (f32, f32) {
-        // What is further away than this nobody sees go.
-        const FAR: f32 = 15.0;
-        let line = Colour::reach(self.now);
-        let k = (self.t / Self::OUT).clamp(0.0, 1.0);
-        let k = k * k * (3.0 - 2.0 * k);
-        let shine = ((self.t - Self::OUT * 0.8) / Self::SHINE).clamp(0.0, 1.0);
-        let shine = if self.wins() { (shine * std::f32::consts::PI).sin().max(0.0) } else { 0.0 };
-        (if line >= FAR { line } else { FAR + (line - FAR) * k }, shine)
-    }
-}
-
-fn recede(mut commands: Commands, time: Res<Time>, ebb: Option<ResMut<Ebb>>, mut colour: ResMut<Colour>) {
-    let Some(mut ebb) = ebb else { return };
-    ebb.t += time.delta_secs().min(0.1);
-    let (reach, shine) = ebb.at();
-    (colour.now, colour.want) = (reach, reach);
-    colour.piece = Vec2::new(Colour::reach(ebb.before), shine);
-    if ebb.t > Ebb::OUT + Ebb::SHINE {
-        colour.piece = Vec2::ZERO;
-        commands.remove_resource::<Ebb>();
+            .add_systems(Update, ((choose, fill, beckon).chain().run_if(in_state(Scene::Way)), go_on, back));
     }
 }
 
@@ -264,15 +199,8 @@ fn way(
     mut page: ResMut<Page>,
     mut gaze: ResMut<Gaze>,
     mut colour: ResMut<Colour>,
-    ebb: Option<ResMut<Ebb>>,
 ) {
     gaze.want = here.shot("title");
-    colour.from = here.heart();
-    match ebb {
-        // Nobody waits here for what was already seen at the end of a unit.
-        Some(mut ebb) => ebb.t = ebb.t.max(0.0),
-        None => colour.aim(life(&book.save, here.place)),
-    }
     (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
     let all = stops(a1(), book.direction());
     let blank = Journey::default();
@@ -316,7 +244,7 @@ fn fill(
     book: Res<Book>,
     running: Res<Running>,
     pictures: Res<Pictures>,
-    (page, ebb): (Res<Page>, Option<Res<Ebb>>),
+    page: Res<Page>,
     panels: Query<(Entity, Ref<Panel>)>,
 ) {
     let Ok((e, panel)) = panels.single() else { return };
@@ -330,8 +258,6 @@ fn fill(
     let goal = next(&all, journey, running.last, exam);
     let due = count_due(&all, journey, now());
     let first = if panel.is_added() { 0.15 } else { 0.0 };
-    // After a round nothing covers the town until the tide has gone out. The large button is there all the same.
-    let cards = if panel.is_added() && ebb.is_some() { Ebb::OUT + 0.5 } else { first };
     let mine: Vec<usize> = (0..all.len()).filter(|i| chapter(all[*i].id) == page.chapter).collect();
     commands.entity(e).despawn_related::<Children>().with_children(|p| {
         if let Some(goal) = page.asks {
@@ -345,9 +271,9 @@ fn fill(
             ..default()
         };
         p.spawn((column.clone(), Pickable::IGNORE)).with_children(|p| {
-            head(p, &fonts, &pictures, tr(&book, &format!("place.{}", PLACES[page.chapter])), page.chapter, cards);
+            head(p, &fonts, &pictures, tr(&book, &format!("place.{}", PLACES[page.chapter])), page.chapter, first);
             for (n, at) in mine.iter().enumerate() {
-                let wait = cards + 0.08 * n as f32;
+                let wait = first + 0.08 * n as f32;
                 stop(p, &fonts, &pictures, &book, &all, *at, journey, *at == page.stop, goal, wait);
             }
         });
@@ -372,19 +298,6 @@ fn fill(
                 };
                 p.spawn((Moves::up(first + 0.2), ui::unseen(), ui::paper(PAPER), pill))
                     .with_child((label(tr(&book, key), &fonts.bold, 15.0, INK), TextLayout::justify(Justify::Center)));
-            }
-            if ebb.as_ref().is_some_and(|e| e.wins()) {
-                let pill = Node {
-                    padding: UiRect::axes(px(18), px(8)),
-                    border_radius: BorderRadius::all(px(18)),
-                    ..default()
-                };
-                p.spawn((Moves::up(Ebb::OUT * 0.7), ui::unseen(), ui::paper(PAPER), pill)).with_child(label(
-                    tr(&book, "stays"),
-                    &fonts.bold,
-                    18.0,
-                    SEA,
-                ));
             }
             main(p, &fonts, &pictures, (game, tr(&book, key(game))), &small, first + 0.3, goal);
             if due > 0 && goal != Goal::Tide {
@@ -715,7 +628,6 @@ fn go_on(
     }
     if enough.iter().any(|t| t.hit) {
         effects.write(Effect::Tap);
-        commands.remove_resource::<Ebb>();
         resting.0 = true;
         next.set(Scene::Arrival);
         return;
@@ -779,23 +691,6 @@ fn back(
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_tide_stops_at_what_was_won() {
-        let mut e = Ebb::new(0.19, 0.26);
-        let mut before = f32::MAX;
-        let mut most: f32 = 0.0;
-        while e.t < Ebb::OUT + Ebb::SHINE {
-            let (reach, shine) = e.at();
-            assert!(reach <= before && reach >= Colour::reach(0.26) - 1e-3, "{reach}");
-            assert!((0.0..=1.0).contains(&shine) && (shine == 0.0 || e.t > 0.9));
-            (before, most) = (reach, most.max(shine));
-            e.t += 0.05;
-        }
-        assert!(most > 0.95 && (before - Colour::reach(0.26)).abs() < 1e-3);
-        let again = Ebb { t: 1.8, ..Ebb::new(0.26, 0.26) };
-        assert_eq!(again.at().1, 0.0, "nothing new, nothing shines");
-        assert_eq!(Ebb::new(0.9, 1.0).at().0, Colour::reach(1.0), "a place that is won stays whole");
-    }
     use falatide_core::Direction;
 
     #[test]

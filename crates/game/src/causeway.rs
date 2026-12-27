@@ -13,7 +13,7 @@ use crate::{
     frame::{Asked, Came, Exercise, Give, Helped, OfTask, Only, Running, Scene, Speak, Step, paper_button, tr},
     hands::Press,
     insets::Insets,
-    paint::{ALL, Colour, Paints},
+    paint::{Colour, Paints},
     person::{Person, tall},
     stage::{Bell, Here, Rest},
     table,
@@ -870,15 +870,8 @@ fn walk(
     let before = who.led.map_or(Quat::IDENTITY, |l| l.rotation);
     let turn = before.slerp(Quat::from_rotation_y(ahead), (time.delta_secs() * 12.0).min(1.0));
     who.led = Some(Transform::from_translation(at).with_rotation(turn));
-    // The colour spreads from where they walk. It grows by as much as it moves, so nothing turns grey again.
-    let left = (at - colour.from) * Vec3::new(1.0, 0.0, 1.0);
-    let step = left.length().min(time.delta_secs() * 0.8);
-    colour.from += left.normalize_or_zero() * step;
-    (colour.now, colour.want) = (colour.now + step, colour.want + step);
     let step = (along as usize).min(last);
     if step > way.step {
-        // Every stone gives a little more of it.
-        colour.want = (colour.want + 0.22).max(colour.want.min(ALL * 0.62));
         colour.ring(from, 0.5);
         way.step = step;
         effects.write(Effect::Right(step as u32 - 1));

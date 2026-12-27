@@ -8,7 +8,7 @@ use crate::{
     camera::{Gaze, Shot},
     frame::{Exercise, GoOn, Only, Running, Scene, Step, big_button, hop, tr},
     insets::Insets,
-    paint::{ALL, Colour},
+    paint::Colour,
     person::{Cast, Mood, Person, tall},
     stage::{Here, Nipper},
     talk::{Named, Spoken},
@@ -161,7 +161,7 @@ fn begin(
     let (screen, top) = screen(w, &ui, &insets);
     gaze.want =
         [compose(&here, &all, window(screen, top, &last(&running, &book)), ending == Ending::Odd, running.shape); 2];
-    colour.want = ALL;
+    // The place stands in it as it is.
     (colour.lamps_want, colour.dusk_want) = match ending {
         Ending::Great => (1.0, 0.62),
         Ending::Fine => (0.8, 0.40),

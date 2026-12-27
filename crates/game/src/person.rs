@@ -126,6 +126,9 @@ pub struct Cast {
     /// Already there when the player comes.
     still: [bool; 2],
     files: HashMap<Who, Files>,
+    /// A test without models waits for nobody.
+    #[cfg(test)]
+    nobody: bool,
 }
 
 /// The model of a person, and the names of others to try if it is not there.
@@ -144,6 +147,11 @@ impl Files {
 }
 
 impl Cast {
+    #[cfg(test)]
+    pub fn of_nobody() -> Self {
+        Cast { nobody: true, ..default() }
+    }
+
     /// Asks somebody to the first spot, and somebody or nobody to the second one.
     pub fn ask(&mut self, first: Who, second: Option<Who>) {
         self.want = [Some(first), second.filter(|w| *w != first)];
@@ -151,6 +159,10 @@ impl Cast {
 
     /// Whether everybody who was asked stands where they should.
     pub fn has_come<'a>(&self, people: impl Iterator<Item = &'a Person>, server: &AssetServer) -> bool {
+        #[cfg(test)]
+        if self.nobody {
+            return true;
+        }
         let there: Vec<_> = people.filter(|p| p.seen && p.walk.is_none()).map(|p| (p.second, p.who)).collect();
         // Nobody waits for somebody without a model.
         let never =
