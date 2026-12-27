@@ -40,6 +40,11 @@ twelve directions come from one source. `cargo test -p falatide-core` names ever
 
 A card in `a1/tips/` has a title and a text. Its first sentence is the rule and is shown large, so it has to say the point.
 
+- A card is a rule, two or three examples, and at most a few short sentences between them. It has to stay below the chin of
+  the one who tells it on a screen of 360 by 640: a test counts how high it gets. If there is more to say, leave out the
+  warning that only repeats the rule, or say it on a later card.
+- The first three cards of every direction are one sentence and two examples, because they come after a handful of words.
+- Pairs save room: `fal*o*, fala*s* = I speak, you speak`.
 - An example is a line of its own, `Example. = Meaning.`, or follows a colon at the end of a line. What comes after the
   meaning is told as an explanation again.
 - Every example has stars around what shows the point, and that is shown bold and in colour: `*Gosto de* peixe. = I like fish.`

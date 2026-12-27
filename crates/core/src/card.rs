@@ -23,9 +23,11 @@ fn ends(text: &str) -> Vec<usize> {
     let mut out: Vec<usize> = text
         .char_indices()
         .filter(|(i, c)| {
-            // What stands in brackets belongs to what is before it.
+            // What stands in brackets belongs to what is before it, and so does what goes on with a small letter: "Ask Onde
+            // fica…? for a building."
             let after = &text[i + c.len_utf8()..];
-            ".!?\u{2026}".contains(*c) && after.starts_with(' ') && !after.starts_with(" (")
+            let goes_on = after.trim_start().starts_with(|c: char| c == '(' || c.is_lowercase());
+            ".!?\u{2026}".contains(*c) && after.starts_with(' ') && !goes_on
         })
         .map(|(i, c)| i + c.len_utf8())
         .collect();
@@ -153,6 +155,12 @@ mod tests {
             .collect();
         assert_eq!(own, [[("médic", false), ("a", true)], [("Querida", true), (" Rosa: ¿cómo estás?", false)]]);
         assert_eq!(n.faults(), [""; 0]);
+    }
+
+    #[test]
+    fn a_question_inside_a_sentence_does_not_end_it() {
+        let n = note("Near", "Ask Onde fica\u{2026}? for a building. It is short.\nFica *longe*? = Is it far?");
+        assert_eq!(n.parts()[..2], [Part::Rule("Ask Onde fica\u{2026}? for a building."), Part::More("It is short.")]);
     }
 
     #[test]
