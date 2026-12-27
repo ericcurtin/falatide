@@ -174,7 +174,7 @@ def living(g):
             hat(g, CORAL, CHALK, 0.95)
     # The cat has the best place.
     g.piece = "sofa"
-    with g.at(-1.72, 2.36, FLOOR + 0.47, rz=0.5):
+    with g.at(-1.72, 2.36, FLOOR + 0.47, rz=0.5), g.lifted("cat", light=(0.73, 0.61, 0.56)):
         cat(g)
 
 
@@ -537,9 +537,20 @@ def smoke():
     return Mesh(g, hand=0, pivot=(x, y, z), rays=0)
 
 
+def steam():
+    """Over the blue pot, from its mouth."""
+    g = Geo("smoke-pot", 49)
+    x, y, z = SPLIT + 0.36, BACK - 0.32, FLOOR + 0.82 + 0.16
+    with g.at(x, y, z):
+        for a, b, c, q, e in ((0, 0, 0.015, 0.06, 1), (0.03, 0, 0.09, 0.07, 2), (-0.02, 0.01, 0.175, 0.062, 3)):
+            with g.at(a, b, c):
+                g.blob((q, q, q * 0.95), "#F6F1E8", rings=4, n=8, rough=0.12, seed=e)
+    return Mesh(g, hand=0, pivot=(x, y, z), rays=0)
+
+
 def parts():
     out = [lanterns(), standing_lamp(), ceiling_lamp("lamp-kitchen", 1.4, 1.7, CEIL, SEA, 0.3), ceiling_lamp("lamp-bedroom", -0.75, 1.5, EAVES, PLUM, 0.28), ceiling_lamp("lamp-bath", 1.35, 1.3, EAVES, CORAL, 0.25),
-           curtains(), towel(), window_flowers(), kite(), smoke(), r.bell(0.66, DESK - 0.42, DESKTOP)]
+           curtains(), towel(), window_flowers(), kite(), smoke(), steam(), r.bell(0.66, DESK - 0.42, DESKTOP)]
     return [(m.name, m, None) for m in out]
 
 

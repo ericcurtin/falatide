@@ -536,10 +536,10 @@ const HABITS: &[Habit] = include!(concat!(env!("OUT_DIR"), "/habits.rs"));
 /// Where an animal looks: its mesh is made with its turn, so the model does not say. From the scripts of the places.
 fn turned(place: &str) -> f32 {
     match place {
-        "station" => -0.7,
-        "townhall" => 0.0,
-        // The second sheep of the island.
-        _ => -0.9,
+        "station" => 0.9,
+        "townhall" => -0.8,
+        // The fifth sheep of the island.
+        _ => -0.6,
     }
 }
 

@@ -3,6 +3,7 @@
 import math
 import os
 import sys
+from contextlib import nullcontext
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np  # noqa: E402
@@ -62,7 +63,7 @@ def square(g):
     cobble = mix("#C9B8A6", CHALK, 0.12)
     # Each a little lower than its neighbour and a little under it, so that no sky shows between them.
     for k, (x0, x1, y0, y1, nx, ny) in enumerate(((-14, -4.8, -9, 12, 5, 9), (4.8, 14, -9, 12, 5, 9), (-5.2, 5.2, -9, -5.0, 6, 2), (-5.2, -3.1, FRONT - 0.2, 12, 2, 6), (3.1, 5.2, FRONT - 0.2, 12, 2, 6))):
-        g.grid(lambda u, v: (x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, -0.008 - 0.006 * (k > 1)), nx, ny, cobble, relief="cobble", axis=(0, 0, 1), kind=0.25)
+        g.grid(lambda u, v: (x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, -0.008 - 0.006 * (k > 1)), nx, ny, cobble, relief="cobble", axis=(0, 0, 1), kind=kit.POLISHED)
     g.dense = 1.0
     # Lines of dark stones that lead to the door.
     g.piece = "square"
@@ -372,7 +373,8 @@ def green(g):
         pot(g, 0, 0, 0, 1.9, "flowers", BLUE)
     g.piece = "pigeons"
     for x, y, t in ((0.85, -1.15, 0.5), (1.25, -1.35, 2.2), (-1.35, -3.1, -0.8)):
-        with g.at(x, y, 0, rz=t):
+        # The one beside the star pecks.
+        with g.at(x, y, 0, rz=t), g.lifted("pigeon", whole=True, light=1.1) if t == -0.8 else nullcontext():
             pigeon(g)
 
 

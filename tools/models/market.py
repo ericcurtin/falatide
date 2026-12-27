@@ -7,6 +7,7 @@ and a windmill on the hill.
 import math
 import os
 import sys
+from contextlib import nullcontext
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np  # noqa: E402
@@ -108,7 +109,9 @@ def flower_stall(g):
                 x = -0.56 + 0.375 * i
                 with g.at(x, y, z):
                     g.lathe([(0.085, 0), (0.115, 0.2), (0.122, 0.205), (0.105, 0.19), (0, 0.16)], g.tint((lin("#8FA3B8"), lin(CHALK), lin(BLUE))[(i + k) % 3], 0.05), n=10, caps=False, kind=METAL if (i + k) % 3 == 0 else GLAZE)
-                    bunch(g, 0.17, 0.3, colors[(i * 3 + k) % 4], 7)
+                    # One in front sways.
+                    with g.lifted("bunch", 0, 0, 0.2) if (k, i) == (0, 1) else nullcontext():
+                        bunch(g, 0.17, 0.3, colors[(i * 3 + k) % 4], 7)
 
 
 def bunch(g, z, tall, color, many):

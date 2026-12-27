@@ -82,7 +82,7 @@ def run(place):
         print(f"  {make.__name__}: {sum(len(f) - 2 for f in g.f) - before}")
     static = Mesh(g, hand=place.hand, rays=0 if "draft" in args else int(args.get("rays", 24)))
     if "draft" in args:
-        solid = [(n, m) for n, m, _ in place.parts()]
+        solid = [(n, m) for n, m, _ in place.parts()] + [(m.name, m) for m in static.lifted(place.hand)]
         water = (place.water([static]), place.of_water) if place.water else None
         pieces.draft(args["draft"], static, solid, place.numbers or {n for n, _ in solid}, water, place.spots, place.shots)
         sys.stdout.flush()
@@ -95,7 +95,7 @@ def run(place):
         kit.pack(static, size, eye=eye(place.shots["wide"][0]))
         kit.borrow_light(static)
     lap(f"static: {sum(len(f) - 2 for f, s in zip(static.faces, static.seen) if s)} of {static.tris()} triangles are seen")
-    parts = list(place.parts())
+    parts = list(place.parts()) + [(m.name, m, None) for m in static.lifted(place.hand)]
     if place.water:
         place.sheet = place.water([static] + [m for n, m, _ in parts if isinstance(m, Mesh) and "back" not in place.habits.get(n, {})])
     parts += [(n, s, None) for n, s in place.spots.items()]

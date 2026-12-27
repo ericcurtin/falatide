@@ -39,7 +39,7 @@ back = 0.3
 moves = "float"
 
 [piece.1]
-of = ["sofa"]
+of = ["sofa", "cat"]
 centre = [-1.39, 0.5, -2.18]
 radius = 1.26
 far = 1.68
@@ -71,7 +71,7 @@ card_tall = { at = [0.38, 1.23, -2.33], away = 5.20, yaw = -0.60, pitch = 0.27 }
 card_wide = { at = [0.38, 1.23, -2.33], away = 4.00, yaw = -0.75, pitch = 0.10 }
 
 [piece.5]
-of = ["kitchen-room", "kitchen"]
+of = ["kitchen-room", "kitchen", "smoke-pot"]
 centre = [1.33, 1.13, -2.69]
 radius = 2.27
 far = 2.69

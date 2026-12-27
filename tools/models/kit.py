@@ -16,6 +16,8 @@ from mathutils import Euler, Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 CLAY, WOOD, GLAZE, GLASS, METAL = 0.0, 0.25, 0.5, 0.75, 1.0
+# Stones worn smooth by many feet: the game lets what has just this value glint.
+POLISHED = 0.375
 # Relief that only the light map knows, by name.
 RELIEF = ["clay", "plaster", "woodx", "woody", "woodz", "cobble", "leaf", "sand", "rock", "smooth", "mosaic", "setts"]
 
@@ -105,6 +107,7 @@ class Geo:
         self.piece, self.pieces = "", []
         # The same for the roof of a house, where it gets its colour at another time than the walls.
         self.roof = ""
+        self.lifts = {}
 
     @contextmanager
     def at(self, x=0, y=0, z=0, rx=0, ry=0, rz=0, s=1):
@@ -122,11 +125,21 @@ class Geo:
         self.weld = old
 
     @contextmanager
-    def polished(self, kind=0.25):
-        """Shapes added inside shine a little, as painted wood does: stones worn smooth by many feet."""
+    def polished(self):
+        """Shapes added inside glint a little."""
         first = len(self.kind)
         yield self
-        self.kind[first:] = [np.full(len(k), kind) for k in self.kind[first:]]
+        self.kind[first:] = [np.full(len(k), POLISHED) for k in self.kind[first:]]
+
+    @contextmanager
+    def lifted(self, name, x=0, y=0, z=0, whole=False, light=1.0):
+        """Shapes added inside are the part `name`, which moves and turns at this point. They stay here for the light map
+        and for their paint. whole: with the faces that nobody sees while it is at rest. light: what the light map has
+        there beside the open light in which the game draws a part, three numbers for red, green and blue."""
+        old, self.piece = self.piece, "part:" + name
+        self.lifts[name] = (np.array(self.m @ Vector((x, y, z))), whole, light)
+        yield self
+        self.piece = old
 
     def tint(self, color, amount=0.06):
         """The colour, a little lighter or darker and warmer or colder, as from another mix of paint."""
@@ -555,6 +568,33 @@ class Mesh:
 
     def tris(self):
         return sum(len(f) - 2 for f in self.faces)
+
+    def part(self, name, keep, pivot, light=1.0):
+        """Some of the faces as a mesh of their own, with the paint that they have here, in more or less light."""
+        out = Mesh.__new__(Mesh)
+        out.name, out.pivot, out.geo = name, np.array(pivot, float), Geo(name)
+        keep = [i for i, k in enumerate(keep) if k]
+        used, spot = np.unique(np.concatenate([self.faces[i] for i in keep]), return_inverse=True)
+        for k in ("v", "c", "ao", "kind", "glow"):
+            setattr(out, k, getattr(self, k)[used])
+        out.c = np.clip(out.c * light, 0, 1)
+        size = [len(self.faces[i]) for i in keep]
+        out.start, out.loop = np.concatenate([[0], np.cumsum(size)]), spot.ravel()
+        out.faces = [[int(i) for i in out.loop[a:b]] for a, b in zip(out.start, out.start[1:])]
+        out.corner = np.concatenate([self.corner[self.start[i]:self.start[i + 1]] for i in keep])
+        if self.geo:
+            out.fn, out.geo.relief = self.fn[keep], [self.geo.relief[i] for i in keep]
+        return out
+
+    def lifted(self, hand=0.0):
+        """What was made to be lifted out of this mesh, each as its own."""
+        out = []
+        for name, (at, whole, light) in self.geo.lifts.items():
+            keep = np.array([p == "part:" + name for p in self.geo.pieces])
+            if not whole and hasattr(self, "seen"):
+                keep &= self.seen
+            out.append(self.part(name, keep, warp(at[None], 0.028 * hand, 0.007 * hand)[0] if hand else at, light))
+        return out
 
     @classmethod
     def joined(cls, name, meshes, pivot):

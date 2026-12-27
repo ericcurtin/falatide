@@ -4,6 +4,7 @@
 Everything on a wall stands on a wall that faces -Y at y = 0; use Geo.at to put it where it belongs.
 """
 import math
+from contextlib import nullcontext
 
 import numpy as np
 from mathutils import Vector
@@ -225,7 +226,8 @@ def gable_house(g, w, d, h, rise, color, trim, rows=7, cols=5):
     g.piece = walls
 
 
-def pot(g, x, y, z, s=1.0, plant="round", color=TERRA):
+def pot(g, x, y, z, s=1.0, plant="round", color=TERRA, moves=""):
+    """moves: the name of the part that flowers are, where they sway."""
     fine = abs(x) < 1.3 and y < 4
     with g.at(x, y, z, s=s):
         g.lathe([(0.085, 0), (0.12, 0.17), (0.135, 0.18), (0.135, 0.225), (0.105, 0.225), (0.1, 0.19), (0, 0.19)], color, n=20 if fine else 11, caps=False)
@@ -233,8 +235,9 @@ def pot(g, x, y, z, s=1.0, plant="round", color=TERRA):
             with g.at(0, 0, 0.33):
                 g.blob((0.17, 0.17, 0.16), g.tint(LEAF, 0.1), rings=8 if fine else 5, n=16 if fine else 10, rough=0.25, seed=g.rng.randrange(99), relief="leaf")
         elif plant == "flowers":
-            flowers(g, -0.1, 0.1, 0.0, 0.2, 0.17)
-            flowers(g, -0.09, 0.09, -0.07, 0.17, 0.13)
+            with g.lifted(moves, 0, 0, 0.19, light=(0.92, 0.87, 0.83)) if moves else nullcontext():
+                flowers(g, -0.1, 0.1, 0.0, 0.2, 0.17)
+                flowers(g, -0.09, 0.09, -0.07, 0.17, 0.13)
         else:
             for i in range(7):
                 t = 2 * math.pi * i / 7

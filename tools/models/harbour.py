@@ -476,7 +476,7 @@ def props(g):
     g.piece = "pots"
     pot(g, -3.3, 2.55, q, 1.3, "agave")
     pot(g, -1.2, 2.62, q, 1.1, "round", BLUE)
-    pot(g, 1.18, 2.72, q, 1.15, "flowers")
+    pot(g, 1.18, 2.72, q, 1.15, "flowers", moves="flowers")
     pot(g, 3.08, 2.66, q, 1.35, "round")
     pot(g, 2.2, 2.78, q, 0.9, "agave", SEA)
     for y, side in ((5.6, -1), (6.9, 1)):
@@ -541,7 +541,7 @@ def main():
     static = Mesh(build_static(), rays=0 if "draft" in args else int(args.get("rays", 24)))
     lap(f"static: {static.tris()} triangles")
     if "draft" in args:
-        solid = [(n, m) for n, m, _ in build_parts() if not n.startswith(("bottle", "crate", "shell"))]
+        solid = [(n, m) for n, m, _ in build_parts() if not n.startswith(("bottle", "crate", "shell"))] + [(m.name, m) for m in static.lifted(1.0)]
         pieces.draft(args["draft"], static, solid, pieces.table("harbour")[1], (build_water([static]), of_water))
         return
     size = int(args.get("size", 2048))
@@ -576,24 +576,32 @@ def main():
         done = list(pool.map(_lean, range(len(JOBS))))
     print("lean:", ", ".join(f"{m.name if k >= len(nodes) else nodes[k][0]} {n} to {len(m.faces)}" for k, (m, n) in enumerate(done)))
     table, number = pieces.table("harbour")
+    drawn, lifted = {}, []
     for k, (m, _) in enumerate(done):
         if k >= len(nodes):
             m.piece = np.full(len(m.faces), number.get(pieces.belongs(m.name, number), 0))
         elif nodes[k][0] == "water":
             m.piece = np.array([number[of_water(*m.v[f].mean(0)[:2])] for f in m.faces])
         else:
-            m.piece = np.array([number[static.geo.pieces[i]] for i in m.was])
+            names = [static.geo.pieces[i] for i in m.was]
+            m.piece = np.array([0 if n.startswith("part:") else number[n] for n in names])
+            # What sways keeps its place in the light map, but is a part.
+            drawn[nodes[k][0]] = [i for i, n in enumerate(names) if not n.startswith("part:")]
+            for part, (at, _, light) in static.geo.lifts.items():
+                if "part:" + part in names:
+                    lifted.append(m.part(part, [n == "part:" + part for n in names], kit.warp(at[None])[0], light))
+                    lifted[-1].piece = np.full(len(lifted[-1].faces), number[part])
             # The light of the lighthouse stays out in the harbour: how it comes back is a story of its own.
             dark = np.unique(np.concatenate([m.faces[i] for i in np.flatnonzero(m.piece == number["lighthouse"])] + [[]]).astype(int))
             m.glow = m.glow.copy()
             m.glow[dark] = 0
-    pieces.reach("harbour", table, [m for m, _ in done])
-    kit.write_glb(f"{out}/harbour.glb", [(name, m, None, None) for (name, *_), (m, _) in zip(nodes, done)])
+    pieces.reach("harbour", table, [m for m, _ in done] + lifted)
+    kit.write_glb(f"{out}/harbour.glb", [(name, m, drawn.get(name), None) for (name, *_), (m, _) in zip(nodes, done)])
     rest, whole = [m for m, _ in done[len(nodes):]], []
     for name, many, pivot in groups:
         whole.append((name, joined(name, rest[:many], pivot), None, {"bottle-glass": "bottle", "waver-arm": "waver"}.get(name)))
         rest = rest[many:]
-    kit.write_glb(f"{out}/harbour-parts.glb", whole)
+    kit.write_glb(f"{out}/harbour-parts.glb", whole + [(m.name, m, None, None) for m in lifted])
     lap("written")
     for view in args.get("view", "").split(","):
         if view:

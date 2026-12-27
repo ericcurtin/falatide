@@ -7,6 +7,7 @@ lamp room open to the viewer, and the mountain behind.
 import math
 import os
 import sys
+from contextlib import nullcontext
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np  # noqa: E402
@@ -362,20 +363,21 @@ def sheep(i, x, y, z, turn, size=1.0, wool="#FBF4E6", grazes=False):
                 g.tube([(sx, sy, 0.0), (sx, sy, 0.2)], [0.032, 0.036], dark, n=6, caps=False)
         with g.at(0, 0.02, 0.33):
             g.blob((0.21, 0.29, 0.2), g.tint(wool, 0.02), rings=6, n=11, rough=0.16, seed=i, relief="leaf")
-        # The head, up or down in the grass.
+        # The head, up or down in the grass. One of those that graze looks up in the game, turning in its neck.
         old = g.m
-        if grazes:
-            g.m = g.m @ kit.Matrix.Translation((0, -0.19, 0.33)) @ kit.Euler((0.95, 0, 0)).to_matrix().to_4x4() @ kit.Matrix.Translation((0, 0.17, -0.4))
-        with g.at(0, -0.31, 0.44, rx=0.35):
-            g.blob((0.085, 0.12, 0.095), dark, rings=5, n=9, rough=0.03, relief="smooth")
-        with g.at(0, -0.25, 0.53):
-            g.blob((0.1, 0.09, 0.065), g.tint(wool, 0.02), rings=4, n=8, rough=0.2, seed=i + 3)
-        for s in (-1, 1):
-            g.tube([(s * 0.07, -0.26, 0.47), (s * 0.13, -0.26, 0.46), (s * 0.18, -0.265, 0.42)], [0.018, 0.03, 0.01], dark, n=6)
-            with g.at(s * 0.05, -0.385, 0.475):
-                g.blob(0.024, CHALK, rings=4, n=7, rough=0, kind=GLAZE)
-                with g.at(0, -0.016, 0):
-                    g.blob(0.012, NAVY, rings=3, n=6, rough=0, kind=GLAZE)
+        with g.lifted("grazer", 0, -0.19, 0.33, whole=True) if i == 5 else nullcontext():
+            if grazes:
+                g.m = g.m @ kit.Matrix.Translation((0, -0.19, 0.33)) @ kit.Euler((0.95, 0, 0)).to_matrix().to_4x4() @ kit.Matrix.Translation((0, 0.17, -0.4))
+            with g.at(0, -0.31, 0.44, rx=0.35):
+                g.blob((0.085, 0.12, 0.095), dark, rings=5, n=9, rough=0.03, relief="smooth")
+            with g.at(0, -0.25, 0.53):
+                g.blob((0.1, 0.09, 0.065), g.tint(wool, 0.02), rings=4, n=8, rough=0.2, seed=i + 3)
+            for s in (-1, 1):
+                g.tube([(s * 0.07, -0.26, 0.47), (s * 0.13, -0.26, 0.46), (s * 0.18, -0.265, 0.42)], [0.018, 0.03, 0.01], dark, n=6)
+                with g.at(s * 0.05, -0.385, 0.475):
+                    g.blob(0.024, CHALK, rings=4, n=7, rough=0, kind=GLAZE)
+                    with g.at(0, -0.016, 0):
+                        g.blob(0.012, NAVY, rings=3, n=6, rough=0, kind=GLAZE)
         g.m = old
         with g.at(0, 0.31, 0.38):
             g.blob(0.055, g.tint(wool, 0.02), rings=4, n=7, rough=0.1)
@@ -490,7 +492,10 @@ def parts():
     hx, hy = -2.35, 4.75
     flock.append(sheep(6, hx - 0.1, hy + 0.5, land(hx, hy) + 1.42, 0.6, 1.0))
     flock.append(sheep(7, TOWER[0] - 0.47, TOWER[1] - 0.46, ROOM + 0.33, -0.6, 0.74))
+    head = flock[4].lifted()
+    flock[4] = flock[4].part("body", [not p for p in flock[4].geo.pieces], flock[4].pivot)
     out.append(("flock", Mesh.joined("flock", flock, flock[0].pivot), None))
+    out += [(m.name, m, None) for m in head]
     out += [(f"shade-{i + 1}", kit.Shade(m.pivot, 0.62, 0.42), None) for i, m in enumerate(flock)]
     boat_at = (2.85, -1.05, land(2.85, -1.05) + 0.12)
     out.append(("boat", hp.boat(boat_at, 0.75, 0.62, (CHALK, SEA, CORAL, CORAL, CORAL, NAVY)), None))

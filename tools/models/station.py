@@ -6,6 +6,7 @@
 import math
 import os
 import sys
+from contextlib import nullcontext
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np  # noqa: E402
@@ -311,7 +312,9 @@ def waiting(g):
     g.piece = "pigeons"
     for x, y, z, turn, peck in ((-0.35, 0.55, FLOOR, 0.9, True), (0.05, 0.3, FLOOR, -0.7, False), (-0.7, 0.75, FLOOR, 2.3, True), (FOUNTAIN[0] + 0.62, FOUNTAIN[1] - 0.62, FLOOR + 0.45, 0.9, False),
                                 (-0.42, 6.55, FLOOR + 4.06, 0.5, False), (1.75, 6.4, FLOOR + 2.55, -0.4, False), (-1.55, 3.9, FLOOR, 1.7, True)):
-        pigeon(g, x, y, z, turn, 0.95, peck)
+        # The one on the rim of the fountain pecks in the game.
+        with g.lifted("pigeon", x, y, z, whole=True) if x > FOUNTAIN[0] and z == FLOOR + 0.45 else nullcontext():
+            pigeon(g, x, y, z, turn, 0.95, peck)
     g.piece = "benches"
     bench(g, -3.55, 0.6, FLOOR, 0.35, SEA)
     g.piece = "luggage"

@@ -128,7 +128,7 @@ wide = { yaw = 0.00, pitch = -0.10, away = 1.14, aim = [-0.48, 0.05, 0.03] }
 card_wide = { at = [-2.11, 1.52, -2.06], away = 4.70, yaw = 0.00, pitch = 0.38 }
 
 [piece.12]
-of = ["square", "pigeons"]
+of = ["square", "pigeons", "pigeon"]
 centre = [1.11, -0.02, 3.92]
 radius = 5.20
 far = 7.49

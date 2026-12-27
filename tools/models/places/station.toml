@@ -135,7 +135,7 @@ lives = "it waves in the wind"
 tall = { yaw = -0.15, pitch = 0.00, away = 1.07, aim = [0.0, 0.03, -0.01] }
 
 [piece.12]
-of = ["paving-far", "pigeons"]
+of = ["paving-far", "pigeons", "pigeon"]
 centre = [0.96, 0.52, -2.34]
 radius = 4.50
 far = 13.87
