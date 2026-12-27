@@ -37,7 +37,7 @@ words = [
   { id = "old", kind = "adjective", en = "old", pt = "velho|velha|antigo|antiga", br = "velho|velha|antigo|antiga", es = "viejo|vieja|antiguo|antigua" },
   { id = "beautiful", kind = "adjective", en = "beautiful|pretty|lovely|nice", pt = "bonito|bonita|lindo|linda|belo|bela", br = "bonito|bonita|lindo|linda|belo|bela", es = "bonito|bonita|precioso|preciosa|hermoso|hermosa|bello|bella" },
   { id = "too-much", kind = "little", en = "too much|too", pt = "demasiado|demais", br = "demais|demasiado", es = "demasiado" },
-  { id = "umbrella", kind = "noun", group = "clothes", drawn = true, en = "umbrella", pt = "o guarda-chuva|o chapéu de chuva|o chapéu-de-chuva", br = "o guarda-chuva", es = "el paraguas" },
+  { id = "umbrella", kind = "noun", drawn = true, en = "umbrella", pt = "o guarda-chuva|o chapéu de chuva|o chapéu-de-chuva", br = "o guarda-chuva", es = "el paraguas" },
 ]
 
 lines = [

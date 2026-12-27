@@ -2,13 +2,13 @@
 //! The rules of each exercise, as `docs/rules.md` tells them.
 
 use falatide_core::{
-    content::{a1, interface, Line, Skill, Word},
+    content::{a1, interface, Kind, Line, Skill, Word},
     fsrs::Grade,
     path::{stops, Game, CHECKPOINT, PASS, STAGES},
     play::{endings, Answer, End, Mark, Moment, Note, Outcome, Play, Said, Slip},
     progress::{Journey, Now, Save},
     rng::Rng,
-    round::{what_next, Cue, Maker, Meet, Next, Round, Task},
+    round::{are_kin, what_next, Cue, Maker, Meet, Next, Round, Task},
     Direction, Lang,
 };
 
@@ -207,6 +207,89 @@ fn the_odd_one_is_explained() {
                     for lang in Lang::ALL {
                         assert!(interface(&format!("group.{group}"), lang).is_some(), "{group} has no name");
                     }
+                }
+            }
+        }
+    }
+}
+
+/// What a word is besides its own group, and no list of answers tells.
+const ALSO: [(&str, &str); 24] = [
+    ("orange", "colour"),
+    ("language", "body"),
+    ("sock", "number"),
+    ("boat", "vehicle"),
+    ("ship", "shore"),
+    ("ship", "travel-place"),
+    ("plane", "trip"),
+    ("to-travel", "trip"),
+    ("restaurant", "building"),
+    ("restaurant", "workplace"),
+    ("musician", "music"),
+    ("teacher", "school-thing"),
+    ("doctor", "illness"),
+    ("hospital", "illness"),
+    ("money", "paying"),
+    ("card", "shopping"),
+    ("to-turn", "direction"),
+    ("birthday", "time"),
+    ("idea", "mind"),
+    ("true", "how"),
+    ("happy", "feel"),
+    ("clock", "furniture"),
+    ("cake", "party"),
+    ("candle", "lamp-room"),
+];
+
+/// Nobody is told that a right answer is wrong: the crab never sets a word among three that it could belong to, by its
+/// other meanings or by the same word in another place of the course, in any language.
+#[test]
+fn the_odd_one_is_odd_in_every_language() {
+    // Without the article, which is the first word of a noun everywhere but in English.
+    let bare = |word: &Word, text: &str, lang: Lang| {
+        let noun = word.kind == Kind::Noun && lang != Lang::En;
+        text.split_once(' ').filter(|_| noun).map_or(text, |(_, rest)| rest).to_lowercase()
+    };
+    let grouped = || a1().words().filter_map(|w| Some((w, w.group.as_deref()?)));
+    let mut both: Vec<String> = Vec::new();
+    for (odd, own) in grouped() {
+        for (word, group) in grouped().filter(|(_, g)| *g != own && !are_kin(g, own)) {
+            for lang in Lang::ALL {
+                let shown = bare(odd, odd.text().get(lang), lang);
+                if word.text().all(lang).any(|t| bare(word, t, lang) == shown) {
+                    both.push(format!("{} ({own}) is also {} ({group}) in {}: {shown}", odd.id, word.id, lang.key()));
+                }
+            }
+        }
+    }
+    for (id, group) in ALSO {
+        let own = word(id).group.as_deref().unwrap();
+        assert!(grouped().any(|(_, g)| g == group), "there is no group {group}");
+        if own != group && !are_kin(own, group) {
+            both.push(format!("{id} ({own}) is also {group}"));
+        }
+    }
+    assert!(both.is_empty(), "{both:#?}");
+    for direction in Direction::all() {
+        let all = stops(a1(), direction);
+        let blank = Journey::default();
+        for (at, seed) in (0..all.len()).flat_map(|at| (0..20).map(move |s| (at, s))) {
+            for stage in (0..4).filter(|s| all[at].games()[*s] == Game::Odd) {
+                let rng = Rng::new(seed);
+                let mut maker = Maker { course: a1(), stops: &all, direction, journey: &blank, now: NOW, rng };
+                let tasks = maker.stage(at, stage).tasks;
+                let odd: Vec<_> = tasks.iter().filter(|t| matches!(t, Task::Odd { .. })).collect();
+                // The contrast course begins with too few words for it.
+                let enough = odd.len() >= 2 || direction.is_contrast();
+                assert!(enough, "{} {}: only {} for the crab", direction.key(), all[at].id, odd.len());
+                for task in odd {
+                    let Task::Odd { options, right } = task else { continue };
+                    let own = options[*right].group.as_deref().unwrap();
+                    let others = options.iter().filter(|w| w.id != options[*right].id);
+                    assert!(
+                        others.filter_map(|w| w.group.as_deref()).all(|g| g != own && !are_kin(g, own)),
+                        "{task:?}"
+                    );
                 }
             }
         }

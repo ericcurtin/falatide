@@ -675,12 +675,13 @@ impl Maker<'_> {
     }
 }
 
-/// Groups that overlap: an apple is food too, so it is never the odd one among food.
-const KIN: [&[&str]; 21] = [
+/// Groups that overlap: an apple is food too, so it is never the odd one among food. So do groups with a word that
+/// means something else as well, in any language: an orange is a colour, and `língua` is also the tongue.
+const KIN: [&[&str]; 42] = [
     &["animal", "food"],
     &["clothes", "face"],
     &["door", "state"],
-    &["feel", "wish"],
+    &["feel", "feeling"],
     &["media", "music", "party"],
     &["media", "school-thing", "trip"],
     &["size-heat", "weather", "illness"],
@@ -689,7 +690,7 @@ const KIN: [&[&str]; 21] = [
     &["people", "person", "family", "job", "party", "all", "looks", "character"],
     &["home", "room", "furniture", "dishes", "door", "building", "lamp-room"],
     &[
-        "place",
+        "position",
         "building",
         "travel-place",
         "workplace",
@@ -705,14 +706,36 @@ const KIN: [&[&str]; 21] = [
     &["number", "amount", "how-many", "money", "details", "all"],
     &["papers", "form", "details", "writing", "school-thing", "post", "media", "talk", "talking", "language"],
     &["looks", "character", "feeling", "state", "size-heat", "how", "colour", "face", "body", "illness"],
-    &["greeting", "polite", "wish", "talking", "contact", "party"],
+    &["greeting", "polite", "talking", "contact", "party"],
     &["free-time-verb", "activity", "sport", "music", "movement", "way", "morning-routine", "happen", "travel-place"],
     &["talking", "writing", "contact", "mind", "feel", "paying", "activity", "happen", "shopping", "trip", "movement"],
     &["weather", "sky", "land", "season", "shore", "animal", "lamp-room"],
-    &["country", "language", "place", "land", "map", "workplace"],
+    &["country", "language", "position", "land", "map", "workplace"],
+    &["shore", "food"],
+    &["vehicle", "shore", "movement", "travel-place", "trip"],
+    &["trip", "free-time-verb"],
+    &["colour", "fruit"],
+    &["body", "language"],
+    &["number", "amount", "clothes"],
+    &["packing", "post"],
+    &["meal", "building", "workplace", "trip", "map", "shopping", "papers"],
+    &["furniture", "room", "school-thing", "media", "time"],
+    &["job", "music"],
+    &["job", "school-thing", "workplace", "activity"],
+    &["job", "illness", "building", "workplace"],
+    &["party", "lamp-room", "food", "drink", "tale"],
+    &["party", "free-time-verb"],
+    &["money", "paying", "shopping"],
+    &["direction", "way", "contact"],
+    &["time", "month", "form"],
+    &["how", "talk", "mind"],
+    &["contact", "talking", "tale"],
+    &["contact", "lamp-room"],
+    &["position", "looks"],
 ];
 
-fn are_kin(a: &str, b: &str) -> bool {
+/// Whether a word of one group could belong to the other.
+pub fn are_kin(a: &str, b: &str) -> bool {
     KIN.iter().any(|kin| kin.contains(&a) && kin.contains(&b))
 }
 

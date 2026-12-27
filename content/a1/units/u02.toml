@@ -11,8 +11,8 @@ about = { be-from = ["from", "where"], verb-present = ["to-live", "to-speak", "e
 words = [
   { id = "from", kind = "little", en = "from", pt = "de", br = "de", es = "de" },
   { id = "where", kind = "little", en = "where", pt = "onde", br = "onde", es = "dónde" },
-  { id = "country", kind = "noun", group = "place", en = "country", pt = "o país", br = "o país", es = "el país" },
-  { id = "city", kind = "noun", group = "place", en = "city|town", pt = "a cidade", br = "a cidade", es = "la ciudad" },
+  { id = "country", kind = "noun", group = "map", en = "country", pt = "o país", br = "o país", es = "el país" },
+  { id = "city", kind = "noun", group = "map", en = "city|town", pt = "a cidade", br = "a cidade", es = "la ciudad" },
   { id = "to-live", kind = "verb", en = "to live", pt = "viver|morar", br = "morar|viver", es = "vivir" },
   { id = "to-speak", kind = "verb", group = "talking", en = "to speak|to talk", pt = "falar", br = "falar", es = "hablar" },
   { id = "to-understand", kind = "verb", group = "talking", en = "to understand", pt = "perceber|compreender|entender", br = "entender|compreender", es = "entender|comprender" },

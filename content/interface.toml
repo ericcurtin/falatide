@@ -232,7 +232,7 @@
 "group.greeting" = { en = "greetings", pt = "cumprimentos", br = "cumprimentos", es = "saludos" }
 "group.polite" = { en = "polite words", pt = "palavras de cortesia", br = "palavras de educação", es = "palabras de cortesía" }
 "group.shore" = { en = "at the seaside", pt = "à beira-mar", br = "à beira-mar", es = "a la orilla del mar" }
-"group.place" = { en = "places and where things are", pt = "lugares e posições", br = "lugares e posições", es = "lugares y posiciones" }
+"group.position" = { en = "where something is", pt = "onde uma coisa está", br = "onde uma coisa está", es = "dónde está algo" }
 "group.talking" = { en = "speaking a language", pt = "falar uma língua", br = "falar uma língua", es = "hablar un idioma" }
 "group.language" = { en = "languages", pt = "línguas", br = "línguas", es = "idiomas" }
 "group.country" = { en = "countries", pt = "países", br = "países", es = "países" }
@@ -242,7 +242,7 @@
 "group.papers" = { en = "papers and writing", pt = "papéis e escrita", br = "papéis e escrita", es = "papeles y escritura" }
 "group.drink" = { en = "drinks", pt = "bebidas", br = "bebidas", es = "bebidas" }
 "group.food" = { en = "food", pt = "comida", br = "comida", es = "comida" }
-"group.dishes" = { en = "on the table", pt = "na mesa", br = "na mesa", es = "en la mesa" }
+"group.dishes" = { en = "laying the table", pt = "pôr a mesa", br = "pôr a mesa", es = "poner la mesa" }
 "group.size-heat" = { en = "size and temperature", pt = "tamanho e temperatura", br = "tamanho e temperatura", es = "tamaño y temperatura" }
 "group.fruit" = { en = "fruit", pt = "fruta", br = "frutas", es = "fruta" }
 "group.meal" = { en = "eating out", pt = "comer fora", br = "comer fora", es = "comer fuera" }
@@ -259,7 +259,7 @@
 "group.season" = { en = "seasons", pt = "estações do ano", br = "estações do ano", es = "estaciones del año" }
 "group.family" = { en = "family", pt = "família", br = "família", es = "familia" }
 "group.animal" = { en = "animals", pt = "animais", br = "animais", es = "animales" }
-"group.home" = { en = "parts of a home", pt = "partes da casa", br = "partes da casa", es = "partes de la casa" }
+"group.home" = { en = "house and home", pt = "a casa", br = "a casa", es = "la casa" }
 "group.room" = { en = "rooms", pt = "divisões da casa", br = "cômodos da casa", es = "habitaciones" }
 "group.furniture" = { en = "furniture", pt = "mobília", br = "móveis", es = "muebles" }
 "group.looks" = { en = "what people look like", pt = "aspeto das pessoas", br = "aparência das pessoas", es = "aspecto de las personas" }
@@ -280,13 +280,13 @@
 "group.how-often" = { en = "how often", pt = "com que frequência", br = "com que frequência", es = "con qué frecuencia" }
 "group.job" = { en = "jobs", pt = "profissões", br = "profissões", es = "profesiones" }
 "group.workplace" = { en = "places to work", pt = "locais de trabalho", br = "locais de trabalho", es = "lugares de trabajo" }
-"group.school-thing" = { en = "at school", pt = "na escola", br = "na escola", es = "en la escuela" }
+"group.school-thing" = { en = "school things", pt = "material escolar", br = "material escolar", es = "material escolar" }
 "group.free-time-verb" = { en = "free time", pt = "tempos livres", br = "tempo livre", es = "tiempo libre" }
 "group.sport" = { en = "sport", pt = "desporto", br = "esporte", es = "deporte" }
 "group.music" = { en = "music", pt = "música", br = "música", es = "música" }
 "group.media" = { en = "news and films", pt = "notícias e filmes", br = "notícias e filmes", es = "noticias y películas" }
 "group.body" = { en = "the body", pt = "o corpo", br = "o corpo", es = "el cuerpo" }
-"group.illness" = { en = "being ill", pt = "estar doente", br = "estar doente", es = "enfermedades" }
+"group.illness" = { en = "being ill", pt = "estar doente", br = "estar doente", es = "estar enfermo" }
 "group.month" = { en = "months", pt = "meses", br = "meses", es = "meses" }
 "group.form" = { en = "on a form", pt = "num formulário", br = "em um formulário", es = "en un formulario" }
 "group.door" = { en = "signs on doors", pt = "avisos nas portas", br = "avisos nas portas", es = "carteles en las puertas" }
@@ -296,14 +296,13 @@
 "group.mind" = { en = "thinking", pt = "pensar", br = "pensar", es = "pensar" }
 "group.trip" = { en = "a trip", pt = "uma viagem", br = "uma viagem", es = "un viaje" }
 "group.land" = { en = "the countryside", pt = "a natureza", br = "a natureza", es = "la naturaleza" }
-"group.sky" = { en = "in the sky", pt = "no céu", br = "no céu", es = "en el cielo" }
+"group.sky" = { en = "in space", pt = "no espaço", br = "no espaço", es = "en el espacio" }
 "group.map" = { en = "on a map", pt = "num mapa", br = "em um mapa", es = "en un mapa" }
 "group.past" = { en = "looking back", pt = "olhar para trás", br = "olhar para trás", es = "mirar atrás" }
 "group.tale" = { en = "in a story", pt = "numa história", br = "em uma história", es = "en una historia" }
 "group.happen" = { en = "things that happen", pt = "coisas que acontecem", br = "coisas que acontecem", es = "cosas que pasan" }
 "group.lamp-room" = { en = "in the lighthouse", pt = "no farol", br = "no farol", es = "en el faro" }
 "group.party" = { en = "at a festival", pt = "numa festa", br = "em uma festa", es = "en una fiesta" }
-"group.wish" = { en = "good wishes", pt = "bons desejos", br = "bons desejos", es = "buenos deseos" }
 "group.feel" = { en = "matters of the heart", pt = "coisas do coração", br = "coisas do coração", es = "cosas del corazón" }
 "group.all" = { en = "all or nothing", pt = "tudo ou nada", br = "tudo ou nada", es = "todo o nada" }
 "group.how" = { en = "what something is like", pt = "como uma coisa é", br = "como uma coisa é", es = "cómo es algo" }

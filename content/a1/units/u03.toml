@@ -26,7 +26,7 @@ words = [
   { id = "telephone", kind = "noun", group = "details", drawn = true, en = "telephone|phone", pt = "o telefone", br = "o telefone", es = "el teléfono" },
   { id = "email", kind = "noun", group = "details", en = "email|e-mail", pt = "o e-mail|o email|o correio eletrónico", br = "o e-mail|o email", es = "el correo electrónico|el correo|el email|el e-mail|el mail" },
   { id = "address", kind = "noun", group = "details", en = "address", pt = "a morada|o endereço", br = "o endereço", es = "la dirección" },
-  { id = "street", kind = "noun", group = "details", en = "street", pt = "a rua", br = "a rua", es = "la calle" },
+  { id = "street", kind = "noun", group = "map", en = "street", pt = "a rua", br = "a rua", es = "la calle" },
   { id = "year", kind = "noun", en = "year", pt = "o ano", br = "o ano", es = "el año" },
   { id = "how-many", kind = "little", en = "how many", pt = "quantos|quantas", br = "quantos|quantas", es = "cuántos|cuántas" },
   { id = "to-have", kind = "verb", en = "to have", pt = "ter", br = "ter", es = "tener" },
