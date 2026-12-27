@@ -25,7 +25,8 @@ internet for nothing else and sends nothing about you.
 >
 > In European Portuguese everybody speaks: each person has a voice of their own, a woman's for women and a man's for men,
 > and every recording is measured for that before a release. Only 20 of 4,034 are missing. In work: the other three
-> languages, where at most one part in eight is recorded and the single words are silent. What has no recording is shown as text. No person has listened to all recordings, and no native speaker has
+> languages, where at most one part in eight is recorded and the single words are silent. What has no recording is shown as text. The voices are
+> generated; most are modelled on speakers of other languages. No person has listened to all recordings, and no native speaker has
 > reviewed the course yet.
 >
 > Measured in the harbour on a real phone, a Redmi 13, with version 0.1.52: 57 pictures a second on average over one
