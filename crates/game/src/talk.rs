@@ -167,8 +167,19 @@ pub fn view(here: &Here, roles: Roles, shape: f32, near: f32) -> Shot {
     }
     // Two stand side by side, and both have their faces in the picture.
     const DEEP: f32 = 3.95;
-    let half = shot.put(head, Vec2::ZERO, DEEP, shape).place(Vec2::X, DEEP, shape).distance(head).max(0.1);
-    shot.put(head, Vec2::new((apart / half / 2.0).clamp(-0.6, 0.6), 0.43), DEEP * near, shape)
+    shot.put(head, Vec2::new(aside(here, roles, shot, DEEP, shape), 0.43), DEEP * near, shape)
+}
+
+/// Where on an upright screen the one who speaks stands, from -1 to 1, so that the middle is between two people.
+pub fn aside(here: &Here, roles: Roles, shot: Shot, deep: f32, shape: f32) -> f32 {
+    if roles.second.is_none() {
+        return 0.0;
+    }
+    let (second, who) = roles.taker();
+    let head = here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
+    let apart = here.spot(second).translation.x - here.spot(!second).translation.x;
+    let half = shot.put(head, Vec2::ZERO, deep, shape).place(Vec2::X, deep, shape).distance(head).max(0.1);
+    (apart / half / 2.0).clamp(-0.6, 0.6)
 }
 
 /// Whether somebody stands at the other side of the table, as at a counter.

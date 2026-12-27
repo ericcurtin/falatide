@@ -13,6 +13,7 @@ use crate::{
     keyboard::{self, Board, Typed},
     person::{Mood, Person, tall},
     stage::Here,
+    talk,
     things::{Flies, Toys},
     ui::{CORAL, Fonts, INK, PAPER, QUIET, SEA, SUN, Tap, label},
     voice::{Effect, Say, heard},
@@ -62,6 +63,7 @@ enum Told {
     Heard,
     Right,
     Note,
+    Meaning,
 }
 
 /// Where the next letter comes.
@@ -128,9 +130,15 @@ fn asked(
     // The head is high up, with room for a bubble, and the sheet is below or beside it.
     let (second, who) = running.roles.taker();
     let head = here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
-    let spot = if wide { Vec2::new(-0.42, 0.36) } else { Vec2::new(0.0, 1.0 - 2.0 * (over + 150.0) / screen.y) };
     let deep = if wide { 4.6 } else { 4.3 };
-    gaze.want = [here.shot("talk")[usize::from(wide)].put(head, spot, deep, running.shape); 2];
+    let shot = here.shot("talk")[usize::from(wide)];
+    let spot = if wide {
+        Vec2::new(-0.42, 0.36)
+    } else {
+        let aside = talk::aside(&here, running.roles, shot, deep, running.shape);
+        Vec2::new(aside, 1.0 - 2.0 * (over + 150.0) / screen.y)
+    };
+    gaze.want = [shot.put(head, spot, deep, running.shape); 2];
     running.comes = POPS + LONG + 0.35;
     people.iter_mut().for_each(|mut p| p.look = Some(head - Vec3::Y * 0.6 + Vec3::Z * 0.6));
 
@@ -234,7 +242,7 @@ fn content(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, task: &Task
             }
             let row = Node { margin: UiRect::vertical(px(8)), ..default() };
             p.spawn((row, Pickable::IGNORE)).with_children(|p| gap(p, fonts, 250.0));
-            told(p, fonts);
+            told(p, fonts, 25.0);
         }
         Task::Fill { text, before, after, .. } => {
             let unit = a1().units.iter().find(|u| u.letter.lines.iter().any(|l| std::ptr::eq(l, *text)));
@@ -271,8 +279,9 @@ fn content(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, task: &Task
                 }
             });
             let meaning = falatide_core::content::blank(text, from).map(|(a, b, c)| format!("{a}{}{c}", b[0]));
-            p.spawn(label(meaning.unwrap_or_default(), &fonts.text, 17.0, QUIET));
-            told(p, fonts);
+            p.spawn((Told::Meaning, label(meaning.unwrap_or_default(), &fonts.text, 17.0, QUIET)));
+            // A whole sentence, as large as the one above.
+            told(p, fonts, 21.0);
         }
         Task::Notice { notice, options, .. } => {
             if notice.heard {
@@ -319,9 +328,9 @@ fn hidden() -> Node {
 }
 
 /// Room for what is told afterwards.
-fn told(p: &mut ChildSpawnerCommands, fonts: &Fonts) {
+fn told(p: &mut ChildSpawnerCommands, fonts: &Fonts, size: f32) {
     p.spawn((Told::Note, hidden(), label("", &fonts.bold, 15.0, SEA)));
-    p.spawn((Told::Right, hidden(), label("", &fonts.bold, 25.0, SEA)));
+    p.spawn((Told::Right, hidden(), label("", &fonts.bold, size, SEA)));
 }
 
 fn ask_for(book: &Book) -> String {
@@ -492,6 +501,8 @@ fn came(
             Told::Heard => (true, None),
             Told::Right => (shows_answer, Some(answer)),
             Told::Note => (!note.is_empty(), Some(note.as_str())),
+            // Above the keys of a phone there is no room for both, and the meaning has been read.
+            Told::Meaning => (!shows_answer || running.shape > 1.2, None),
         };
         node.display = if show { Display::Flex } else { Display::None };
         new.into_iter().for_each(|n| text.0 = n.into());
