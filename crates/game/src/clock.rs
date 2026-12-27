@@ -46,12 +46,17 @@ fn sum_up(all: &mut [f32]) -> (f32, f32, f32, usize) {
     (at(0.5), at(0.99), at(1.0), all.iter().filter(|t| **t > 33.4).count())
 }
 
-/// Every picture of two moments in which much is made ready: the start until the mist is gone, and the evening.
+/// Every picture of three moments in which much is made ready: the start until the mist is gone, the first seconds of a
+/// round, and its end.
 #[derive(Resource, Default)]
 struct Moments {
     start: Vec<(f32, f32)>,
+    round: Vec<(f32, f32)>,
     evening: Vec<(f32, f32)>,
-    told: [bool; 2],
+    told: [bool; 3],
+    /// The scene before, and whether the round that is seen began on a page and not with the program.
+    from: Option<Scene>,
+    began: bool,
 }
 
 fn moments(time: Res<Time<Real>>, scene: Res<State<Scene>>, lifted: Option<Res<Lifted>>, mut all: ResMut<Moments>) {
@@ -71,6 +76,18 @@ fn moments(time: Res<Time<Real>>, scene: Res<State<Scene>>, lifted: Option<Res<L
         if lifted.is_some() {
             tell("start", &all.start);
             all.told[0] = true;
+        }
+    }
+    let now = *scene.get();
+    if all.from.replace(now) != Some(now) {
+        // What is left from a page or from behind the curtain counts as well.
+        all.began = now == Scene::Round && lifted.is_some();
+    }
+    if all.began && !all.told[2] {
+        all.round.push((ms, at));
+        if all.round.iter().map(|p| p.0).sum::<f32>() > 8000.0 {
+            tell("round", &all.round);
+            all.told[2] = true;
         }
     }
     if *scene.get() == Scene::Festival && !all.told[1] {

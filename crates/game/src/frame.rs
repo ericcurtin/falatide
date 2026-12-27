@@ -36,7 +36,7 @@ use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
     Direction, Lang,
     content::{Hint, Line, Who, Word, a1, blank, interface},
-    path::{self, STAGES, stops},
+    path::{self, STAGES, all_stops, stops},
     play::{Answer, Ask, Feel, Mark, Moment, Note, Outcome, Play, Slip},
     progress::{Journey, Save},
     rng::Rng,
@@ -448,7 +448,7 @@ pub fn painted(save: &Save, place: &str) -> Vec<f32> {
 }
 
 pub fn painted_by(journey: &Journey, direction: Direction, place: &str) -> Vec<f32> {
-    let all = stops(a1(), direction);
+    let all = all_stops(direction);
     all.iter().filter(|s| PLACES[chapter(s.id)] == place).flat_map(|s| s.pieces(journey)).collect()
 }
 
@@ -543,10 +543,9 @@ impl Roles {
 
 fn with_maker<T>(save: &Save, seed: u64, run: impl FnOnce(&mut Maker) -> T) -> T {
     let direction = save.direction();
-    let all = stops(a1(), direction);
     let blank = Journey::default();
     let journey = save.journey().unwrap_or(&blank);
-    run(&mut Maker { course: a1(), stops: &all, direction, journey, now: now(), rng: Rng::new(seed) })
+    run(&mut Maker { course: a1(), stops: all_stops(direction), direction, journey, now: now(), rng: Rng::new(seed) })
 }
 
 /// A new round without the tasks that have no scene yet.

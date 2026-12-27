@@ -22,7 +22,7 @@ use crate::{
 use bevy::{input::keyboard::Key, prelude::*, window::PrimaryWindow};
 use falatide_core::{
     content::a1,
-    path::{CHECKPOINT, Game, STAGES, Stop, open_stops, stops},
+    path::{CHECKPOINT, Game, STAGES, Stop, all_stops, open_stops},
     progress::Journey,
     round::{EXAM_LONG, Next, can_examine, count_due, offers_repeat, what_next},
     voice::is_whole,
@@ -224,8 +224,8 @@ pub fn key(game: Game, water: bool) -> &'static str {
 pub fn next_stage(book: &Book) -> Option<&'static str> {
     let blank = Journey::default();
     let journey = book.save.journey().unwrap_or(&blank);
-    let all = stops(a1(), book.direction());
-    match next(&all, journey, Some(Game::HighTide), Exam::Closed) {
+    let all = all_stops(book.direction());
+    match next(all, journey, Some(Game::HighTide), Exam::Closed) {
         Goal::Stage(id, _) => Some(id),
         _ => None,
     }
@@ -265,9 +265,9 @@ fn way(
     // The cards lie over the heads.
     gaze.want = piece.map_or(title, |p| p.beside(here.place, title, pieces::ON_THE_WAY, turns, &[]));
     (colour.lamps_want, colour.dusk_want) = (lamps(&book), 0.0);
-    let all = stops(a1(), book.direction());
+    let all = all_stops(book.direction());
     let blank = Journey::default();
-    let goal = next(&all, book.save.journey().unwrap_or(&blank), running.last, Exam::of(&book));
+    let goal = next(all, book.save.journey().unwrap_or(&blank), running.last, Exam::of(&book));
     if let Goal::Stage(id, _) = goal {
         let stop = all.iter().position(|s| s.id == id).unwrap_or(0);
         *page = Page { chapter: chapter(id), stop, asks: None };
@@ -328,17 +328,17 @@ fn fill(
         return;
     }
     *had = has;
-    let all = stops(a1(), book.direction());
+    let all = all_stops(book.direction());
     let blank = Journey::default();
     let journey = book.save.journey().unwrap_or(&blank);
     let exam = Exam::of(&book);
-    let goal = next(&all, journey, running.last, exam);
-    let offers = goal != Goal::Tide && offers_repeat(&all, journey, now());
+    let goal = next(all, journey, running.last, exam);
+    let offers = goal != Goal::Tide && offers_repeat(all, journey, now());
     let first = if panel.is_added() { 0.15 } else { 0.0 };
     let mine: Vec<usize> = (0..all.len()).filter(|i| chapter(all[*i].id) == page.chapter).collect();
     commands.entity(e).despawn_related::<Children>().with_children(|p| {
         if let Some(goal) = page.asks {
-            question(p, &fonts, &pictures, &book, &all, goal);
+            question(p, &fonts, &pictures, &book, all, goal);
             return;
         }
         let column = Node {
@@ -351,7 +351,7 @@ fn fill(
             head(p, &fonts, &pictures, tr(&book, &format!("place.{}", PLACES[page.chapter])), page.chapter, first);
             for (n, at) in mine.iter().enumerate() {
                 let wait = first + 0.08 * n as f32;
-                stop(p, &fonts, (&pictures, &signs), &book, &all, *at, journey, *at == page.stop, goal, wait);
+                stop(p, &fonts, (&pictures, &signs), &book, all, *at, journey, *at == page.stop, goal, wait);
             }
         });
         p.spawn((column, Pickable::IGNORE)).with_children(|p| {
@@ -721,7 +721,7 @@ fn choose(
             let unit = &a1().units[chapter * 3].id;
             *page = Page { chapter, stop: page.stop, asks: None };
             commands.queue(move |world: &mut World| {
-                let all = stops(a1(), world.resource::<Book>().direction());
+                let all = all_stops(world.resource::<Book>().direction());
                 if let Some(at) = all.iter().position(|s| s.units.iter().any(|u| u.id == *unit)) {
                     world.resource_mut::<Page>().stop = at;
                 }
@@ -787,8 +787,8 @@ fn go_on(
     // The very first time leads straight into the water.
     let new = is_beginner(&book);
     if scene == Scene::Arrival && new {
-        let all = stops(a1(), book.direction());
-        commands.trigger(Begin(self::next(&all, &Journey::default(), None, Exam::Closed)));
+        let all = all_stops(book.direction());
+        commands.trigger(Begin(self::next(all, &Journey::default(), None, Exam::Closed)));
     } else {
         next.set(Scene::Way);
     }
@@ -836,7 +836,7 @@ fn back(
 mod tests {
     use super::*;
 
-    use falatide_core::Direction;
+    use falatide_core::{Direction, path::stops};
 
     #[test]
     fn the_game_opens_where_the_next_stage_is() {

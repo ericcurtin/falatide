@@ -918,6 +918,16 @@ fn clash(a: &Word, b: &Word, direction: Direction) -> bool {
     })
 }
 
+/// Makes the tables that the first round and the first typed answer would wait for. They take longer than a picture, so
+/// this belongs beside the game.
+pub fn prepare() {
+    if let Some(word) = a1().words().next() {
+        spellings(word, Lang::En);
+    }
+    crate::path::all_stops(crate::Direction::DEFAULT);
+    Lang::ALL.into_iter().for_each(|lang| _ = answer::known(lang));
+}
+
 /// The accepted texts of a word of the course without case and punctuation. Making a round compares
 /// thousands of them.
 fn spellings(word: &Word, lang: Lang) -> &'static [String] {

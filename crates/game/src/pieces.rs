@@ -11,9 +11,8 @@ use crate::{
 };
 use bevy::prelude::*;
 use falatide_core::{
-    Lang,
-    content::{self, a1},
-    path::stops,
+    Direction, Lang, content,
+    path::all_stops,
     progress::{Given, Journey, Save},
 };
 
@@ -156,7 +155,7 @@ impl Plan {
     pub fn of(save: &Save, place: &str) -> Plan {
         let blank = Journey::default();
         let journey = save.journey().unwrap_or(&blank);
-        let all = stops(a1(), save.direction()).into_iter().filter(|s| PLACES[chapter(s.id)] == place);
+        let all = all_stops(save.direction()).iter().filter(|s| PLACES[chapter(s.id)] == place);
         let stages: Vec<_> = all
             .flat_map(|s| s.pieces(journey).into_iter().enumerate().map(move |(n, share)| (s.id, n, share)))
             .collect();
@@ -283,15 +282,28 @@ fn lean(
     book: Res<Book>,
     mut gaze: ResMut<Gaze>,
     mut colour: ResMut<Colour>,
+    mut known: Local<Option<(Stake, Option<(f32, [Lean; 2])>)>>,
 ) {
-    let stake = at_stake(&running, &book.save).filter(|_| *scene.get() == Scene::Round);
-    let stake = stake.filter(|_| {
-        running.play.as_ref().and_then(|p| p.round().at).is_some_and(|a| PLACES[chapter(a.0)] == here.place)
+    let at = running.play.as_ref().filter(|_| *scene.get() == Scene::Round).and_then(|p| {
+        let (unit, stage) = p.round().at?;
+        (PLACES[chapter(unit)] == here.place).then_some((unit, stage, p.direction()))
     });
+    // It stays the same for a whole round, and to find it takes longer than all else in this picture.
+    let stake = match &*known {
+        Some((k, stake)) if *k == at => *stake,
+        _ => {
+            let stake = at.and_then(|_| at_stake(&running, &book.save)).map(|s| (bits(&s.0), s.1.leans));
+            *known = Some((at, stake));
+            stake
+        }
+    };
     let still = matches!(running.step, Step::Look | Step::Goal);
-    gaze.lean = stake.as_ref().filter(|_| !still).map_or([Lean::NONE; 2], |s| s.1.leans);
-    colour.bypass_change_detection().expect(stake.map_or(0.0, |s| bits(&s.0)));
+    gaze.lean = stake.filter(|_| !still).map_or([Lean::NONE; 2], |s| s.1);
+    colour.bypass_change_detection().expect(stake.map_or(0.0, |s| s.0));
 }
+
+/// The unit and the stage that are played, and the languages.
+type Stake = Option<(&'static str, usize, Direction)>;
 
 /// Belongs to a piece and moves once it is won. Until then it has the colour that it would have at home, wherever a
 /// scene takes it.

@@ -17,6 +17,7 @@ use bevy::{
         render_resource::{CachedPipelineState, PipelineCache},
     },
     shader::ShaderCacheError,
+    tasks::AsyncComputeTaskPool,
 };
 use std::{
     collections::HashMap,
@@ -31,7 +32,8 @@ pub const BOLD: [f32; 5] = [34.0, 25.0, 21.0, 18.0, 15.0];
 pub const PLAIN: [f32; 3] = [19.0, 17.0, 15.0];
 const LETTERS: &str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\
     \u{e1}\u{e0}\u{e2}\u{e3}\u{e7}\u{e9}\u{ea}\u{ed}\u{f3}\u{f4}\u{f5}\u{fa}\u{fc}\u{f1}\u{c1}\u{c0}\u{c9}\u{ca}\u{cd}\u{d3}\u{da}\u{d1}\
-    .,:;!?\u{bf}\u{a1}'\u{2019}\"\u{ab}\u{bb}()-+/%\u{b7}\u{203a}\u{20ac}\u{2026}";
+    .,:;!?\u{bf}\u{a1}'\u{2019}\"\u{ab}\u{bb}()-+/%\u{b7}\u{203a}\u{20ac}\u{2026}\
+    \u{201c}\u{201d}=\u{2013}\u{ba}\u{aa}@";
 /// Letters for one picture. Each picture with new letters sends their whole texture to the card again, so they come in
 /// few portions.
 const FEW: usize = 128;
@@ -168,13 +170,18 @@ impl Plugin for WarmPlugin {
         let shaders = Shaders::default();
         app.insert_resource(shaders.clone())
             .init_resource::<Done>()
-            .add_systems(Startup, (paper, cover))
+            .add_systems(Startup, (paper, cover, know))
             .add_systems(Update, (lift, swell))
             .add_systems(Update, (show.run_if(resource_added::<Built>), write));
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
             render.insert_resource(shaders).add_systems(Render, count);
         }
     }
+}
+
+/// What the rules look up is made beside the game, and not when the player begins the first round.
+fn know() {
+    AsyncComputeTaskPool::get().spawn(async { falatide_core::round::prepare() }).detach();
 }
 
 fn paper(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>) {
@@ -377,12 +384,10 @@ mod tests {
 
     #[test]
     fn the_course_needs_no_other_letters() {
-        use falatide_core::{Lang, content::a1};
-        for w in a1().words() {
-            for l in Lang::ALL {
-                let odd: String = w.text().get(l).chars().filter(|c| *c != ' ' && !LETTERS.contains(*c)).collect();
-                assert!(odd.is_empty(), "{} {odd}", w.id);
-            }
-        }
+        // All that can be read, and what only the files need.
+        let all = serde_json::to_string(falatide_core::content::a1()).unwrap();
+        let odd: std::collections::BTreeSet<char> = all.chars().filter(|c| !LETTERS.contains(*c)).collect();
+        let odd: String = odd.into_iter().filter(|c| !" {}[]|_\\~#*".contains(*c)).collect();
+        assert!(odd.is_empty(), "{odd}");
     }
 }

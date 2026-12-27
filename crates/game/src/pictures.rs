@@ -5,11 +5,17 @@
 use crate::ui::{CORAL, INK, PAPER, SEA, SUN};
 use bevy::{
     asset::RenderAssetUsages,
+    platform::cell::SyncCell,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+    tasks::AsyncComputeTaskPool,
 };
 use falatide_core::path::Game;
-use std::{collections::HashMap, path::Path};
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::mpsc::{Receiver, Sender, channel},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Picture {
@@ -415,21 +421,42 @@ fn spot(piece: usize) -> Rect {
     Rect::from_corners(from, from + SIDE)
 }
 
-/// Makes the grey ones as soon as the others are there.
-pub fn grey(mut signs: ResMut<Signs>, mut images: ResMut<Assets<Image>>) {
-    let new = |s: &[Option<Handle<Image>>; 2]| s[1].is_none() && s[0].as_ref().is_some_and(|h| images.contains(h));
-    if !signs.0.values().any(new) {
-        return;
+type Grey = (&'static str, Image);
+
+/// Makes the grey ones as soon as the others are there, beside the game: it takes longer than a picture.
+pub fn grey(
+    mut signs: ResMut<Signs>,
+    mut images: ResMut<Assets<Image>>,
+    mut asked: Local<Vec<&'static str>>,
+    mut line: Local<Option<(Sender<Grey>, SyncCell<Receiver<Grey>>)>>,
+) {
+    let (send, get) = line.get_or_insert_with(|| {
+        let (send, get) = channel();
+        (send, SyncCell::new(get))
+    });
+    let come = |both: &[Option<Handle<Image>>; 2]| both[0].as_ref().is_some_and(|h| images.contains(h));
+    let new = signs.0.iter().filter(|(place, both)| !asked.contains(place) && come(both));
+    let places: Vec<&'static str> = new.map(|(place, _)| *place).collect();
+    for place in places {
+        asked.push(place);
+        let Some(mut grey) = signs.0[place][0].as_ref().and_then(|h| images.get(h)).cloned() else { continue };
+        let send = send.clone();
+        AsyncComputeTaskPool::get()
+            .spawn(async move {
+                if grey.texture_descriptor.format == TextureFormat::Rgba8UnormSrgb
+                    && let Some(data) = grey.data.as_mut()
+                {
+                    *data = pale(data);
+                    grey.asset_usage = RenderAssetUsages::RENDER_WORLD;
+                    let _ = send.send((place, grey));
+                }
+            })
+            .detach();
     }
-    for both in signs.0.values_mut().filter(|s| s[1].is_none()) {
-        let Some(mut grey) = both[0].as_ref().and_then(|h| images.get(h)).cloned() else { continue };
-        let Some(data) = grey.data.as_mut().filter(|_| grey.texture_descriptor.format == TextureFormat::Rgba8UnormSrgb)
-        else {
-            continue;
-        };
-        *data = pale(data);
-        grey.asset_usage = RenderAssetUsages::RENDER_WORLD;
-        both[1] = Some(images.add(grey));
+    for (place, grey) in get.get().try_iter() {
+        if let Some(both) = signs.0.get_mut(place) {
+            both[1] = Some(images.add(grey));
+        }
     }
 }
 

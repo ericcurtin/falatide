@@ -359,8 +359,9 @@ fn after(e: &Effect) -> Option<Effect> {
 }
 
 /// Recordings where there are some, otherwise sounds made here.
-fn prepare(mut commands: Commands, mut sources: ResMut<Assets<AudioSource>>, server: Res<AssetServer>) {
+fn prepare(mut commands: Commands, sources: Res<Assets<AudioSource>>, server: Res<AssetServer>) {
     let (mut made, mut packed) = (Vec::new(), Vec::new());
+    let (send, get) = channel();
     let all = successors(Some(Effect::Tap), after).map(|e| {
         let name = file(e);
         if crate::music::there(name) {
@@ -371,14 +372,17 @@ fn prepare(mut commands: Commands, mut sources: ResMut<Assets<AudioSource>>, ser
             return (e, handle);
         }
         made.push(name);
-        (e, sources.add(wav(&sound(e), RATE, 1)))
+        // To work one out takes some milliseconds, and the first pictures have enough to do.
+        let (send, handle) = (send.clone(), sources.reserve_handle());
+        let own = handle.clone();
+        AsyncComputeTaskPool::get().spawn(async move { _ = send.send((own, wav(&sound(e), RATE, 1))) }).detach();
+        (e, handle)
     });
     let all = all.collect();
     let fountain = crate::music::there("fountain").then(|| server.load("sound/fountain.ogg"));
     packed.extend(fountain.clone());
     commands.insert_resource(Effects { all, fountain });
-    let (send, get) = channel();
-    commands.insert_resource(Packed { left: packed.len(), all: packed, send, get: Mutex::new(get) });
+    commands.insert_resource(Packed { left: packed.len() + made.len(), all: packed, send, get: Mutex::new(get) });
     info!("sounds without a recording, made here: {made:?}");
 }
 

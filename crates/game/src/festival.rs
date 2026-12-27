@@ -23,7 +23,7 @@ use crate::{
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
     content::{Word, a1},
-    path::{CHECKPOINT, Game, STAGES, stops},
+    path::{CHECKPOINT, Game, STAGES, all_stops},
     play::{End, Exam, HOPELESS, Play},
     progress::{Points, Record, Report, Tally},
     rng::Rng,
@@ -193,7 +193,7 @@ fn festival(
     let sample = (args.page.as_deref() == Some("result")).then(|| {
         let n = (args.life.unwrap_or(0.0) * pieces::MOST as f32).round().max(1.0) as usize;
         let (unit, stage) = stage_of(here.place, n);
-        let stop = stops(a1(), book.direction()).into_iter().find(|s| s.id == unit);
+        let stop = all_stops(book.direction()).iter().find(|s| s.id == unit);
         running.met = stop.map_or(vec![], |s| s.new_words(stage).to_vec());
         counted = (15, 16);
         (n, unit, stage)

@@ -146,7 +146,7 @@ fn misses_capital(typed: &str, answer: &str) -> bool {
 }
 
 /// Every word that is spoken in the course, in one language.
-fn known(lang: Lang) -> &'static HashSet<String> {
+pub(crate) fn known(lang: Lang) -> &'static HashSet<String> {
     static ALL: [OnceLock<HashSet<String>>; Lang::ALL.len()] = [const { OnceLock::new() }; Lang::ALL.len()];
     ALL[lang as usize].get_or_init(|| {
         let texts = a1().units.iter().flat_map(spoken);

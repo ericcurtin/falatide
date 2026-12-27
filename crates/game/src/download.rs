@@ -12,7 +12,7 @@ use bevy::{prelude::*, tasks::IoTaskPool, window::AppLifecycle};
 use falatide_core::{
     Lang,
     content::a1,
-    path::{reached, stops},
+    path::{all_stops, reached},
     voice::{self, Remote, inside, remote, take_over},
 };
 use falatide_fetch::{Download, Rules, State, Trouble, Wanted, begun};
@@ -255,7 +255,8 @@ fn follow(mut voices: ResMut<Voices>) {
 /// The last unit that the player has come to.
 fn unit(book: &Book) -> usize {
     let blank = Default::default();
-    reached(a1(), &stops(a1(), book.direction()), book.save.journey().unwrap_or(&blank))
+    // The title page asks in every picture.
+    reached(a1(), all_stops(book.direction()), book.save.journey().unwrap_or(&blank))
 }
 
 /// Whether it is time to ask for the rest, when the first units are `inside` the program: once when the last of them
@@ -451,6 +452,7 @@ mod tests {
     use super::*;
     use crate::args::Args;
     use falatide_core::Direction;
+    use falatide_core::path::stops;
 
     #[test]
     fn a_newer_pack_has_a_place_of_its_own() {

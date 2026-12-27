@@ -7,6 +7,7 @@ use crate::{
     Direction,
 };
 use serde::{Deserialize, Serialize};
+use std::sync::OnceLock;
 
 /// What a stop on the way is played as.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -60,6 +61,13 @@ pub fn stops(course: &'static Course, direction: Direction) -> Vec<Stop> {
         lines: units.iter().flat_map(|u| &u.lines).filter(|l| is_new(&l.text(), direction)).collect(),
     };
     course.units.chunks(size).map(stop).filter(|s| !s.lines.is_empty()).collect()
+}
+
+/// The stops of the course, made once for each direction. Every page and every round asks for them.
+pub fn all_stops(direction: Direction) -> &'static [Stop] {
+    static ALL: OnceLock<Vec<(Direction, Vec<Stop>)>> = OnceLock::new();
+    let all = ALL.get_or_init(|| Direction::all().map(|d| (d, stops(a1(), d))).collect());
+    all.iter().find(|a| a.0 == direction).map_or(&[], |a| &a.1)
 }
 
 impl Stop {

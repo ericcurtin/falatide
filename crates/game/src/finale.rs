@@ -10,8 +10,7 @@ use crate::{
 };
 use bevy::prelude::*;
 use falatide_core::{
-    content::a1,
-    path::{CHECKPOINT, Stop, stops},
+    path::{CHECKPOINT, Stop, all_stops},
     progress::Journey,
     round::first_due,
 };
@@ -40,7 +39,7 @@ pub fn goals(stop: &Stop, book: &Book) -> String {
 
 /// The stop that begins with this unit.
 pub fn stop_of(id: &str, book: &Book) -> Option<Stop> {
-    stops(a1(), book.direction()).into_iter().find(|s| s.id == id)
+    all_stops(book.direction()).iter().find(|s| s.id == id).cloned()
 }
 
 /// Whether somebody passed the test without any stage, and otherwise the words that were met in those that were played.
@@ -55,8 +54,7 @@ fn met(stop: &Stop, book: &Book) -> Option<Vec<String>> {
 /// When the first words want to be seen again, and that nothing is lost by then.
 pub fn until(book: &Book) -> Option<String> {
     let blank = Journey::default();
-    let all = stops(a1(), book.direction());
-    let due = first_due(&all, book.save.journey().unwrap_or(&blank))?;
+    let due = first_due(all_stops(book.direction()), book.save.journey().unwrap_or(&blank))?;
     let day = chrono::DateTime::from_timestamp(due, 0)?.with_timezone(&chrono::Local).date_naive();
     // What was learned today is not asked for today.
     let days = (day - chrono::Local::now().date_naive()).num_days().max(1);
@@ -164,6 +162,7 @@ pub fn show(
 mod tests {
     use super::*;
     use crate::args::Args;
+    use falatide_core::{content::a1, path::stops};
     use falatide_core::{fsrs::Grade, progress::Now};
 
     #[test]
