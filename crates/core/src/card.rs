@@ -1,22 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A grammar card in parts: the rule in one sentence, what else there is to know, and each example with its meaning.
-//! In an example the text has a star before and after what shows the point: `Eu *gosto de* peixe.` Nobody sees the stars.
+//! In an example the text has a star before and after what shows the point: `Eu *gosto de* peixe.` In a sentence they
+//! stand around each word of the language learned: `“To like” is *gostar de*.` Nobody sees the stars.
 
 use crate::course::Note;
 
 const STAR: char = '*';
 
+/// Pieces of a text one after the other, and whether each of them stands out.
+pub type Pieces<'a> = Vec<(&'a str, bool)>;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Part<'a> {
     /// The first sentence, which says it.
-    Rule(&'a str),
-    More(&'a str),
+    Rule(Pieces<'a>),
+    More(Pieces<'a>),
     Example {
-        /// Pieces of the example one after the other, and whether each of them shows the point.
-        text: Vec<(&'a str, bool)>,
+        text: Pieces<'a>,
         /// Nothing below a sum such as "de + o = do", which is one line.
         meaning: &'a str,
     },
+}
+
+/// What follows a sign. A star behind it belongs to what is before: `Ask *¿Quieres?* first.`
+fn behind(text: &str, i: usize, c: char) -> &str {
+    let after = &text[i + c.len_utf8()..];
+    after.strip_prefix(STAR).unwrap_or(after)
 }
 
 /// Behind each sentence of a text.
@@ -26,18 +35,35 @@ fn ends(text: &str) -> Vec<usize> {
         .filter(|(i, c)| {
             // What stands in brackets belongs to what is before it, and so does what goes on with a small letter: "Ask Onde
             // fica…? for a building."
-            let after = &text[i + c.len_utf8()..];
-            let goes_on = after.trim_start().starts_with(|c: char| c == '(' || c.is_lowercase());
+            let after = behind(text, *i, *c);
+            let next = after.trim_start().trim_start_matches(STAR);
+            let goes_on = next.starts_with(|c: char| c == '(' || c.is_lowercase());
             ".!?\u{2026}".contains(*c) && after.starts_with(' ') && !goes_on
         })
-        .map(|(i, c)| i + c.len_utf8())
+        .map(|(i, c)| text.len() - behind(text, i, c).len())
         .collect();
     out.push(text.len());
     out
 }
 
-fn pieces(own: &str) -> Vec<(&str, bool)> {
+fn pieces(own: &str) -> Pieces<'_> {
     own.split(STAR).enumerate().map(|(i, t)| (t, i % 2 == 1)).filter(|t| !t.0.is_empty()).collect()
+}
+
+/// Adds what is told. The first sentence of all is the rule.
+fn tell<'a>(out: &mut Vec<Part<'a>>, text: &'a str) {
+    let is_first = !out.iter().any(|p| matches!(p, Part::Rule(_)));
+    let (rule, more) = text.split_at(if is_first { ends(text)[0] } else { 0 });
+    if !rule.is_empty() {
+        out.push(Part::Rule(pieces(rule)));
+    }
+    if !more.trim().is_empty() {
+        out.push(Part::More(pieces(more.trim())));
+    }
+}
+
+fn joined(pieces: &Pieces) -> String {
+    pieces.iter().map(|t| t.0).collect()
 }
 
 impl Note {
@@ -55,13 +81,13 @@ impl Note {
                 continue;
             }
             let Some((own, meaning)) = line.split_once(" = ").filter(|p| !p.1.contains(" = ")) else {
-                out.push(Part::More(line));
+                tell(&mut out, line);
                 continue;
             };
             // Words before a colon lead to the example, unless the point is among them: "*Querida* Rosa: ¿cómo estás?"
-            let own = match own.split_once(": ").filter(|p| !p.0.contains(STAR)) {
+            let own = match own.split_once(": ").filter(|p| p.1.contains(STAR)) {
                 Some((lead, own)) => {
-                    out.push(Part::More(&line[..=lead.len()]));
+                    tell(&mut out, &line[..=lead.len()]);
                     own
                 }
                 None => own,
@@ -71,18 +97,7 @@ impl Note {
             let at = ends(meaning).get(own_ends - 1).copied().unwrap_or(meaning.len());
             let (meaning, rest) = meaning.split_at(at);
             out.push(Part::Example { text: pieces(own), meaning });
-            if !rest.trim().is_empty() {
-                out.push(Part::More(rest.trim()));
-            }
-        }
-        // The first sentence is the rule.
-        let first = out.iter().enumerate().find_map(|(i, p)| if let Part::More(t) = p { Some((i, *t)) } else { None });
-        if let Some((at, text)) = first {
-            let end = ends(text)[0];
-            out[at] = Part::Rule(&text[..end]);
-            if !text[end..].trim().is_empty() {
-                out.insert(at + 1, Part::More(text[end..].trim()));
-            }
+            tell(&mut out, rest);
         }
         out
     }
@@ -90,21 +105,28 @@ impl Note {
     /// What is wrong with the stars, in words a content writer can act on.
     pub fn faults(&self) -> Vec<String> {
         let mut out = Vec::new();
-        let lost = |t: &str| t.contains(STAR).then(|| format!("a star outside of an example: {t}"));
+        let lost = |t: &str| t.contains(STAR).then(|| format!("a star in a title or a meaning: {t}"));
         let sum =
             |t: &str| t.contains('+').then(|| format!("a sum needs a line of its own, or it is broken into two: {t}"));
         out.extend(lost(&self.title));
+        out.extend(
+            self.marked.lines().filter(|l| l.matches(STAR).count() % 2 > 0).map(|l| format!("a star is missing: {l}")),
+        );
         for part in self.parts() {
             let (text, meaning) = match part {
                 Part::Rule(t) | Part::More(t) => {
-                    out.extend(lost(t));
-                    out.extend(sum(t));
+                    let own = joined(&t);
+                    out.extend(sum(&own));
+                    let loose = |t: &&(&str, bool)| t.1 && t.0.trim() != t.0;
+                    if t.iter().filter(loose).count() > 0 {
+                        out.push(format!("a star is missing, or stands beside a space: {own}"));
+                    }
                     continue;
                 }
                 Part::Example { text, meaning } => (text, meaning),
             };
             out.extend(lost(meaning));
-            let own: String = text.iter().map(|t| t.0).collect();
+            let own = joined(&text);
             out.extend(sum(&own).filter(|_| !meaning.is_empty()));
             let mut say = |what: &str| out.push(format!("{what}: {own}"));
             let points: Vec<&str> = text.iter().filter(|t| t.1).map(|t| t.0).collect();
@@ -138,17 +160,23 @@ mod tests {
     fn a_card_falls_into_rule_and_examples() {
         let n = note(
             "Vire, siga",
-            "Change the end: virar, vire. “Seguir” becomes “siga”.\n*Vire* à esquerda. = Turn left.\nAnd so: *Siga* em frente. = Go on. It is short.",
+            "Change the end: *virar*, *vire*. *Seguir* becomes *siga*.\n*Vire* à esquerda. = Turn left.\nAnd so: *Siga* em frente. = Go on. It is short.",
         );
         assert_eq!(
             n.parts(),
             [
-                Part::Rule("Change the end: virar, vire."),
-                Part::More("“Seguir” becomes “siga”."),
+                Part::Rule(vec![
+                    ("Change the end: ", false),
+                    ("virar", true),
+                    (", ", false),
+                    ("vire", true),
+                    (".", false)
+                ]),
+                Part::More(vec![("Seguir", true), (" becomes ", false), ("siga", true), (".", false)]),
                 Part::Example { text: vec![("Vire", true), (" à esquerda.", false)], meaning: "Turn left." },
-                Part::More("And so:"),
+                Part::More(vec![("And so:", false)]),
                 Part::Example { text: vec![("Siga", true), (" em frente.", false)], meaning: "Go on." },
-                Part::More("It is short."),
+                Part::More(vec![("It is short.", false)]),
             ]
         );
     }
@@ -182,8 +210,13 @@ mod tests {
 
     #[test]
     fn a_question_inside_a_sentence_does_not_end_it() {
-        let n = note("Near", "Ask Onde fica\u{2026}? for a building. It is short.\nFica *longe*? = Is it far?");
-        assert_eq!(n.parts()[..2], [Part::Rule("Ask Onde fica\u{2026}? for a building."), Part::More("It is short.")]);
+        let n = note("Near", "Ask *Onde fica\u{2026}?* for a building. *De* is short.\nFica *longe*? = Is it far?");
+        let rule = vec![("Ask ", false), ("Onde fica\u{2026}?", true), (" for a building.", false)];
+        assert_eq!(n.parts()[..2], [Part::Rule(rule), Part::More(vec![("De", true), (" is short.", false)])]);
+        let n = note("Offer", "Ask *Queres?* It is short.\nWith *de*: *do* Brasil = from Brazil");
+        assert_eq!(n.parts()[0], Part::Rule(vec![("Ask ", false), ("Queres?", true)]));
+        assert_eq!(n.parts()[2], Part::More(vec![("With ", false), ("de", true), (":", false)]));
+        assert_eq!(n.faults(), [""; 0]);
     }
 
     #[test]
@@ -198,8 +231,9 @@ mod tests {
             ("*Vire à esquerda. = Turn left.", "a star is missing"),
             ("*Vire *à esquerda. = Turn left.", "a star is missing"),
             ("*Vire à esquerda*. = Turn left.", "everything"),
-            ("*Vire* à esquerda. = *Turn* left.", "outside"),
-            ("Say *vire*.", "outside"),
+            ("*Vire* à esquerda. = *Turn* left.", "a title or a meaning"),
+            ("Say *vire.", "a star is missing"),
+            ("Say* vire*.", "beside a space"),
         ] {
             let all = faults(text);
             assert!(all.iter().any(|f| f.contains(fault)), "{text}: {all:?}");
@@ -214,7 +248,7 @@ mod tests {
                 let mut text = String::new();
                 for p in &parts {
                     match p {
-                        Part::Rule(t) | Part::More(t) => text += t,
+                        Part::Rule(t) | Part::More(t) => text += &joined(t),
                         Part::Example { text: own, meaning } => {
                             own.iter().for_each(|t| text += t.0);
                             text += meaning;

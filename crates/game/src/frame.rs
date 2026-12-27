@@ -1523,17 +1523,24 @@ fn joined(text: &str) -> String {
     out
 }
 
-/// The rule is large, an example stands apart with its meaning below it, and in it the point is strong and coloured.
+/// A text is measured in the width it has, but laid out in whole pixels. A line that just fits is broken then, and the
+/// last one has no room on its card.
+const AS_MEASURED: LayoutConfig = LayoutConfig { use_rounding: false };
+
+/// The rule is large, and an example stands apart with its meaning below it. The point of an example and the words that
+/// a sentence names are strong and coloured.
 fn part(p: &mut ChildSpawnerCommands, fonts: &Fonts, part: &card::Part) {
+    let write = |p: &mut ChildSpawnerCommands, text: &card::Pieces, size: f32| {
+        p.spawn((label("", &fonts.text, size, INK), AS_MEASURED)).with_children(|p| {
+            for (words, point) in text {
+                let (f, colour) = if *point { (&fonts.bold, SEA) } else { (&fonts.text, INK) };
+                p.spawn((TextSpan::new(joined(words)), ui::font(f, size), TextColor(colour)));
+            }
+        });
+    };
     let (text, meaning) = match part {
-        card::Part::Rule(text) => {
-            p.spawn(label(joined(text), &fonts.text, 19.0, INK));
-            return;
-        }
-        card::Part::More(text) => {
-            p.spawn(label(joined(text), &fonts.text, 15.0, INK));
-            return;
-        }
+        card::Part::Rule(text) => return write(p, text, 19.0),
+        card::Part::More(text) => return write(p, text, 15.0),
         card::Part::Example { text, meaning } => (text, meaning),
     };
     let node = Node {
@@ -1545,14 +1552,9 @@ fn part(p: &mut ChildSpawnerCommands, fonts: &Fonts, part: &card::Part) {
     };
     let look = (BackgroundColor(crate::way::OPEN), BorderColor::all(SEA), Pickable::IGNORE);
     p.spawn((node, look)).with_children(|p| {
-        p.spawn(label("", &fonts.text, 17.0, INK)).with_children(|p| {
-            for (words, point) in text {
-                let (f, colour) = if *point { (&fonts.bold, SEA) } else { (&fonts.text, INK) };
-                p.spawn((TextSpan::new(joined(words)), ui::font(f, 17.0), TextColor(colour)));
-            }
-        });
+        write(p, text, 17.0);
         if !meaning.is_empty() {
-            p.spawn(label(joined(meaning), &fonts.text, 15.0, QUIET));
+            p.spawn((label(joined(meaning), &fonts.text, 15.0, QUIET), AS_MEASURED));
         }
     });
 }
@@ -1622,7 +1624,8 @@ fn tip(
                 let first = parts.iter().position(example).filter(|_| low).unwrap_or(parts.len());
                 p.spawn((of_a_kind(low), Pickable::IGNORE)).with_children(|p| {
                     p.spawn(label(tr(book, "tip"), &fonts.bold, 15.0, SEA));
-                    p.spawn(label(joined(&note.title), &fonts.bold, if short { 21.0 } else { 25.0 }, INK));
+                    let title = label(joined(&note.title), &fonts.bold, if short { 21.0 } else { 25.0 }, INK);
+                    p.spawn((title, AS_MEASURED));
                     parts[..first].iter().for_each(|t| part(p, fonts, t));
                 });
                 if low {

@@ -5,8 +5,9 @@ use falatide_core::{
     card::Part,
     content::{a1, Note},
     path::{stops, STAGES},
-    Direction,
+    Direction, Lang,
 };
+use std::collections::BTreeSet;
 
 /// How wide each letter is in thousandths of its size, in the font for texts and in the bold one, as measured in the
 /// fonts of the game.
@@ -175,8 +176,8 @@ fn height(note: &Note) -> f32 {
     // A sum has nothing below it.
     let below = |t: &str| if t.is_empty() { 0.0 } else { high(&[(t, false)], 15.0, 276.0) };
     let part = |p: &Part| match p {
-        Part::Rule(t) => high(&[(t, false)], 19.0, 302.0),
-        Part::More(t) => high(&[(t, false)], 15.0, 302.0),
+        Part::Rule(t) => high(t, 19.0, 302.0),
+        Part::More(t) => high(t, 15.0, 302.0),
         Part::Example { text, meaning } => 13.0 + high(text, 17.0, 276.0) + below(meaning),
     };
     head + note.parts().iter().map(|p| 6.0 + part(p)).sum::<f32>()
@@ -227,4 +228,60 @@ fn the_first_three_cards_are_a_sentence_and_two_examples() {
         }
     }
     assert!(long.is_empty(), "more or less than that: {long:?}");
+}
+
+/// Words of the reader that are written like one of the language learned, and that a sentence uses without naming them.
+const SAME: [(Lang, &str); 4] = [
+    (Lang::En, "final"),
+    (Lang::Pt, "entende for grupo ouve pode quer tal tira trabalha"),
+    (Lang::Br, "cerca doce marcar nos pelo qualquer tire use vira"),
+    (Lang::Es, "e falta final gente has horas sea usa"),
+];
+
+fn words(text: &str) -> impl Iterator<Item = String> + '_ {
+    let is_part = |c: char| c.is_alphabetic() || "'-".contains(c);
+    text.split(move |c| !is_part(c)).map(|w| w.trim_matches(['\'', '-']).to_lowercase()).filter(|w| !w.is_empty())
+}
+
+/// All words of the course in this language.
+fn known(lang: Lang) -> BTreeSet<String> {
+    let course = a1().words().flat_map(|w| w.text().all(lang).map(str::to_string).collect::<Vec<_>>());
+    let lines = a1().lines().map(|l| l.text().get(lang).to_string());
+    course.chain(lines).flat_map(|t| words(&t).collect::<Vec<_>>()).collect()
+}
+
+/// What is neither marked nor in quotation marks.
+fn bare(pieces: &[(&str, bool)]) -> String {
+    let plain: String = pieces.iter().map(|(t, marked)| if *marked { "\u{b7}" } else { t }).collect();
+    let mut inside = false;
+    let out = plain.chars().filter(|c| {
+        inside = (inside || "\u{201c}\u{ab}".contains(*c)) && !"\u{201d}\u{bb}".contains(*c);
+        !inside
+    });
+    out.collect()
+}
+
+/// "De joins the word for the and becomes do": nobody untangles that. A word or an ending of the language learned that
+/// a card names has the mark of the examples. One of the reader's own, and what is wrong, is in quotation marks.
+#[test]
+fn a_word_that_a_rule_names_stands_out() {
+    let mut lost = Vec::new();
+    for direction in Direction::all() {
+        let (own, new) = (known(direction.from()), known(direction.to()));
+        let same: Vec<&str> = SAME.iter().filter(|s| s.0 == direction.from()).flat_map(|s| s.1.split(' ')).collect();
+        for (_, tip) in a1().tips.iter().filter(|(to, _)| *to == direction.to()) {
+            let Some(note) = tip.note(direction.from()) else { continue };
+            for part in note.parts() {
+                let (Part::Rule(t) | Part::More(t)) = part else { continue };
+                let text = bare(&t);
+                let is_named = |w: &String| new.contains(w) && !own.contains(w) && !same.contains(&w.as_str());
+                let named: Vec<String> = words(&text).filter(is_named).collect();
+                let ending = text.split(' ').any(|w| w.starts_with('-') && w.len() > 1);
+                if !named.is_empty() || ending {
+                    lost.push(format!("{} {}: {named:?} in {text}", direction.key(), tip.id));
+                }
+            }
+        }
+    }
+    assert!(lost.is_empty(), "named, but not marked: {lost:#?}");
 }

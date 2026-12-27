@@ -52,13 +52,18 @@ pub fn is_ready(size: f32, bold: Option<bool>) -> bool {
 }
 
 /// No text has letters of another size.
-pub fn sizes(fonts: Res<Fonts>, texts: Query<(&Text, &TextFont), Or<(Changed<TextFont>, Changed<Text>)>>) {
-    for (text, font) in &texts {
+pub fn sizes(
+    fonts: Res<Fonts>,
+    texts: Query<(&Text, &TextFont), Or<(Changed<TextFont>, Changed<Text>)>>,
+    spans: Query<(&TextSpan, &TextFont), Or<(Changed<TextFont>, Changed<TextSpan>)>>,
+) {
+    let all = texts.iter().map(|(t, f)| (&t.0, f)).chain(spans.iter().map(|(t, f)| (&t.0, f)));
+    for (text, font) in all {
         let (FontSource::Handle(f), FontSize::Px(size)) = (&font.font, font.font_size) else { continue };
         let bold = (fonts.bold != fonts.text).then(|| *f == fonts.bold);
         let known = *f == fonts.bold || *f == fonts.text;
-        if known && !text.0.is_empty() && !is_ready(size, bold) {
-            stop(&format!("no letters of {size} are ready for {:?}", text.0));
+        if known && !text.is_empty() && !is_ready(size, bold) {
+            stop(&format!("no letters of {size} are ready for {text:?}"));
         }
     }
 }

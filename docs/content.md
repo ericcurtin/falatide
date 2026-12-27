@@ -51,6 +51,9 @@ A card in `a1/tips/` has a title and a text. Its first sentence is the rule and 
   meaning is told as an explanation again.
 - Every example has stars around what shows the point, and that is shown bold and in colour: `*Gosto de* peixe. = I like fish.`
   The stars themselves are never shown.
+- In a sentence each word and each ending of the language learned that is named has the same stars: `With Brazil, *de* joins the
+  word for “the” and becomes *do*.` A word of the reader's own language, and a form that is wrong, is in quotation marks instead:
+  “ ” in en and br, « » in pt and es. A test finds a named word that has neither.
 - Mark what the card is about and nothing beside it: `Quero *este* bolo.` on the card about `este`, not `bolo`. An ending can stand
   alone: `fal*o*`, `médic*a*`.
 - Leave spaces and signs outside, except a question mark or `'s` that is the point itself. Do not mark a whole example of several words.

@@ -30,7 +30,7 @@ use std::{
 /// The name of the game on its first page. It is drawn while the mist is still there.
 pub const NAME: f32 = 58.0;
 /// Every size of letters in the game, bold and plain. A new size is a new texture, so there are few.
-pub const BOLD: [f32; 5] = [34.0, 25.0, 21.0, 18.0, 15.0];
+pub const BOLD: [f32; 7] = [34.0, 25.0, 21.0, 19.0, 18.0, 17.0, 15.0];
 pub const PLAIN: [f32; 3] = [19.0, 17.0, 15.0];
 const LETTERS: &str = "abcdefghijklm nopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\
     \u{e1}\u{e0}\u{e2}\u{e3}\u{e7}\u{e9}\u{ea}\u{ed}\u{f3}\u{f4}\u{f5}\u{fa}\u{fc}\u{f1}\u{c1}\u{c0}\u{c9}\u{ca}\u{cd}\u{d3}\u{da}\u{d1}\
@@ -381,7 +381,7 @@ mod tests {
             let text: String = all.iter().filter(|(_, s, _)| s == size).map(|(t, ..)| t.as_str()).collect();
             assert!(LETTERS.chars().all(|c| text.contains(c)), "{size}");
         }
-        assert!(all.len() <= 24, "{} pictures", all.len());
+        assert!(all.len() <= 30, "{} pictures", all.len());
     }
 
     #[test]
