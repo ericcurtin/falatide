@@ -83,9 +83,12 @@ for _ in $(seq 400); do
   sleep 1
 done
 grep -q '"stages":{"u01":1' "$saves/save.json" || fail "the round has no end"
-echo "result: after $(($(date +%s) - began)) s"
-# First the eye goes to what was won, then the card comes, and soon the game goes on.
-for n in 1 2 3 4 5 6; do again "result-$n" 1; done
+echo "round: in the save after $(($(date +%s) - began)) s"
+again next 1
+# Its result is gone before a busy Mac has a picture of it, but this one stays.
+start result --from en --to pt --page result
+shows result
+again result 10
 
 if grep -hE 'panicked at|fatal runtime error' "$out/log.txt" "$out"/*.err; then fail "it says that it broke"; fi
 if [ -n "$(find ~/Library/Logs/DiagnosticReports -name 'falatide*' -newer "$work")" ]; then fail "there is a crash report"; fi
