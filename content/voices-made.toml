@@ -2,7 +2,7 @@
 # Who speaks in the voice packs, measured by `cargo xtask voices pack`.
 
 [br]
-sha256 = "2d0a484097cd61977168c16cfe64a9a2c0b72325d260c39fece03bc3d151928b"
+sha256 = "d73926d6b327694c6e91ba7cced60f00b4e2fe4c6fdc6cf1ab5ba0d40baa81b1"
 
 [br.cast.bruno]
 voice = "cadu"
@@ -22,7 +22,27 @@ hz = 162.7
 [br.cast.bruno.least_sure]
 clip = "u13-l18~"
 percent = 98.9
-pack = "2d0a484097cd61977168c16cfe64a9a2c0b72325d260c39fece03bc3d151928b"
+pack = "d73926d6b327694c6e91ba7cced60f00b4e2fe4c6fdc6cf1ab5ba0d40baa81b1"
+
+[br.cast.lia]
+voice = "Liana Leite"
+sex = "female"
+clips = 196
+needed = 1788
+pitch = 226.75
+
+[br.cast.lia.lowest]
+clip = "key"
+hz = 195.4
+
+[br.cast.lia.highest]
+clip = "how-many"
+hz = 290.4
+
+[br.cast.lia.least_sure]
+clip = "well"
+percent = 96.2
+pack = "d73926d6b327694c6e91ba7cced60f00b4e2fe4c6fdc6cf1ab5ba0d40baa81b1"
 
 [br.cast.nuno]
 voice = "faber"
@@ -36,13 +56,13 @@ clip = "u08-l27"
 hz = 124.7
 
 [br.cast.nuno.highest]
-clip = "u21-l03"
+clip = "u21-l28~"
 hz = 165.7
 
 [br.cast.nuno.least_sure]
 clip = "u17-l16~"
 percent = 95.0
-pack = "2d0a484097cd61977168c16cfe64a9a2c0b72325d260c39fece03bc3d151928b"
+pack = "d73926d6b327694c6e91ba7cced60f00b4e2fe4c6fdc6cf1ab5ba0d40baa81b1"
 
 [en]
 sha256 = "426931e34b111358afb3a63752c75ed14c089d3eb482af2faae0b9bd738356b6"
@@ -183,7 +203,7 @@ clip = "u05-l01~"
 hz = 237.1
 
 [es]
-sha256 = "6d9e49450e5f87fd3194867bac4776713040278454c5f9f3fb2b8f04703d4ba3"
+sha256 = "2110959ecac3b7fb12c4af19056dc19dc68a7d16a55ba67edf5ae35bf725cd28"
 
 [es.cast.bruno]
 voice = "davefx"
@@ -203,7 +223,27 @@ hz = 154.3
 [es.cast.bruno.least_sure]
 clip = "u17-l05~"
 percent = 99.5
-pack = "6d9e49450e5f87fd3194867bac4776713040278454c5f9f3fb2b8f04703d4ba3"
+pack = "2110959ecac3b7fb12c4af19056dc19dc68a7d16a55ba67edf5ae35bf725cd28"
+
+[es.cast.lia]
+voice = "Sharvard woman"
+sex = "female"
+clips = 171
+needed = 1788
+pitch = 176.8
+
+[es.cast.lia.lowest]
+clip = "street"
+hz = 153.6
+
+[es.cast.lia.highest]
+clip = "passport~"
+hz = 225.4
+
+[es.cast.lia.least_sure]
+clip = "from~"
+percent = 95.9
+pack = "2110959ecac3b7fb12c4af19056dc19dc68a7d16a55ba67edf5ae35bf725cd28"
 
 [pt]
 sha256 = "cd1844d3e0999a94369edc52a80e7b71f74fd696923ef3167ace025ab3ba3f73"

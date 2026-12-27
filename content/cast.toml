@@ -19,6 +19,20 @@ source = "Open Home Foundation voice datasets, it_IT-paola, https://github.com/O
 licence = "CC0-1.0"
 model = "Sopro V2 turbo, Apache-2.0"
 
+[lia.br]
+voice = "Liana Leite"
+sex = "female"
+source = "LibriVox reader 12114, https://librivox.org/reader/12114"
+licence = "public domain"
+model = "Qwen3-TTS 1.7B Base, Apache-2.0"
+
+[lia.es]
+voice = "Sharvard woman"
+sex = "female"
+source = "Sharvard Corpus, https://doi.org/10.7488/ds/75"
+licence = "CC BY 3.0"
+model = "Qwen3-TTS 1.7B Base, Apache-2.0"
+
 [rosa]
 sex = "female"
 
