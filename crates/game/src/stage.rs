@@ -524,7 +524,7 @@ pub fn without_models(app: &mut App) {
     app.insert_resource(Trip::new(place)).insert_resource(Here::at(place));
     app.add_systems(
         Update,
-        |time: Res<Time>, mut trip: ResMut<Trip>, mut here: ResMut<Here>, mut next: ResMut<NextState<Scene>>| {
+        (|time: Res<Time>, mut trip: ResMut<Trip>, mut here: ResMut<Here>, mut next: ResMut<NextState<Scene>>| {
             trip.t += time.delta_secs();
             match trip.leg {
                 Leg::Cover if trip.t >= COVER => {
@@ -540,7 +540,9 @@ pub fn without_models(app: &mut App) {
                 Leg::Uncover if trip.t >= UNCOVER => trip.leg = Leg::Stay,
                 _ => {}
             }
-        },
+        })
+        // As it can be in the game: the round begins in the picture in which the way ends.
+        .before(crate::frame::run),
     );
 }
 

@@ -199,14 +199,17 @@ impl Player {
     /// Goes on in the round that is open until it is over or so many answers were given. True at its end.
     fn round(&mut self, most: usize) -> bool {
         let mut answers = 0;
-        for n in 0..60_000 {
+        for n in 0..6_000 {
             if self.scene() == Scene::Festival {
                 return true;
             }
             let r = self.get::<Running>();
             let what = format!("{:?} {:?} {:?}", r.play.as_ref().and_then(|p| p.round().at), r.exercise, r.step);
-            let (open, tip, waits) =
-                (r.is_open() && r.t > 0.2, r.step == Step::Tip, r.exercise == Exercise::None && n % 9 == 0);
+            let (open, tip, waits) = (
+                r.is_open() && r.exercise != Exercise::None && r.t > 0.2,
+                r.step == Step::Tip,
+                r.exercise == Exercise::None && n % 9 == 0,
+            );
             self.what = what;
             if self.scene() == Scene::Round && open {
                 if answers == most {
@@ -281,6 +284,26 @@ impl Player {
 impl Drop for Player {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// Two presses of the large button, however close to each other, are one round that begins. While the trip to the place
+/// lasts, the second one is not heard. Just after it a round is begun once more, in the scene that has been entered already.
+#[test]
+fn a_round_that_is_begun_twice_begins() {
+    for after in 0..4 {
+        let mut p = Player::new(&format!("twice{after}"), 90 + after);
+        p.rest(40);
+        let goal = p.on();
+        p.escape();
+        p.app.world_mut().trigger(Begin(goal));
+        while p.get::<Trip>().busy() {
+            p.picture();
+        }
+        p.rest(after);
+        p.app.world_mut().trigger(Begin(goal));
+        p.what = format!("{after} pictures after the first");
+        assert!(!p.round(2));
     }
 }
 

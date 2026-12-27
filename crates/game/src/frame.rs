@@ -726,6 +726,9 @@ fn enter(
     }
     running.step = Step::Coming;
     running.exercise = Exercise::None;
+    // Two quick presses of the large button enter it twice, and the first one may have begun already.
+    (running.began, running.held, running.promised) = (false, false, false);
+    (running.said, running.t) = (false, 0.0);
     board(&mut commands, &fonts, &pictures, &running);
 }
 
@@ -1026,7 +1029,7 @@ pub fn may_begin(trip: &Trip, lifted: bool) -> bool {
     lifted && !trip.busy()
 }
 
-fn run(
+pub fn run(
     mut commands: Commands,
     time: Res<Time>,
     args: Res<Args>,
