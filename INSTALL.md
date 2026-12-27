@@ -26,7 +26,8 @@ For phones and tablets with Android 9 or later and a 64-bit ARM processor, which
 ## iPhone and iPad
 
 There is no simple way yet. Apple lets people install apps only from its own shops, or signed with an Apple account, and this
-project has no paid account. **Nobody has tried Falatide on a real iPhone so far.**
+project has no paid account. In Apple's iPhone simulator the first round plays as it should, but **nobody has tried
+Falatide on a real iPhone so far.**
 
 If you like to experiment, you can sign the app yourself. You need a computer, a cable, iOS 16 or later and an Apple
 account, and a free account is enough:
