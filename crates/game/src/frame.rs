@@ -14,6 +14,7 @@ use crate::{
     args::Args,
     book::{Book, now},
     camera::{Eye, Gaze},
+    faults::Covers,
     labels,
     paint::Colour,
     person::{Cast, Mood, Person, tall},
@@ -800,7 +801,7 @@ fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &
                 [(Wish::Help, 54.0, PAPER), (Wish::Again, 72.0, SEA), (Wish::Slowly, 54.0, PAPER)]
             {
                 let mut e = p.spawn((
-                    wish,
+                    (wish, Covers("button")),
                     Tap::default(),
                     Moves::up(0.5),
                     ui::unseen(),
@@ -947,6 +948,8 @@ fn listen(
         let show = match w {
             Wish::Again => heard.is_some(),
             Wish::Slowly => slowly,
+            // The raft and the eye are still on their way to each other, and there is nothing to help with yet.
+            Wish::Help if running.exercise == Exercise::Causeway && running.step == Step::Coming => false,
             // There is none in the exam, and nobody can help with speaking.
             Wish::Help if running.own_help || is_read => false,
             Wish::Help => talks || !matches!(running.task(), None | Some(Task::Say { .. })) && !is_exam(&running),
@@ -1305,7 +1308,11 @@ fn give(
     match (&outcome.answer, note) {
         _ if r.own_ask => {}
         (Some(a), note) => {
-            let (text, meaning) = (a.text.clone(), a.meaning.clone());
+            let (text, mut meaning) = (a.text.clone(), a.meaning.clone());
+            // What was just read as the question is not said again, where there is hardly room above two heads.
+            if matches!(task, Some(Task::Build { .. })) && text.len() + meaning.len() > 90 {
+                meaning.clear();
+            }
             // What another word means is written on the thing itself.
             let more = note.filter(|_| !matches!(outcome.note, Some(Note::Another(_)))).map(|n| n.0);
             let more = more.or_else(|| a.voice.as_ref().map(|v| tr(&book, "note.voice").replace("{text}", v)));
@@ -1400,20 +1407,18 @@ fn speak(
                     flex_direction: FlexDirection::Column,
                     padding: UiRect::axes(px(18), px(11)),
                     // Long ones get wider, or they would be too high for the room over a head.
-                    max_width: px(if on.text.len() + on.meaning.len() > 70 { 340 } else { 270 }),
+                    max_width: px(if on.text.len() > 44 || on.text.len() + on.meaning.len() > 70 { 340 } else { 270 }),
                     row_gap: px(2),
                     border_radius: BorderRadius { bottom_left: px(5).into(), ..BorderRadius::all(px(22)) },
                     ..default()
                 },
             ))
             .with_children(|p| {
-                let long = on.text.chars().count() > 26;
-                let size = if on.small {
-                    18.0
-                } else if long {
-                    21.0
-                } else {
-                    25.0
+                let size = match on.text.chars().count() {
+                    _ if on.small => 18.0,
+                    0..=26 => 25.0,
+                    27..=44 => 21.0,
+                    _ => 18.0,
                 };
                 p.spawn(label(on.text.clone(), &fonts.bold, size, INK));
                 if !on.meaning.is_empty() {
@@ -1465,7 +1470,8 @@ fn beside(own: Rect, size: Vec2, heads: &[Rect], things: &[Rect], screen: Vec2) 
         let inside = at.x >= EDGE && at.x + size.x <= screen.x - EDGE && at.y >= EDGE;
         inside && of.iter().all(|h| r.intersect(*h).is_empty())
     };
-    let right = Vec2::new(own.max.x - 2.0, own.min.y + own.height() * 0.30 - size.y);
+    // Beside the head of a tall one it may be lower, but never above the edge of the screen.
+    let right = Vec2::new(own.max.x - 2.0, (own.min.y + own.height() * 0.30 - size.y).max(EDGE));
     let over = Vec2::new(own.center().x - 12.0, own.min.y - size.y - 6.0);
     let left = Vec2::new(own.min.x + 2.0 - size.x, right.y);
     let fits = |at: Vec2| Vec2::new(at.x.clamp(EDGE, (screen.x - EDGE - size.x).max(EDGE)), at.y);

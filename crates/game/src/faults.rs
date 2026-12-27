@@ -46,7 +46,9 @@ fn clash(a: &str, b: &str) -> bool {
         ("name", "name" | "face" | "bubble" | "buttons" | "thing")
             | ("thing", "face" | "bubble" | "buttons")
             | ("bubble", "face" | "buttons" | "sheet")
-            | ("choice", "choice" | "face" | "bubble" | "buttons" | "word")
+            | ("choice" | "done" | "word", "button")
+            | ("choice", "choice" | "face" | "bubble" | "word")
+            | ("done", "face" | "bubble" | "word")
             | ("word", "word" | "face" | "bubble" | "buttons")
             | ("sheet", "face" | "keys" | "buttons")
     )
@@ -88,9 +90,11 @@ fn look(
     mut seen: Local<(usize, usize, usize)>,
     mut last: Local<Vec<String>>,
     mut bad: Local<usize>,
+    (time, mut held): (Res<Time>, Local<(Vec<String>, f32)>),
 ) {
     let settled = running.is_open() && running.t > 0.9 || running.step == Step::Told && running.t > 0.9;
-    if !args.long || !settled {
+    let coming = running.step == Step::Coming;
+    if !args.long || !settled && !coming {
         return;
     }
     let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
@@ -131,7 +135,14 @@ fn look(
         }
     }
     add("buttons", None, labels::buttons(screen, insets.bottom / w.scale_factor() / ui.0));
-    let found = faults(&all, screen);
+    let mut now = faults(&all, screen);
+    // Much moves while a task comes, but the buttons are there already.
+    now.retain(|f| !coming || f.contains(" on button by "));
+    // What passes something on its way is no fault, only what stays there. People breathe, so sizes do not count.
+    let kinds: Vec<String> = now.iter().map(|f| f.split(" by ").next().unwrap_or(f).to_string()).collect();
+    held.1 = if held.0 == kinds { held.1 + time.delta_secs() } else { 0.0 };
+    held.0 = kinds;
+    let found = if held.1 > if coming { 0.15 } else { 0.6 } { now } else { vec![] };
     seen.0 += 1;
     seen.1 += usize::from(!found.is_empty());
     let key = running.at * 2 + usize::from(running.step == Step::Told) + 1;

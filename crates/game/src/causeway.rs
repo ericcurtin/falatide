@@ -143,6 +143,13 @@ fn build(running: &Running) -> Option<&[String]> {
     }
 }
 
+/// How wide the pieces of the right sentence are, one after the other.
+fn sentence(running: &Running, book: &Book, widths: &[f32]) -> Vec<f32> {
+    let Some(Task::Build { line, pieces: all }) = running.task() else { return vec![] };
+    let own = pieces(line.text().get(book.to()));
+    own.iter().filter_map(|p| all.iter().position(|a| a == p)).filter_map(|i| widths.get(i).copied()).collect()
+}
+
 /// Fills rows with pieces of these widths, each row in the middle and as wide as there is room for it. The result
 /// has the same order.
 fn rows(widths: &[f32], most: impl Fn(usize) -> f32) -> (Vec<(usize, f32)>, usize) {
@@ -193,8 +200,14 @@ impl Room {
             here.slot(0).lerp(here.slot(3), 0.5) - Vec3::Z * 0.1
         };
         let top = shot.sees(at, shape).map_or(0.5, |s| (1.0 - s.y) / 2.0) * screen.y;
-        // Where the letters are smallest the last row may come close to the button.
-        let bottom = screen.y - below - if letters > 15.0 { 134.0 } else { 127.0 };
+        let bottom = match letters {
+            // The buttons are in the corners of a wide screen, and the raft has the middle for itself.
+            _ if shape > 1.2 && here.has_water() => 52.0,
+            // Where the letters are smallest the last row may come close to the button.
+            l if l <= 15.0 => 127.0,
+            _ => 134.0,
+        };
+        let bottom = screen.y - below - bottom;
         let mut room = Room { screen, top, bottom, letters, wide: screen.x - 18.0, way: Vec2::ZERO };
         // The way lies between the post of the jetty and the boat, and the raft beside the boat. On a table
         // both have as much room.
@@ -329,7 +342,7 @@ fn asked(
     };
     commands.spawn((OfTask, Only(Scene::Round), ui::Free, place, Pickable::IGNORE)).with_children(|p| {
         p.spawn((
-            (Cross, Covers("choice")),
+            (Cross, Covers("done")),
             Tap::default(),
             UiTransform::from_scale(Vec2::ZERO),
             paper_button(SUN),
@@ -364,7 +377,7 @@ fn measure(
     mut commands: Commands,
     toys: Toys,
     mut way: ResMut<Way>,
-    running: Res<Running>,
+    (running, book): (Res<Running>, Res<Book>),
     here: Res<Here>,
     (ui, insets): (Res<UiScale>, Res<Insets>),
     windows: Query<&Window, With<PrimaryWindow>>,
@@ -395,8 +408,8 @@ fn measure(
     let widths: Vec<f32> = widths.iter().map(|w| (w + EDGE).max(54.0)).collect();
     let room = Room::new(&here, &shot, w.size() / ui.0, insets.bottom / w.scale_factor() / ui.0, way.letters);
     let count = rows(&widths, |_| room.wide).1;
-    // The sentence is shorter than all pieces, for some of them are not part of it.
-    let own = rows(&widths[..widths.len().saturating_sub(2)], |r| room.free(r)).1;
+    // The rows of the sentence as it should be, for some of the pieces are not part of it.
+    let own = rows(&sentence(&running, &book, &widths), |r| room.free(r)).1;
     if count + own > room.rows() && size + 1 < LETTERS.len() {
         if LETTERS[size + 1] < 18.0 && running.shape > 1.2 {
             warn!("small letters: {} rows and {own} in {}", count, room.rows());
@@ -943,8 +956,8 @@ mod tests {
     fn every_sentence_has_room() {
         use falatide_core::Lang;
         let here = Here::at("harbour");
-        let shot = SHOTS[0];
-        for line in a1().lines() {
+        let screens = [(SCREEN, SHOTS[0]), (Vec2::new(1312.0, 820.0), SHOTS[1])];
+        for (line, (screen, shot)) in a1().lines().flat_map(|l| screens.map(|s| (l, s))) {
             for lang in Lang::ALL {
                 let all = pieces(line.text().get(lang));
                 let fits = |size: f32| {
@@ -952,11 +965,11 @@ mod tests {
                     let wide = |p: &String| (p.chars().count() as f32 * size * 0.56 + EDGE).max(54.0);
                     let own: Vec<f32> = all.iter().map(wide).collect();
                     let more = [own.clone(), vec![EDGE + size * 3.4; 3]].concat();
-                    let room = Room::new(&here, &shot, SCREEN, 0.0, size);
+                    let room = Room::new(&here, &shot, screen, 0.0, size);
                     let (way, stock) = (rows(&own, |r| room.free(r)).1, rows(&more, |_| room.wide).1);
                     way + stock <= room.rows()
                 };
-                assert!(LETTERS.iter().any(|l| fits(*l)), "{} {lang:?} {all:?}", line.id);
+                assert!(LETTERS.iter().any(|l| fits(*l)), "{screen} {} {lang:?} {all:?}", line.id);
             }
         }
     }
