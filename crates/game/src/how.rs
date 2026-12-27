@@ -72,7 +72,8 @@ fn own(running: &Running, hears: bool, water: bool) -> Option<&'static str> {
     if matches!(running.task(), Some(Task::Notice { .. })) {
         return Some(if hears { "how.letter.hear" } else { "how.letter.read" });
     }
-    key(running.exercise, hears, water)
+    // The water rises with the time, and it stands still where there is no limit.
+    key(running.exercise, hears, water && (running.exercise != Exercise::Causeway || running.left().is_some()))
 }
 
 /// What to show for the task that is open: how the exercise goes, or what kind of round this is.
