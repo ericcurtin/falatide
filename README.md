@@ -9,8 +9,8 @@ English, European Portuguese, Brazilian Portuguese and Spanish, each from any of
 account, no adverts, no tracking, no server.
 
 Everything works without internet. The recorded voices that are ready so far are in the packages. Phones carry those
-of European Portuguese and of the first three units of the other languages; the rest of a language is one file, which
-the game downloads from this project's releases when you press the button for it, and at no other time. It asks the
+of the first half of the course in European Portuguese and of the first three units of the other languages; all voices of
+a language are one file, which the game downloads from this project's releases when you press the button for it, and at no other time. It asks the
 internet for nothing else and sends nothing about you.
 
 > **In development.** The town is a real-time 3D miniature with eight places, from the harbour to the island. Every
@@ -23,9 +23,9 @@ internet for nothing else and sends nothing about you.
 > Every unit has a test, for people who know it already or want to be sure, and at the end of the course there is a mock
 > exam. It needs recordings of announcements, so it opens only in languages that have enough of them.
 >
-> In work: the voices. Many recordings are still missing. In European Portuguese Lia says nearly all single words and more
-> than half of everything is recorded; in the other three languages it is at most one part in eight, and the single words
-> are silent. What has no recording is shown as text. No person has listened to all recordings, and no native speaker has
+> In European Portuguese everybody speaks: each person has a voice of their own, a woman's for women and a man's for men,
+> and every recording is measured for that before a release. Only 20 of 4,034 are missing. In work: the other three
+> languages, where at most one part in eight is recorded and the single words are silent. What has no recording is shown as text. No person has listened to all recordings, and no native speaker has
 > reviewed the course yet.
 >
 > Measured in the harbour on a real phone, a Redmi 13: 55 to 58 pictures a second on average, also over fifteen minutes. About

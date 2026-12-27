@@ -7,7 +7,7 @@ Falatide is not finished. What you can play:
 - a test for every unit, and a mock exam at the end of the course in languages that have enough recordings
 - settings, a plan page, and progress that is kept
 
-**Voices are not complete.** In European Portuguese more than half is recorded, with nearly all single words. In the other three languages it is at most one part in eight, and the single words are silent. What has no recording is shown as text.
+**Voices.** In European Portuguese everybody speaks, 4,014 of 4,034 recordings are there. The Android and iPhone apps carry those of the first 12 units; the rest is a download of 17 MB, once, and the game asks before it. If you come from an older version and are further along, it asks you after the update, and your progress stays. In the other three languages at most one part in eight is recorded, and the single words are silent. What has no recording is shown as text.
 
 No native speaker has reviewed the course yet. In the harbour a Redmi 13 shows 55 to 58 pictures a second on average, and about two in a thousand take longer than a thirtieth of a second; the other places have not been measured on a phone yet. The packages are not signed by Microsoft or Apple, so those systems warn you; the guide says what to press.
 
