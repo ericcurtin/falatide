@@ -78,7 +78,9 @@ gives no points, but what you learned is kept.
   minutes for a missed word, after days for a new one, after months for one you know well.
 - An answer with help, at a second try or without its accents counts as "hard", and comes back sooner.
 - In one round a word can move up only once. A later mistake still counts.
-- When 14 words are due, high tide comes first, but never twice in a row while there is something new.
+- On the day a word was learned it may come again within the rounds, but nobody is told that it fades.
+  That begins the day after.
+- When 14 words are about to fade, high tide comes first, but never twice in a row while there is something new.
 
 ## Passing
 

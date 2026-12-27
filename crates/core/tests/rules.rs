@@ -8,7 +8,7 @@ use falatide_core::{
     play::{endings, Answer, End, Mark, Moment, Note, Outcome, Play, Said, Slip},
     progress::{Journey, Now, Save},
     rng::Rng,
-    round::{are_kin, what_next, Cue, Maker, Meet, Next, Round, Task},
+    round::{are_kin, count_due, what_next, Cue, Maker, Meet, Next, Round, Task},
     Direction, Lang,
 };
 
@@ -453,6 +453,33 @@ fn who_knows_a_place_may_go_straight_to_its_test() {
     let journey = save.journey().unwrap();
     assert!(!end.passed && journey.passed.is_empty() && journey.stages.is_empty() && !end.missed.is_empty());
     assert!(end.missed.iter().all(|id| !journey.knows(id)), "words never taught are still taught");
+}
+
+#[test]
+fn nothing_fades_on_the_day_it_was_learned() {
+    let all = stops(a1(), Direction::DEFAULT);
+    let mut journey = Journey::default();
+    for word in all[0].words.iter().chain(&all[1].words) {
+        journey.learn(&word.id, Grade::Again, NOW);
+    }
+    // All of them are due after minutes, and a round of the same day may ask for them.
+    let evening = Now { secs: NOW.secs + 3_600, ..NOW };
+    assert!(journey.is_due("hello", evening) && !journey.is_fading("hello", evening));
+    assert_eq!(count_due(&all, &journey, evening), 0);
+    assert_ne!(what_next(&all, &journey, evening, None), Next::HighTide);
+    let mut maker = Maker {
+        course: a1(),
+        stops: &all,
+        direction: Direction::DEFAULT,
+        journey: &journey,
+        now: evening,
+        rng: Rng::new(1),
+    };
+    let known = |t: &Task| matches!(t, Task::Pick { word, .. } if all[..2].iter().any(|s| s.words.iter().any(|w| w.id == word.id)));
+    assert!(maker.stage(2, 0).tasks.iter().filter(|t| known(t)).count() >= 4, "it comes again in the rounds");
+    let morning = Now { secs: NOW.secs + 40_000, day: NOW.day + 1 };
+    assert_eq!(count_due(&all, &journey, morning), all[0].words.len() + all[1].words.len());
+    assert_eq!(what_next(&all, &journey, morning, None), Next::HighTide);
 }
 
 #[test]

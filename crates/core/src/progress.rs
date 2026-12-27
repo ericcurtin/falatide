@@ -31,6 +31,9 @@ pub struct Card {
     pub memory: Memory,
     pub last: i64,
     pub due: i64,
+    /// The day on which it was asked for the first time. Older saves do not know it, and it was long ago.
+    #[serde(default)]
+    pub learned: i64,
     pub seen: u32,
     #[serde(default)]
     pub missed: u32,
@@ -120,7 +123,10 @@ impl Journey {
             None => {
                 let memory = Memory::first(grade);
                 let missed = u32::from(grade == Grade::Again);
-                self.cards.insert(key.into(), Card { due: next(&memory), memory, last: now.secs, seen: 1, missed });
+                self.cards.insert(
+                    key.into(),
+                    Card { due: next(&memory), memory, last: now.secs, learned: now.day, seen: 1, missed },
+                );
             }
         }
     }
@@ -131,6 +137,13 @@ impl Journey {
 
     pub fn is_due(&self, key: &str, now: Now) -> bool {
         self.cards.get(key).is_some_and(|c| c.due <= now.secs)
+    }
+
+    /// Whether a word is about to be forgotten. On the day it was learned it may come again in a round, but nobody
+    /// is told that it fades.
+    pub fn is_fading(&self, word: &str, now: Now) -> bool {
+        self.cards.get(word).is_some_and(|c| c.learned < now.day)
+            && (self.is_due(word, now) || self.is_due(&format!("{word}!"), now))
     }
 
     /// The chance that an item would be remembered now.

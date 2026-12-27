@@ -226,7 +226,9 @@ impl Maker<'_> {
     /// Items whose time has come, the most faded first, topped up with the weakest known ones.
     pub fn high_tide(&mut self) -> Round {
         let at = self.stops.len() - 1;
-        let mut words = self.due(at, REVIEW);
+        let mut words = self.due(at, usize::MAX);
+        words.retain(|w| self.journey.is_fading(&w.id, self.now));
+        words.truncate(REVIEW);
         if words.len() < REVIEW {
             let mut known = self.known(at);
             known.retain(|w| !words.contains(w));
@@ -792,11 +794,9 @@ fn holds(task: &Task, words: &BTreeSet<&str>) -> bool {
         || shown.iter().any(|w| words.contains(w.id.as_str()))
 }
 
-/// Words due for review in a journey.
+/// Words that are about to be forgotten.
 pub fn count_due(stops: &[Stop], journey: &Journey, now: Now) -> usize {
-    let due =
-        |w: &&&Word| journey.knows(&w.id) && (journey.is_due(&w.id, now) || journey.is_due(&format!("{}!", w.id), now));
-    stops.iter().flat_map(|s| &s.words).filter(due).count()
+    stops.iter().flat_map(|s| &s.words).filter(|w| journey.is_fading(&w.id, now)).count()
 }
 
 /// When the first of the known words wants to be seen again, in seconds as in [`Now`].
