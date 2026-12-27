@@ -264,101 +264,109 @@ fn festival(
         finale::show(&mut commands, &fonts, &book, &stop, &score, wide, size.y, later);
         return;
     }
-    commands
-        .spawn((
-            Only(Scene::Festival),
-            Free,
-            Node {
-                width: percent(100),
-                height: percent(100),
-                align_items: if wide { AlignItems::Center } else { AlignItems::End },
-                // People stand in the middle, so on a wide screen it is beside them.
-                justify_content: if wide { JustifyContent::End } else { JustifyContent::Center },
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .with_children(|p| {
-            p.spawn((
-                Moves::up(1.3 + later),
-                ui::unseen(),
-                paper(PAPER),
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    padding: UiRect::axes(px(26), px(20)),
-                    margin: if wide { UiRect::right(percent(5)) } else { UiRect::bottom(px(24)) },
-                    row_gap: px(10),
-                    max_width: px(350),
-                    border_radius: BorderRadius::all(px(30)),
-                    ..default()
-                },
-            ))
-            .with_children(|p| {
-                // The words that came back. The story is told once, at the end of the unit.
-                let met = &running.met;
-                let unit = at.and_then(|(id, _)| a1().unit(id));
-                let unit = unit.or_else(|| {
-                    a1().units.iter().rev().find(|u| u.words.iter().any(|w| met.iter().any(|m| m.id == w.id)))
-                });
-                let unit = unit.unwrap_or(&a1().units[0]);
-                let exam = end.as_ref().and_then(|e| e.exam.as_ref());
-                let title = match () {
-                    () if exam.is_some() => tr(&book, "game.exam"),
-                    () if tide => tr(&book, way::key(Game::HighTide, here.has_water())),
-                    () => unit.title.get(book.from()),
+    let mut card = commands.spawn((Only(Scene::Festival), Free, below(wide), Pickable::IGNORE));
+    card.with_children(|p| {
+        p.spawn((Moves::up(1.3 + later), ui::unseen(), paper(PAPER), self::card(wide))).with_children(|p| {
+            // The words that came back. The story is told once, at the end of the unit.
+            let met = &running.met;
+            let unit = at.and_then(|(id, _)| a1().unit(id));
+            let unit = unit
+                .or_else(|| a1().units.iter().rev().find(|u| u.words.iter().any(|w| met.iter().any(|m| m.id == w.id))));
+            let unit = unit.unwrap_or(&a1().units[0]);
+            let exam = end.as_ref().and_then(|e| e.exam.as_ref());
+            let title = match () {
+                () if exam.is_some() => tr(&book, "game.exam"),
+                () if tide => tr(&book, way::key(Game::HighTide, here.has_water())),
+                () => unit.title.get(book.from()),
+            };
+            p.spawn(label(title, &fonts.bold, 25.0, INK));
+            if tide {
+                let thanks = label(tr(&book, "done.tide"), &fonts.bold, 18.0, SEA);
+                p.spawn((thanks, TextLayout::justify(Justify::Center)));
+            }
+            let shares = pieces::Plan::of(&book.save, here.place).shares();
+            if let Some((n, _)) = piece {
+                if let Some(line) =
+                    pieces::told(here.place, n, if sample.is_some() { 1.0 } else { shares[n - 1] }, book.from())
+                {
+                    let row = Node { align_items: AlignItems::Center, column_gap: px(10), ..default() };
+                    p.spawn((row, Pickable::IGNORE)).with_children(|p| {
+                        sheets.show(here.place, n, false, 60.0).into_iter().for_each(|sign| _ = p.spawn(sign));
+                        p.spawn((label(line, &fonts.bold, 18.0, SEA), Node { max_width: px(226), ..default() }));
+                    });
+                }
+                signs(p, &shares, Some(n));
+            }
+            // The town only gets something back for what was passed.
+            let text = if exam.is_some() || end.as_ref().is_some_and(|e| !e.passed) {
+                String::new()
+            } else {
+                let all = if tide { &back } else { met };
+                all.iter().map(|w| w.text().get(book.to()).to_string()).collect::<Vec<_>>().join("  \u{b7}  ")
+            };
+            if !text.is_empty() {
+                p.spawn((label(text, &fonts.text, 17.0, QUIET), TextLayout::justify(Justify::Center)));
+            }
+            if let Some(end) = &end {
+                let score = match end.percent {
+                    Some(n) => format!("{n} %"),
+                    None => format!("{} / {}", counted.0, counted.1),
                 };
-                p.spawn(label(title, &fonts.bold, 25.0, INK));
-                if tide {
-                    let thanks = label(tr(&book, "done.tide"), &fonts.bold, 18.0, SEA);
-                    p.spawn((thanks, TextLayout::justify(Justify::Center)));
+                // A talk has no tasks to count.
+                if end.percent.is_some() || counted.1 > 0 {
+                    p.spawn(label(score, &fonts.bold, 34.0, if end.passed { SEA } else { RUST }));
                 }
-                let shares = pieces::Plan::of(&book.save, here.place).shares();
-                if let Some((n, _)) = piece {
-                    if let Some(line) =
-                        pieces::told(here.place, n, if sample.is_some() { 1.0 } else { shares[n - 1] }, book.from())
-                    {
-                        let row = Node { align_items: AlignItems::Center, column_gap: px(10), ..default() };
-                        p.spawn((row, Pickable::IGNORE)).with_children(|p| {
-                            sheets.show(here.place, n, false, 60.0).into_iter().for_each(|sign| _ = p.spawn(sign));
-                            p.spawn((label(line, &fonts.bold, 18.0, SEA), Node { max_width: px(226), ..default() }));
-                        });
-                    }
-                    signs(p, &shares, Some(n));
+                exam.into_iter().for_each(|e| skills(p, &fonts, &book, e));
+                if let Some(text) = result(&book, end, running.then.is_some()) {
+                    p.spawn((label(text, &fonts.text, 17.0, INK), TextLayout::justify(Justify::Center)));
                 }
-                // The town only gets something back for what was passed.
-                let text = if exam.is_some() || end.as_ref().is_some_and(|e| !e.passed) {
-                    String::new()
-                } else {
-                    let all = if tide { &back } else { met };
-                    all.iter().map(|w| w.text().get(book.to()).to_string()).collect::<Vec<_>>().join("  \u{b7}  ")
-                };
-                if !text.is_empty() {
-                    p.spawn((label(text, &fonts.text, 17.0, QUIET), TextLayout::justify(Justify::Center)));
-                }
-                if let Some(end) = &end {
-                    let score = match end.percent {
-                        Some(n) => format!("{n} %"),
-                        None => format!("{} / {}", counted.0, counted.1),
-                    };
-                    // A talk has no tasks to count.
-                    if end.percent.is_some() || counted.1 > 0 {
-                        p.spawn(label(score, &fonts.bold, 34.0, if end.passed { SEA } else { RUST }));
-                    }
-                    exam.into_iter().for_each(|e| skills(p, &fonts, &book, e));
-                    if let Some(text) = result(&book, end, running.then.is_some()) {
-                        p.spawn((label(text, &fonts.text, 17.0, INK), TextLayout::justify(Justify::Center)));
-                    }
-                    p.spawn((label(told(&book, end), &fonts.bold, 18.0, INK), TextLayout::justify(Justify::Center)));
-                }
-                // A low window has no room for it, so it is asked on the title page only.
-                if voices.asks(&book) && high && sample.is_none() {
-                    download::row(p, On::Festival);
-                } else {
-                    big_button(p, &fonts, tr(&book, "go-on"), 1.7 + later);
-                }
-            });
+                p.spawn((label(told(&book, end), &fonts.bold, 18.0, INK), TextLayout::justify(Justify::Center)));
+            }
+            big_button(p, &fonts, tr(&book, "go-on"), 1.7 + later);
         });
+    });
+    // A low window has no room for it, so it is asked on the title page only.
+    if voices.asks(&book) && high && sample.is_none() {
+        card.insert(AsksNext);
+    }
+}
+
+/// The result after which the rest of the voices is offered, on a card of its own.
+#[derive(Component)]
+pub struct AsksNext;
+
+/// Where a card stands at the end of a round: below, or beside the people on a wide screen.
+fn below(wide: bool) -> Node {
+    Node {
+        width: percent(100),
+        height: percent(100),
+        align_items: if wide { AlignItems::Center } else { AlignItems::End },
+        // People stand in the middle, so on a wide screen it is beside them.
+        justify_content: if wide { JustifyContent::End } else { JustifyContent::Center },
+        ..default()
+    }
+}
+
+/// How such a card looks.
+fn card(wide: bool) -> Node {
+    Node {
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        padding: UiRect::axes(px(26), px(20)),
+        margin: if wide { UiRect::right(percent(5)) } else { UiRect::bottom(px(24)) },
+        row_gap: px(10),
+        max_width: px(350),
+        border_radius: BorderRadius::all(px(30)),
+        ..default()
+    }
+}
+
+/// Offers the rest of the voices in the place of the result.
+pub fn ask_for_voices(commands: &mut Commands, wide: bool) {
+    commands.spawn((Only(Scene::Festival), Free, below(wide), Pickable::IGNORE)).with_children(|p| {
+        p.spawn((Moves::up(0.1), ui::unseen(), paper(PAPER), card(wide)))
+            .with_children(|p| download::row(p, On::Festival));
+    });
 }
 
 /// A bar for each skill of the exam, with its percent. What was skipped has none.

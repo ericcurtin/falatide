@@ -399,6 +399,24 @@ fn over_a_whole_place_no_picture_has_less_colour_than_the_one_before() {
     println!("{} pictures", p.pictures);
 }
 
+/// The rest of the voices is offered after the result has been read, and not on it. The way comes after the answer.
+#[test]
+fn the_voices_have_a_card_of_their_own() {
+    let mut p = Player::new("voices", 100);
+    p.rest(40);
+    p.on();
+    assert!(p.round(usize::MAX));
+    p.rest(20);
+    p.app.world_mut().spawn(crate::festival::AsksNext);
+    p.press(KeyCode::Enter);
+    p.rest(8);
+    let left = p.app.world_mut().query::<&crate::festival::AsksNext>().iter(p.app.world()).count();
+    assert_eq!((p.scene(), left), (Scene::Festival, 0), "the question comes first");
+    p.press(KeyCode::Enter);
+    p.rest(8);
+    assert_eq!(p.scene(), Scene::Way);
+}
+
 #[test]
 fn a_failed_test_keeps_what_it_painted_and_a_passed_one_paints_all_of_its_unit() {
     let mut p = Player::new("test", 55);

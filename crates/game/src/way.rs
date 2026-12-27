@@ -8,6 +8,7 @@ use crate::{
     book::{Book, now},
     camera::Gaze,
     cards,
+    festival::{AsksNext, ask_for_voices},
     finale::{Enough, Resting},
     frame::{Begin, GoOn, Goal, Only, Running, Scene, lamps, paper_button, tr},
     leave::leave,
@@ -18,7 +19,7 @@ use crate::{
     ui::{self, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label},
     voice::{self, Effect},
 };
-use bevy::{input::keyboard::Key, prelude::*};
+use bevy::{input::keyboard::Key, prelude::*, window::PrimaryWindow};
 use falatide_core::{
     content::a1,
     path::{CHECKPOINT, Game, STAGES, Stop, open_stops, stops},
@@ -715,6 +716,7 @@ fn go_on(
     args: Res<Args>,
     time: Res<Time>,
     (book, running): (Res<Book>, Res<Running>),
+    (asks, windows): (Query<Entity, With<AsksNext>>, Query<&Window, With<PrimaryWindow>>),
     at: Res<State<Scene>>,
     mut next: ResMut<NextState<Scene>>,
     mut effects: MessageWriter<Effect>,
@@ -743,6 +745,11 @@ fn go_on(
     }
     *waited = 0.0;
     effects.write(Effect::Tap);
+    if let Ok(result) = asks.single() {
+        commands.entity(result).despawn();
+        ask_for_voices(&mut commands, windows.single().is_ok_and(|w| w.width() > w.height() * 1.2));
+        return;
+    }
     // Who did not know it yet begins to learn it at once.
     if let (Scene::Festival, Some(goal)) = (scene, running.then) {
         commands.trigger(Begin(goal));
