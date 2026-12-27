@@ -518,15 +518,15 @@ enum Told {
 
 fn plan_page(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, low: bool) {
     let part = Node { flex_direction: FlexDirection::Column, row_gap: px(if low { 5 } else { 8 }), ..default() };
-    let half = |grow| Node { flex_basis: if low { px(0) } else { Val::Auto }, flex_grow: grow, ..part.clone() };
+    let half = Node { flex_basis: if low { px(0) } else { Val::Auto }, flex_grow: 1.0, ..part };
     if book.direction().is_contrast() {
-        p.spawn(half(1.0)).with_children(|p| {
+        p.spawn(half.clone()).with_children(|p| {
             p.spawn(label(tr(book, "plan"), &fonts.bold, 25.0, INK));
             p.spawn(label(tr(book, "plan.contrast"), &fonts.text, 17.0, INK));
         });
         return;
     }
-    p.spawn(half(1.1)).with_children(|p| {
+    p.spawn(half.clone()).with_children(|p| {
         p.spawn(label(tr(book, "plan"), &fonts.bold, 25.0, INK));
         p.spawn(label(tr(book, "plan.goal"), &fonts.text, 15.0, QUIET));
         let levels = [Level::A1, Level::A2, Level::B1, Level::B2];
@@ -534,7 +534,7 @@ fn plan_page(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, low: bool
         p.spawn(label(tr(book, "plan.minutes"), &fonts.text, 15.0, QUIET));
         chips(p, fonts, [10, 20, 45, 90].map(|n| (n.to_string(), Choice::Minutes(n))));
     });
-    p.spawn(half(1.0)).with_children(|p| {
+    p.spawn(half).with_children(|p| {
         p.spawn((Told::When, label("", &fonts.bold, 18.0, INK)));
         p.spawn((Told::Need, label("", &fonts.text, 15.0, INK)));
         // After the exam it says how to go on. That is not small print.

@@ -85,7 +85,14 @@ pub fn above(bottles: &[Rect], sizes: &[Vec2], keep: Rect, screen: Vec2) -> Vec<
             let r = Rect::from_corners(up.min + Vec2::X * x, up.max + Vec2::X * x);
             (r.min.x >= EDGE && r.max.x <= screen.x - EDGE).then_some(r)
         });
-        let best = aside.into_iter().flatten().chain([down]).find(free);
+        // Held sideways a phone has no height to spare, but water beside the bottle.
+        let left = b.center().x < screen.x / 2.0;
+        let next = if left { b.min.x - GAP - size.x } else { b.max.x + GAP };
+        let next = Vec2::new(next, b.center().y - size.y / 2.0);
+        let beside = is_low(screen).then(|| Rect::from_corners(next, next + size));
+        let edge = Rect::from_corners(Vec2::ZERO, screen).inflate(-EDGE);
+        let seen = |r: &Rect| edge.contains(r.min) && edge.contains(r.max);
+        let best = aside.into_iter().flatten().chain(beside.into_iter().chain([down]).filter(seen)).find(free);
         out[i] = best.unwrap_or(up);
     }
     out
@@ -159,6 +166,21 @@ mod tests {
         let labels = above(&bottles, &[Vec2::new(120.0, 44.0); 2], keep(), SCREEN);
         assert!(labels[1].min.y > bottles[1].max.y);
         assert!(faults(&bottles, &labels, keep(), SCREEN).is_empty());
+    }
+
+    #[test]
+    fn a_label_never_hangs_over_the_edge_of_a_phone_held_sideways() {
+        for screen in [Vec2::new(693.0, 390.0), Vec2::new(867.0, 390.0)] {
+            let half = screen.x / 2.0;
+            let small = |x: f32, y: f32| Rect::from_center_size(Vec2::new(half + x, y), Vec2::new(80.0, 30.0));
+            for low in [320.0, 340.0, 355.0] {
+                let bottles = [small(-50.0, 232.0), small(50.0, 232.0), small(-50.0, low - 6.0), small(50.0, low)];
+                for size in [Vec2::new(100.0, 44.0), Vec2::new(WIDEST, 66.0)] {
+                    let labels = above(&bottles, &[size; 4], buttons(screen, 0.0), screen);
+                    assert!(labels.iter().all(|r| r.min.min_element() >= 0.0 && r.max.y <= screen.y), "{labels:?}");
+                }
+            }
+        }
     }
 
     #[test]
