@@ -54,6 +54,12 @@ fn encoder() -> Result<PathBuf> {
     Ok(program)
 }
 
+/// The name of a light map in the package. All other pictures keep their file, and with it what is clear in them.
+fn light_map(name: &str) -> Option<String> {
+    let map = name.strip_prefix("models/")?.strip_suffix(".png")?;
+    Some(format!("models/{map}.astc"))
+}
+
 /// All assets of a phone: a folder, and the names in it. The finer models for computers stay out.
 pub fn assets() -> Result<(PathBuf, Vec<String>)> {
     let out = dist().join("phone-assets");
@@ -63,9 +69,9 @@ pub fn assets() -> Result<(PathBuf, Vec<String>)> {
     let mut names = Vec::new();
     for name in assets::shipped()?.into_iter().filter(|n| !n.ends_with("-fine.glb")) {
         let from = assets::folder().join(&name);
-        let map = name.strip_prefix("models/").and_then(|n| n.strip_suffix(".png"));
-        let small = match map {
-            Some(_) => name.replace(".png", ".astc"),
+        let map = light_map(&name);
+        let small = match &map {
+            Some(small) => small.clone(),
             None if name.ends_with(".glb") => name.clone(),
             None => {
                 copy(&from, &out.join(&name))?;
@@ -168,6 +174,14 @@ fn turn(points: &[[f32; 3]], width: usize) -> Vec<[f32; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_light_maps_become_light_maps() {
+        assert_eq!(light_map("models/harbour-light.png").as_deref(), Some("models/harbour-light.astc"));
+        for other in ["signs/harbour.png", "models/harbour.glb", "sound/word-1.ogg"] {
+            assert_eq!(light_map(other), None);
+        }
+    }
 
     #[test]
     fn a_stretched_picture_looks_the_same() {

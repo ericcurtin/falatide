@@ -241,6 +241,19 @@ mod tests {
     }
 
     #[test]
+    fn a_corner_keeps_the_number_of_its_piece() {
+        // `paint.wesl` reads it like this from the kind of surface, twice the number below it.
+        let number = |x: f32| (0.75 - x * 0.5).floor();
+        let (_, steps) = form("TEXCOORD_0", 5126).unwrap();
+        for piece in 0..=24 {
+            for kind in 0..=100 {
+                let x = kind as f32 / 100.0 - 2.0 * piece as f32;
+                assert_eq!(number((x * steps).round() / steps), piece as f32, "{kind} %");
+            }
+        }
+    }
+
+    #[test]
     fn nothing_is_lost_silently() {
         let mut glb = sample();
         glb.extend([1, 2, 3, 4]);
