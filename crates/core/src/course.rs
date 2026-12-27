@@ -208,6 +208,9 @@ pub struct Unit {
     pub story: Text,
     /// The can-do statements taught and tested here, by id.
     pub can_do: Vec<String>,
+    /// The words that each grammar card of the unit is about, by the id of its point.
+    #[serde(default)]
+    pub about: std::collections::BTreeMap<String, Vec<String>>,
     pub words: Vec<Word>,
     pub lines: Vec<Line>,
     pub orders: Vec<Order>,

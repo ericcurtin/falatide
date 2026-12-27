@@ -5,6 +5,8 @@ title = { en = "Where does it hurt?", pt = "Onde dói?", br = "Onde dói?", es =
 goal = { en = "Say what hurts, ask for help and give simple advice.", pt = "Dizer o que te dói, pedir ajuda e dar conselhos simples.", br = "Dizer o que dói, pedir ajuda e dar conselhos simples.", es = "Decir qué te duele, pedir ayuda y dar consejos sencillos." }
 story = { en = "The medicine bottles have labels again, so nobody gets cough syrup for a sore foot.", pt = "Os frascos voltam a ter rótulos, e já ninguém toma xarope para a tosse por causa de um pé dorido.", br = "Os frascos voltam a ter rótulos, e ninguém mais toma xarope para tosse quando dói o pé.", es = "Los frascos vuelven a tener etiqueta y ya nadie toma jarabe para la tos por un dolor de pie." }
 can_do = ["I9", "L1"]
+# The words each grammar card is about. It comes in the stage that brings the last of them.
+about = { hurts = ["to-hurt"], must = ["medicine"], advice = ["ill"] }
 
 words = [
   { id = "head", kind = "noun", group = "body", drawn = true, en = "head", pt = "a cabeça", br = "a cabeça", es = "la cabeza" },

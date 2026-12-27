@@ -5,6 +5,8 @@ title = { en = "Who does what", pt = "Quem faz o quê", br = "Quem faz o quê", 
 goal = { en = "Say what you do, ask about other people's jobs and talk about school.", pt = "Dizer o que fazes, perguntar pelo trabalho dos outros e falar da escola.", br = "Dizer o que você faz, perguntar sobre o trabalho dos outros e falar da escola.", es = "Decir a qué te dedicas, preguntar por el trabajo de otros y hablar de la escuela." }
 story = { en = "The school bell rings, and the letters climb back onto the blackboard.", pt = "A campainha da escola toca, e as letras voltam ao quadro.", br = "O sinal da escola toca, e as letras voltam ao quadro.", es = "Suena el timbre de la escuela y las letras vuelven a la pizarra." }
 can_do = ["S1", "I2", "S5"]
+# The words each grammar card is about. It comes in the stage that brings the last of them.
+about = { jobs = ["teacher", "student"], job-forms = ["engineer", "artist"], do-make = ["to-do"] }
 
 words = [
   { id = "job", kind = "noun", en = "job|work", pt = "o trabalho|o emprego|a profissão", br = "o trabalho|o emprego|a profissão", es = "el trabajo|el empleo|la profesión" },

@@ -2,7 +2,7 @@
 //! The way through the course in one direction.
 
 use crate::{
-    content::{is_new, Course, Line, Unit, Word},
+    content::{a1, is_new, Course, Line, Unit, Word},
     progress::Journey,
     Direction,
 };
@@ -48,6 +48,8 @@ pub struct Stop {
 }
 
 const CHAPTER: usize = 3;
+/// How many stages bring something new.
+const PARTS: usize = 4;
 
 pub fn stops(course: &'static Course, direction: Direction) -> Vec<Stop> {
     let size = if direction.is_contrast() { CHAPTER } else { 1 };
@@ -83,12 +85,37 @@ impl Stop {
 
     /// The first four stages bring the new words, a quarter each.
     pub fn new_words(&self, stage: usize) -> &[&'static Word] {
-        const PARTS: usize = 4;
         if stage >= PARTS {
             return &[];
         }
         let n = self.words.len();
         &self.words[n * stage / PARTS..n * (stage + 1) / PARTS]
+    }
+
+    /// The grammar cards of a stage with the words that they are about: each comes in the stage that brings the
+    /// last of these. Where none of them is new, as between two languages that are close, it comes in the stage with
+    /// the fewest.
+    pub fn cards(&self, stage: usize, direction: Direction) -> Vec<(&'static str, Vec<&'static str>)> {
+        let all: Vec<_> = self.units.iter().flat_map(|u| &u.about).collect();
+        let all = all.into_iter().filter(|(point, _)| a1().note(point, direction).is_some());
+        let mut stages: [Vec<(&'static str, Vec<&'static str>)>; PARTS] = Default::default();
+        let mut left = Vec::new();
+        for (point, words) in all {
+            let of = |s: usize| {
+                let new = self.new_words(s);
+                words.iter().map(String::as_str).filter(|w| new.iter().any(|n| n.id == *w)).collect::<Vec<_>>()
+            };
+            match (0..PARTS).rev().find(|s| !of(*s).is_empty()) {
+                Some(s) => stages[s].push((point, of(s))),
+                None => left.push(point.as_str()),
+            }
+        }
+        for point in left {
+            if let Some(few) = stages.iter_mut().min_by_key(|s| s.len()) {
+                few.push((point, vec![]));
+            }
+        }
+        stages.get(stage).cloned().unwrap_or_default()
     }
 
     /// Grammar points in the order they appear.

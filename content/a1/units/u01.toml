@@ -5,6 +5,8 @@ title = { en = "Washed ashore", pt = "Dar à costa", br = "O que o mar trouxe", 
 goal = { en = "Say hello, give your name and be polite.", pt = "Cumprimentar, dizer o nome e falar com educação.", br = "Cumprimentar, dizer o nome e falar com educação.", es = "Saludar, decir tu nombre y hablar con educación." }
 story = { en = "The beach huts have their colours back, and somebody waves at you.", pt = "As barracas da praia voltam a ter cor, e alguém te acena.", br = "As barracas da praia voltam a ter cor, e alguém acena para você.", es = "Las casetas de la playa recuperan su color y alguien te saluda." }
 can_do = ["I1", "L1"]
+# The words each grammar card is about. It comes in the stage that brings the last of them.
+about = { be-name = ["name", "to-be"], greet-times = ["good-morning", "good-afternoon", "good-night"], thanks = ["thank-you"] }
 
 words = [
   { id = "hello", kind = "phrase", group = "greeting", en = "hello|hi", pt = "olá", br = "oi|olá", es = "hola" },

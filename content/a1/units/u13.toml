@@ -5,6 +5,8 @@ title = { en = "Four minutes late", pt = "Quatro minutos de atraso", br = "Quatr
 goal = { en = "Tell the time and arrange to meet.", pt = "Dizer as horas e combinar um encontro.", br = "Dizer as horas e combinar um encontro.", es = "Decir la hora y quedar con alguien." }
 story = { en = "The station clock is working again. It is four minutes behind, like Nuno.", pt = "O relógio da estação voltou a funcionar. Está quatro minutos atrasado, como o Nuno.", br = "O relógio da estação voltou a funcionar. Está quatro minutos atrasado, como o Nuno.", es = "El reloj de la estación vuelve a funcionar. Va cuatro minutos atrasado, como Nuno." }
 can_do = ["I6", "L3", "S4"]
+# The words each grammar card is about. It comes in the stage that brings the last of them.
+about = { tell-time = ["hour", "quarter"], days-on = ["saturday", "sunday"], from-to = ["from-until"] }
 
 words = [
   { id = "hour", kind = "noun", group = "time", en = "hour", pt = "a hora", br = "a hora", es = "la hora" },

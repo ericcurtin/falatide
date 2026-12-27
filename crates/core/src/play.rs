@@ -1016,22 +1016,28 @@ fn points(right: bool, half: bool) -> u32 {
     }
 }
 
-/// Each new word and tip right before the first task that needs it. A tip that none needs waits until half of
-/// the tasks are done, so that a round begins with play and not with reading.
+/// Each new word right before the first task that needs it, and each grammar card as soon as every word it is about
+/// has been shown and tried once. A card about nothing new waits until half of the tasks are done, so that a round
+/// begins with play and not with reading.
 fn order(round: &Round) -> Vec<Part> {
-    let needs = |meet: &Meet, task: &Task| match (meet, task) {
-        (Meet::Word { word, .. }, _) => task.keys().iter().any(|k| k.trim_end_matches('!') == word.id),
-        (Meet::Tip(point), Task::Build { line, .. } | Task::Say { line }) => line.point.as_deref() == Some(*point),
-        _ => false,
-    };
-    let place = |meet: &Meet| {
-        let late = if matches!(meet, Meet::Tip(_)) { round.tasks.len() / 2 } else { 0 };
-        round.tasks.iter().position(|t| needs(meet, t)).unwrap_or(late)
+    let first = |word: &str| round.tasks.iter().position(|t| t.keys().iter().any(|k| k.trim_end_matches('!') == word));
+    let new = |word: &str| round.meet.iter().any(|m| matches!(m, Meet::Word { word: w, .. } if w.id == word));
+    let about = |point: &str| a1().units.iter().find_map(|u| u.about.get(point));
+    let place = |meet: &Meet| match meet {
+        Meet::Word { word, .. } => first(&word.id).unwrap_or(0),
+        Meet::Tip(point) => {
+            let words = about(point).into_iter().flatten().filter(|w| new(w));
+            let last = words.filter_map(|w| first(w)).max();
+            last.map_or(round.tasks.len() / 2, |i| (i + 1).min(round.tasks.len().saturating_sub(1)))
+        }
     };
     let place: Vec<usize> = round.meet.iter().map(place).collect();
     let mut out: Vec<Part> = Vec::new();
     for task in 0..round.tasks.len().max(1) {
-        out.extend(place.iter().enumerate().filter(|(_, p)| **p == task).map(|(i, _)| Part::Meet(i)));
+        // A card is about what came before, so nothing stands between a new word and its first task.
+        let mut here: Vec<usize> = (0..place.len()).filter(|i| place[*i] == task).collect();
+        here.sort_by_key(|i| matches!(round.meet[*i], Meet::Word { .. }));
+        out.extend(here.into_iter().map(Part::Meet));
         if task < round.tasks.len() {
             out.push(Part::Task(task));
         }

@@ -5,6 +5,8 @@ title = { en = "Left at the fountain", pt = "À esquerda na fonte", br = "À esq
 goal = { en = "Ask the way, follow directions and say where things are in town.", pt = "Perguntar o caminho, seguir indicações e dizer onde ficam as coisas.", br = "Perguntar o caminho, seguir orientações e dizer onde ficam as coisas.", es = "Preguntar el camino, seguir indicaciones y decir dónde están las cosas." }
 story = { en = "The street signs have names again, and the fountain in the square is running.", pt = "As placas das ruas voltam a ter nomes, e a fonte da praça volta a correr.", br = "As placas das ruas voltam a ter nomes, e a fonte da praça volta a jorrar.", es = "Los carteles de las calles vuelven a tener nombre y la fuente de la plaza vuelve a manar." }
 can_do = ["L2", "R4", "I8", "S3"]
+# The words each grammar card is about. It comes in the stage that brings the last of them.
+about = { where-is = ["near", "far"], commands = ["to-turn", "to-cross"], ordinals = ["first", "second", "third"] }
 
 words = [
   { id = "left", kind = "phrase", group = "direction", en = "left|on the left|to the left", pt = "à esquerda|esquerda|a esquerda", br = "à esquerda|esquerda|a esquerda", es = "a la izquierda|izquierda|la izquierda" },

@@ -148,14 +148,7 @@ impl Maker<'_> {
         for word in fresh.iter().filter(|w| !self.journey.knows(&w.id)) {
             meet.push(Meet::Word { word, line: self.example(stop, word) });
         }
-        let points = stop.points();
-        if let Some(point) = points.get(stage).filter(|_| stage < 4) {
-            let mut tips = vec![*point];
-            if stage == 3 {
-                tips.extend(&points[4..]);
-            }
-            meet.extend(tips.into_iter().map(Meet::Tip));
-        }
+        meet.extend(stop.cards(stage, self.direction).into_iter().map(|(point, _)| Meet::Tip(point)));
         let mut talk = None;
         let mut tasks = match game {
             Game::Catch => self.catch(&fresh, at),

@@ -5,6 +5,8 @@ title = { en = "Paying the bill", pt = "Pagar a conta", br = "Pagar a conta", es
 goal = { en = "Understand prices, ask how much things cost and pay.", pt = "Perceber preços, perguntar quanto custam as coisas e pagar.", br = "Entender preços, perguntar quanto custam as coisas e pagar.", es = "Entender precios, preguntar cuánto cuestan las cosas y pagar." }
 story = { en = "The till opens with a ring, and the price tags have numbers again.", pt = "A caixa abre com um toque, e as etiquetas voltam a ter preços.", br = "A caixa registradora se abre com um tilintar, e as etiquetas voltam a ter preços.", es = "La caja se abre con un tintineo y las etiquetas vuelven a tener precios." }
 can_do = ["I3", "L3", "R3"]
+# The words each grammar card is about. It comes in the stage that brings the last of them.
+about = { price = ["how-much", "to-cost"], this-that = ["this", "that"], numbers-build = ["twenty", "thirty"] }
 
 words = [
   { id = "thirteen", kind = "number", group = "number", en = "thirteen", pt = "treze", br = "treze", es = "trece" },

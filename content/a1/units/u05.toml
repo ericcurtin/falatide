@@ -5,6 +5,8 @@ title = { en = "Lunch in the sun", pt = "Almoço na esplanada", br = "Almoço na
 goal = { en = "Say what you like, ask what others like, and read a menu.", pt = "Dizer do que gostas, perguntar do que os outros gostam e ler uma ementa.", br = "Dizer do que você gosta, perguntar do que os outros gostam e ler um cardápio.", es = "Decir qué te gusta, preguntar qué les gusta a los demás y leer un menú." }
 story = { en = "The terrace opens its parasols, and the menu has words on it again.", pt = "A esplanada abre os guarda-sóis, e a ementa volta a ter palavras.", br = "A varanda abre os guarda-sóis, e o cardápio volta a ter palavras.", es = "La terraza abre sus sombrillas y el menú vuelve a tener palabras." }
 can_do = ["I7", "R3"]
+# The words each grammar card is about. It comes in the stage that brings the last of them.
+about = { like = ["to-like"], very-much = ["good", "very"], have-hunger = ["hungry", "thirsty"] }
 
 words = [
   { id = "to-like", kind = "verb", en = "to like", pt = "gostar|gostar de", br = "gostar|gostar de", es = "gustar" },

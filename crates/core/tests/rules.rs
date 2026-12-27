@@ -431,6 +431,59 @@ fn new_things_come_right_before_they_are_needed() {
     }
 }
 
+/// Every card once, in the stage of its words and after them, in all directions.
+#[test]
+fn a_grammar_card_comes_with_its_words() {
+    for direction in Direction::all() {
+        let all = stops(a1(), direction);
+        let blank = Journey::default();
+        let mut shown: Vec<&str> = Vec::new();
+        for (at, stage) in (0..all.len()).flat_map(|at| (0..STAGES).map(move |s| (at, s))) {
+            let mut maker = Maker { course: a1(), stops: &all, direction, journey: &blank, now: NOW, rng: Rng::new(3) };
+            let mut play = Play::new(maker.stage(at, stage), direction, &Save::default().settings);
+            let mut save = Save::default();
+            (save.settings.from, save.settings.to) = (direction.from(), direction.to());
+            let mut met: Vec<&str> = (0..stage).flat_map(|s| all[at].new_words(s)).map(|w| w.id.as_str()).collect();
+            let before = met.len();
+            let mut waits = false;
+            loop {
+                match play.now() {
+                    Moment::Meet(Meet::Word { word, .. }) => {
+                        met.push(word.id.as_str());
+                        waits = true;
+                    }
+                    Moment::Meet(Meet::Tip(point)) => {
+                        let name = format!("{} {} {stage}: {point}", direction.key(), all[at].id);
+                        assert!(!waits, "{name} stands between a new word and its task");
+                        assert!(!shown.contains(point), "{name} twice");
+                        shown.push(point);
+                        let about = all[at].units.iter().find_map(|u| u.about.get(*point)).expect(&name);
+                        let new = |w: &&String| all[at].words.iter().any(|x| x.id == **w);
+                        let new: Vec<&String> = about.iter().filter(new).collect();
+                        assert!(new.iter().all(|w| met.contains(&w.as_str())), "{name} is too early");
+                        let now = |w: &&String| met[before..].contains(&w.as_str());
+                        assert!(new.is_empty() || new.iter().any(now), "{name} is too late");
+                    }
+                    Moment::Task(_) => {
+                        waits = false;
+                        let any = [Answer::Choose(0), Answer::Type("x".into()), Answer::Said(Said::Good)];
+                        let any = any.into_iter().chain([Answer::TimeOut, Answer::Ready]);
+                        assert!(any.into_iter().any(|a| play.answer(&mut save, a, 1.0, NOW).is_some()));
+                        continue;
+                    }
+                    _ => break,
+                }
+                play.next(1.0);
+            }
+        }
+        let cards = a1().units.iter().flat_map(|u| u.about.keys());
+        let mut want: Vec<&str> = cards.map(String::as_str).filter(|p| a1().note(p, direction).is_some()).collect();
+        want.sort_unstable();
+        shown.sort_unstable();
+        assert_eq!(shown, want, "{}", direction.key());
+    }
+}
+
 /// New words of a stage as they are met, in all directions.
 #[test]
 fn new_words_come_in_the_order_of_the_course() {

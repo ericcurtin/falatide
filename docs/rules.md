@@ -20,7 +20,8 @@ these rules, and `crates/core/tests/rules.rs` checks them.
 | Mock exam | Six tasks for each skill, one try each, no help | You see your weakest skill and the places to visit again |
 
 New words come in the order of the course, each right before the first task that needs it. A task with
-several new words waits until all of them have been shown. Tips come before the first task that needs them.
+several new words waits until all of them have been shown. A grammar card comes in
+the stage of the words it is about, once these have been shown and tried.
 
 What there is to do stands beside the task in one line, the first time an exercise comes, and goes when
 an answer was right. Until then no time runs out. Afterwards the line is behind the question mark.

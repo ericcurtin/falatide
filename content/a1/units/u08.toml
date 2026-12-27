@@ -5,6 +5,8 @@ title = { en = "One sock missing", pt = "Falta uma meia", br = "Falta uma meia",
 goal = { en = "Buy clothes and say what people wear.", pt = "Comprar roupa e dizer o que as pessoas usam.", br = "Comprar roupa e dizer o que as pessoas usam.", es = "Comprar ropa y decir qué lleva la gente." }
 story = { en = "The shop window is full of colour again. One sock is still missing.", pt = "A montra voltou a ter cores. Ainda falta uma meia.", br = "A vitrine voltou a ter cores. Ainda falta uma meia.", es = "El escaparate vuelve a tener colores. Todavía falta un calcetín." }
 can_do = ["I3", "S2"]
+# The words each grammar card is about. It comes in the stage that brings the last of them.
+about = { adjective-agree = ["red", "skirt"], adjective-place = ["coat", "clothes"], too = ["too-much"] }
 
 words = [
   { id = "colour", kind = "noun", en = "colour|color", pt = "a cor", br = "a cor", es = "el color" },

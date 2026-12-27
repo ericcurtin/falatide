@@ -5,6 +5,8 @@ title = { en = "At the market", pt = "No mercado", br = "Na feira", es = "En el 
 goal = { en = "Ask for quantities and say what you need.", pt = "Pedir quantidades e dizer do que precisas.", br = "Pedir quantidades e dizer do que você precisa.", es = "Pedir cantidades y decir qué necesitas." }
 story = { en = "The market stalls have their signs back, and everybody is shouting prices.", pt = "As bancas do mercado voltam a ter letreiros, e toda a gente grita preços.", br = "As barracas da feira têm placas de novo, e todo mundo grita preços.", es = "Los puestos del mercado recuperan sus carteles y todo el mundo grita precios." }
 can_do = ["I4", "I3", "R1"]
+# The words each grammar card is about. It comes in the stage that brings the last of them.
+about = { quantity-of = ["kilo", "half", "bottle"], need = ["to-need"], much-many = ["much", "few"] }
 
 words = [
   { id = "kilo", kind = "noun", group = "amount", en = "kilo", pt = "o quilo", br = "o quilo", es = "el kilo" },

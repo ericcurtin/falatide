@@ -104,6 +104,19 @@ impl Course {
                     }
                 }
             }
+            for (point, words) in &unit.about {
+                if !unit.lines.iter().any(|l| l.point.as_ref() == Some(point)) {
+                    say(format!("the card {point} is shown by no line"));
+                }
+                for word in words.iter().filter(|w| !unit.words.iter().any(|x| x.id == **w)) {
+                    say(format!("the card {point} is about {word}, which is not taught here"));
+                }
+            }
+            for (_, tip) in self.tips.iter().filter(|(to, tip)| *to == Lang::En && tip.unit == unit.id) {
+                if unit.about.get(&tip.id).is_none_or(Vec::is_empty) {
+                    say(format!("nothing says which words the card {} is about", tip.id));
+                }
+            }
             for word in unit.words.iter().filter(|w| !used.contains(w.id.as_str())) {
                 say(format!("word {} is in no line of its unit", word.id));
             }

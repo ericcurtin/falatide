@@ -5,6 +5,8 @@ title = { en = "Name, number, key", pt = "Nome, número, chave", br = "Nome, nú
 goal = { en = "Ask and answer questions about age, address and telephone, and fill in a form.", pt = "Perguntar e responder sobre idade, morada e telefone, e preencher um formulário.", br = "Fazer e responder perguntas sobre idade, endereço e telefone, e preencher um formulário.", es = "Preguntar y contestar sobre la edad, la dirección y el teléfono, y rellenar un formulario." }
 story = { en = "The boathouse has numbers on its doors again, and one key fits.", pt = "A casa dos barcos tem outra vez números nas portas, e há uma chave que serve.", br = "A casa dos barcos tem números nas portas de novo, e uma chave serve.", es = "La caseta de los barcos vuelve a tener números en las puertas, y una llave encaja." }
 can_do = ["I2", "W1"]
+# The words each grammar card is about. It comes in the stage that brings the last of them.
+about = { have-age = ["year", "to-have"], questions = ["email", "address"], articles = ["letter", "key"] }
 
 words = [
   { id = "zero", kind = "number", group = "number", en = "zero|nought", pt = "zero", br = "zero", es = "cero" },
