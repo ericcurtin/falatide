@@ -304,6 +304,9 @@ impl Maker<'_> {
         let mut notices: Vec<&'static Notice> = notices.filter(|n| n.heard && free(&n.id)).collect();
         self.rng.shuffle(&mut lines);
         self.rng.shuffle(&mut notices);
+        // The last ones are taken first, and those are what did not come today.
+        lines.sort_by_cached_key(|l| std::cmp::Reverse(self.times(l)));
+        notices.sort_by_cached_key(|n| std::cmp::Reverse(self.came(&n.text)));
         // Lines with a voice are too good to be only built while others cannot be repeated.
         let mut silent = round.tasks.iter().filter(|t| matches!(t, Task::Say { line } if !has(&line.id))).count();
         silent = silent.saturating_sub(lines.len());
@@ -362,18 +365,23 @@ impl Maker<'_> {
         let mut read: Vec<_> = units.iter().flat_map(|u| &u.notices).filter(|n| !n.heard).collect();
         self.rng.shuffle(&mut heard);
         self.rng.shuffle(&mut read);
+        // Who tries again on the same day is asked for something else, as far as there is any.
+        heard.sort_by_cached_key(|n| self.came(&n.text));
+        read.sort_by_cached_key(|n| self.came(&n.text));
         for notice in heard.into_iter().take(EACH).chain(read.into_iter().take(EACH)) {
             tasks.push(self.notice(notice));
         }
         let mut lines: Vec<_> = self.stops.iter().flat_map(|s| s.lines.iter().copied()).collect();
         self.rng.shuffle(&mut lines);
         lines.retain(|l| pieces(l.text().get(self.to())).len() >= 4);
+        lines.sort_by_cached_key(|l| self.times(l));
         for line in lines.iter().take(EACH) {
             tasks.push(self.build(line));
         }
         tasks.extend(lines.iter().skip(EACH).take(EACH).map(|line| Task::Say { line }));
         let mut fills: Vec<Task> = units.iter().flat_map(|u| self.fills(&u.letter.lines)).collect();
         self.rng.shuffle(&mut fills);
+        fills.sort_by_cached_key(|t| t.sentence(self.to()).map_or(0, |s| self.journey.times(&s, self.now)));
         tasks.extend(fills.into_iter().take(EACH));
         // Top up from words where the course is still short of notices or letters.
         let mut words = self.stops[last].words.clone();
@@ -522,8 +530,12 @@ impl Maker<'_> {
 
     /// How often a line came today.
     fn times(&self, line: &Line) -> u32 {
-        let words = answer::words(line.text().get(self.to())).join(" ");
-        self.journey.times(&words, self.now)
+        self.came(&line.text())
+    }
+
+    /// The same for any text.
+    fn came(&self, text: &Text) -> u32 {
+        self.journey.times(&answer::words(text.get(self.to())).join(" "), self.now)
     }
 
     /// The lines of a stop, those that did not come today first.

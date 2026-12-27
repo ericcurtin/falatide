@@ -84,7 +84,7 @@ gives no points, but what you learned is kept.
 - An answer with help, at a second try or without its accents counts as "hard", and comes back sooner.
 - Of the four sentences to lay in a harbour test two were practised that day and two were not.
 - Sentences and notices that did not come yet today are taken first. No sentence of a unit comes more
-  than three times in one evening, unless it is missed.
+  than three times in one evening, unless it is missed. The same goes for a mock exam that is tried again.
 - In one round a word can move up only once. A later mistake still counts.
 - On the day a word was learned it may come again within the rounds, but nobody is told that it fades.
   That begins the day after.

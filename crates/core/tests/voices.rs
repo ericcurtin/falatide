@@ -214,3 +214,32 @@ fn an_exam_needs_enough_to_listen_to() {
     let round = maker.voiced(round, |id| heard[..6].contains(&id));
     assert_eq!(round.tasks.iter().filter(|t| t.skill() == Skill::Listening).count(), 6);
 }
+
+/// Few announcements have a voice in Brazil. A second try on the same day begins with those that did not come in the
+/// first, and brings other sentences.
+#[test]
+fn a_second_exam_asks_for_something_else() {
+    let direction = Direction::all().find(|d| d.key() == "en-br").unwrap();
+    let all = stops(a1(), direction);
+    let heard: Vec<&str> =
+        a1().units.iter().flat_map(|u| &u.notices).filter(|n| n.heard).map(|n| n.id.as_str()).take(8).collect();
+    let has = |id: &str| heard.contains(&id) || !id.contains("-n");
+    let exam = |journey: &Journey, seed| {
+        let mut m = Maker { course: a1(), stops: &all, direction, journey, now: NOW, rng: Rng::new(seed) };
+        let round = m.exam();
+        m.voiced(round, has)
+    };
+    for seed in 0..12 {
+        let mut journey = Journey::default();
+        let first = exam(&journey, seed);
+        let asked: Vec<String> = first.tasks.iter().filter_map(|t| t.sentence(direction.to())).collect();
+        asked.iter().for_each(|s| journey.say(s.clone(), NOW));
+        let again: Vec<Task> = exam(&journey, seed + 100)
+            .tasks
+            .into_iter()
+            .filter(|t| t.sentence(direction.to()).is_some_and(|s| asked.contains(&s)))
+            .collect();
+        assert!(again.len() <= 4, "{seed}: {}", again.len());
+        assert!(again.iter().all(|t| matches!(t, Task::Notice { notice, .. } if notice.heard)), "{seed}: {again:?}");
+    }
+}
