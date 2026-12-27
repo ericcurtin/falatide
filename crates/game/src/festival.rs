@@ -297,8 +297,10 @@ fn told(book: &Book, end: &End) -> String {
             Record::DayRight => "record.right",
         };
         format!("{}: {}", tr(book, "record"), tr(book, key))
-    } else if !end.report.quests.is_empty() {
-        tr(book, "points.quest").into()
+    } else if let Some(quest) = end.report.quests.first().filter(|_| book.save.days.len() > 1) {
+        // It says itself what it was. The first evening has enough that is new.
+        let key = format!("quest.{:?}", quest.kind).to_lowercase();
+        format!("{}: {}", tr(book, "points.quest"), tr(book, &key).replace("{n}", &quest.goal.to_string()))
     } else if end.tally.wrong == 0 {
         tr(book, "points.clean").into()
     } else {
