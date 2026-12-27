@@ -3,7 +3,7 @@ id = "u18"
 place = "bandstand"
 title = { en = "The band needs a drum", pt = "A banda precisa de um tambor", br = "A banda precisa de um tambor", es = "La banda necesita un tambor" }
 goal = { en = "Talk about free time, say what you can do and invite somebody.", pt = "Falar dos tempos livres, dizer o que sabes fazer e convidar alguém.", br = "Falar do tempo livre, dizer o que você sabe fazer e convidar alguém.", es = "Hablar del tiempo libre, decir qué sabes hacer e invitar a alguien." }
-story = { en = "The bandstand gets its music back. The first song is a bit out of tune.", pt = "O coreto volta a ter música. A primeira canção sai um pouco desafinada.", br = "O coreto volta a ter música. A primeira canção sai um pouco desafinada.", es = "El quiosco de la plaza vuelve a tener música. La primera canción suena un poco desafinada." }
+story = { en = "The band has its drum, and the bandstand is red and white again.", pt = "A banda já tem o seu tambor, e o coreto volta a ser vermelho e branco.", br = "A banda já tem o seu tambor, e o coreto volta a ser vermelho e branco.", es = "La banda ya tiene su tambor y el quiosco vuelve a ser rojo y blanco." }
 can_do = ["I7", "I6", "L1"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
 about = { can = ["can"], like-doing = ["to-dance", "to-travel"], invite = ["with-me"] }

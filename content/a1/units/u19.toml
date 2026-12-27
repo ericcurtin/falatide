@@ -3,7 +3,7 @@ id = "u19"
 place = "clinic"
 title = { en = "Where does it hurt?", pt = "Onde dói?", br = "Onde dói?", es = "¿Dónde te duele?" }
 goal = { en = "Say what hurts, ask for help and give simple advice.", pt = "Dizer o que te dói, pedir ajuda e dar conselhos simples.", br = "Dizer o que dói, pedir ajuda e dar conselhos simples.", es = "Decir qué te duele, pedir ayuda y dar consejos sencillos." }
-story = { en = "The green cross hangs over the clinic again, and the medicine is back on its shelf.", pt = "A cruz verde está outra vez por cima da clínica, e os medicamentos voltaram à prateleira.", br = "A cruz verde está de volta na clínica, e os remédios voltaram para a prateleira.", es = "La cruz verde vuelve a colgar en la clínica, y las medicinas están otra vez en el estante." }
+story = { en = "The lanterns under the arches are lit, and there is light upstairs.", pt = "As lanternas dos arcos estão acesas, e há luz no andar de cima.", br = "As lanternas dos arcos estão acesas, e tem luz no andar de cima.", es = "Los faroles de los arcos están encendidos y hay luz en el piso de arriba." }
 can_do = ["I9", "L1"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
 about = { hurts = ["cold-illness", "to-hurt"], must = ["medicine"], advice = ["ill"] }

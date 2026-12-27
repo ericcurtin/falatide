@@ -3,7 +3,7 @@ id = "u04"
 place = "counter"
 title = { en = "At the counter", pt = "Ao balcão", br = "No balcão", es = "En la barra" }
 goal = { en = "Order breakfast politely, for yourself and for others.", pt = "Pedir o pequeno-almoço com educação, para ti e para os outros.", br = "Pedir o café da manhã com educação, para você e para os outros.", es = "Pedir el desayuno con educación, para ti y para los demás." }
-story = { en = "The coffee machine hisses again, and orders at the counter come out right.", pt = "A máquina de café volta a trabalhar, e os pedidos ao balcão saem certos.", br = "A máquina de café volta a funcionar, e os pedidos no balcão saem certos.", es = "La cafetera vuelve a sonar y los pedidos de la barra salen bien." }
+story = { en = "The counter is ready for the first guests, and there is light upstairs.", pt = "O balcão está pronto para os primeiros clientes, e há luz no andar de cima.", br = "O balcão está pronto para os primeiros clientes, e tem luz no andar de cima.", es = "La barra está lista para los primeros clientes y hay luz en el piso de arriba." }
 can_do = ["I3", "I4", "L3"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
 about = { would-like = ["sandwich", "ham", "to-want"], noun-gender = ["sandwich", "ham", "hot", "cold"], plurals = ["coffee", "bread"] }
