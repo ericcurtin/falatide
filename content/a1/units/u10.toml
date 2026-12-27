@@ -3,7 +3,7 @@ id = "u10"
 place = "rosas-house"
 title = { en = "Everybody in the photo", pt = "Todos na fotografia", br = "Todo mundo na foto", es = "Todos en la foto" }
 goal = { en = "Talk about your family and ask about other people's.", pt = "Falar da tua família e perguntar pela dos outros.", br = "Falar da sua família e perguntar sobre a dos outros.", es = "Hablar de tu familia y preguntar por la de los demás." }
-story = { en = "Rosa's photos have names again. The crab has one of them.", pt = "As fotografias da Rosa voltam a ter nomes. O caranguejo ficou com uma.", br = "As fotos da Rosa voltam a ter nomes. O caranguejo ficou com uma.", es = "Las fotos de Rosa vuelven a tener nombres. El cangrejo se ha quedado con una." }
+story = { en = "The faces are back in Rosa's photos, and the cat sleeps on the sofa.", pt = "As caras voltaram às fotografias da Rosa, e a gata dorme no sofá.", br = "Os rostos voltaram às fotos da Rosa, e a gata dorme no sofá.", es = "Las caras han vuelto a las fotos de Rosa y la gata duerme en el sofá." }
 can_do = ["S2", "I2", "W3"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
 about = { possessives = ["his", "her", "our"], family-plurals = ["brother", "girl", "parents"], names-article = ["mother"] }

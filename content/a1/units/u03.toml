@@ -3,7 +3,7 @@ id = "u03"
 place = "boathouse"
 title = { en = "Name, number, key", pt = "Nome, número, chave", br = "Nome, número, chave", es = "Nombre, número, llave" }
 goal = { en = "Ask and answer questions about age, address and telephone, and fill in a form.", pt = "Perguntar e responder sobre idade, morada e telefone, e preencher um formulário.", br = "Fazer e responder perguntas sobre idade, endereço e telefone, e preencher um formulário.", es = "Preguntar y contestar sobre la edad, la dirección y el teléfono, y rellenar un formulario." }
-story = { en = "The lighthouse shines again, and the sky over the town is blue.", pt = "O farol volta a brilhar, e o céu por cima da vila está azul.", br = "O farol volta a brilhar, e o céu sobre a cidade está azul.", es = "El faro vuelve a brillar y el cielo está azul sobre el pueblo." }
+story = { en = "The gulls are back over the harbour, and the sky is blue again.", pt = "As gaivotas voltaram ao porto, e o céu está azul outra vez.", br = "As gaivotas voltaram ao porto, e o céu está azul de novo.", es = "Las gaviotas han vuelto al puerto y el cielo está azul otra vez." }
 can_do = ["I2", "W1"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
 about = { have-age = ["year", "to-have"], questions = ["email", "address"], articles = ["letter", "key"] }

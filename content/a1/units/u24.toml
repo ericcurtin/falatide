@@ -3,7 +3,7 @@ id = "u24"
 place = "festival"
 title = { en = "The festival of lanterns", pt = "O festival das lanternas", br = "O festival das lanternas", es = "El festival de los farolillos" }
 goal = { en = "Talk about plans, write a warm letter and say a few words to everyone.", pt = "Falar de planos, escrever uma carta com carinho e dizer umas palavras a todos.", br = "Falar de planos, escrever uma carta com carinho e dizer umas palavras a todos.", es = "Hablar de planes, escribir una carta con cariño y decir unas palabras a todos." }
-story = { en = "Every word is back in Falatide, and the whole town is on the beach with a lantern.", pt = "Todas as palavras voltaram a Falatide, e a vila inteira está na praia com uma lanterna.", br = "Todas as palavras voltaram a Falatide, e a cidade inteira está na praia com uma lanterna.", es = "Todas las palabras han vuelto a Falatide, y el pueblo entero está en la playa con un farolillo." }
+story = { en = "Every word is back in Falatide, and lanterns light up the beach.", pt = "Todas as palavras voltaram a Falatide, e as lanternas iluminam a praia.", br = "Todas as palavras voltaram a Falatide, e as lanternas iluminam a praia.", es = "Todas las palabras han vuelto a Falatide y los farolillos iluminan la playa." }
 can_do = ["W2", "S5", "S1", "R2", "L4"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
 about = { plans = ["next-year", "plan", "dream"], everyone-verb = ["everyone", "nobody", "everything", "nothing"], letter-phrases = ["to-hope", "to-miss"] }

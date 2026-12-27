@@ -89,11 +89,11 @@ line = { en = "Wind rustles the trees on the hill.", pt = "O vento sopra nas ár
 
 [harbour.22]
 name = { en = "the open sea", pt = "o mar aberto", br = "o mar aberto", es = "el mar abierto" }
-line = { en = "The boat sails out to sea.", pt = "O barco sai para o mar.", br = "O barco sai para o mar.", es = "El barco sale al mar." }
+line = { en = "A boat sails out to sea.", pt = "Um barco à vela sai para o mar.", br = "Um barco à vela sai para o mar.", es = "Un barco de vela sale al mar." }
 
 [harbour.23]
 name = { en = "the lighthouse", pt = "o farol", br = "o farol", es = "el faro" }
-line = { en = "The lighthouse shines again.", pt = "O farol volta a brilhar.", br = "O farol volta a brilhar.", es = "El faro vuelve a brillar." }
+line = { en = "The lighthouse is red and white again.", pt = "O farol volta a ser vermelho e branco.", br = "O farol volta a ser vermelho e branco.", es = "El faro vuelve a ser rojo y blanco." }
 
 [harbour.24]
 name = { en = "the sky", pt = "o céu", br = "o céu", es = "el cielo" }

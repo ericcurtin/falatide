@@ -3,7 +3,7 @@ id = "u11"
 place = "rooms"
 title = { en = "A house with four walls", pt = "Uma casa com quatro paredes", br = "Uma casa com quatro paredes", es = "Una casa con cuatro paredes" }
 goal = { en = "Describe a home and say where things are.", pt = "Descrever uma casa e dizer onde estão as coisas.", br = "Descrever uma casa e dizer onde estão as coisas.", es = "Describir una casa y decir dónde están las cosas." }
-story = { en = "The doors open into the right rooms again. The fridge is back in the kitchen.", pt = "As portas voltam a dar para a divisão certa. O frigorífico regressou à cozinha.", br = "As portas voltam a dar para o cômodo certo. A geladeira voltou para a cozinha.", es = "Las puertas vuelven a dar a la habitación correcta. La nevera ha vuelto a la cocina." }
+story = { en = "Every room has its furniture again, and the fridge is back in the kitchen.", pt = "Cada divisão tem outra vez os seus móveis, e o frigorífico voltou à cozinha.", br = "Cada cômodo tem seus móveis de novo, e a geladeira voltou para a cozinha.", es = "Cada habitación vuelve a tener sus muebles y la nevera ha vuelto a la cocina." }
 can_do = ["S3", "L2"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
 about = { there-is = ["bed", "chair"], be-where = ["kitchen", "bathroom"], place-words = ["on", "under"] }

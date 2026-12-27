@@ -3,7 +3,7 @@ id = "u15"
 place = "square"
 title = { en = "Left at the fountain", pt = "À esquerda na fonte", br = "À esquerda na fonte", es = "A la izquierda en la fuente" }
 goal = { en = "Ask the way, follow directions and say where things are in town.", pt = "Perguntar o caminho, seguir indicações e dizer onde ficam as coisas.", br = "Perguntar o caminho, seguir orientações e dizer onde ficam as coisas.", es = "Preguntar el camino, seguir indicaciones y decir dónde están las cosas." }
-story = { en = "The street signs have names again, and the fountain in the square is running.", pt = "As placas das ruas voltam a ter nomes, e a fonte da praça volta a correr.", br = "As placas das ruas voltam a ter nomes, e a fonte da praça volta a jorrar.", es = "Los carteles de las calles vuelven a tener nombre y la fuente de la plaza vuelve a manar." }
+story = { en = "The arrows point the way again, and the fountain in the square is running.", pt = "As setas voltam a mostrar o caminho, e a água corre na fonte da praça.", br = "As setas voltam a mostrar o caminho, e a água jorra na fonte da praça.", es = "Las flechas vuelven a indicar el camino y el agua corre en la fuente de la plaza." }
 can_do = ["L2", "R4", "I8", "S3"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
 about = { where-is = ["near", "far"], commands = ["to-turn", "to-cross"], ordinals = ["first", "second", "third"] }

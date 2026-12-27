@@ -3,7 +3,7 @@ id = "u09"
 place = "fish-quay"
 title = { en = "Sun, rain and fish", pt = "Sol, chuva e peixe", br = "Sol, chuva e peixe", es = "Sol, lluvia y peces" }
 goal = { en = "Talk about the weather and write a postcard.", pt = "Falar do tempo e escrever um postal.", br = "Falar do tempo e escrever um cartão-postal.", es = "Hablar del tiempo y escribir una postal." }
-story = { en = "The weather board on the quay works again. It says sun; Teo is already wet.", pt = "O quadro do tempo no cais voltou a funcionar. Diz que há sol; o Teo já está molhado.", br = "O quadro do tempo no cais voltou a funcionar. Diz que vai fazer sol; o Teo já está molhado.", es = "El tablón del tiempo del muelle vuelve a funcionar. Dice que hace sol; Teo ya está mojado." }
+story = { en = "The sun is back on the weather board, and the gulls have an eye on Teo's fish.", pt = "O sol voltou ao quadro do tempo, e as gaivotas estão de olho no peixe do Teo.", br = "O sol voltou ao quadro do tempo, e as gaivotas estão de olho no peixe do Teo.", es = "El sol ha vuelto al tablón del tiempo y las gaviotas no pierden de vista el pescado de Teo." }
 can_do = ["L1", "L4", "W2"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
 about = { weather = ["sun", "wind", "weather"], doing-now = ["to-rain"], seasons-in = ["spring", "winter"] }

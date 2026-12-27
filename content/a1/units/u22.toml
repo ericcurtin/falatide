@@ -3,7 +3,7 @@ id = "u22"
 place = "island"
 title = { en = "A mountain from below", pt = "A montanha vista de baixo", br = "A montanha vista de baixo", es = "La montaña vista desde abajo" }
 goal = { en = "Say where things are, what you want to do and what you prefer.", pt = "Dizer onde ficam as coisas, o que queres fazer e o que preferes.", br = "Dizer onde ficam as coisas, o que você quer fazer e o que prefere.", es = "Decir dónde están las cosas, qué quieres hacer y qué prefieres." }
-story = { en = "The island is back on the map, and the sheep are back on the island.", pt = "A ilha volta a estar no mapa, e as ovelhas voltam a estar na ilha.", br = "A ilha está de volta ao mapa, e as ovelhas estão de volta à ilha.", es = "La isla vuelve a estar en el mapa, y las ovejas vuelven a estar en la isla." }
+story = { en = "The island is green again, and the sheep are back. One is on the roof.", pt = "A ilha está verde outra vez, e as ovelhas voltaram. Uma está no telhado.", br = "A ilha está verde de novo, e as ovelhas voltaram. Uma está no telhado.", es = "La isla vuelve a estar verde y las ovejas han vuelto. Una está en el tejado." }
 can_do = ["S3", "R4", "W2"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
 about = { want-to = ["to-visit", "to-stay", "to-prefer"], be-located = ["village", "north", "south"], each-every = ["tree", "star"] }

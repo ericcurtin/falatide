@@ -3,7 +3,7 @@ id = "u16"
 place = "morning-street"
 title = { en = "A normal morning", pt = "Uma manhã normal", br = "Uma manhã normal", es = "Una mañana normal" }
 goal = { en = "Say what you do on a normal day, and how often.", pt = "Contar o que fazes num dia normal e com que frequência.", br = "Contar o que você faz em um dia normal e com que frequência.", es = "Contar qué haces en un día normal y con qué frecuencia." }
-story = { en = "The shutters open one after another, and the street smells of soap and bread.", pt = "As janelas abrem-se uma a uma, e a rua cheira a sabonete e a pão.", br = "As janelas se abrem uma a uma, e a rua cheira a sabonete e pão.", es = "Las ventanas se abren una tras otra y la calle huele a jabón y a pan." }
+story = { en = "The shutters have their colours back, and there is milk and bread on the doorstep.", pt = "As portadas das janelas voltam a ter cor, e há leite e pão à porta.", br = "As janelas da rua voltam a ter cor, e tem leite e pão na porta.", es = "Las contraventanas recuperan su color, y hay leche y pan en la puerta." }
 can_do = ["S4", "W3"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
 about = { reflexive = ["to-get-up", "to-get-dressed"], how-often = ["always", "never"], day-order = ["before", "after"] }

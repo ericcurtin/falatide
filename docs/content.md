@@ -27,6 +27,8 @@ twelve directions come from one source. `cargo test -p falatide-core` names ever
 - One idea in each line, two to nine words. Only words taught by then, plus names, articles, basic
   prepositions and forms of known verbs.
 - Set `hint` when the prompt leaves open who is meant: `friend`, `polite`, `group`, `woman`, `man`.
+- `story` and the lines of `pieces.toml` promise only what the place shows. Its models carry no writing, so no words,
+  names or numbers can come back there.
 
 ## Fields
 
