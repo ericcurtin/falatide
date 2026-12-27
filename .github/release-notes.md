@@ -9,6 +9,6 @@ Falatide is not finished. What you can play:
 
 **Voices.** In European Portuguese everybody speaks, 4,014 of 4,034 recordings are there. The Android and iPhone apps carry those of the first 12 units; the rest is a download of 17 MB, once, and the game asks before it. If you come from an older version and are further along, it asks you after the update, and your progress stays. In the other three languages at most one part in eight is recorded, and the single words are silent. What has no recording is shown as text.
 
-No native speaker has reviewed the course yet. In the harbour a Redmi 13 shows 55 to 58 pictures a second on average, and about two in a thousand take longer than a thirtieth of a second; the other places have not been measured on a phone yet. The packages are not signed by Microsoft or Apple, so those systems warn you; the guide says what to press.
+No native speaker has reviewed the course yet. In the harbour a Redmi 13 showed 57 pictures a second on average with version 0.1.52; 8 of 5,361 took longer than a thirtieth of a second. The other places have not been measured on a phone yet. The packages are not signed by Microsoft or Apple, so those systems warn you; the guide says what to press.
 
 This release was made by itself from the newest change, after all its tests passed. `SHA256SUMS` lists the checksums of all files.

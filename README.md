@@ -28,9 +28,9 @@ internet for nothing else and sends nothing about you.
 > languages, where at most one part in eight is recorded and the single words are silent. What has no recording is shown as text. No person has listened to all recordings, and no native speaker has
 > reviewed the course yet.
 >
-> Measured in the harbour on a real phone, a Redmi 13: 55 to 58 pictures a second on average, also over fifteen minutes. About
-> two in a thousand still take longer than a thirtieth of a second. The goal is none. The other
-> places have not been measured on a phone yet.
+> Measured in the harbour on a real phone, a Redmi 13, with version 0.1.52: 57 pictures a second on average over one
+> round, and 570 MB of memory. 8 of 5,361 pictures took longer than a thirtieth of a second, mostly in the first second and
+> when nearly all colour is back. The goal is none. The other places have not been measured on a phone yet.
 
 ## Build it
 
