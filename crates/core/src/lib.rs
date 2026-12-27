@@ -2,6 +2,7 @@
 //! Everything in Falatide that is not drawing: the course, the memory model and answer checking.
 
 pub mod answer;
+pub mod card;
 pub mod content;
 mod course;
 #[cfg(test)]
