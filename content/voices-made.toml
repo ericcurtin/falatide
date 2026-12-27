@@ -45,14 +45,14 @@ percent = 95.0
 pack = "0fdcfdc2b42396064bd7425e691838dc3dad308400278fd1cb8dddf7f4ac7f44"
 
 [en]
-sha256 = "eb88f5f2544e5aa7f1601fa13aad8d8c595e46e0a7a04eacb14b2f8b719fe14d"
+sha256 = "226f34e53019ed551df3b36f89fef766c53bce17d7d714e9a7bfd3ec19325e07"
 
 [en.cast.lia]
 voice = "Emma"
 sex = "female"
-clips = 1782
+clips = 1787
 needed = 1788
-pitch = 171.05
+pitch = 171.1
 
 [en.cast.lia.lowest]
 clip = "hospital"
@@ -65,7 +65,7 @@ hz = 193.7
 [en.cast.lia.least_sure]
 clip = "he"
 percent = 97.2
-pack = "eb88f5f2544e5aa7f1601fa13aad8d8c595e46e0a7a04eacb14b2f8b719fe14d"
+pack = "226f34e53019ed551df3b36f89fef766c53bce17d7d714e9a7bfd3ec19325e07"
 
 [en.cast.marta]
 voice = "ljspeech"
@@ -85,7 +85,22 @@ hz = 285.3
 [en.cast.marta.least_sure]
 clip = "u17-l12"
 percent = 98.8
-pack = "eb88f5f2544e5aa7f1601fa13aad8d8c595e46e0a7a04eacb14b2f8b719fe14d"
+pack = "226f34e53019ed551df3b36f89fef766c53bce17d7d714e9a7bfd3ec19325e07"
+
+[en.cast.you]
+voice = "Isabella"
+sex = "female"
+clips = 804
+needed = 806
+pitch = 212.45
+
+[en.cast.you.lowest]
+clip = "u18-t-a1"
+hz = 186.6
+
+[en.cast.you.highest]
+clip = "u05-l01~"
+hz = 237.1
 
 [es]
 sha256 = "9bb5929ad92a4479f393c0c0943a6a556c03e5c7fd4d930a7be4100b7b5a191c"
@@ -185,7 +200,7 @@ clip = "u08-l18"
 hz = 106.0
 
 [pt.cast.nuno.highest]
-clip = "u04-l24~"
+clip = "u13-l03~"
 hz = 165.7
 
 [pt.cast.nuno.least_sure]

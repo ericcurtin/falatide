@@ -22,6 +22,13 @@ model = "Sopro V2 turbo, Apache-2.0"
 [rosa]
 sex = "female"
 
+[rosa.en]
+voice = "Lily"
+sex = "female"
+source = "Kokoro-82M voice bf_lily by hexgrad, https://huggingface.co/hexgrad/Kokoro-82M"
+licence = "Apache-2.0"
+model = "Kokoro-82M, Apache-2.0"
+
 [rosa.pt]
 voice = "reader 4992"
 sex = "female"
@@ -49,6 +56,13 @@ model = "Sopro V2 turbo, Apache-2.0"
 [nuno]
 sex = "male"
 
+[nuno.en]
+voice = "reader p226"
+sex = "male"
+source = "CSTR VCTK Corpus 0.92 speaker p226, https://doi.org/10.7488/ds/2645"
+licence = "CC BY 4.0"
+model = "Sopro V2 turbo, Apache-2.0"
+
 [nuno.pt]
 voice = "tugão"
 sex = "male"
@@ -66,6 +80,13 @@ model = "Piper, voice under the same licence"
 [teo]
 sex = "male"
 
+[teo.en]
+voice = "Daniel and Lewis"
+sex = "male"
+source = "Kokoro-82M voice bm_daniel+bm_lewis by hexgrad, https://huggingface.co/hexgrad/Kokoro-82M"
+licence = "Apache-2.0"
+model = "Kokoro-82M, Apache-2.0"
+
 [teo.pt]
 voice = "Pim"
 sex = "male"
@@ -75,6 +96,13 @@ model = "Sopro V2 turbo, Apache-2.0"
 
 [bruno]
 sex = "male"
+
+[bruno.en]
+voice = "reader p274"
+sex = "male"
+source = "CSTR VCTK Corpus 0.92 speaker p274, https://doi.org/10.7488/ds/2645"
+licence = "CC BY 4.0"
+model = "Sopro V2 turbo, Apache-2.0"
 
 [bruno.pt]
 voice = "Mihai"
@@ -99,6 +127,13 @@ model = "Piper, voice under the same licence"
 
 [you]
 sex = "any"
+
+[you.en]
+voice = "Isabella"
+sex = "female"
+source = "Kokoro-82M voice bf_isabella by hexgrad, https://huggingface.co/hexgrad/Kokoro-82M"
+licence = "Apache-2.0"
+model = "Kokoro-82M, Apache-2.0"
 
 [you.pt]
 voice = "reader 2961"

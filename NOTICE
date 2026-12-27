@@ -21,6 +21,7 @@ Voices
     Sopro V2 turbo by Samuel Vitorino, speaking after recordings of       Apache-2.0
       readers of LibriTTS-R by Yuma Koizumi and others (new speech         CC BY 4.0
       was made after them; the recordings are not in the packages)
+      speakers of the CSTR VCTK Corpus by Junichi Yamagishi and others    CC BY 4.0
       volunteers of the Open Home Foundation voice datasets                CC0-1.0
     Kokoro-82M by hexgrad (English)                                        Apache-2.0
     Piper voices faber and cadu (Brazilian Portuguese), davefx (Spanish)   CC0-1.0
@@ -31,7 +32,8 @@ Voices
           https://huggingface.co/rhasspy/piper-voices
   Recordings: https://www.openslr.org/141/
               https://github.com/OHF-Voice/voice-datasets
-  Licence of LibriTTS-R: https://creativecommons.org/licenses/by/4.0/
+              https://doi.org/10.7488/ds/2645
+  Licence of LibriTTS-R and VCTK: https://creativecommons.org/licenses/by/4.0/
 
 Models, pictures and sounds
   Made for Falatide by the programs in this repository, unless this file names another source.
