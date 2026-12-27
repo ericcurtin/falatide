@@ -128,6 +128,8 @@ const OPEN: f32 = 3.7;
 const CLOTH: f32 = 0.024;
 /// Seconds in which the right sentence is read before anybody stands on it.
 const READ: f32 = 1.1;
+/// How high the pieces fly as they come. Later on they fly higher or lower.
+const COMES: f32 = 0.14;
 /// Seconds until the cloth lies on the table.
 const LAID: f32 = 0.30;
 /// Metres that the tide rises while time goes by.
@@ -535,8 +537,8 @@ fn measure(
     for mut p in &mut stones {
         // One after the other they come from the side of the player, low, so that no face is behind them.
         let (to, _) = room.ground(&shot, way.home[p.n].center(), 0.0);
-        let hand = if here.has_water() { Vec3::new(0.0, 0.1, 1.5) } else { Vec3::new(0.0, -0.1, 0.8) };
-        (p.from, p.t, p.long, p.high) = (to + hand, -wait - p.n as f32 * 0.05, 0.36, 0.14);
+        let hand = if here.has_water() { Vec3::new(0.0, 0.1, 1.5) } else { Vec3::new(0.0, 0.06, 0.6) };
+        (p.from, p.t, p.long, p.high) = (to + hand, -wait - p.n as f32 * 0.05, 0.36, COMES);
     }
 }
 
@@ -833,7 +835,9 @@ fn words(
         let size = way.home[word.0].size();
         let own = Rect::from_center_size(spot, (size - 18.0).max(Vec2::ONE));
         let hidden = walker.is_some_and(|r| !r.intersect(own).is_empty());
-        let there = p.t >= 0.0 && !hidden && !(way.shown && !way.laid.contains(&word.0));
+        // The word comes last, once its piece lies there.
+        let there =
+            p.t >= if p.high == COMES { p.long } else { 0.0 } && !hidden && !(way.shown && !way.laid.contains(&word.0));
         seen.set_if_neq(if there { Visibility::Inherited } else { Visibility::Hidden });
         if node.width != px(size.x) {
             (node.width, node.height) = (px(size.x), px(size.y));

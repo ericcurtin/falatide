@@ -64,7 +64,9 @@ pub struct KeyboardPlugin;
 
 impl Plugin for KeyboardPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Held>().insert_resource(Fingers(cfg!(any(target_os = "android", target_os = "ios")))).add_systems(PreUpdate, fingers.after(InputSystems));
+        app.init_resource::<Held>()
+            .insert_resource(Fingers(cfg!(any(target_os = "android", target_os = "ios"))))
+            .add_systems(PreUpdate, fingers.after(InputSystems));
         app.add_systems(Update, (press, hold, real).chain().run_if(any_with_component::<Keys>));
     }
 }
