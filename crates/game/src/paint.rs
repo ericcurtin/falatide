@@ -179,7 +179,16 @@ impl Colour {
 
     /// 0 while all is grey, 1 when everything is back.
     pub fn share(&self) -> f32 {
-        ((self.now + 1.0) / (ALL * 0.62)).clamp(0.0, 1.0)
+        Self::part(self.now)
+    }
+
+    /// The share that it is on its way to.
+    pub fn heading(&self) -> f32 {
+        Self::part(self.want)
+    }
+
+    fn part(metres: f32) -> f32 {
+        ((metres + 1.0) / (ALL * 0.62)).clamp(0.0, 1.0)
     }
 }
 

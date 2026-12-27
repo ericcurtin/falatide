@@ -2718,6 +2718,7 @@ dependencies = [
  "falatide-fetch",
  "falatide-press",
  "jni 0.22.5",
+ "lewton",
  "libc",
  "serde_json",
  "texture2ddecoder",

@@ -2,7 +2,11 @@
 //! Voices and effects. Effects are made of a few waves, so there are no files for them.
 
 use crate::book::Book;
-use bevy::{audio::Volume, prelude::*, tasks::AsyncComputeTaskPool};
+use bevy::{
+    audio::{Decodable, Source, Volume},
+    prelude::*,
+    tasks::AsyncComputeTaskPool,
+};
 use falatide_core::{Lang, progress::Save, voice};
 use std::{
     iter::successors,
@@ -93,25 +97,64 @@ impl Plugin for VoicePlugin {
             .add_message::<Say>()
             .add_message::<Effect>()
             .add_systems(Startup, prepare)
-            .add_systems(Update, (ask, play, effects));
+            .add_systems(Update, (ask, play, effects, unpack.run_if(resource_exists::<Packed>)));
     }
 }
 
-fn wav(samples: &[i16]) -> AudioSource {
+/// Samples as they are, which cost nothing to play.
+fn wav(samples: &[i16], rate: u32, channels: u16) -> AudioSource {
     let size = samples.len() as u32 * 2;
     let mut b = Vec::with_capacity(44 + size as usize);
     b.extend(b"RIFF");
     b.extend((36 + size).to_le_bytes());
     b.extend(b"WAVEfmt ");
     b.extend(16u32.to_le_bytes());
-    b.extend([1u8, 0, 1, 0]);
-    b.extend(RATE.to_le_bytes());
-    b.extend((RATE * 2).to_le_bytes());
-    b.extend([2u8, 0, 16, 0]);
+    b.extend(1u16.to_le_bytes());
+    b.extend(channels.to_le_bytes());
+    b.extend(rate.to_le_bytes());
+    b.extend((rate * 2 * u32::from(channels)).to_le_bytes());
+    b.extend((2 * channels).to_le_bytes());
+    b.extend(16u16.to_le_bytes());
     b.extend(b"data");
     b.extend(size.to_le_bytes());
     samples.iter().for_each(|s| b.extend(s.to_le_bytes()));
     AudioSource { bytes: b.into() }
+}
+
+/// A recording, decoded.
+fn unpacked(packed: &AudioSource) -> AudioSource {
+    let all = packed.decoder();
+    let (rate, channels) = (all.sample_rate().get(), all.channels().get());
+    let samples: Vec<i16> = all.map(|v| (v * 32768.0).round() as i16).collect();
+    wav(&samples, rate, channels)
+}
+
+/// Effects that are still packed. Decoded only when they are heard, they would cost a picture its time.
+#[derive(Resource)]
+struct Packed {
+    all: Vec<Handle<AudioSource>>,
+    /// How many have not come back.
+    left: usize,
+    send: Sender<(Handle<AudioSource>, AudioSource)>,
+    get: Mutex<Receiver<(Handle<AudioSource>, AudioSource)>>,
+}
+
+fn unpack(mut commands: Commands, mut packed: ResMut<Packed>, mut sources: ResMut<Assets<AudioSource>>) {
+    let done: Vec<_> = packed.get.lock().map_or_else(|_| vec![], |g| g.try_iter().collect());
+    packed.left -= done.len();
+    for (handle, source) in done {
+        let _ = sources.insert(&handle, source);
+    }
+    let send = packed.send.clone();
+    packed.all.retain(|handle| {
+        let Some(source) = sources.get(handle).cloned() else { return true };
+        let (send, handle) = (send.clone(), handle.clone());
+        AsyncComputeTaskPool::get().spawn(async move { _ = send.send((handle, unpacked(&source))) }).detach();
+        false
+    });
+    if packed.left == 0 {
+        commands.remove_resource::<Packed>();
+    }
 }
 
 /// Loudness of each step, 0 to 1.
@@ -132,7 +175,7 @@ fn ask(mut news: MessageReader<Say>, line: Res<Line>, book: Res<Book>) {
     AsyncComputeTaskPool::get()
         .spawn(async move {
             if let Some(samples) = voice::pack(s.lang).and_then(|v| v.clip(&s.id, s.slow)) {
-                let _ = send.send(Clip { loud: loudness(&samples), source: wav(&samples) });
+                let _ = send.send(Clip { loud: loudness(&samples), source: wav(&samples, RATE, 1) });
             }
         })
         .detach();
@@ -260,16 +303,22 @@ fn after(e: &Effect) -> Option<Effect> {
 
 /// Recordings where there are some, otherwise sounds made here.
 fn prepare(mut commands: Commands, mut sources: ResMut<Assets<AudioSource>>, server: Res<AssetServer>) {
-    let mut made = Vec::new();
+    let (mut made, mut packed) = (Vec::new(), Vec::new());
     let all = successors(Some(Effect::Tap), after).map(|e| {
         let name = file(e);
         if crate::music::there(name) {
-            return (e, server.load(format!("sound/{name}.ogg")));
+            let handle = server.load(format!("sound/{name}.ogg"));
+            if !packed.contains(&handle) {
+                packed.push(handle.clone());
+            }
+            return (e, handle);
         }
         made.push(name);
-        (e, sources.add(wav(&sound(e))))
+        (e, sources.add(wav(&sound(e), RATE, 1)))
     });
     commands.insert_resource(Effects(all.collect()));
+    let (send, get) = channel();
+    commands.insert_resource(Packed { left: packed.len(), all: packed, send, get: Mutex::new(get) });
     info!("sounds without a recording, made here: {made:?}");
 }
 
@@ -289,6 +338,24 @@ fn effects(mut commands: Commands, all: Res<Effects>, book: Res<Book>, mut news:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_recording_sounds_the_same_unpacked() {
+        let made = wav(&sound(Effect::Bell), RATE, 1);
+        assert_eq!(made.bytes, unpacked(&made).bytes);
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for sound in ["assets/sound", "generated/sound"].map(|d| dir.join(d)).into_iter().filter(|d| d.is_dir()) {
+            for name in successors(Some(Effect::Tap), after).map(file) {
+                let Ok(bytes) = std::fs::read(sound.join(format!("{name}.ogg"))) else { continue };
+                let packed = AudioSource { bytes: bytes.into() };
+                let (old, new): (Vec<f32>, Vec<f32>) =
+                    (packed.decoder().collect(), unpacked(&packed).decoder().collect());
+                assert_eq!(old.len(), new.len(), "{name}");
+                // Half of the smallest step of a CD.
+                assert!(old.iter().zip(&new).all(|(a, b)| (a - b).abs() < 1.6e-5), "{name}");
+            }
+        }
+    }
 
     #[test]
     fn a_mouth_follows_the_voice() {

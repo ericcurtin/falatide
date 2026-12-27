@@ -5,6 +5,7 @@
 
 mod args;
 mod arrival;
+mod band;
 mod boards;
 mod book;
 mod camera;
