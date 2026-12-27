@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Mac machines are scarce. When GitHub finds none for the Mac job within 15 minutes, it cancels the job before its first
-# step, and the run cannot publish. Then that job is tried again, up to three times in all, as long as its run is the
+# step, and the run cannot publish. Then that job is tried again, up to eight times in all, as long as its run is the
 # newest on main. The jobs that were green are not repeated: their packages stay with the run. Anything that really
 # failed is never tried again.
 name: again
@@ -18,7 +18,7 @@ jobs:
   again:
     if: >-
       github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion != 'success' &&
-      github.event.workflow_run.run_attempt < 3
+      github.event.workflow_run.run_attempt < 8
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
