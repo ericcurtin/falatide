@@ -8,6 +8,8 @@ use crate::{
     camera::{Eye, on_screen},
     frame::{Came, GoOn, Running, Scene, Step},
     keyboard::Form,
+    paint::Colour,
+    stage::Here,
     touch::{Touchable, Touched},
     ui::Moves,
 };
@@ -19,6 +21,7 @@ use bevy::{
         touch::{TouchInput, TouchPhase},
     },
     prelude::*,
+    render::view::screenshot::{Screenshot, save_to_disk},
     window::PrimaryWindow,
 };
 
@@ -70,12 +73,7 @@ struct Finger {
 }
 
 /// Somebody in a hurry touches the picture again and again while an answer or a new word is shown.
-fn hurry(
-    mut commands: Commands,
-    args: Res<Args>,
-    running: Res<Running>,
-    here: Res<crate::stage::Here>,
-) {
+fn hurry(mut commands: Commands, args: Res<Args>, running: Res<Running>, here: Res<crate::stage::Here>) {
     let shows = matches!(running.step, Step::Told | Step::Meet | Step::Goal);
     if args.hurry && shows && running.play.is_some() {
         commands.trigger(Press::world(here.spot(false).translation + Vec3::Y));
@@ -95,7 +93,8 @@ impl Plugin for HandsPlugin {
             .add_systems(PreUpdate, touch.before(InputSystems).run_if(by_touch))
             .add_systems(PreUpdate, (leave, rest).before(InputSystems))
             .add_observer(tell)
-            .add_systems(Update, (go_on, hurry.run_if(in_state(Scene::Round))));
+            .add_systems(Update, (go_on, hurry.run_if(in_state(Scene::Round))))
+            .add_systems(Last, marks);
     }
 }
 
@@ -177,6 +176,50 @@ fn rest(time: Res<Time>, mut finger: ResMut<Finger>) {
     if finger.down.is_none() {
         finger.rests -= time.delta_secs();
     }
+}
+
+/// A picture at the start and at the end of each round and of every page between them, and in the log how much of the
+/// place has its colour, as often as that changes.
+fn marks(
+    mut commands: Commands,
+    args: Res<Args>,
+    time: Res<Time>,
+    scene: Res<State<Scene>>,
+    running: Res<Running>,
+    colour: Res<Colour>,
+    here: Option<Res<Here>>,
+    mut round: Local<String>,
+    mut now: Local<(String, f32, bool)>,
+    mut count: Local<usize>,
+    mut share: Local<f32>,
+) {
+    let (true, Some(here)) = (args.hands.is_some(), here) else { return };
+    if (colour.share() - *share).abs() > 0.002 {
+        *share = colour.share();
+        info!("share {:.3} in {} {:?}", *share, here.place, scene.get());
+    }
+    if let Some(play) = &running.play {
+        *round = play.round().at.map_or("tide".into(), |(stop, stage)| format!("{stop}-{}", stage + 1));
+    }
+    let (what, wait) = match scene.get() {
+        Scene::Round if running.began && running.play.is_some() => (format!("{}-start", *round), 0.7),
+        Scene::Festival => (format!("{}-end", *round), 3.0),
+        Scene::Way => (format!("{}-way", *round), 2.8),
+        Scene::Arrival => ("title".into(), 2.8),
+        _ => return,
+    };
+    if now.0 != what {
+        *now = (what, 0.0, false);
+    }
+    now.1 += time.delta_secs();
+    if now.1 < wait || now.2 {
+        return;
+    }
+    now.2 = true;
+    *count += 1;
+    let out = format!("{}/mark-{:03}-{}.png", args.out.as_deref().unwrap_or("shots"), *count, now.0);
+    info!("mark {out} share {:.3}", colour.share());
+    commands.spawn(Screenshot::primary_window()).observe(save_to_disk(out));
 }
 
 /// What came of it, for whoever reads the log.
