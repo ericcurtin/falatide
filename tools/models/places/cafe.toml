@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# FINAL 27 Dec 06:37
+# FINAL 27 Dec 07:35
 # Parts of the café that come back with the colour or move, by node name.
 # back: share of colour at which it returns, or left out if it is always there. moves: float, wind, turn or none.
 
@@ -74,11 +74,11 @@ far = 4.25
 [piece.6]
 of = ["left-shelves", "right-shelves", "hams", "kitchen", "curtain"]
 centre = [-0.78, 1.69, -3.09]
-radius = 2.74
+radius = 2.76
 far = 3.57
 begins = ["curtain"]
 lives = "the ribbons in the kitchen door sway"
-tall = { yaw = 0.00, pitch = 0.00, away = 1.05, aim = [-0.2, -0.02, -0.09] }
+tall = { yaw = 0.00, pitch = 0.00, away = 1.12, aim = [-0.1, -0.01, -0.09] }
 
 [piece.7]
 of = ["niche", "picture"]
@@ -112,7 +112,7 @@ far = 5.34
 begins = ["parasol"]
 lives = "the parasol sways"
 look_tall = { at = [-1.9, 2.2, 1.8], away = 1.80, yaw = 0.84, pitch = 0.19 }
-tall = { yaw = -0.15, pitch = 0.00, away = 1.11, aim = [0.07, 0.37, 0.13] }
+tall = { yaw = -0.15, pitch = -0.09, away = 1.11, aim = [0.06, 0.56, 0.27] }
 look_wide = { at = [-1.9, 2.2, 1.8], away = 1.80, yaw = 0.84, pitch = 0.19 }
 
 [piece.11]

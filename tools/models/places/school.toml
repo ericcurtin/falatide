@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# FINAL 27 Dec 06:46
+# FINAL 27 Dec 07:35
 # Parts of the morning street that come back with the colour or move, by node name.
 # back: share of colour at which it returns, or left out if it is always there. moves: float, wind, turn or none.
 
@@ -55,10 +55,10 @@ far = 1.35
 [piece.2]
 of = ["steps"]
 centre = [1.67, 1.03, -2.83]
-radius = 1.99
+radius = 2.14
 far = 8.19
-tall = { yaw = -0.15, pitch = 0.00, away = 1.13, aim = [0.08, 0.05, -0.04] }
 wide = { yaw = 0.15, pitch = 0.00, away = 1.06, aim = [-0.01, 0.02, -0.01] }
+look_tall = { at = [1.7, 1.5, -3.0], away = 6.00, yaw = 0.00, pitch = 0.14 }
 
 [piece.3]
 of = ["classroom"]
@@ -68,10 +68,10 @@ far = 3.82
 
 [piece.4]
 of = ["classroom-floor"]
-centre = [-0.7, 0.63, -2.09]
-radius = 2.00
-far = 2.91
-wide = { yaw = 0.00, pitch = 0.00, away = 1.00, aim = [0.45, 0.0, 0.0] }
+centre = [-0.68, 0.63, -2.07]
+radius = 2.01
+far = 2.93
+wide = { yaw = 0.00, pitch = 0.00, away = 1.00, aim = [0.22, 0.0, 0.0] }
 
 [piece.5]
 of = ["blackboard"]
@@ -180,7 +180,7 @@ radius = 1.86
 far = 2.54
 lives = "the panes glow"
 look_tall = { at = [-4.2, 2.34, -2.01], away = 7.29, yaw = 0.00, pitch = 0.02 }
-wide = { yaw = 0.00, pitch = 0.00, away = 1.00, aim = [-0.22, 0.0, 0.0] }
+wide = { yaw = 0.00, pitch = 0.00, away = 1.09, aim = [-0.22, 0.0, 0.0] }
 
 [piece.18]
 of = ["blue-house"]
@@ -189,7 +189,6 @@ radius = 1.65
 far = 2.77
 lives = "the panes glow"
 look_tall = { at = [3.75, 3.86, -5.24], away = 10.52, yaw = -0.60, pitch = 0.10 }
-tall = { yaw = -0.15, pitch = 0.00, away = 1.19, aim = [0.2, 0.23, -0.57] }
 look_wide = { at = [3.82, 3.25, -5.14], away = 9.35, yaw = -0.45, pitch = 0.10 }
 
 [piece.19]

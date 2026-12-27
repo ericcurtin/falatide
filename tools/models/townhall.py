@@ -31,6 +31,7 @@ def square(g):
     ring = lambda q, k: (cx + q * math.cos(2 * math.pi * k / n), cy + q * math.sin(2 * math.pi * k / n), 0.0)
     flat = dict(relief="mosaic", axis=(0, 0, 1), face=(0, 0, 1))
     # The star: long points to the four winds, short ones between them, each half dark and half light.
+    g.piece = "star"
     for k in range(8):
         a = math.pi / 4 * k + math.pi / 2
         long, half = (1.12, 0.3) if k % 2 == 0 else (0.74, 0.3)
@@ -39,11 +40,13 @@ def square(g):
             b = a + s * math.pi / 8 * (1.0 if k % 2 == 0 else 0.7)
             side = (cx + half * math.cos(b), cy + half * math.sin(b), 0.002)
             g.add([(cx, cy, 0.002), tip, side], [[0, 1, 2]], c, **flat)
+    g.piece = "star"
     for q0, q1, c in ((0.01, 1.2, pale), (1.2, 1.32, dark), (1.32, 1.42, pale), (1.42, R, dark)):
         z = -0.004 if q1 == 1.2 else 0.0
         v = [tuple(np.array(ring(q, k)) + (0, 0, z)) for q in (q0, q1) for k in range(n)]
         g.add(v, [[k, (k + 1) % n, n + (k + 1) % n, n + k] for k in range(n)], c, **flat)
     # The rest of the square around it: the ring to a box, then out to the edges.
+    g.piece = "square"
     box = []
     for k in range(n):
         c, s = math.cos(2 * math.pi * k / n), math.sin(2 * math.pi * k / n)
@@ -53,12 +56,14 @@ def square(g):
     for x0, x1, y0, y1, nx, ny in ((-1.75, 1.75, cy + 1.75, FRONT, 7, 2), (-1.75, 1.75, -5.2, cy - 1.75, 7, 2), (-5, -1.75, -5.2, FRONT, 5, 9), (1.75, 5, -5.2, FRONT, 5, 9)):
         g.grid(lambda u, v: (x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, 0.0), nx, ny, pale, **flat)
     g.dense = 0.3
+    g.piece = "cobbles"
     cobble = mix("#C9B8A6", CHALK, 0.12)
     # Each a little lower than its neighbour and a little under it, so that no sky shows between them.
     for k, (x0, x1, y0, y1, nx, ny) in enumerate(((-14, -4.8, -9, 12, 5, 9), (4.8, 14, -9, 12, 5, 9), (-5.2, 5.2, -9, -5.0, 6, 2), (-5.2, -3.1, FRONT - 0.2, 12, 2, 6), (3.1, 5.2, FRONT - 0.2, 12, 2, 6))):
         g.grid(lambda u, v: (x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, -0.008 - 0.006 * (k > 1)), nx, ny, cobble, relief="cobble", axis=(0, 0, 1))
     g.dense = 1.0
     # Lines of dark stones that lead to the door.
+    g.piece = "square"
     for x in (-1.12, 1.12, -3.12, 3.12):
         g.add([(x - 0.07, -0.55, 0.004), (x + 0.07, -0.55, 0.004), (x + 0.07, 0.0, 0.004), (x - 0.07, 0.0, 0.004)], [[0, 1, 2, 3]], dark, **flat)
 
@@ -87,6 +92,7 @@ def arcade(g):
                     g.add([(a + 0.004, b, FLOOR), (a + q - 0.004, b, FLOOR), (a + q - 0.004, b + e - 0.008, FLOOR), (a + 0.004, b + e - 0.008, FLOOR)], [[0, 1, 2, 3]], g.tint(c if (i + j) % 2 else d, 0.03), kind=GLAZE, relief="smooth")
     # Rooms: back, sides and ceiling, each in its own colour.
     for i, ((x, w), c) in enumerate(zip(BAYS, (CLINIC, OFFICE, POST))):
+        g.piece = ("clinic-room", "office-room", "post-room")[i]
         x0, x1 = COLS[i], COLS[i + 1]
         g.grid(lambda u, v: (x0 + (x1 - x0) * u, BACK, FLOOR + (CEIL - FLOOR) * v), 5, 5, c, relief="plaster", axis=(0, 1, 0))
         for xx, look in ((x0 + 0.06, 1), (x1 - 0.06, -1)):
@@ -94,9 +100,11 @@ def arcade(g):
         g.grid(lambda u, v: (x0 + (x1 - x0) * u, FRONT + 0.1 + (BACK - FRONT - 0.1) * v, CEIL), 3, 3, WHITE, axis=(0, 0, 1), face=(0, 0, -1))
         g.box(x0 + 0.06, x1 - 0.06, BACK - 0.025, BACK, FLOOR, FLOOR + 0.1, OCHRE if i == 1 else WHITE, r=0.008, skip="+y-x+x", kind=WOOD)
     for s in (-1, 1):
+        g.piece = "arcade"
         g.block(*sorted((s * 3.12, s * 3.4)), FRONT + 0.05, BACK + 0.2, 0, UP, WHITE, r=0.04, div=(1, 4, 5), skip="-z+z", relief="plaster")
     g.block(-3.4, 3.4, BACK + 0.02, BACK + 0.2, 0, UP, WHITE, r=0.04, div=(4, 1, 3), skip="-z+z", relief="plaster")
     # Columns, and arches with a rim of stone.
+    g.piece = "arches"
     for x in COLS:
         g.block(x - 0.2, x + 0.2, FRONT - 0.2, FRONT + 0.2, 0.0, FLOOR + 0.2, STONE, r=0.035, skip="-z", relief="rock")
         with g.at(x, FRONT, FLOOR + 0.2):
@@ -122,6 +130,7 @@ def arcade(g):
             g.box(-0.09, 0.09, -0.05, 0.08, -0.1, 0.2, OCHRE, r=0.025, relief="rock")
     # A band of glazed tiles over the arches.
     with g.at(0, FRONT - 0.145, 0):
+        g.piece = "tiles"
         wall_tiles(g, -3.3, 3.3, spring + rise + 0.22, UP - 0.09, size=0.2)
     g.block(-3.5, 3.5, FRONT - 0.3, FRONT + 0.1, UP - 0.05, UP + 0.09, OCHRE, r=0.04, div=(6, 1, 1), relief="rock")
 
@@ -138,6 +147,7 @@ def upper(g):
         with g.at(0, 0, 0.09):
             door(g, 0, 0.62, 1.12, BLUE, frame=OCHRE)
         # The balcony for speeches.
+        g.piece = "balcony"
         g.block(-1.3, 1.3, -0.62, 0, -0.03, 0.08, STONE, r=0.035, div=(3, 1, 1), skip="+y", relief="rock")
         for x in np.linspace(-1.18, 1.18, 13):
             with g.at(x, -0.54, 0.08):
@@ -152,6 +162,7 @@ def upper(g):
             g.box(s * 0.85 - 0.07, s * 0.85 + 0.07, -0.28, 0.02, -0.27, -0.12, STONE, r=0.035, skip="+y+z", relief="rock")
     # Ledge, then the curved gable with the bell.
     y = FRONT - 0.1
+    g.piece = "gable"
     g.block(-3.45, 3.45, y - 0.12, y + 0.3, top - 0.05, top + 0.1, OCHRE, r=0.045, div=(6, 1, 1), relief="rock")
     outline = [(-1.5, 0), (-1.42, 0.22), (-1.12, 0.32), (-0.86, 0.5), (-0.76, 0.84), (-0.62, 1.12), (-0.36, 1.3), (0, 1.37), (0.36, 1.3), (0.62, 1.12), (0.76, 0.84), (0.86, 0.5), (1.12, 0.32), (1.42, 0.22), (1.5, 0)]
     z = top + 0.09
@@ -174,6 +185,7 @@ def upper(g):
     for s in (-1, 1):
         x0, x1 = sorted((s * 1.5, s * 3.45))
         g.tiles((x0, y + 0.32, top + 0.06), (x1 - x0, 0, 0), (0, 1.3, 0.72), 7, 4, ROOFS)
+    g.piece = "roof"
     g.grid(lambda u, v: (-3.4 + 6.8 * u, y + 0.3 + 1.32 * v, top + 0.03 + 0.72 * v), 5, 2, ROOFS[1] * 0.8)
     g.tube([(x, y + 1.62, top + 0.82) for x in np.linspace(-3.45, 3.45, 8)], 0.08, ROOFS[1], n=7)
 
@@ -237,6 +249,7 @@ def drawers(g, w, h, nx, nz, color, knob=SUNNY):
 def office(g):
     g.zone = 4
     oak, dark = mix(TIMBER, SAND, 0.12), r.DARKWOOD
+    g.piece = "counter"
     w = 0.97
     # The counter: high part for things, low shelf in front for the tray.
     g.block(-w, w, ROW - 0.42, ROW + 0.42, FLOOR, TOP - 0.05, dark, r=0.03, div=(3, 1, 2), skip="-z+z", kind=WOOD, relief="woodz")
@@ -247,6 +260,7 @@ def office(g):
         with g.at(-0.64 + 0.64 * i, 0.56, FLOOR + 0.1):
             g.ring(0.42, 0.38, 0.035, 0.022, mix(dark, SAND, 0.25), r=0.008, kind=WOOD)
     # Behind: a chest of small drawers, files above it, a calendar and a round window.
+    g.piece = "office"
     with g.at(-0.42, BACK - 0.31, FLOOR):
         drawers(g, 0.98, 1.05, 5, 6, TIMBER)
         with g.at(-0.46, 0.2, 1.05):
@@ -262,6 +276,7 @@ def office(g):
             g.box(x - 0.08, x + 0.08, -0.042, -0.03, z - 0.08, z + 0.08, CHALK, r=0.005, skip="+y")
             g.box(x - 0.08, x + 0.08, -0.046, -0.03, z + 0.035, z + 0.08, c, r=0.004, skip="+y")
     # Stamps on a small carousel and an ink pad on the counter's end.
+    g.piece = "counter"
     with g.at(-0.78, 0.72, LEDGE):
         g.lathe([(0.07, 0), (0.06, 0.015), (0.01, 0.02), (0.01, 0.2), (0.075, 0.2), (0.075, 0.21), (0, 0.215)], r.STEEL, n=12, caps=False, kind=METAL)
         for i in range(6):
@@ -314,6 +329,7 @@ def post(g):
         g.lathe([(0.2, 0), (0.25, 0.1), (0.25, 0.3), (0.2, 0.46), (0.12, 0.53), (0.16, 0.6), (0.18, 0.64), (0.13, 0.63), (0, 0.55)], mix(SAND, TIMBER, 0.2), n=16, caps=False)
         g.lathe([(0.13, 0.515), (0.137, 0.53), (0.13, 0.545)], CORAL, n=14, caps=False)
     # The letter box in the square: round, coral, with a wide mouth.
+    g.piece = "letter-box"
     with g.at(3.05, -0.75, 0):
         g.lathe([(0.24, 0), (0.24, 0.1), (0.2, 0.12), (0.2, 0.98), (0.235, 1.0), (0.235, 1.06), (0.2, 1.12), (0.1, 1.17), (0, 1.18)], [NAVY, NAVY] + [CORAL] * 6, n=22, caps=False, kind=GLAZE)
         g.box(-0.12, 0.12, -0.222, -0.17, 0.82, 0.87, NAVY, r=0.012, skip="+y")
@@ -323,6 +339,7 @@ def post(g):
 def green(g):
     """Two orange trees in tubs, a bench and pigeons."""
     g.zone = 6
+    g.piece = "orange-trees"
     for x, y in ((-2.75, -0.95), (2.35, -1.75)):
         with g.at(x, y, 0):
             g.block(-0.27, 0.27, -0.27, 0.27, 0.03, 0.46, mix(BLUE, CHALK, 0.1), r=0.03, skip="-z", kind=WOOD, relief="woodz")
@@ -334,6 +351,7 @@ def green(g):
                     t, u = -0.3 - i * 0.52, -0.55 + (i * 0.37) % 1.2
                     with g.at(0.52 * math.cos(t) * math.cos(u), 0.52 * math.sin(t) * math.cos(u), 0.5 * math.sin(u)):
                         g.blob(0.062, "#FF9A3D", rings=6, n=9, rough=0)
+    g.piece = "bench"
     with g.at(-2.35, -1.75, 0, rz=0.5):
         for x in (-0.5, 0.5):
             g.tube([(x, -0.17, 0), (x, -0.15, 0.4), (x, 0.17, 0.42), (x, 0.24, 0.82)], 0.026, IRON, n=7, kind=METAL)
@@ -344,10 +362,13 @@ def green(g):
             with g.at(0, 0.215 + 0.035 * i, 0.6 + 0.14 * i, rx=-0.17):
                 g.box(-0.68, 0.68, -0.015, 0.015, -0.05, 0.05, g.tint(mix(TIMBER, SAND, 0.2), 0.05), r=0.012, kind=WOOD, relief="woodx")
     # Close to the viewer: the postman's bicycle, and a pot of flowers.
+    g.piece = "bicycle"
     with g.at(1.5, -3.72, 0, rz=-0.5, rx=0.06):
         bicycle(g)
+    g.piece = "bench"
     with g.at(-1.62, -3.98, 0):
         pot(g, 0, 0, 0, 1.9, "flowers", BLUE)
+    g.piece = "pigeons"
     for x, y, t in ((0.85, -1.15, 0.5), (1.25, -1.35, 2.2), (-1.35, -3.1, -0.8)):
         with g.at(x, y, 0, rz=t):
             pigeon(g)
@@ -401,18 +422,24 @@ def pigeon(g):
 def sides(g):
     g.zone = 7
     g.dense = 0.75
+    g.piece = "neighbours"
     for x, y, w, h, c, trim, style, turn in ((-5.3, 1.6, 2.1, 2.5, mix("#F2B9A0", CORAL, 0.12), CHALK, "gable", 0.1), (5.4, 1.4, 2.2, 2.4, mix("#8FB7DC", BLUE, 0.15), CHALK, "eaves", -0.1), (7.9, 2.6, 2.1, 2.2, mix("#F6D48A", SUNNY, 0.2), CHALK, "gable", -0.2), (-7.8, 2.6, 2.1, 2.2, mix("#9CCFC4", SEA, 0.1), CHALK, "eaves", 0.2)):
         with g.at(x, y, 0, rz=turn):
             (eaves_house if style == "eaves" else gable_house)(g, w, 1.9, h, 0.85, c, trim, cols=8 if style == "eaves" else 4, rows=4)
             door(g, -0.48, 0.56, 1.4, SEA)
             window(g, 0.46, 0.66, 0.46, 0.56, shut=SUNNY)
             window(g, 0.1, 1.72, 0.36, 0.42, box=TERRA)
+    g.piece = "trees"
     for x, y, h in ((-4.3, 5.2, 4.4), (4.4, 5.4, 4.2)):
         g.tube([(x, y, 0), (x + 0.1, y, h * 0.5), (x, y, h * 0.8)], [0.14, 0.11, 0.08], r.DARKWOOD, n=7, kind=WOOD)
         for dx, dz, k in ((0, 0, 1), (-0.6, -0.4, 0.7), (0.6, -0.35, 0.75)):
             with g.at(x + dx, y, h + dz):
                 g.blob((0.85 * k, 0.7 * k, 0.62 * k), g.tint(mix(LEAF, DEEP, 0.25), 0.07), rings=7, n=13, rough=0.2, seed=g.rng.randrange(99), relief="leaf")
     g.dense = 1.0
+    g.relabel("neighbours", "left-side", lambda x, y, z: x < 0)
+    g.relabel("neighbours", "right-side", lambda x, y, z: x >= 0)
+    g.relabel("trees", "left-side", lambda x, y, z: x < 0)
+    g.relabel("trees", "right-side", lambda x, y, z: x >= 0)
 
 
 # ---- what comes back ---------------------------------------------------------------------------

@@ -167,6 +167,7 @@ def eaves_house(g, w, d, h, rise, color, trim, cols=9, rows=5):
     """Walls from (−w/2, 0) back to d, with one roof slope towards the viewer."""
     g.block(-w / 2, w / 2, 0, d, -0.6, h, color, r=0.07, div=(5, 2, 4), skip="-z+z", relief="plaster", taper=0.01)
     g.box(-w / 2 - 0.05, w / 2 + 0.05, -0.06, d + 0.05, h - 0.12, h + 0.02, trim, r=0.03, relief="clay")
+    walls, g.piece = g.piece, g.roof or g.piece
     over, half = 0.17, d / 2
     slope = Vector((0, half + over, rise * (1 + over / half)))
     start = Vector((-w / 2 - 0.13, -over, h + 0.03 - rise * over / half))
@@ -192,6 +193,7 @@ def eaves_house(g, w, d, h, rise, color, trim, cols=9, rows=5):
         X = (s * w / 2 * 0.97, s * (w / 2 + 0.13))
         g.add([(X[0], -over, h - rise * over / half), (X[1], -over, h - rise * over / half), (X[1], half, h + rise), (X[0], half, h + rise)], [[0, 1, 2, 3]], TERRA, face=(0, 0, -1))
     g.tube([(x, y1, z1 + 0.035 + 0.01 * math.sin(9 * x)) for x in np.linspace(a - 0.02, b + 0.02, 9)], 0.07, ROOFS[1], n=8)
+    g.piece = walls
 
 
 def gable_house(g, w, d, h, rise, color, trim, rows=7, cols=5):
@@ -202,6 +204,7 @@ def gable_house(g, w, d, h, rise, color, trim, rows=7, cols=5):
     v = [(x * 0.985, 0.0, z) for x, z in line] + [(x * 0.985, 0.0, h - 0.02) for x, _ in line]
     g.add(v, [[n + 1 + i, n + 2 + i, i + 1, i] for i in range(n)], color, relief="plaster")
     g.box(-w / 2 - 0.05, w / 2 + 0.05, -0.05, 0.1, h - 0.09, h + 0.0, trim, r=0.025)
+    walls, g.piece = g.piece, g.roof or g.piece
     out = 0.12
     for s in (-1, 1):
         edge = Vector((s * (w / 2 + out), 0, h - rise * out / (w / 2) + 0.02))
@@ -219,6 +222,7 @@ def gable_house(g, w, d, h, rise, color, trim, rows=7, cols=5):
     g.tube([(0, y, h + rise + 0.05) for y in np.linspace(0, d + 0.1, 5)], 0.065, ROOFS[1], n=7)
     with g.at(0, 0.0, h + rise + 0.05):
         g.blob(0.105, trim, rings=5, n=10, rough=0.04)
+    g.piece = walls
 
 
 def pot(g, x, y, z, s=1.0, plant="round", color=TERRA):

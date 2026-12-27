@@ -17,6 +17,8 @@ write to `generated/models`, which is not part of the repository.
 | `puppet.py` | The same for people |
 | `things.py` | `things-1.glb` to `things-8.glb`: every word that can be picked up, one file for a chapter, one node for a word. `pieces.glb`: what the exercises need beside them |
 | `things_*.py` | Used by `things.py`: the shapes they have in common, the things by theme, and `things_thin.py`, which takes away triangles nobody would miss |
+| `pieces.py` | The 24 pieces in which a place gets its colours back, one for each stage: names, numbers and the drawing data of `draft=FILE`. Which name belongs to which piece is in `places/NAME.toml` |
+| `signs.py`, `signs_table.py` | `generated/signs/NAME.png`: the 24 pieces of a place as small pictures for the page of the way, 6 across and 4 down, 144 points a side, piece 1 at the top left. Not in `generated/models`, where every picture is packed as a light map |
 | `lean.py` | Used by `harbour.py` and `people.py`: merges points where place, paint and light map stay the same to the eye, and joins what always moves together. The light maps still fit |
 | `look.py` | Bakes the light and draws previews |
 
@@ -28,7 +30,7 @@ Any image with Blender 4.0 and its NumPy will do. On Ubuntu 24.04:
 
 ```dockerfile
 FROM ubuntu:24.04
-RUN apt-get update && apt-get install -y --no-install-recommends blender python3-numpy
+RUN apt-get update && apt-get install -y --no-install-recommends blender python3-numpy python3-pil
 ```
 
 ```sh
@@ -53,6 +55,13 @@ Options of `harbour.py`, each as `name=value`:
 A preview does no more than paint times light. `grey-` shows the place before it is restored, `evening-` by
 its lamps and `film-` with full light by Cycles. The cameras are in `VIEWS` in `look.py`.
 
+The small pictures need no Blender, only what a script of a place leaves with `draft=`:
+
+```sh
+blender -b --factory-startup -P tools/models/cafe.py -- draft=/tmp/cafe.npz
+python3 tools/models/signs.py cafe draft=/tmp/cafe.npz
+```
+
 ## Empty nodes in `NAME-parts.glb`
 
 They tell the game where things belong. `-Z` is where somebody or something that stands there looks. People and
@@ -75,9 +84,13 @@ Metres, Y up, a grown person about 1.6 tall. One material serves for everything;
 | --- | --- |
 | `COLOR_0` rgb | Paint in linear light, with its brush marks, worn edges and dark corners |
 | `COLOR_0` a | How open the point is to the sky, 1 for fully open. For things without a light map |
-| `TEXCOORD_0` x | Kind of surface: 0 clay, 0.25 painted wood, 0.5 glaze, 0.75 glass or wet, 1 metal |
+| `TEXCOORD_0` x | Kind of surface: 0 clay, 0.25 painted wood, 0.5 glaze, 0.75 glass or wet, 1 metal. Less twice the number of the piece it belongs to, where a place has pieces |
 | `TEXCOORD_0` y | How much it glows when its lamp is on, 0 to 1 |
 | `TEXCOORD_1` | Place in the light maps. Only on what stands still |
+
+`TEXCOORD_0` must stay a float, in the files, in the packages for phones and on the graphics card. With the number of the
+piece its first value goes down to -48, so a format from 0 to 1 or from -1 to 1 would lose both number and surface.
+Rounding is harmless: a number changes only if the value is off by 0.5.
 
 The mesh `water` uses `COLOR_0` in its own way: red is depth, green is nearness to a shore or wall, blue is
 the light left by the shade of hut, boat, quay and jetty.

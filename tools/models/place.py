@@ -18,6 +18,7 @@ import numpy as np
 
 import kit
 import look
+import pieces
 from kit import Geo, Mesh, Spot
 
 TALL, WIDE = (720, 1640, 49.3), (1600, 900, 34.4)
@@ -29,10 +30,13 @@ class Place:
     an upright and a wide screen; lamps: (point, strength) list; fill: see look.bake_light. What comes back with the colour, and how it moves, is in places/NAME.toml.
     water(solid): the Mesh of the water, which gets the shade of the solid ones."""
 
-    def __init__(self, name, zones, build, parts, spots, shots, lamps, people=(), hand=1.0, fill=(), water=None):
+    def __init__(self, name, zones, build, parts, spots, shots, lamps, people=(), hand=1.0, fill=(), water=None, of_water=None):
         self.fill, self.water, self.sheet = fill, water, None
+        self.of_water = of_water or (lambda x, y: "sea")
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "places", f"{name}.toml"), "rb") as file:
             self.habits = tomllib.load(file)
+        self.habits.pop("piece", None)
+        self.pieces, self.numbers = pieces.table(name)
         self.name, self.zones, self.build, self.parts, self.spots = name, zones, build, parts, spots
         self.shots, self.lamps, self.people, self.hand = shots, lamps, people, hand
 
@@ -73,10 +77,16 @@ def run(place):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     g = Geo(place.name, 7)
     for make in place.build:
-        before = sum(len(f) - 2 for f in g.f)
+        before, g.piece = sum(len(f) - 2 for f in g.f), make.__name__
         make(g)
         print(f"  {make.__name__}: {sum(len(f) - 2 for f in g.f) - before}")
-    static = Mesh(g, hand=place.hand, rays=int(args.get("rays", 24)))
+    static = Mesh(g, hand=place.hand, rays=0 if "draft" in args else int(args.get("rays", 24)))
+    if "draft" in args:
+        solid = [(n, m) for n, m, _ in place.parts()]
+        water = (place.water([static]), place.of_water) if place.water else None
+        pieces.draft(args["draft"], static, solid, place.numbers or {n for n, _ in solid}, water, place.spots, place.shots)
+        sys.stdout.flush()
+        os._exit(0)
     size = int(args.get("size", 2048))
     if args.get("light") == "quick":
         static.seen, static.light_uv = np.ones(len(static.faces), bool), np.zeros((len(static.loop), 2))
@@ -96,7 +106,9 @@ def run(place):
     lost = set(place.habits) - {p[0] for p in parts}
     if lost:
         raise RuntimeError(f"places/{place.name}.toml names parts that are not there: {lost}")
-    nodes = [(name, static, [k for k, z in enumerate(g.group) if z == i and static.seen[k]], None) for i, name in enumerate(place.zones)]
+    number(place, static, parts)
+    # A piece "part:NAME" keeps its place in the light map, but the part NAME is what is drawn.
+    nodes = [(name, static, [k for k, z in enumerate(g.group) if z == i and static.seen[k] and not g.pieces[k].startswith("part:")], None) for i, name in enumerate(place.zones)]
     nodes = [n for n in nodes if n[2]] + ([("water", place.sheet, None, None)] if place.sheet else [])
     if args.get("light") == "lamps":
         # The day map only fits the very same shapes.
@@ -120,6 +132,24 @@ def run(place):
     # Blender sometimes goes round for ever while it tidies up.
     sys.stdout.flush()
     os._exit(0)
+
+
+def number(place, static, parts):
+    """Gives each face the number of the piece it belongs to, where the table of the place has pieces."""
+    if not place.pieces:
+        return
+    lost = sorted(n for n in set(static.geo.pieces) - set(place.numbers) if not n.startswith("part:"))
+    static.piece = np.array([place.numbers.get(n, 0) for n in static.geo.pieces])
+    for name, m, _ in parts:
+        if isinstance(m, Mesh):
+            m.piece = np.full(len(m.faces), place.numbers.get(pieces.belongs(name, place.numbers), 0))
+            lost += [name] if not m.piece[0] else []
+    if place.sheet:
+        place.sheet.piece = np.array([place.numbers.get(place.of_water(*place.sheet.v[f].mean(0)[:2]), 0) for f in place.sheet.faces])
+    print("  belong to no piece:", ", ".join(lost) or "nothing")
+    seen = kit.Mesh.__new__(kit.Mesh)
+    seen.v, seen.faces, seen.piece = static.v, [f for f, s in zip(static.faces, static.seen) if s], static.piece[static.seen]
+    pieces.reach(place.name, place.pieces, [seen] + [m for _, m, _ in parts if isinstance(m, Mesh)] + ([place.sheet] if place.sheet else []))
 
 
 def watch(place, solid):

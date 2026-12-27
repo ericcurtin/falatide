@@ -16,6 +16,7 @@ import numpy as np  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
 import kit  # noqa: E402
+import pieces  # noqa: E402
 from kit import BLUE, CHALK, CLAY, CORAL, DEEP, GLASS, GLAZE, LEAF, METAL, NAVY, PLUM, SAND, SEA, SUNNY, TERRA, TIMBER, WOOD, Geo, Mesh, lin, mix  # noqa: E402
 from lean import joined, lean, side  # noqa: E402
 from town import *  # noqa: E402,F403
@@ -82,16 +83,16 @@ def land(g):
         g.grid(lambda u, v: (u, v, ground(u, v)), np.array(gx, float), np.array(gy, float), color, relief=relief)
         g.dense = 1.0
 
-    g.zone = 0
+    g.zone, g.piece = 0, "square"
     sheet(-4.1, 13, 0.33, 3.1, "cobble", 1.15)
-    g.zone = 1
+    g.zone, g.piece = 1, "street"
     sheet(-1.5, 1.5, 3.1, 10.5, "cobble", 1.1)
-    g.zone = 7
+    g.zone, g.piece = 7, "hill"
     sheet(-13, -1.5, 3.1, 18, "sand", 0.6)
     sheet(1.5, 13, 3.1, 18, "sand", 0.6)
     sheet(-1.5, 1.5, 10.5, 18, "sand", 0.6)
     # The beach on the left, from the dune into the water.
-    g.zone = 6
+    g.zone, g.piece = 6, "beach"
 
     beach = lambda u, v: (u, v, beach_height(u, v))
     wet, dry = mix("#C9A772", SAND, 0.2), lin("#EFD6A2")
@@ -121,7 +122,7 @@ def wall(g, x0, x1, y):
 
 
 def quay(g):
-    g.zone = 0
+    g.zone, g.piece = 0, "quay"
     r = g.rng
 
     wall(g, -4.15, 4.3, 0.0)
@@ -143,13 +144,17 @@ def quay(g):
         wall(g, 0.0, 3.6, 0.0)
     with g.at(4.3, -3.6, 0):
         wall(g, -0.1, 2.4, 0.0)
+    g.piece = "square"
     g.grid(lambda u, v: (4.55 + u * 8, -3.35 + v * 3.7, QUAY), 6, 5, lambda x, y, z: mix("#C9B8A6", CHALK, 0.12), relief="cobble")
+    g.piece = "quay"
     with g.at(-4.15, 0.0, 0, rz=math.pi / 2):
         for i in range(6):
             g.box(0.5 * i + 0.006, 0.5 * i + 0.494, -0.06, 0.16, -0.3, QUAY + 0.03 + r.uniform(-0.01, 0.01), g.tint(STONE, 0.05), r=0.04, skip="-z", relief="clay")
     # Steps from the quay down to the water, left of the middle.
     for i in range(3):
         g.box(-3.7, -2.75, -0.24 - 0.24 * i, 0.0 - 0.24 * i, -0.4, QUAY - 0.16 - 0.17 * i, g.tint(STONE, 0.05), r=0.03, skip="-z", relief="clay")
+
+    g.piece = "moorings"
 
     def bollard(x, y, n):
         with g.at(x, y, QUAY):
@@ -166,7 +171,7 @@ def quay(g):
 
 def jetty(g):
     """The planks the viewer stands on, and the walk along the left side of the pool."""
-    g.zone = 9
+    g.zone, g.piece = 9, "jetty"
     r = g.rng
     top = 0.34
 
@@ -203,7 +208,7 @@ def jetty(g):
 
 def houses(g):
     # A: the shop on the left of the quay, low, with glazed tiles and a wide window.
-    g.zone = 2
+    g.zone, g.piece, g.roof = 2, "bakery", "bakery-roof"
     with g.at(-2.2, 2.95, QUAY, rz=0.03):
         eaves_house(g, 2.1, 1.9, 2.05, 0.72, mix("#F2B9A0", CORAL, 0.12), CHALK)
         wall_tiles(g, -1.03, 1.03, 0.05, 0.62, gaps=((-0.98, -0.27, 2),))
@@ -211,7 +216,9 @@ def houses(g):
         window(g, 0.38, 0.7, 0.94, 0.66, bars=False, deep=0.15, inside=mix("#7A5136", SUNNY, 0.12))
         with g.at(0.38, 0, 0.7):
             bakery(g, 0.94, 0.66)
+        g.piece = "chimney"
         chimney(g, -0.6, 1.25, 2.6)
+        g.piece = g.roof
         # A small dormer in the roof.
         with g.at(-0.05, 0.22, 2.12):
             g.block(-0.3, 0.3, 0, 0.8, 0, 0.42, mix("#F2B9A0", CORAL, 0.12), r=0.04, skip="-z", relief="plaster")
@@ -223,7 +230,7 @@ def houses(g):
                 g.add([(s * 0.4, -0.07, 0.372), (0, -0.07, 0.612), (0, 0.4, 0.612), (s * 0.4, 0.4, 0.372)], [[0, 1, 2, 3]], TERRA, face=(0, 0, -1))
             g.tube([(0, -0.1, 0.62), (0, 0.8, 0.62)], 0.045, ROOFS[1], n=6)
     # B: blue, on the right, gable forward.
-    g.zone = 3
+    g.zone, g.piece, g.roof = 3, "hatter", "hatter-roof"
     with g.at(2.22, 3.1, QUAY, rz=-0.035):
         blue = mix("#8FB7DC", BLUE, 0.18)
         gable_house(g, 2.05, 1.9, 2.25, 0.85, blue, CHALK)
@@ -240,9 +247,9 @@ def houses(g):
             t = np.linspace(0, math.pi, 9)
             v = [(-0.13, -0.01, 0), (0.13, -0.01, 0)] + [(0.13 * math.cos(a), -0.01, 0.13 + 0.13 * math.sin(a)) for a in t]
             g.add(v, [[0, i, i + 1] for i in range(1, 10)], PANE, kind=GLASS, glow=1.0, relief="smooth")
-    g.arc = 2
+    g.arc, g.roof = 2, ""
     # C: tall and yellow, behind the shop.
-    g.zone = 4
+    g.zone, g.piece = 4, "yellow-house"
     with g.at(-2.15, 6.3, ground(-1.6, 6.3) - 0.05, rz=0.05):
         gold = mix("#F6D48A", SUNNY, 0.35)
         gable_house(g, 1.95, 1.8, 2.45, 0.85, gold, CHALK)
@@ -251,7 +258,7 @@ def houses(g):
             window(g, x, 1.72, 0.36, 0.5, shut=SEA, box=TIMBER if x > 0 else None)
         window(g, 0, 2.62, 0.26, 0.3)
     # D: white with plum shutters, highest on the right.
-    g.zone = 5
+    g.zone, g.piece = 5, "white-house"
     with g.at(2.5, 6.9, ground(1.7, 6.9) - 0.05, rz=-0.06):
         white = mix(CHALK, "#F3E3D3", 0.5)
         eaves_house(g, 2.1, 1.8, 2.5, 0.75, white, BLUE)
@@ -264,7 +271,7 @@ def houses(g):
 
 def neighbours(g):
     """Simpler houses that fill the sides on a wide screen."""
-    g.zone = 7
+    g.zone, g.piece = 7, "neighbours"
     for x, y, w, h, c, trim, style, turn in (
         (5.35, 3.9, 2.0, 2.0, mix("#F3C5A8", TERRA, 0.2), CHALK, "eaves", -0.1), (5.6, 7.6, 1.9, 2.3, mix("#9CCFC4", SEA, 0.12), CHALK, "gable", -0.14),
         (8.2, 6.2, 2.0, 2.0, mix(CHALK, SAND, 0.4), BLUE, "gable", -0.22), (-5.2, 6.9, 1.9, 1.9, mix(CHALK, "#F3E3D3", 0.5), CORAL, "eaves", 0.12)):
@@ -281,7 +288,7 @@ def neighbours(g):
 # ---- street, huts, light, green ----------------------------------------------------------------
 
 def street(g):
-    g.zone = 1
+    g.zone, g.piece = 1, "rails"
     # Rails, sunk between stones.
     for s in (-0.3, 0.3):
         pts = [(street_x(y) + s, y, ground(street_x(y), y) + 0.012) for y in np.linspace(2.0, 10.4, 15)]
@@ -289,6 +296,7 @@ def street(g):
         for e in (-0.075, 0.075):
             g.tube([(x + e, y, z - 0.012) for x, y, z in pts], 0.03, g.tint(STONE, 0.03), n=5, relief="clay")
     g.box(-0.48, 0.58, 1.86, 2.02, QUAY - 0.05, QUAY + 0.13, mix(TIMBER, CORAL, 0.6), r=0.03, kind=WOOD, relief="woodx")
+    g.piece = "street"
     # A flight of steps on each side of the street, against the houses.
     for side, x0, x1 in ((-1, -1.12, -0.72), (1, 0.86, 1.2)):
         y = 5.15
@@ -338,10 +346,12 @@ def hut(g, x, y, z, color, turn, w=1.05, s=1.0):
 
 
 def huts(g):
-    g.zone = 6
+    g.zone, g.piece = 6, "beach"
     beach_life(g)
+    g.piece = "red-hut"
     # One for the bathers, on the planks beside the pool, where an upright phone sees it.
     hut(g, -1.4, -0.68, 0.31, CORAL, 0.16, 0.95, 0.72)
+    g.piece = "huts"
     hut(g, -4.95, 1.75, 0.55, SUNNY, 0.16)
     hut(g, -6.25, 1.95, 0.55, BLUE, 0.24)
     hut(g, -7.6, 2.3, 0.56, CORAL, 0.32)
@@ -395,7 +405,7 @@ def beach_life(g):
 
 
 def lighthouse(g):
-    g.zone = 8
+    g.zone, g.piece = 8, "lighthouse"
     x, y = -0.95, 13.4
     z = 2.45
     rock = lin("#B9A691")
@@ -449,7 +459,7 @@ def bush(g, x, y, s=0.3):
 
 
 def green(g):
-    g.zone = 7
+    g.zone, g.piece = 7, "hill"
     for x, y, h, k in ((4.3, 9.6, 2.0, "pine"), (7.0, 9.8, 2.3, "pine"), (-4.2, 9.4, 1.7, "pine"), (-7.4, 8.2, 1.5, "pine"), (3.0, 11.2, 1.7, "cypress"), (3.6, 11.6, 1.9, "cypress"), (-3.5, 8.9, 1.5, "cypress"), (7.4, 4.0, 1.7, "cypress")):
         tree(g, x, y, h, g.rng.uniform(-0.12, 0.12), k)
     for x, y, s in ((-3.5, 3.6, 0.3), (-3.55, 4.4, 0.36), (-4.1, 5.2, 0.34), (3.55, 3.7, 0.3), (3.7, 5.0, 0.4), (4.0, 6.4, 0.42), (-3.6, 6.4, 0.3), (1.65, 9.2, 0.36), (2.2, 10.0, 0.42), (-1.7, 9.0, 0.36), (-1.3, 9.9, 0.32), (-6.6, 5.2, 0.42), (-8.6, 5.0, 0.5), (6.9, 5.6, 0.45), (7.2, 7.8, 0.5), (0.6, 11.4, 0.4), (-2.6, 11.2, 0.4)):
@@ -457,12 +467,13 @@ def green(g):
 
 
 def props(g):
-    g.zone = 9
+    g.zone, g.piece = 9, "fruit"
     q = QUAY
     crate(g, 2.75, 1.05, q, 0.2, 1.15, fill=(SUNNY, "#F6A13C"))
     crate(g, 3.3, 1.5, q, -0.15, 1.15, fill=(CORAL, "#D8493C"))
     barrel(g, 3.85, 1.2, q, 1.2)
     barrel(g, 4.3, 1.75, q, 1.2, mix(TIMBER, SEA, 0.45))
+    g.piece = "pots"
     pot(g, -3.3, 2.55, q, 1.3, "agave")
     pot(g, -1.2, 2.62, q, 1.1, "round", BLUE)
     pot(g, 1.18, 2.72, q, 1.15, "flowers")
@@ -472,12 +483,14 @@ def props(g):
         x = street_x(y) + side * 0.98
         pot(g, x, y, ground(x, y) + 0.06, 1.0, "flowers" if side < 0 else "round")
     # Nets and floats drying on the arm of the quay, lobster pots behind.
+    g.piece = "moorings"
     for i, (x, y) in enumerate(((5.4, -1.7),)):
         crate(g, x, y, q, 0.4 - i, 1.2, color=(TIMBER, BLUE)[i])
     for i in range(7):
         with g.at(5.35 + 0.2 * i, -0.75 + 0.05 * math.sin(i * 2), q + 0.1):
             g.blob(0.11, g.tint((CORAL, SUNNY, CHALK)[i % 3], 0.05), rings=4, n=8, rough=0.05, kind=GLAZE)
     g.tube([(5.3 + 0.21 * i, -0.72 + 0.09 * math.sin(i * 1.7), q + 0.035) for i in range(8)], 0.03, ROPE, n=5)
+    g.piece = "beach"
     for i, (x, y, c) in enumerate(((-6.5, -1.5, CHALK), (-6.6, -0.7, "#F6A9A0"))):
         with g.at(x, y, beach_height(x, y) + 0.02):
             g.blob((0.1, 0.08, 0.06), c, rings=4, n=8, rough=0.15, seed=i)
@@ -494,6 +507,11 @@ def build_static():
 
 # ---- running -----------------------------------------------------------------------------------
 
+def of_water(x, y):
+    """The pool between quay and jetties, or the open sea."""
+    return "pool" if -4.6 < x < 4.4 and -4.1 < y < 1 else "sea"
+
+
 JOBS = []
 
 
@@ -504,10 +522,11 @@ def _lean(k):
 def moving(parts):
     """The parts as the game draws them: (name, its meshes, whether it turns). Nothing here needs a limb of its own."""
     solid = {n: m for n, m, _ in parts if isinstance(m, Mesh)}
-    one = lambda start: [m for n, m in solid.items() if n.startswith(start)]
-    out = [("boat", one("boat"), False), ("tram", one("tram") + one("lamp-"), False), ("bottle", [solid[n] for n in ("bottle-letter", "bottle-cork", "bottle-tag")], True),
+    one = lambda start: [m for n, m in solid.items() if n.startswith(start) and n != "waver-arm"]
+    out = [("boat", one("boat"), True), ("tram", one("tram"), False), ("lamps", one("lamp-"), False), ("bottle", [solid[n] for n in ("bottle-letter", "bottle-cork", "bottle-tag")], True),
            ("bottle-glass", one("bottle-glass"), True), ("crab", one("crab"), True)]
-    out += [(n, one(n), False) for n in ("gull-1", "gull-2", "sign-1", "sign-2", "sign-3", "flag", "awning", "bunting", "laundry", "smoke", "buoy")]
+    out += [(n, one(n), True) for n in ("gull-1", "gull-2", "sail")] + [("waver", one("waver"), False), ("waver-arm", [solid["waver-arm"]], True)]
+    out += [(n, one(n), False) for n in ("sign-1", "sign-2", "sign-3", "flag", "awning", "bunting", "laundry", "smoke", "buoy")]
     return out
 
 
@@ -519,8 +538,12 @@ def main():
     lap = lambda what: print(f"[{time.time() - began:.0f} s] {what}", flush=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     from harbour_parts import build_parts, build_water, lamp_spots
-    static = Mesh(build_static(), rays=int(args.get("rays", 24)))
+    static = Mesh(build_static(), rays=0 if "draft" in args else int(args.get("rays", 24)))
     lap(f"static: {static.tris()} triangles")
+    if "draft" in args:
+        solid = [(n, m) for n, m, _ in build_parts() if not n.startswith(("bottle", "crate", "shell"))]
+        pieces.draft(args["draft"], static, solid, pieces.table("harbour")[1], (build_water([static]), of_water))
+        return
     size = int(args.get("size", 2048))
     kit.seen_from(static, EYES)
     kit.pack(static, size)
@@ -552,10 +575,23 @@ def main():
     with ProcessPoolExecutor(int(args.get("jobs", 6)), multiprocessing.get_context("fork")) as pool:
         done = list(pool.map(_lean, range(len(JOBS))))
     print("lean:", ", ".join(f"{m.name if k >= len(nodes) else nodes[k][0]} {n} to {len(m.faces)}" for k, (m, n) in enumerate(done)))
+    table, number = pieces.table("harbour")
+    for k, (m, _) in enumerate(done):
+        if k >= len(nodes):
+            m.piece = np.full(len(m.faces), number.get(pieces.belongs(m.name, number), 0))
+        elif nodes[k][0] == "water":
+            m.piece = np.array([number[of_water(*m.v[f].mean(0)[:2])] for f in m.faces])
+        else:
+            m.piece = np.array([number[static.geo.pieces[i]] for i in m.was])
+            # The light of the lighthouse stays out in the harbour: how it comes back is a story of its own.
+            dark = np.unique(np.concatenate([m.faces[i] for i in np.flatnonzero(m.piece == number["lighthouse"])] + [[]]).astype(int))
+            m.glow = m.glow.copy()
+            m.glow[dark] = 0
+    pieces.reach("harbour", table, [m for m, _ in done])
     kit.write_glb(f"{out}/harbour.glb", [(name, m, None, None) for (name, *_), (m, _) in zip(nodes, done)])
     rest, whole = [m for m, _ in done[len(nodes):]], []
     for name, many, pivot in groups:
-        whole.append((name, joined(name, rest[:many], pivot), None, "bottle" if name == "bottle-glass" else None))
+        whole.append((name, joined(name, rest[:many], pivot), None, {"bottle-glass": "bottle", "waver-arm": "waver"}.get(name)))
         rest = rest[many:]
     kit.write_glb(f"{out}/harbour-parts.glb", whole)
     lap("written")

@@ -63,6 +63,7 @@ def island(g):
     ys = np.array([-5, -4.4, -3.9, -3.5, -3.1, -2.7, -2.2, -1.5, -0.7, 0, 0.6, 1.2, 1.8, 2.5, 3.2, 3.9, 4.6, 5.4, 6.2, 7, 7.8, 8.6, 9.6, 10.8, 12.2, 14, 16, 18])
     for zone, lo, hi in ((0, 0, 11), (2, 11, 27)):
         g.zone = zone
+        g.piece = "beach" if zone == 0 else "meadow"
         first = len(g.f)
         g.dense = 0.9
         g.grid(lambda u, v: (u, v, land(u, v) - 0.6 * smooth(0.02, 0.2, steep(u, v)) - 3 * smooth(0.2, 0.6, steep(u, v))), xs, ys[lo:hi + 1], ground_paint, relief="sand")
@@ -71,6 +72,7 @@ def island(g):
             g.relief[i] = kit.RELIEF.index("sand" if z < 0.75 else "clay")
     # The mountain in rings, so that its ridges stay round; nobody ever sees its back.
     g.zone = 6
+    g.piece = "mountain"
     g.dense = 0.75
     turn = np.linspace(-1.12, 0.12, 37) * math.pi
     reach = [0.0, 0.18, 0.42, 0.7, 1.0, 1.35, 1.75, 2.2, 2.7, 3.2, 3.8, 4.4, 5.0, 5.7]
@@ -99,6 +101,7 @@ def stage(g):
     for i in range(6):
         x = x0 + 0.15 + (x1 - x0 - 0.3) * i / 5
         g.tube([(x, y0 + 0.1, -0.3), (x, y0 + 0.1, FLOOR - 0.05)], 0.06, mix(TIMBER, "#6B4630", 0.4), n=8, caps=False, kind=WOOD, relief="woodz")
+    g.piece = "poles"
     for x, y, tall in POLES:
         g.tube([(x, y, FLOOR - 0.3), (x, y, FLOOR + tall - 0.05), (x, y, FLOOR + tall)], [0.05, 0.04, 0.03], g.tint(mix(TIMBER, SAND, 0.15), 0.05), n=8, kind=WOOD, relief="woodz")
         with g.at(x, y, FLOOR + tall + 0.02):
@@ -110,7 +113,9 @@ def stage(g):
             with g.at(x, y, z):
                 g.lathe([(0.053, 0), (0.051, 0.14)], (CORAL, CHALK, SEA)[i], n=8, caps=False, kind=WOOD)
     # Steps down to the sand.
+    g.piece = "stage"
     g.box(-0.35, 0.75, y0 - 0.32, y0 - 0.02, FLOOR - 0.24, FLOOR - 0.17, g.tint(mix(TIMBER, SAND, 0.35), 0.05), r=0.016, kind=WOOD, relief="woodx")
+    g.piece = "table"
     with g.at(*TABLE, FLOOR):
         table(g, cloth=(SEA, CHALK), color=mix(TIMBER, SAND, 0.42))
 
@@ -130,6 +135,7 @@ def path(g):
         with g.at(x, y, land(x, y) + 0.0, rz=r.uniform(0, 3)):
             g.blob((w, w * 0.75, 0.05), g.tint(STONE, 0.05), rings=3, n=9, rough=0.12, seed=i, flat=-0.2)
     # A wall of loose stones that keeps no sheep in.
+    g.piece = "stone-wall"
     for i in range(17):
         x, y = -4.6 + 0.3 * i * 0.95, 3.35 + 0.45 * math.sin(i * 0.33)
         if i in (9, 10, 11):
@@ -137,8 +143,10 @@ def path(g):
         for k in range(2):
             with g.at(x + 0.13 * k, y, land(x, y) + 0.08 + 0.17 * k, rz=r.uniform(-0.3, 0.3)):
                 g.box(-0.17, 0.17, -0.1, 0.1, -0.1, 0.09, g.tint(STONE, 0.08), r=0.05, skip="-z", relief="rock")
+    g.piece = "bushes"
     for x, y, s in ((-1.3, 2.4, 0.26), (3.0, 2.7, 0.34), (-3.4, 2.2, 0.3), (0.35, 4.9, 0.34), (-0.6, 6.2, 0.4), (3.2, 5.6, 0.4), (-4.3, 5.6, 0.45), (4.6, 3.8, 0.4)):
         shrub(g, x, y, land(x, y), s, rings=4, n=9)
+    g.piece = "flowers"
     for x, y in ((-0.75, 1.7), (-1.9, 1.75), (2.6, 1.9), (-0.1, 3.9), (-2.6, 2.75), (1.2, 2.3), (3.6, 3.4)):
         with g.at(x, y, land(x, y)):
             for i in range(5):
@@ -152,10 +160,12 @@ def path(g):
 def boat_ashore(g):
     """A small boat pulled up on the sand, with somebody in it who should be on the meadow."""
     g.zone = 0
+    g.piece = "beach"
     for i, (x, y, s) in enumerate(((-2.6, -1.8, 0.2), (-2.9, -1.4, 0.12), (3.0, -2.2, 0.24), (3.35, -1.9, 0.15), (-3.6, -0.4, 0.3))):
         with g.at(x, y, land(x, y) - 0.02):
             g.blob((s, s * 0.8, s * 0.6), g.tint(STONE, 0.07), rings=4, n=9, rough=0.25, seed=i, flat=-0.2, relief="rock")
     # Driftwood round a fire that waits for the evening.
+    g.piece = "campfire"
     with g.at(2.9, 0.2, land(2.9, 0.2)):
         for i in range(6):
             t = math.pi * i / 6
@@ -168,6 +178,7 @@ def shore_life(g):
     """What lies about on the beach, and two tents of striped cloth on the left."""
     g.zone = 0
     r = g.rng
+    g.piece = "towels"
     on = lambda x, y: land(x, y)
     for x, y, s, c in ((-0.6, -2.75, 0.8, CORAL), (2.0, -2.75, 0.6, "#F6B04A")):
         with g.at(x, y, on(x, y) + 0.012, rz=x, s=s):
@@ -175,11 +186,13 @@ def shore_life(g):
                 t = 2 * math.pi * i / 5
                 g.tube([(0, 0, 0.012), (0.07 * math.cos(t), 0.07 * math.sin(t), 0.014), (0.13 * math.cos(t + 0.12), 0.13 * math.sin(t + 0.12), 0.004)], [0.034, 0.026, 0.008], c, n=6)
     # Two rows of small feet that come from the water.
+    g.piece = "beach"
     for i in range(7):
         x, y = -1.55 + 0.05 * math.sin(i) + (0.06 if i % 2 else -0.06), -3.0 + 0.16 * i
         with g.at(x, y, on(x, y) + 0.002, rz=0.1, s=(1, 1, 0.25)):
             g.blob((0.032, 0.055, 0.02), lin("#D5B57C"), rings=2, n=7, rough=0)
     # A castle with a paper flag.
+    g.piece = "sand-castle"
     x, y = -3.1, -0.7
     with g.at(x, y, on(x, y) - 0.02):
         for dx, dy, w, tall in ((0, 0, 0.15, 0.36), (-0.24, -0.05, 0.1, 0.23), (0.24, -0.03, 0.1, 0.22), (0.02, -0.24, 0.095, 0.18)):
@@ -188,6 +201,7 @@ def shore_life(g):
         g.tube([(0, 0, 0.34), (0, 0, 0.56)], 0.008, TIMBER, n=5)
         for look in (-1, 1):
             g.add([(0, 0.004 * look, 0.55), (0.14, 0.004 * look, 0.5), (0, 0.004 * look, 0.44)], [[0, 1, 2]], CORAL, face=(0, look, 0))
+    g.piece = "tents"
     for x, y, c, turn in ((-4.6, 0.1, CORAL, 0.3), (-6.0, 0.9, BLUE, 0.4)):
         with g.at(x, y, on(x, y) - 0.03, rz=turn):
             w, tall, peak = 0.62, 1.15, 1.75
@@ -209,6 +223,7 @@ def shore_life(g):
                 g.blob(0.05, SUNNY, rings=4, n=8, rough=0, kind=GLAZE)
     # Bushes with blue flower heads along the wall, and pines bent by the wind.
     g.zone = 2
+    g.piece = "bushes"
     for x, y, s in ((-3.9, 3.0, 0.32), (-1.75, 3.45, 0.26), (0.75, 3.2, 0.24), (2.75, 3.4, 0.3), (3.7, 4.6, 0.36), (-3.5, 5.2, 0.34)):
         z = on(x, y)
         shrub(g, x, y, z, s, mix(LEAF, DEEP, 0.2), rings=4, n=9)
@@ -216,6 +231,7 @@ def shore_life(g):
             t, p = r.uniform(math.pi * 0.95, math.pi * 2.05), r.uniform(0.1, 1.2)
             with g.at(x + s * 0.98 * math.cos(p) * math.cos(t), y + s * 0.84 * math.cos(p) * math.sin(t), z + s * 0.25 + s * 0.74 * math.sin(p)):
                 g.blob(s * 0.23, g.tint(r.choice(("#5F7FD8", "#7C93E6", "#8C78CC")), 0.05), rings=3, n=7, rough=0.12, relief="leaf")
+    g.piece = "pines"
     for x, y, tall, lean in ((-4.4, 4.4, 1.7, 0.32), (6.0, 5.2, 1.6, -0.28), (-5.4, 6.4, 1.9, 0.3), (5.0, 8.8, 1.9, -0.2)):
         pine(g, x, y, on(x, y), tall, lean, 0.9)
 
@@ -443,8 +459,31 @@ def cloud():
 SHEEP = ((-1.5, 2.55, 0.5, 1.0), (-2.95, 3.2, -0.9, 1.05), (-0.25, 4.6, 1.2, 1.1), (-3.3, 6.3, 0.2, 1.1), (-0.9, 7.6, -0.6, 1.1))
 
 
+def fire():
+    """The fire on the sand before the stage. Its flames are a part of their own: they flicker, taller and lower."""
+    x, y = 1.36, -2.62
+    at = (x, y, land(x, y) + 0.1)
+    g = Geo("fire-wood", 86)
+    with g.at(x, y, land(x, y)):
+        for i in range(4):
+            t = 2 * math.pi * i / 4 + 0.5
+            c, s = math.cos(t), math.sin(t)
+            g.tube([(-0.25 * c, -0.25 * s, 0.03), (0.04 * c, 0.04 * s, 0.24)], [0.036, 0.026], g.tint(mix(TIMBER, "#6B4630", 0.3), 0.08), n=4, caps=False, kind=WOOD, relief="woodz")
+        for i in range(7):
+            t = 2 * math.pi * i / 7
+            with g.at(0.33 * math.cos(t), 0.33 * math.sin(t), 0.02):
+                g.blob((0.075, 0.065, 0.05), g.tint(STONE, 0.07), rings=2, n=5, rough=0.1, seed=i, relief="rock")
+    wood = Mesh(g, hand=0, pivot=at, rays=16)
+    g = Geo("fire", 85)
+    with g.at(*at):
+        for x, y, w, tall, lean, c in ((0, 0, 0.17, 0.62, 0.05, CORAL), (-0.13, 0.03, 0.1, 0.4, -0.05, CORAL), (0.14, 0.04, 0.1, 0.36, 0.06, CORAL), (0.01, -0.12, 0.11, 0.42, -0.03, SUNNY)):
+            ts = (0, 0.18, 0.45, 1.0)
+            g.tube([(x + lean * t * t, y, tall * t) for t in ts], [w * 0.6, w, w * 0.78, 0.004], mix(c, CORAL, 0.25), n=6, caps=False, glow=0.05, relief="smooth")
+    return [("fire-wood", wood, None), ("fire", Mesh(g, hand=0, pivot=at, rays=0), None)]
+
+
 def parts():
-    out = [("lens", lens(), None)]
+    out = [("lens", lens(), None)] + fire()
     for i, (x, y, turn, size) in enumerate(SHEEP):
         out.append((f"sheep-{i + 1}", sheep(i + 1, x, y, land(x, y) - 0.02, turn, size, grazes=i in (1, 4)), None))
     # One on the roof of the hut, one on the gallery of the lighthouse, one in the boat.

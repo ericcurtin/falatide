@@ -33,11 +33,12 @@ def shell(g):
     g.zone = 1
     wall = lambda x0, x1, y0, y1, z0, z1, c, div, skip, **kw: g.block(x0, x1, y0, y1, z0, z1, c, r=0.02, div=div, skip=skip, relief="plaster", **kw)
     # Outer walls, with the rooms' own colours inside.
+    g.piece = "outside"
     for s in (-1, 1):
         wall(*sorted((s * HALF, s * (HALF + 0.17))), FRONT, BACK + 0.17, 0, EAVES + 0.05, PINK, (1, 4, 6), "-z+z")
     wall(-HALF, HALF, BACK + 0.02, BACK + 0.17, 0, EAVES, PINK, (4, 1, 4), "-z+z")
     rooms = ((-HALF, SPLIT - 0.05, FLOOR, CEIL, LILAC), (SPLIT + 0.05, HALF, FLOOR, CEIL, MINT), (-HALF, SPLIT_UP - 0.05, UP, EAVES, SKYBLUE), (SPLIT_UP + 0.05, HALF, UP, EAVES, HONEY))
-    for x0, x1, z0, z1, c in rooms:
+    for (x0, x1, z0, z1, c), g.piece in zip(rooms, ("living-room", "kitchen-room", "bedroom", "bathroom")):
         g.grid(lambda u, v: (x0 + (x1 - x0) * u, BACK, z0 + (z1 - z0) * v), 6, 5, c, relief="plaster", axis=(0, 1, 0))
         for x, look in ((x0, 1), (x1, -1)):
             # The walls between rooms are only these two sheets and their front edge.
@@ -49,16 +50,22 @@ def shell(g):
         for z, h in ((z0, 0.09), (z1 - 0.07, 0.05)):
             g.box(x0, x1, BACK - 0.022, BACK, z, z + h, TRIM, r=0.008, skip="+y-x+x", kind=WOOD)
     # Floors, and the cut edges of walls and floors in front.
+    g.piece = "living-room"
     boards(g, -HALF, SPLIT, FRONT, BACK, FLOOR, mix(TIMBER, SAND, 0.2), 15)
+    g.piece = "kitchen-room"
     for i in range(6):
         for j in range(9):
             w, d = (HALF - SPLIT) / 6, (BACK - FRONT) / 9
             c = g.tint(CHALK if (i + j) % 2 else mix(SEA, CHALK, 0.35), 0.03)
             x, y = SPLIT + w * i, FRONT + d * j
             g.add([(x + 0.004, y, FLOOR), (x + w - 0.004, y, FLOOR), (x + w - 0.004, y + d - 0.008, FLOOR), (x + 0.004, y + d - 0.008, FLOOR)], [[0, 1, 2, 3]], c, kind=GLAZE, relief="smooth")
+    g.piece = "bedroom"
     boards(g, -HALF, SPLIT_UP, FRONT, BACK, UP, mix(TIMBER, SAND, 0.35), 13)
+    g.piece = "bathroom"
     boards(g, SPLIT_UP, HALF, FRONT, BACK, UP, mix(CHALK, SEA, 0.2), 9)
+    g.piece = "attic"
     boards(g, -HALF, HALF, FRONT, BACK, EAVES + 0.12, mix(TIMBER, SAND, 0.1), 20)
+    g.piece = "outside"
     cut = dict(r=0.022, relief="plaster")
     g.block(-HALF - 0.21, HALF + 0.21, FRONT - 0.05, FRONT + 0.05, -0.02, FLOOR - 0.004, STONE, div=(5, 1, 1), skip="-z", **cut)
     g.block(-HALF - 0.02, HALF + 0.02, FRONT - 0.045, FRONT + 0.05, CEIL - 0.01, UP - 0.004, TRIM, div=(5, 1, 1), **cut)
@@ -68,6 +75,7 @@ def shell(g):
     for x, z0, z1, y in ((SPLIT, FLOOR, CEIL, FRONT), (SPLIT_UP, UP, EAVES, FRONT)):
         g.box(x - 0.05, x + 0.05, y - 0.03, y + 0.3, z0, z1, TRIM, skip="-z+z+y-x+x", relief="plaster")
     # Stairs that climb away from the viewer, with a runner.
+    g.piece = "stairs"
     n, x0, x1, y0 = 9, 0.02, 0.76, 1.55
     for i in range(n):
         y, z = y0 + (BACK - y0) * i / n, FLOOR + (UP - FLOOR) * (i + 1) / n - 0.035
@@ -100,6 +108,7 @@ def roof(g):
     with g.at(0, y0 - 0.02, RIDGE + 0.06):
         g.blob(0.13, TRIM, rings=7, n=12, rough=0.03)
     # Back of the attic with a round window, a beam, boxes, a trunk and a kite.
+    g.piece = "attic"
     v = [(-HALF - 0.3, BACK, EAVES - 0.1), (HALF + 0.3, BACK, EAVES - 0.1), (0, BACK, RIDGE + 0.02)]
     g.add(v, [[0, 1, 2]], HONEY, relief="plaster")
     with g.at(0, BACK - 0.01, 5.05):
@@ -119,6 +128,7 @@ def roof(g):
         g.block(-0.37, 0.37, -0.21, 0.21, 0.27, 0.4, mix(PLUM, CHALK, 0.12), r=0.07, skip="-z", kind=WOOD, relief="woodx")
         for x in (-0.24, 0.24):
             g.box(x - 0.03, x + 0.03, -0.215, 0.215, 0.0, 0.405, SUNNY, r=0.015, skip="-z", kind=METAL)
+    g.piece = "roof"
     chimney(g, 1.35, 2.3, 5.64, 0.55)
 
 
@@ -134,7 +144,9 @@ def photo_wall(g):
 
 def living(g):
     g.zone = 3
+    g.piece = "photos"
     photo_wall(g)
+    g.piece = "sofa"
     with g.at(-1.22, 2.55, FLOOR):
         r.sofa(g, 1.55, mix(SEA, DEEP, 0.15))
         for x, c, t in ((-0.45, SUNNY, 0.5), (0.42, CORAL, -0.4)):
@@ -143,11 +155,13 @@ def living(g):
     with g.at(-1.15, 1.35, FLOOR):
         r.rug(g, 1.5, 0.9, (CORAL, CHALK, SUNNY, CHALK))
     # A round side table with the telephone, and hats on hooks beside the stairs.
+    g.piece = "telephone"
     with g.at(-0.2, 1.75, FLOOR):
         g.lathe([(0.13, 0), (0.1, 0.025), (0.025, 0.05), (0.022, 0.5), (0.05, 0.54), (0.19, 0.55), (0.19, 0.575), (0, 0.58)], r.DARKWOOD, n=16, caps=False, kind=WOOD)
         with g.at(0, 0, 0.58, rz=0.3):
             g.block(-0.085, 0.085, -0.07, 0.07, 0, 0.075, CORAL, r=0.03, skip="-z", kind=GLAZE)
             g.tube([(-0.11, 0, 0.12), (-0.06, 0, 0.115), (0.06, 0, 0.115), (0.11, 0, 0.12)], [0.032, 0.018, 0.018, 0.032], CORAL, n=8, kind=GLAZE)
+    g.piece = "hats"
     with g.at(-1.98, 1.02, FLOOR):
         # The stand for the hats, more hats than hooks.
         g.lathe([(0.16, 0), (0.15, 0.025), (0.035, 0.05), (0.026, 0.12), (0.024, 1.38), (0.04, 1.42), (0, 1.47)], r.DARKWOOD, n=12, caps=False, kind=WOOD, relief="woodz")
@@ -159,6 +173,7 @@ def living(g):
         with g.at(0, 0, 1.45):
             hat(g, CORAL, CHALK, 0.95)
     # The cat has the best place.
+    g.piece = "sofa"
     with g.at(-1.72, 2.36, FLOOR + 0.47, rz=0.5):
         cat(g)
 
@@ -203,6 +218,7 @@ def kitchen(g):
         g.lathe([(0.12, 0.0), (0.13, 0.02), (0.13, 0.16), (0.135, 0.17), (0.12, 0.17), (0.115, 0.15), (0, 0.15)], mix(BLUE, NAVY, 0.1), n=18, caps=False, kind=GLAZE)
         for s in (-1, 1):
             g.tube([(s * 0.125, -0.03, 0.12), (s * 0.165, -0.02, 0.125), (s * 0.165, 0.02, 0.125), (s * 0.125, 0.03, 0.12)], 0.011, SUNNY, n=5, caps=False, kind=METAL)
+    g.piece = "fridge"
     with g.at(x1 - 0.33, 2.32, z):
         c = mix("#F4C7B4", CORAL, 0.35)
         g.block(-0.29, 0.29, -0.26, 0.28, 0.05, 1.42, c, r=0.09, div=(2, 1, 3), skip="-z", kind=GLAZE)
@@ -220,6 +236,7 @@ def upstairs(g):
     g.zone = 5
     z = UP
     # Bed with a patchwork quilt.
+    g.piece = "bed"
     with g.at(-1.3, 2.0, z):
         w, d = 1.15, 1.75
         g.block(-w / 2, w / 2, d / 2 - 0.12, d / 2, 0, 0.95, r.DARKWOOD, r=0.05, div=(3, 1, 1), skip="-z", kind=WOOD, relief="woodx")
@@ -250,6 +267,7 @@ def upstairs(g):
         for t, long in ((0.6, 0.035), (-0.5, 0.05)):
             g.tube([(-0.02, -0.046, 0.53), (-0.02 + long * math.sin(t), -0.046, 0.53 + long * math.cos(t))], 0.005, NAVY, n=4, caps=False)
     # The bath, full of foam, with a small boat on it.
+    g.piece = "bath"
     with g.at(1.42, 2.2, z, s=(1.55, 0.95, 1)):
         g.lathe([(0.24, 0.07), (0.33, 0.16), (0.39, 0.34), (0.41, 0.5), (0.435, 0.52), (0.44, 0.545), (0.41, 0.55), (0.385, 0.5), (0, 0.46)], CHALK, n=24, caps=False, kind=GLAZE)
     for x, y in ((-0.38, -0.2), (0.38, -0.2)):
@@ -265,6 +283,7 @@ def upstairs(g):
         for look in (-1, 1):
             g.add([(0.006, look * 0.003, 0.07), (0.09, look * 0.003, 0.07), (0.006, look * 0.003, 0.21)], [[0, 1, 2]], SUNNY, face=(0, look, 0))
     with g.at(0, BACK, 0):
+        g.piece = "washstand"
         wall_tiles(g, SPLIT_UP + 0.07, HALF - 0.01, z + 0.02, z + 0.82, size=0.2)
         # Mirror, basin and towel.
         with g.at(0.82, 0, z + 1.05):
@@ -273,6 +292,7 @@ def upstairs(g):
             v = [(-0.2, -0.014, 0), (0.2, -0.014, 0)] + [(0.2 * math.cos(a), -0.014, 0.35 + 0.2 * math.sin(a)) for a in t]
             g.add(v, [[0, 1, 2]] + [[0, i, i + 1] for i in range(2, 10)], mix("#BFE0E8", CHALK, 0.3), kind=GLASS, relief="smooth", axis=(0, 1, 0.001))
         window(g, 1.62, z + 1.12, 0.42, 0.5, frame=TRIM)
+    g.piece = "washstand"
     with g.at(0.8, 2.82, z):
         g.lathe([(0.1, 0), (0.06, 0.05), (0.05, 0.6), (0.09, 0.68)], CHALK, n=14, caps=False, kind=GLAZE)
         g.lathe([(0.09, 0.68), (0.2, 0.76), (0.22, 0.82), (0.19, 0.82), (0.14, 0.75), (0, 0.72)], CHALK, n=18, caps=False, kind=GLAZE)
@@ -289,16 +309,20 @@ def garden(g):
     near = np.array([-14, -10, -7, -5.2, -4, -3.2, -2.6, -2.2, -1.6, -1, -0.4, 0.2, 0.8, 1.4, 2.0, 2.4, 3, 3.8, 5, 7, 10, 14], float)
     g.grid(lambda u, v: (u, v, 0.03 * kit_noise(u, v + 9) * smooth(2.2, 3.5, abs(u))), near, np.array([-9, -6, -4.4, -3.4, -2.6, -1.8, -1.0, -0.2, 0.55, 2, 4, 7, 12], float), color, relief="sand", axis=(0, 0, 1))
     # Stepping slabs, uneven like cut by hand.
+    g.piece = "slabs"
     for i, (x, y, w, d) in enumerate(((-1.45, 0.05, 0.9, 0.62), (-0.45, 0.08, 0.9, 0.6), (0.55, 0.05, 0.9, 0.62), (1.5, 0.1, 0.86, 0.6), (-1.7, -0.68, 0.7, 0.7), (1.72, -0.66, 0.72, 0.7), (-0.8, -2.65, 1.0, 0.72), (0.35, -2.72, 1.1, 0.7),
                                        (1.45, -2.6, 0.9, 0.75), (-1.85, -2.5, 0.8, 0.8), (-0.3, -3.52, 1.05, 0.72), (0.9, -3.5, 1.0, 0.7), (-1.45, -3.42, 0.95, 0.8), (-1.95, -1.55, 0.6, 0.85), (1.95, -1.55, 0.6, 0.85))):
         with g.at(x, y, 0, rz=g.rng.uniform(-0.05, 0.05)):
             g.box(-w / 2, w / 2, -d / 2, d / 2, -0.04, 0.03, g.tint(STONE, 0.06), r=0.025, skip="-z", relief="rock")
     # Beds of flowers before the house, a low fence, a lemon tree and Rosa's scooter.
+    g.piece = "lemon-tree"
     with g.at(3.2, 0.0, 0):
         lemon_tree(g)
+    g.piece = "watering-can"
     with g.at(-2.95, -0.9, 0):
         pot(g, 0, 0, 0, 2.2, "round")
     # Close to the viewer: the watering can, and lemons picked for the cake.
+    g.piece = "watering-can"
     with g.at(1.42, -3.28, 0.03, rz=0.35, s=1.15):
         watering_can(g)
     with g.at(-1.4, -3.38, 0.03, s=1.5):
@@ -306,8 +330,10 @@ def garden(g):
         for x, y in ((-0.07, -0.04), (0.06, -0.06), (0.0, 0.05), (0.08, 0.05), (-0.08, 0.06), (-0.01, -0.1)):
             with g.at(x, y, 0.125, rz=x * 40):
                 g.blob((0.055, 0.042, 0.042), g.tint(SUNNY, 0.06), rings=6, n=10, rough=0.03)
+    g.piece = "scooter"
     with g.at(1.9, -0.75, 0.03, rz=-0.7):
         scooter(g)
+    g.piece = "fence"
     for s in (-1, 1):
         for i in range(7):
             x = s * (2.7 + 0.42 * i)
@@ -366,6 +392,7 @@ def scooter(g):
 def long_table(g):
     """The table in the garden: cloth on top, so that the front stays quiet."""
     g.zone = 6
+    g.piece = "table"
     w, d, h = 2.3, 1.42, DESKTOP
     with g.at(0, DESK, 0):
         r.table(g, w, d, h - 0.028, r.PALEWOOD, r.DARKWOOD)
@@ -380,6 +407,7 @@ def long_table(g):
         with g.at(-1.4, -0.08, 0.5):
             hat(g, SUNNY, CORAL, 1.05)
     # A little table with the gramophone, for the dance after the cake.
+    g.piece = "gramophone"
     with g.at(-1.95, -0.35, 0.02):
         g.lathe([(0.15, 0), (0.12, 0.025), (0.03, 0.06), (0.028, 0.48), (0.22, 0.52), (0.22, 0.545), (0, 0.55)], CHALK, n=16, caps=False, kind=WOOD)
         g.box(-0.14, 0.14, -0.13, 0.13, 0.55, 0.66, r.DARKWOOD, r=0.02, skip="-z", kind=WOOD, relief="woodx")
@@ -393,20 +421,29 @@ def long_table(g):
 def sides(g):
     g.zone = 7
     g.dense = 0.75
+    g.piece = "neighbours"
     for x, y, w, h, c, trim, style, turn in ((-5.0, 2.6, 2.1, 2.2, mix("#F6D48A", SUNNY, 0.2), CHALK, "eaves", 0.1), (5.3, 2.9, 2.0, 2.5, mix("#9CCFC4", SEA, 0.1), CHALK, "gable", -0.12)):
         with g.at(x, y, 0, rz=turn):
             (eaves_house if style == "eaves" else gable_house)(g, w, 1.9, h, 0.85, c, trim, cols=8 if style == "eaves" else 4, rows=4)
             door(g, -0.48, 0.56, 1.4, BLUE)
             window(g, 0.46, 0.66, 0.46, 0.56, shut=CORAL)
+    g.piece = "trees"
     for x, y, h in ((-3.4, 5.0, 4.4), (3.6, 5.4, 4.0), (-7.6, 4.4, 3.2), (7.8, 4.6, 3.4)):
         g.tube([(x, y, 0), (x + 0.1, y, h * 0.5), (x, y, h * 0.8)], [0.14, 0.11, 0.08], r.DARKWOOD, n=7, kind=WOOD)
         for dx, dz, k in ((0, 0, 1), (-0.6, -0.4, 0.7), (0.6, -0.35, 0.75)):
             with g.at(x + dx, y, h + dz):
                 g.blob((0.85 * k, 0.7 * k, 0.62 * k), g.tint(mix(LEAF, DEEP, 0.25), 0.07), rings=7, n=13, rough=0.2, seed=g.rng.randrange(99), relief="leaf")
+    g.piece = "bushes"
     for x, y, s in ((-2.85, 0.6, 0.42), (-3.4, 0.9, 0.5), (-4.0, -0.6, 0.4), (3.5, 0.8, 0.46), (4.2, 0.2, 0.42), (6.4, 0.4, 0.55), (-6.2, 0.2, 0.55)):
         with g.at(x, y, s * 0.3):
             g.blob((s, s * 0.85, s * 0.75), g.tint(mix(LEAF, SEA, 0.12), 0.08), rings=6, n=11, rough=0.2, seed=g.rng.randrange(99), flat=-0.45, relief="leaf")
     g.dense = 1.0
+    g.relabel("neighbours", "left-side", lambda x, y, z: x < 0)
+    g.relabel("neighbours", "right-side", lambda x, y, z: x >= 0)
+    g.relabel("trees", "left-side", lambda x, y, z: x < 0)
+    g.relabel("trees", "right-side", lambda x, y, z: x >= 0)
+    g.relabel("bushes", "left-side", lambda x, y, z: x < 0)
+    g.relabel("bushes", "right-side", lambda x, y, z: x >= 0)
 
 
 # ---- what comes back ---------------------------------------------------------------------------

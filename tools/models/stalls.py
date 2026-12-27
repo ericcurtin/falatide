@@ -101,9 +101,9 @@ def canopy(g, w, front, back, colors, many=9, belly=0.035, drop=0.13, legs=True,
             g.tube([(x, y0 + 0.02, z0 - 0.02), (x, y1 - 0.02, z1 - 0.02)], 0.018, TIMBER, n=5, caps=False, kind=WOOD)
 
 
-def waves(g, x0, x1, y0, y1, z, pitch=0.62, swing=0.17, step=0.22, period=1.9, colors=(WHITE_STONE, BLACK_STONE), start=None, sharp=False):
+def waves(g, x0, x1, y0, y1, z, pitch=0.62, swing=0.17, step=0.22, period=1.9, colors=(WHITE_STONE, BLACK_STONE), start=None, sharp=False, far=None):
     """Paving of small pale and dark stones in waves. z: a height or a function of the point. start: where the first
-    wave begins, for areas that go on into each other. sharp: zigzags."""
+    wave begins, for areas that go on into each other. sharp: zigzags. far: (y, name), what the waves behind y belong to."""
     height = z if callable(z) else lambda x, y: z
     xs = np.linspace(x0, x1, max(2, round((x1 - x0) / step)) + 1)
     if sharp:
@@ -121,6 +121,8 @@ def waves(g, x0, x1, y0, y1, z, pitch=0.62, swing=0.17, step=0.22, period=1.9, c
             continue
         for ys in lines:
             v += [(x, y, height(x, y)) for x, y in zip(xs, ys)]
+        if far and np.mean(lines) > far[0]:
+            g.piece = far[1]
         m = len(xs)
         f = [[i, i + 1, m + i + 1, m + i] for i in range(m - 1) if lines[1][i] - lines[0][i] > 1e-6 or lines[1][i + 1] - lines[0][i + 1] > 1e-6]
         g.add(v, f, g.tint(colors[j % 2], 0.02), relief="setts", axis=(0, 0, 1), face=(0, 0, 1))

@@ -40,6 +40,7 @@ def paving(g):
     g.dense = 1.35
     waves(g, -3.2, 3.6, FRONT + 0.35, 0.9, FLOOR, pitch=0.66, swing=0.2, period=1.36, sharp=True)
     g.dense = 1.0
+    g.piece = "paving-far"
     # Round the fountain the stones lie in rings.
     x0, y0 = FOUNTAIN
     n = 36
@@ -68,6 +69,7 @@ def quay(g):
         with g.at(x, FRONT + 0.25, FLOOR):
             g.lathe([(0.12, 0), (0.1, 0.05), (0.075, 0.12), (0.075, 0.2), (0.125, 0.25), (0.12, 0.31), (0.09, 0.335), (0.045, 0.35), (0, 0.353)], IRON, n=n, caps=False, kind=METAL)
     # The stop: a post with a round plate, a bench and a timetable in a frame.
+    g.piece = "bus-stop"
     with g.at(1.72, FRONT + 0.75, FLOOR):
         g.lathe([(0.13, 0), (0.12, 0.05), (0.04, 0.09), (0.032, 1.95), (0.032, 2.02), (0.05, 2.06), (0, 2.07)], IRON, n=12, caps=False, kind=METAL)
         with g.at(0, -0.04, 1.72):
@@ -137,6 +139,7 @@ def kiosk(g):
                 g.box(-half, half, deep, deep + 0.06, 1.72, 1.92, g.tint(green, 0.04), r=0.015, skip="+y", kind=WOOD, relief="woodx")
                 g.tube([(-half, deep + 0.03, 0.98), (-half, deep + 0.03, 1.75)], 0.03, green, n=6, caps=False, kind=WOOD)
         # Inside: a back with bottles and papers.
+        g.piece = "kiosk-goods"
         g.lathe([(0.24, 0.9), (0.24, 1.75)], mix(SUNNY, CHALK, 0.35), n=10, caps=False, glow=0.5)
         for z in (1.0, 1.36):
             g.lathe([(0.2, z - 0.02), (0.44, z - 0.02), (0.45, z), (0.2, z + 0.005)], mix(TIMBER, SAND, 0.3), n=14, caps=False, kind=WOOD)
@@ -148,6 +151,7 @@ def kiosk(g):
                         g.box(-0.05, 0.05, -0.012, 0.03, 0.0, 0.2, g.tint(c, 0.05), r=0.008, skip="-z")
                     else:
                         g.lathe([(0.045, 0), (0.048, 0.1), (0.04, 0.13), (0.018, 0.16), (0.02, 0.22), (0, 0.225)] if i % 3 else [(0.055, 0), (0.06, 0.09), (0.05, 0.12), (0.054, 0.15), (0, 0.16)], g.tint(c, 0.05), n=8, caps=False, kind=GLAZE)
+        g.piece = "kiosk-roof"
         g.lathe([(0.98, 1.9), (1.0, 1.95), (0.86, 2.06), (0.66, 2.16), (0.44, 2.34), (0.3, 2.5), (0.2, 2.56), (0.22, 2.62), (0.1, 2.72), (0.03, 2.86), (0, 2.98)], CORAL, n=16, caps=False, kind=GLAZE)
         g.lathe([(0.64, 1.88), (0.98, 1.9)], mix(CORAL, NAVY, 0.3), n=16, caps=False)
         for i in range(16):
@@ -215,6 +219,7 @@ def station(g):
     with g.at(x, y, FLOOR):
         w, tall = 5.0, 2.5
         g.block(-w / 2, w / 2, 0, 2.2, -0.2, tall, cream, r=0.07, div=(6, 1, 3), skip="-z+z", relief="plaster")
+        g.piece = "station-doors"
         wall_tiles(g, -w / 2 + 0.05, w / 2 - 0.05, 0.05, 0.62, gaps=((-0.55, 0.55, 2), (-1.95, -1.05, 0.5), (1.05, 1.95, 0.5)), size=0.2)
         # The middle door stands open: rails and light behind.
         with g.at(0, -0.02, 0):
@@ -229,13 +234,16 @@ def station(g):
                     g.box(a, b, -0.03, 0.02, 0.02, 1.4, g.tint(SEA, 0.04), r=0.014, kind=WOOD, relief="woodz")
         for s in (-1, 1):
             window(g, s * 1.5, 0.72, 0.62, 1.0, arch=0.31, box=TERRA if s < 0 else None)
+        g.piece = "station"
         g.box(-w / 2 - 0.08, w / 2 + 0.08, -0.08, 0.1, tall - 0.1, tall + 0.06, CHALK, r=0.03, skip="+y")
         for s in (-1, 1):
             g.box(s * (w / 2 - 0.12) - 0.13, s * (w / 2 - 0.12) + 0.13, -0.06, 0.1, 0, tall - 0.05, CHALK, r=0.03, skip="-z+y")
         # The roof to both sides of the gable.
+        g.piece = "hall-roof"
         for a, b, cols in ((-w / 2 - 0.12, -1.02, 7), (1.02, w / 2 + 0.12, 7)):
             g.tiles((a, -0.12, tall + 0.05), (b - a, 0, 0), (0, 1.3, 0.75), cols, 4, ROOFS)
         # The gable: curved shoulders, a round clock.
+        g.piece = "gable"
         side = [(1.02, tall), (1.02, tall + 0.72), (0.93, tall + 0.82), (0.8, tall + 0.92), (0.74, tall + 1.08), (0.7, tall + 1.3), (0.6, tall + 1.48), (0.42, tall + 1.6), (0.2, tall + 1.66)]
         outline = side + [(-a, b) for a, b in side[::-1]]
         g.dense = 1.3
@@ -245,14 +253,17 @@ def station(g):
         for s in (-1, 1):
             with g.at(s * 1.0, -0.05, tall + 0.82):
                 g.lathe([(0.075, 0), (0.05, 0.05), (0.09, 0.12), (0.085, 0.2), (0.03, 0.27), (0, 0.29)], CHALK, n=10, caps=False)
+        g.piece = "clock"
         with g.at(0, -0.14, tall + 0.86):
             clock_face(g, 0.47, 10, 6)
         # A little bell roof on top.
+        g.piece = "gable"
         with g.at(0, 0.1, tall + 1.66):
             for s in (-1, 1):
                 g.box(s * 0.17 - 0.035, s * 0.17 + 0.035, -0.05, 0.05, -0.05, 0.42, CHALK, r=0.015, skip="-z")
             g.lathe([(0.3, 0.4), (0.29, 0.45), (0.15, 0.56), (0.04, 0.68), (0.03, 0.75), (0, 0.78)], CORAL, n=12, caps=True, kind=GLAZE)
         # Canopy over the doors, on brackets, with a cut edge.
+        g.piece = "canopy"
         g.box(-2.2, 2.2, -0.62, 0.02, 2.02, 2.08, g.tint(blue, 0.03), r=0.02, skip="+y", kind=WOOD, relief="woodx")
         for i in range(22):
             a = -2.2 + 0.2 * i
@@ -261,10 +272,13 @@ def station(g):
                 cut(g, cut_at, g.tint(CHALK if i % 2 else blue, 0.03), -0.025, 0.0, r=0.006, kind=WOOD)
         for bx in (-2.1, -0.72, 0.72, 2.1):
             g.tube([(bx, -0.02, 1.5), (bx, -0.2, 1.72), (bx, -0.5, 2.02)], 0.022, IRON, n=5, kind=METAL)
+        g.piece = "station"
         g.box(-2.6, 2.6, -0.75, 0, -0.1, 0.06, STONE, r=0.03, skip="+y-z")
+        g.piece = "hall-roof"
         chimney(g, -1.8, 1.2, tall + 0.6)
         chimney(g, 1.9, 1.2, tall + 0.6)
     # Platform and the front of a train, for wide screens.
+    g.piece = "train"
     with g.at(4.35, 6.2, FLOOR):
         g.box(-1.1, 2.8, -0.2, 2.0, -0.1, 0.16, STONE, r=0.03, skip="-z+y")
         for px in (-0.7, 0.9, 2.5):
@@ -280,26 +294,34 @@ def signs(g):
     """A post with blank arrows for all directions."""
     g.zone = 4
     with g.at(-1.0, 1.55, FLOOR):
+        g.piece = "signpost"
         g.lathe([(0.12, 0), (0.11, 0.05), (0.045, 0.1), (0.035, 2.1), (0.055, 2.13), (0.03, 2.2), (0, 2.24)], IRON, n=12, caps=False, kind=METAL)
 
 
 def waiting(g):
     """Luggage without owners, pigeons, a bench, a bicycle, and beside the big clock a small one that is right."""
     g.zone = 4
+    g.piece = "luggage"
     suitcase(g, 1.15, 4.9, FLOOR, 0.5, 0.3, 0.36, CORAL, 0.2)
     suitcase(g, 1.12, 4.9, FLOOR + 0.36, 0.4, 0.26, 0.24, BLUE, -0.15)
     suitcase(g, 1.55, 4.8, FLOOR, 0.3, 0.22, 0.44, mix(TIMBER, SAND, 0.3), -0.3)
     with g.at(1.12, 4.9, FLOOR + 0.6):
         g.lathe([(0.13, 0), (0.145, 0.01), (0.13, 0.022), (0.085, 0.026), (0.08, 0.1), (0.05, 0.12), (0, 0.122)], SUNNY, n=14, caps=False)
         g.lathe([(0.087, 0.024), (0.085, 0.052)], NAVY, n=14, caps=False)
+    g.piece = "pigeons"
     for x, y, z, turn, peck in ((-0.35, 0.55, FLOOR, 0.9, True), (0.05, 0.3, FLOOR, -0.7, False), (-0.7, 0.75, FLOOR, 2.3, True), (FOUNTAIN[0] + 0.62, FOUNTAIN[1] - 0.62, FLOOR + 0.45, 0.9, False),
                                 (-0.42, 6.55, FLOOR + 4.06, 0.5, False), (1.75, 6.4, FLOOR + 2.55, -0.4, False), (-1.55, 3.9, FLOOR, 1.7, True)):
         pigeon(g, x, y, z, turn, 0.95, peck)
+    g.piece = "benches"
     bench(g, -3.55, 0.6, FLOOR, 0.35, SEA)
+    g.piece = "luggage"
     suitcase(g, -3.1, 0.75, FLOOR, 0.36, 0.2, 0.3, PLUM, 0.5)
+    g.piece = "bicycle"
     bicycle(g, 3.45, 1.55, FLOOR, 0.12, CORAL)
+    g.piece = "benches"
     bench(g, 4.6, 0.3, FLOOR, -0.35, CORAL)
     # Coffee under a sunshade, and a pillar for letters.
+    g.piece = "coffee"
     for x, y, c in ((-4.75, -0.75, (SUNNY, CHALK)), (-6.3, 0.4, (CORAL, CHALK))):
         parasol(g, x, y, FLOOR, 0.85, c, pole=1.75, belly=0.42)
         with g.at(x, y, FLOOR):
@@ -313,11 +335,13 @@ def waiting(g):
                     for t in (0.8, 2.3, 3.9, 5.5):
                         g.tube([(0.17 * math.cos(t), 0.17 * math.sin(t), 0), (0.13 * math.cos(t), 0.13 * math.sin(t), 0.41)], 0.014, IRON, n=5, caps=False, kind=METAL)
                     g.tube([(0.16 * math.cos(t), 0.16 * math.sin(t), 0.42 + 0.36 * math.sin(t)) for t in np.linspace(0, math.pi, 8)], 0.014, IRON, n=5, caps=False, kind=METAL)
+    g.piece = "letter-box"
     with g.at(4.0, -1.0, FLOOR):
         g.lathe([(0.25, 0), (0.24, 0.1), (0.2, 0.12), (0.2, 0.95), (0.25, 0.98), (0.25, 1.04), (0.17, 1.12), (0, 1.17)], [NAVY, NAVY] + [CORAL] * 5, n=20, caps=False, kind=GLAZE)
         g.box(-0.1, 0.1, -0.215, -0.17, 0.78, 0.82, NAVY, r=0.01, skip="+y")
         g.box(-0.11, 0.11, -0.21, -0.17, 0.42, 0.66, CHALK, r=0.012, skip="+y")
     # The newspapers and postcards of the kiosk.
+    g.piece = "postcards"
     with g.at(-1.25, 0.75, FLOOR, rz=0.35):
         g.tube([(0, 0, 0), (0, 0, 1.2)], 0.018, IRON, n=6, kind=METAL)
         g.lathe([(0.16, 0), (0.15, 0.03), (0.03, 0.05)], IRON, n=10, caps=False, kind=METAL)
@@ -327,6 +351,7 @@ def waiting(g):
                     g.box(-0.085, 0.085, -0.115, -0.1, -0.075, 0.075, g.tint((CORAL, SUNNY, SEA, CHALK, BLUE, "#F6A9A0")[(i + k * 2) % 6], 0.04), r=0.005)
     # The nose of the train.
     g.zone = 5
+    g.piece = "train"
     with g.at(6.0, 7.1, FLOOR + 0.1, rz=-0.25):
         cream = mix(CHALK, SAND, 0.2)
         g.block(-0.75, 0.75, 0, 2.0, 0.12, 1.0, CORAL, r=0.14, div=(2, 2, 2), skip="-z+z+y", kind=GLAZE)
@@ -336,17 +361,20 @@ def waiting(g):
             with g.at(s * 0.5, 0, 0.62, rx=math.pi / 2):
                 g.lathe([(0.1, -0.02), (0.1, 0.04), (0.07, 0.05), (0, 0.055)], mix(SUNNY, CHALK, 0.6), n=12, caps=False, kind=GLASS, glow=1.0)
         g.box(-0.8, 0.8, -0.1, 0.1, 0.1, 0.26, NAVY, r=0.04, kind=METAL)
+    g.relabel("benches", "coffee", lambda x, y, z: x < 0)
 
 
 def houses(g):
     g.zone = 6
     g.arc = 2
+    g.piece = "coral-house"
     with g.at(-4.3, 4.6, FLOOR, rz=0.3):
         gable_house(g, 2.1, 1.9, 2.4, 0.9, mix("#EFA58E", CORAL, 0.2), CHALK, cols=5)
         door(g, 0.5, 0.56, 1.4, BLUE)
         window(g, -0.45, 0.68, 0.5, 0.56, shut=SEA, box=TERRA)
         for wx in (-0.45, 0.45):
             window(g, wx, 1.65, 0.36, 0.46, shut=SEA)
+    g.piece = "far-houses"
     for x, y, w, tall, c, trim, style, turn in ((-3.6, 9.4, 2.0, 2.3, mix("#9CCFC4", SEA, 0.12), CHALK, "gable", 0.1), (3.9, 10.0, 2.0, 2.2, mix(CHALK, SAND, 0.35), CORAL, "gable", -0.1),
                                                (-6.6, 6.6, 2.0, 2.0, mix("#F6D48A", SUNNY, 0.3), CHALK, "eaves", 0.2), (7.8, 8.2, 2.1, 2.1, mix("#8FB7DC", BLUE, 0.18), CHALK, "gable", -0.2), (0.9, 11.4, 2.0, 2.2, mix("#F3C5A8", TERRA, 0.2), CHALK, "eaves", 0.0)):
         with g.at(x, y, ground(x, y) - 0.1, rz=turn):
@@ -370,10 +398,13 @@ def hill(g):
         z = ground(px, py)
         pine(g, px, py, z, tall, g.rng.uniform(-0.12, 0.12)) if kind == "pine" else cypress(g, px, py, z, tall)
     # Orange trees in tubs on the square.
+    g.piece = "orange-trees"
     for x, y in ((-2.35, 5.35), (2.35, 5.35), (-3.3, 2.6), (2.75, 2.2)):
         orange_tree(g, x, y)
+    g.piece = "orange-trees"
     pot(g, 1.95, 0.9, FLOOR, 1.4, "flowers", BLUE)
     for i in range(16):
+        g.piece = "hill"
         x = -9.4 + 1.25 * i
         if abs(x) > 2.7:
             shrub(g, x, 8.55 + 0.1 * math.sin(i), FLOOR, 0.48, mix(LEAF, DEEP, 0.18), rings=4, n=8)
@@ -476,6 +507,17 @@ def arrows():
     return Mesh(g, pivot=(x, y, FLOOR), rays=16)
 
 
+def clock_hand():
+    """The hand for the seconds. It turns at the middle of the big clock."""
+    g = Geo("clock-hand", 54)
+    at = (HALL[0], HALL[1] - 0.245, FLOOR + 3.36)
+    with g.at(*at):
+        cut(g, [(-0.013, -0.11), (0.013, -0.11), (0.006, 0.38), (-0.006, 0.38)], NAVY, -0.01, 0.0, r=0.003, kind=GLAZE)
+        with g.at(rx=math.pi / 2):
+            g.lathe([(0.032, 0), (0.028, 0.014), (0, 0.018)], CORAL, n=10, caps=False, kind=GLAZE)
+    return Mesh(g, hand=0, pivot=at, rays=16)
+
+
 def spray():
     """Water of the fountain, in soft drops and threads."""
     g = Geo("spray", 52)
@@ -493,7 +535,7 @@ def spray():
 
 
 def parts():
-    out = [("bus", bus(), None), ("arrows", arrows(), None), ("spray", spray(), None)]
+    out = [("bus", bus(), None), ("arrows", arrows(), None), ("spray", spray(), None), ("clock-hand", clock_hand(), None)]
     for i, (x, y, near) in enumerate(((-2.05, -1.2, True), (2.5, 0.5, True), (-2.6, 4.4, False), (2.6, 4.4, False))):
         out.append((f"lamp-{i + 1}", hp.lamp_post(i, x, y, FLOOR, near), None))
     out.append(("bunting", hp.bunting((-2.05, -1.2, FLOOR + 2.3), (2.5, 0.5, FLOOR + 2.24), 15, 0.2), None))

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# FINAL 27 Dec 06:30
+# FINAL 27 Dec 07:20
 # The harbour in 24 pieces, one for each stage in the order of play. A stage gives its piece its colours, for good.
 # Places are in metres and in the axes of the game, angles in radians.
 #
@@ -144,7 +144,6 @@ begins = ["tram"]
 lives = "runs up and down the street along path, its bell rings"
 # On the ground of the street; it leans with the slope. Its pole passes under the washing with a hand to spare. Nine seconds one way.
 path = [[0.05, 0.58, -3.4], [0.05, 0.80, -4.6], [0.05, 1.11, -5.9], [0.07, 1.36, -6.9], [0.08, 1.55, -7.6]]
-wide = { yaw = 0.00, pitch = 0.00, away = 1.05, aim = [0.01, 0.15, -0.28] }
 look_tall = { at = [0.1, 1.7, -5.0], away = 6.60, yaw = 0.00, pitch = 0.16 }
 look_wide = { at = [0.1, 1.7, -5.0], away = 6.00, yaw = 0.00, pitch = 0.14 }
 
@@ -155,7 +154,7 @@ radius = 3.65
 far = 5.26
 begins = ["lamps"]
 lives = "the glass glows"
-tall = { yaw = -0.10, pitch = 0.00, away = 1.05, aim = [0.26, 0.1, 0.23] }
+look_tall = { at = [1.6, 2.1, -1.0], away = 5.00, yaw = -0.20, pitch = 0.08 }
 
 [piece.18]
 of = ["white-house"]

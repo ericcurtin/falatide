@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# FINAL 27 Dec 06:44
+# FINAL 27 Dec 07:35
 # Parts of the square that come back with the colour or move, by node name.
 # back: share of colour at which it returns, or left out if it is always there. moves: float, wind, turn or none.
 
@@ -71,7 +71,7 @@ of = ["kiosk", "kiosk-goods"]
 centre = [-1.81, 1.49, -0.61]
 radius = 1.18
 far = 1.77
-tall = { yaw = 0.15, pitch = 0.00, away = 1.08, aim = [-0.09, 0.03, -0.01] }
+tall = { yaw = 0.15, pitch = 0.00, away = 1.18, aim = [-0.09, 0.03, -0.01] }
 
 [piece.5]
 of = ["orange-trees"]
@@ -82,11 +82,11 @@ tall = { yaw = -0.15, pitch = 0.00, away = 1.08, aim = [0.12, -0.02, 0.03] }
 
 [piece.6]
 of = ["station"]
-centre = [0.26, 2.39, -6.59]
-radius = 2.54
-far = 4.05
+centre = [0.25, 2.42, -6.59]
+radius = 2.56
+far = 4.06
 tall = { yaw = 0.00, pitch = 0.10, away = 1.00, aim = [-0.01, 0.02, 0.07] }
-wide = { yaw = 0.00, pitch = 0.00, away = 1.00, aim = [0.0, 0.16, -0.01] }
+wide = { yaw = 0.00, pitch = 0.10, away = 1.00, aim = [0.0, 0.02, 0.04] }
 
 [piece.7]
 of = ["hall-roof"]
@@ -189,17 +189,16 @@ radius = 5.83
 far = 7.67
 lives = "the glass glows"
 look_tall = { at = [-2.0, 2.3, -0.4], away = 5.24, yaw = 0.01, pitch = 0.31 }
-tall = { yaw = 0.00, pitch = 0.00, away = 1.19, aim = [0.0, -0.17, -1.1] }
 look_wide = { at = [0.0, 1.7, -1.6], away = 6.89, yaw = -0.20, pitch = 0.04 }
 
 [piece.19]
 of = ["coral-house", "coffee"]
-centre = [-3.91, 2.14, -4.65]
-radius = 3.98
-far = 6.32
+centre = [-3.63, 2.1, -4.73]
+radius = 4.16
+far = 6.44
 lives = "the panes glow"
 tall = { yaw = 0.30, pitch = 0.00, away = 1.13, aim = [-0.03, 0.31, -0.16] }
-wide = { yaw = 0.00, pitch = -0.10, away = 1.10, aim = [-0.45, 0.03, 0.03] }
+wide = { yaw = -0.15, pitch = 0.00, away = 1.18, aim = [-0.5, 0.04, -0.1] }
 
 [piece.20]
 of = ["train", "letter-box", "bicycle", "benches"]
@@ -222,14 +221,13 @@ centre = [-1.62, 2.63, -0.68]
 radius = 1.49
 far = 2.21
 look_tall = { at = [-1.9, 1.9, -0.2], away = 5.00, yaw = 0.35, pitch = 0.10 }
-tall = { yaw = 0.45, pitch = 0.10, away = 1.06, aim = [-0.02, -0.02, 0.15] }
 wide = { yaw = 0.00, pitch = 0.00, away = 1.00, aim = [-0.19, 0.0, 0.0] }
 
 [piece.23]
 of = ["signpost", "arrows"]
-centre = [-0.96, 1.94, -1.48]
-radius = 1.35
-far = 1.46
+centre = [-0.98, 1.96, -1.48]
+radius = 0.70
+far = 1.48
 begins = ["arrows"]
 lives = "the arrows sway"
 look_tall = { at = [-0.95, 2.1, -1.6], away = 3.60, yaw = -0.45, pitch = 0.30 }

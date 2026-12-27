@@ -101,6 +101,10 @@ class Geo:
         self.arc = 3
         self.weights = []
         self.weld, self.welds = None, []
+        # What the faces made now belong to, by name: the crab, the bakery. It gets its colour back as a whole.
+        self.piece, self.pieces = "", []
+        # The same for the roof of a house, where it gets its colour at another time than the walls.
+        self.roof = ""
 
     @contextmanager
     def at(self, x=0, y=0, z=0, rx=0, ry=0, rz=0, s=1):
@@ -173,6 +177,7 @@ class Geo:
             self.relief.append(r)
             self.chart.append(base + k)
             self.group.append(self.zone)
+            self.pieces.append(self.piece)
             if self.forced:
                 self.always.add(base + k)
             if self.slit:
@@ -180,6 +185,13 @@ class Geo:
         self.charts += used
         self.weights += [self.dense] * used
         self.n += n
+
+    def relabel(self, old, new, where):
+        """Faces of the piece `old` belong to `new` where where(x, y, z) of their middle holds."""
+        v = np.concatenate(self.v)
+        for i, name in enumerate(self.pieces):
+            if name == old and where(*v[self.f[i]].mean(0)):
+                self.pieces[i] = new
 
     # -- solids --
 
@@ -871,15 +883,18 @@ def write_glb(path, nodes):
                 node["extras"] = m.extras
         if not isinstance(m, Mesh):
             continue
-        tri = []
+        tri, piece = [], []
         faces = range(len(m.faces)) if pick is None else pick
+        # The number of a piece hides in the kind of surface, which is never more than 1: kind - 2 * number.
+        number = getattr(m, "piece", None)
         for i in faces:
             s, n = m.start[i], m.start[i + 1] - m.start[i]
             for k in range(1, n - 1):
                 tri += [s, s + k, s + k + 1]
+                piece += [0 if number is None else number[i]] * 3
         tri = np.array(tri)
         q = m.loop[tri]
-        parts = [up(m.v[q] - m.pivot), up(m.corner[tri]), m.c[q], m.ao[q][:, None], m.kind[q][:, None], m.glow[q][:, None]]
+        parts = [up(m.v[q] - m.pivot), up(m.corner[tri]), m.c[q], m.ao[q][:, None], (m.kind[q] - 2 * np.array(piece))[:, None], m.glow[q][:, None]]
         lit = getattr(m, "light_uv", None)
         if lit is not None:
             parts.append(np.stack([lit[tri][:, 0], 1 - lit[tri][:, 1]], 1))

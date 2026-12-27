@@ -25,7 +25,7 @@ def _corners(mesh, size):
 
 def lean(mesh, pick=None, eyes=((0, -9, 2.6),), size=2048, pixel=PIXEL):
     """The faces `pick` of a mesh as a leaner one. eyes: where cameras can be, for what a pixel is."""
-    faces, face = {}, {}
+    faces, face, first = {}, {}, []
     said = _corners(mesh, size)
     part = np.repeat(mesh.geo.welds, [len(x) for x in mesh.geo.v])
     _, spot = np.unique(np.column_stack([part, np.round(mesh.v, 5)]), axis=0, return_inverse=True)
@@ -40,6 +40,7 @@ def lean(mesh, pick=None, eyes=((0, -9, 2.6),), size=2048, pixel=PIXEL):
             q = tuple(int(spot[mesh.loop[x]]) for x in c)
             if len(set(q)) == 3:
                 faces[k], face[k] = q, c
+                first.append(i)
                 k += 1
     before = len(faces)
     slack = np.min([np.linalg.norm(place - np.array(e), axis=1) for e in eyes], axis=0) * pixel
@@ -53,6 +54,8 @@ def lean(mesh, pick=None, eyes=((0, -9, 2.6),), size=2048, pixel=PIXEL):
         out.light_uv = mesh.light_uv[cor]
     out.faces = [out.loop[x:x + 3] for x in range(0, len(cor), 3)]
     out.start = np.arange(0, len(cor) + 1, 3)
+    # Which face of the full mesh each one was.
+    out.was = np.array([first[i] for i in sorted(face)])
     return out, before
 
 
@@ -197,6 +200,8 @@ def joined(name, meshes, pivot=None):
     ends = np.cumsum([0] + [len(m.loop) for m in meshes])
     out.start = np.concatenate([[0]] + [m.start[1:] + e for m, e in zip(meshes, ends)])
     out.faces = [out.loop[a:b] for a, b in zip(out.start, out.start[1:])]
+    if all(getattr(m, "piece", None) is not None for m in meshes):
+        out.piece = np.concatenate([m.piece for m in meshes])
     return out
 
 

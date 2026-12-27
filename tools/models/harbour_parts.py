@@ -526,6 +526,58 @@ def crab():
     return out
 
 
+WAVER = (-4.62, 0.62)
+
+
+def waver():
+    """Somebody on the beach, in a sun hat and a striped dress, and the arm that waves, which turns at the shoulder."""
+    x, y = WAVER
+    z = h.beach_height(x, y)
+    skin, dress = lin("#B9764C"), mix(SEA, DEEP, 0.1)
+    g = Geo("waver", 37)
+    with g.at(x, y, z, rz=0.25):
+        for s in (-1, 1):
+            g.tube([(s * 0.075, 0, -0.03), (s * 0.075, 0, 0.42)], [0.042, 0.05], skin, n=7, caps=False)
+        g.lathe([(0.25, 0.38), (0.21, 0.55), (0.165, 0.76), (0.175, 0.92), (0.12, 1.02), (0.06, 1.05)], [dress, CHALK, dress, CHALK, dress], n=14, caps=False)
+        g.tube([(0.15, 0, 0.97), (0.25, -0.02, 0.78), (0.2, -0.12, 0.64)], [0.045, 0.04, 0.032], skin, n=7)
+        with g.at(0, 0, 1.24):
+            g.blob((0.185, 0.17, 0.195), skin, rings=7, n=14, rough=0)
+            for s in (-1, 1):
+                with g.at(s * 0.068, -0.157, 0.015):
+                    g.blob((0.02, 0.012, 0.026), NAVY, rings=3, n=7, rough=0, kind=GLAZE)
+            g.tube([(0.055 * math.sin(a), -0.163 + 0.012 * abs(a), -0.055 - 0.022 * math.cos(a)) for a in np.linspace(-1.1, 1.1, 6)], 0.007, mix(CORAL, NAVY, 0.3), n=4, caps=False)
+            with g.at(0, 0.055, -0.01):
+                g.blob((0.195, 0.16, 0.2), "#5A3422", rings=6, n=12, rough=0.05)
+        with g.at(0, 0.01, 1.36, rx=-0.12):
+            g.lathe([(0.31, -0.015), (0.33, 0.0), (0.31, 0.012), (0.175, 0.03), (0.165, 0.06)], SUNNY, n=18, caps=False)
+            g.lathe([(0.17, 0.025), (0.166, 0.07)], CORAL, n=18, caps=False)
+            g.lathe([(0.166, 0.07), (0.14, 0.14), (0, 0.16)], SUNNY, n=18, caps=False)
+        shoulder = tuple(g.m @ kit.Vector((-0.15, 0, 0.97)))
+    a = Geo("waver-arm", 38)
+    with a.at(x, y, z, rz=0.25):
+        a.tube([(-0.14, 0, 0.965), (-0.28, -0.03, 1.12), (-0.3, -0.05, 1.33)], [0.046, 0.04, 0.034], skin, n=7)
+        with a.at(-0.302, -0.055, 1.4):
+            a.blob((0.055, 0.025, 0.065), skin, rings=5, n=9, rough=0)
+    return [("waver", Mesh(g, hand=0, pivot=(x, y, z), rays=16), None), ("waver-arm", Mesh(a, hand=0, pivot=shoulder, rays=0), "waver")]
+
+
+def sail():
+    """A boat with its sail up, on the open sea beyond the beach."""
+    g = Geo("sail", 39)
+    where = (-18.0, 9.0, 0.0)
+    with g.at(*where, rz=0.35, s=2.0):
+        g.tube([(-0.85, 0, 0.2), (-0.42, 0, 0.1), (0.5, 0, 0.1), (0.9, 0, 0.24)], [0.03, 0.18, 0.18, 0.03], NAVY, n=9, kind=WOOD)
+        g.tube([(-0.84, 0, 0.23), (-0.42, 0, 0.2), (0.5, 0, 0.2), (0.88, 0, 0.27)], [0.03, 0.165, 0.165, 0.03], CORAL, n=9, kind=WOOD)
+        g.tube([(0, 0, 0.1), (0, 0, 1.95)], 0.028, TIMBER, n=5, kind=WOOD)
+        for y, look in ((0, -1), (0.012, 1)):
+            for i in range(4):
+                a, b = 0.42 + 0.36 * i, 0.42 + 0.36 * (i + 1)
+                wide = lambda t: 0.86 * (1 - (t - 0.42) / 1.47)
+                g.add([(0.05, y, a), (0.05 + wide(a), y - 0.1, a), (0.05 + wide(b), y - 0.1 * (i < 3), b), (0.05, y, b)], [[0, 1, 2, 3]], SUNNY if i % 2 else CHALK, face=(0, look, 0))
+            g.add([(-0.05, y, 0.45), (-0.05, y, 1.65), (-0.68, y - 0.06, 0.5)], [[0, 2, 1]], CHALK, face=(0, look, 0))
+    return Mesh(g, hand=0, pivot=where, rays=0)
+
+
 def shell():
     g = Geo("shell", 35)
     where = (0.62, -4.4, 0.36)
@@ -558,6 +610,7 @@ def build_parts():
     parts += [("bunting", bunting(), None), ("laundry", laundry(), None)]
     parts += gull("gull-1", (0.75, 4.5, 4.05), 0.9) + gull("gull-2", (1.15, 7.5, 6.1), -0.7)
     parts += [("smoke", smoke(), None)] + bottle() + [("buoy", buoy(), None)] + crab() + [("crate", loose_crate(), None), ("shell", shell(), None)]
+    parts += waver() + [("sail", sail(), None)]
     return parts
 
 

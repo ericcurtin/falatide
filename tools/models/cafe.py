@@ -22,7 +22,7 @@ BAR, HIGH, BEHIND, MID, ROW = 0.7, 1.18, 2.08, 0.2, 1.64
 
 def street(g):
     """Pavement of small stones laid in waves, as on many squares by the sea."""
-    g.zone = 0
+    g.zone, g.piece = 0, "waves"
     dark, pale = mix("#7E7A86", NAVY, 0.2), mix(CHALK, "#E4D9C8", 0.5)
     rows, wide = 13, 0.36
     xs = np.linspace(-4.4, 4.4, 45)
@@ -31,7 +31,7 @@ def street(g):
         v = [(x, min(wave(x, i + e), FRONT + 0.05), 0.0) for e in (0, 1) for x in xs]
         n = len(xs)
         g.add(v, [[j, j + 1, n + j + 1, n + j] for j in range(n - 1)], dark if i % 2 else pale, relief="mosaic", axis=(0, 0, 1))
-    cobble = mix("#C9B8A6", CHALK, 0.12)
+    cobble, g.piece = mix("#C9B8A6", CHALK, 0.12), "street"
     g.dense = 0.42
     g.grid(lambda u, v: (-14 + 28 * u, -9 + 4.9 * v + 0.13 * math.sin((-14 + 28 * u) * 2.1) * v, -0.012), 40, 3, cobble, relief="cobble", axis=(0, 0, 1))
     g.dense = 0.3
@@ -47,7 +47,7 @@ def street(g):
 
 
 def room(g):
-    g.zone = 1
+    g.zone, g.piece = 1, "floor"
     # A floor of glazed tiles, two by two.
     n, m = 13, 8
     for i in range(n):
@@ -61,6 +61,7 @@ def room(g):
     g.grid(lambda u, v: (-HALF + 2 * HALF * u, FRONT + (BACK - FRONT) * v, 0.075), 6, 5, STONE_DARK, axis=(0, 0, 1))
     g.dense = 1.0
     # Back wall with a tall niche in the middle, side walls, ceiling.
+    g.piece = "walls"
     g.block(-HALF, HALF, BACK, BACK + 0.2, 0, ROOF + 0.05, INSIDE, r=0.03, div=(8, 1, 5), skip="-z+z+y", relief="plaster")
     for s in (-1, 1):
         g.block(*sorted((s * HALF, s * (HALF + 0.17))), FRONT - 0.02, BACK + 0.2, 0, ROOF + 0.1, WALL, r=0.05, div=(1, 5, 5), skip="-z+z", relief="plaster")
@@ -68,11 +69,14 @@ def room(g):
     g.box(-HALF - 0.1, HALF + 0.1, FRONT + 0.1, BACK + 0.2, ROOF, ROOF + 0.1, mix(CHALK, SAND, 0.3), r=0.02, skip="+z")
     # Skirting of glazed tiles along the back.
     with g.at(0, BACK, 0):
+        g.piece = "tiles"
         wall_tiles(g, -HALF + 0.02, HALF - 0.02, 0.1, 0.86, size=0.19)
+        g.piece = "niche"
         with g.at(MID, 0, 0.9):
             g.ring(0.92, 1.42, 0.09, 0.07, CHALK, top=0.44)
             arch(g, 0.92, 1.42, 0.44, -0.032, mix("#FFF3D9", CHALK, 0.4))
         # Above the niche, in a gold frame: the spoon that Bruno bent.
+        g.piece = "picture"
         with g.at(MID, 0, 2.5):
             g.ring(0.42, 0.17, 0.04, 0.05, SUNNY, kind=METAL)
             r.disc(g, 0, 0.085, 0.001, -0.01, NAVY, n=3)
@@ -81,6 +85,7 @@ def room(g):
             with g.at(0.115, -0.03, 0.07, ry=0.7):
                 g.blob((0.045, 0.012, 0.028), r.STEEL, rings=5, n=9, rough=0, kind=METAL)
     # Door frame to the kitchen on the right, with a curtain of ribbons.
+    g.piece = "kitchen"
     with g.at(HALF - 0.02, 2.62, 0.1, rz=-math.pi / 2):
         g.ring(0.62, 1.7, 0.07, 0.06, WOODWORK, kind=WOOD, relief="woodz")
         g.add([(-0.31, -0.03, 0), (0.31, -0.03, 0), (0.31, -0.03, 1.7), (-0.31, -0.03, 1.7)], [[0, 1, 2, 3]], mix("#8A5A3B", SUNNY, 0.25), glow=0.5, axis=(0, 1, 0.001))
@@ -94,15 +99,16 @@ def arch(g, w, h, top, y, color, **kw):
 
 
 def counter(g):
-    g.zone = 2
+    g.zone, g.piece = 2, "counter"
     x0, x1 = -1.72, 1.92
     # The step behind, the high part and the low shelf in front of it for trays.
     g.box(x0 + 0.1, x1 + 0.2, BEHIND + 0.02, BACK, 0.1, 0.1 + STEP, r.DARKWOOD, r=0.02, skip="-z+y", kind=WOOD, relief="woodx")
     g.block(x0, x1, HIGH + 0.02, BEHIND - 0.03, 0.1, TOP - 0.05, WOODWORK, r=0.03, div=(4, 1, 2), skip="-z+z", kind=WOOD, relief="woodz")
     g.block(x0 - 0.03, x1 + 0.03, BAR + 0.08, HIGH + 0.06, 0.1, LEDGE - 0.05, WOODWORK, r=0.03, div=(6, 1, 2), skip="-z+z+y", kind=WOOD, relief="woodz")
-    oak = mix(TIMBER, SAND, 0.18)
+    oak, g.piece = mix(TIMBER, SAND, 0.18), "counter-top"
     g.block(x0 - 0.07, x1 + 0.07, HIGH - 0.02, BEHIND + 0.03, TOP - 0.055, TOP, oak, r=0.022, div=(5, 1, 1), kind=WOOD, relief="woodx")
     g.block(x0 - 0.1, x1 + 0.1, BAR, HIGH + 0.02, LEDGE - 0.055, LEDGE, oak, r=0.022, div=(5, 1, 1), skip="+y", kind=WOOD, relief="woodx")
+    g.piece = "counter"
     # Quiet panels on the front, and a foot rail.
     n = 5
     for i in range(n):
@@ -112,6 +118,7 @@ def counter(g):
     g.tube([(x, BAR - 0.05, 0.22) for x in np.linspace(x0 + 0.05, x1 - 0.05, 9)], 0.02, SUNNY, n=7, kind=METAL)
     for x in (x0 + 0.2, (x0 + x1) / 2, x1 - 0.2):
         g.tube([(x, BAR - 0.05, 0.22), (x, BAR + 0.1, 0.22)], 0.012, SUNNY, n=5, caps=False, kind=METAL)
+    g.piece = "stools"
     for x in (-1.42, 1.72):
         with g.at(x, 0.12, 0.0):
             r.stool(g, 0.6)
@@ -173,11 +180,13 @@ def pasteis(g):
 
 
 def goods(g):
-    g.zone = 3
+    g.zone, g.piece = 3, "machine"
     with g.at(-1.36, ROW, TOP):
         machine(g)
+    g.piece = "till"
     with g.at(1.5, ROW, TOP, rz=-0.22):
         till(g)
+    g.piece = "cakes"
     with g.at(-1.25, 0.97, LEDGE):
         pasteis(g)
     # Spoons in a glass, one of them bent, and a pile of saucers.
@@ -194,6 +203,7 @@ def goods(g):
     # Shelves on both sides of the niche.
     with g.at(0, BACK, 0):
         for s, x0, x1 in ((-1, -HALF + 0.08, MID - 0.66), (1, MID + 0.66, HALF - 0.08)):
+            g.piece = "left-shelves" if s < 0 else "right-shelves"
             for z in (1.24, 1.7, 2.16):
                 r.shelf(g, x0, x1, z, 0.23, r.PALEWOOD)
             row = lambda z, things, y=-0.12: [place_at(g, x0 + (x1 - x0) * (i + 0.5) / len(things), y, z, t) for i, t in enumerate(things)]
@@ -206,10 +216,12 @@ def goods(g):
                 row(1.7, ["loaf", "", "jar3", "jar"])
                 row(2.16, ["bottle3", "bottle", "bottle2", ""])
         # A ham, garlic and onions hang from the beam.
+    g.piece = "hams"
     for x, y, kind in ((-1.98, 1.6, "ham"), (-1.68, 1.9, "garlic"), (2.02, 1.7, "ham")):
         with g.at(x, y, ROOF):
             hang(g, kind)
     # The board with the menu that nobody can read yet stands beside the terrace.
+    g.piece = "menu"
     with g.at(2.02, 0.12, 0, rz=-0.28, rx=-0.16):
         g.box(-0.3, 0.3, 0, 0.035, 0.12, 0.98, r.DARKWOOD, r=0.02, kind=WOOD, relief="woodz")
         g.box(-0.255, 0.255, -0.008, 0.01, 0.17, 0.93, mix("#17595A", NAVY, 0.35), r=0.008, skip="+y")
@@ -250,13 +262,15 @@ def hang(g, kind):
 
 def house(g):
     """The floor above, with a balcony, and the roof."""
-    g.zone = 4
+    g.zone, g.piece, g.roof = 4, "upstairs", "roof"
     with g.at(0, FRONT, FLOOR2):
         eaves_house(g, 2 * HALF + 0.3, BACK - FRONT + 0.2, 1.24, 0.92, WALL, CHALK, cols=17, rows=6)
+        g.piece = "shutters"
         for x in (-1.5, 1.5):
             window(g, x, 0.3, 0.46, 0.66, shut=WOODWORK, box=TERRA)
         with g.at(0, 0, 0.0):
             door(g, 0, 0.62, 1.12, WOODWORK)
+        g.piece = "balcony"
         with g.at(0, 0, -0.1):
             # The balcony: a slab on brackets with an iron rail.
             g.block(-0.75, 0.75, -0.5, 0, -0.1, -0.01, STONE, r=0.03, skip="+y", relief="rock")
@@ -266,8 +280,10 @@ def house(g):
             g.tube([(x, y, 0.4) for x, y in line], 0.018, IRON, n=6, kind=METAL)
             for x in np.linspace(-0.71, 0.71, 12):
                 g.tube([(x, -0.46, -0.02), (x, -0.475 - 0.03, 0.14), (x, -0.46, 0.4)], 0.009, IRON, n=4, caps=False, kind=METAL)
+        g.piece = "roof"
         chimney(g, 1.55, 1.5, 2.05)
     # The beam over the opening.
+    g.piece, g.roof = "front", ""
     g.block(-HALF - 0.2, HALF + 0.2, FRONT - 0.07, FRONT + 0.14, ROOF - 0.08, ROOF + 0.12, CHALK, r=0.04, div=(4, 1, 1))
     g.block(-HALF - 0.14, HALF + 0.14, FRONT + 0.01, BACK + 0.2, ROOF + 0.06, FLOOR2 - 0.45, WALL, r=0.05, div=(5, 2, 1), skip="-z+z", relief="plaster")
     for s in (-1, 1):
@@ -280,31 +296,39 @@ def house(g):
 def terrace(g):
     g.zone = 5
     for x, y, turns in ((-1.38, -1.5, (3.0, -1.9)), (1.62, -2.35, (-2.4,))):
+        g.piece = "left-table" if x < 0 else "right-table"
         with g.at(x, y, 0):
             r.round_table(g, 0.46, 0.72, mix(CHALK, SAND, 0.15))
             for t in turns:
                 with g.at(0.72 * math.sin(t), -0.72 * math.cos(t), 0, rz=t + math.pi):
                     r.chair(g, CORAL if x < 0 else SEA)
     # Close to the viewer, at the edges of the picture: a chair with a cushion, a crate of oranges, a big pot.
+    g.piece = "left-table"
     with g.at(-1.12, -3.2, 0, rz=math.pi - 0.45, s=1.05):
         r.chair(g, SUNNY)
         g.block(-0.17, 0.17, -0.19, 0.15, 0.49, 0.59, CORAL, r=0.05, div=(2, 2, 1), skip="-z")
+    g.piece = "oranges"
     with g.at(1.62, -3.42, 0):
         crate(g, 0, 0, 0, 0.22, 1.55, fill=(SUNNY, "#FF9A3D", "#F6A13C"))
+    g.piece = "plants"
     pot(g, 2.3, -3.1, 0, 1.9, "agave")
     # The foot of the parasol, plants and a barrel.
+    g.piece = "parasol"
     with g.at(-2.02, -1.75, 0):
         g.lathe([(0.24, 0), (0.24, 0.05), (0.08, 0.09), (0.045, 0.14)], STONE, n=16, caps=False, relief="rock")
         g.tube([(0, 0, 0.08), (0, 0, 2.1)], 0.026, r.PALEWOOD, n=8, kind=WOOD, relief="woodz")
+    g.piece = "plants"
     pot(g, -2.18, 0.12, 0, 1.7, "round", BLUE)
     barrel(g, 2.62, -0.35, 0, 1.35)
     pot(g, 2.62, -0.35, 0.565, 1.0, "flowers")
     # Somebody has just left: a cup, and the paper with its pages still white.
+    g.piece = "left-table"
     with g.at(-1.62, -1.35, 0.72, rz=0.6):
         r.cup(g, 0.055, CHALK, inside="#5B3B2A", n=14)
     with g.at(-1.2, -1.72, 0.72, rz=0.35):
         g.box(-0.13, 0.13, -0.09, 0.09, 0, 0.016, mix(CHALK, SAND, 0.2), r=0.006, skip="-z")
         g.box(-0.125, 0.125, -0.085, 0.09, 0.016, 0.026, CHALK, r=0.005, skip="-z")
+    g.piece = "right-table"
     with g.at(1.72, -2.3, 0.72):
         g.lathe([(0.03, 0), (0.05, 0.05), (0.03, 0.12), (0.035, 0.14)], SEA, n=12, caps=False, kind=GLAZE)
         flowers(g, -0.05, 0.05, 0, 0.13, 0.12)
@@ -317,11 +341,13 @@ def sides(g):
     for x, y, w, h, c, trim, style, turn in (
         (-4.35, 1.5, 2.1, 2.5, mix("#F2B9A0", CORAL, 0.12), CHALK, "gable", 0.05), (4.4, 1.0, 2.2, 2.35, mix("#8FB7DC", BLUE, 0.15), CHALK, "eaves", -0.05),
         (-6.9, 2.4, 2.1, 2.1, mix(CHALK, SAND, 0.3), BLUE, "eaves", 0.12), (7.0, 2.0, 2.1, 2.7, mix("#9CCFC4", SEA, 0.1), CHALK, "gable", -0.12)):
+        g.piece = "left-neighbours" if x < 0 else "right-neighbours"
         with g.at(x, y, 0, rz=turn):
             (eaves_house if style == "eaves" else gable_house)(g, w, 1.9, h, 0.85, c, trim, cols=8 if style == "eaves" else 4, rows=4)
             door(g, -0.48, 0.56, 1.4, WOODWORK if trim != BLUE else CORAL)
             window(g, 0.46, 0.66, 0.46, 0.56, shut=SUNNY if trim != BLUE else BLUE)
             window(g, 0.1, 1.72, 0.36, 0.42, box=TERRA)
+    g.piece = "trees"
     for x, y, h in ((-3.0, 5.2, 4.6), (3.1, 5.4, 4.2), (-8.6, 5.5, 3.4), (8.8, 5.0, 3.6)):
         g.tube([(x, y, 0), (x + 0.1, y, h * 0.5), (x, y, h * 0.8)], [0.14, 0.11, 0.08], r.DARKWOOD, n=7, kind=WOOD)
         for dx, dz, k in ((0, 0, 1), (-0.6, -0.4, 0.7), (0.6, -0.35, 0.75)):

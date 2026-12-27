@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# FINAL 27 Dec 06:39
+# FINAL 27 Dec 07:35
 # Parts of Rosa's house that come back with the colour or move, by node name.
 # back: share of colour at which it returns, or left out if it is always there. moves: float, wind, turn or none.
 
@@ -32,10 +32,10 @@ moves = "wind"
 
 [piece.1]
 of = ["sofa"]
-centre = [-1.28, 0.47, -2.24]
-radius = 1.31
-far = 1.65
-tall = { yaw = 0.00, pitch = 0.00, away = 1.10, aim = [-0.14, 0.06, -0.03] }
+centre = [-1.39, 0.5, -2.18]
+radius = 1.26
+far = 1.68
+tall = { yaw = 0.15, pitch = 0.00, away = 1.10, aim = [0.02, 0.05, -0.03] }
 wide = { yaw = -0.15, pitch = 0.00, away = 1.04, aim = [0.0, 0.01, -0.01] }
 
 [piece.2]
@@ -45,7 +45,6 @@ radius = 2.48
 far = 4.09
 look_tall = { at = [-0.4, 0.0, 2.8], away = 3.83, yaw = 0.69, pitch = 0.75 }
 look_wide = { at = [-0.4, 0.0, 2.8], away = 3.79, yaw = -0.13, pitch = 0.69 }
-wide = { yaw = 0.00, pitch = 0.00, away = 1.05, aim = [-0.03, -0.52, -0.51] }
 
 [piece.3]
 of = ["table", "bell"]
@@ -68,10 +67,10 @@ tall = { yaw = 0.00, pitch = 0.00, away = 1.12, aim = [0.14, -0.04, -0.02] }
 
 [piece.6]
 of = ["photos"]
-centre = [-1.34, 1.71, -3.06]
-radius = 0.91
-far = 1.18
-tall = { yaw = 0.15, pitch = 0.10, away = 1.04, aim = [-0.04, 0.01, 0.03] }
+centre = [-1.31, 1.69, -3.05]
+radius = 0.87
+far = 1.14
+tall = { yaw = 0.15, pitch = 0.10, away = 1.10, aim = [0.04, 0.02, 0.02] }
 wide = { yaw = -0.30, pitch = 0.00, away = 1.03, aim = [-0.3, -0.01, 0.11] }
 
 [piece.7]
@@ -92,12 +91,12 @@ look_wide = { at = [0.0, 5.4, -1.7], away = 7.19, yaw = 0.10, pitch = -0.35 }
 
 [piece.9]
 of = ["bedroom", "curtain"]
-centre = [-0.57, 2.49, -1.67]
-radius = 2.52
-far = 3.01
+centre = [-0.59, 2.49, -1.71]
+radius = 2.50
+far = 2.98
 begins = ["curtain"]
 lives = "the curtain sways"
-tall = { yaw = 0.00, pitch = 0.00, away = 1.10, aim = [-0.14, 0.06, -0.03] }
+tall = { yaw = 0.00, pitch = 0.00, away = 1.03, aim = [0.0, 0.26, -0.13] }
 look_wide = { at = [-0.95, 3.46, -1.85], away = 5.41, yaw = 0.00, pitch = 0.02 }
 
 [piece.10]
@@ -157,28 +156,28 @@ look_wide = { at = [0.0, 2.7, -0.6], away = 12.00, yaw = 0.05, pitch = 0.10 }
 
 [piece.17]
 of = ["scooter"]
-centre = [2.1, 0.44, 0.92]
-radius = 0.75
+centre = [2.08, 0.42, 0.94]
+radius = 0.74
 far = 0.91
 look_tall = { at = [1.83, 0.8, 0.77], away = 2.80, yaw = 0.15, pitch = 0.02 }
-wide = { yaw = 0.00, pitch = 0.00, away = 1.04, aim = [0.49, 0.02, -0.01] }
+wide = { yaw = 0.00, pitch = 0.00, away = 1.11, aim = [0.23, 0.01, -0.01] }
 
 [piece.18]
 of = ["lemon-tree", "fence"]
 centre = [2.91, 1.71, 0.4]
-radius = 1.45
+radius = 1.29
 far = 8.70
 look_tall = { at = [3.1, 1.3, 0.5], away = 3.94, yaw = -0.24, pitch = -0.01 }
-wide = { yaw = -0.15, pitch = 0.00, away = 1.04, aim = [0.48, 0.01, 0.07] }
+wide = { yaw = -0.45, pitch = 0.00, away = 1.13, aim = [-0.03, 0.05, -0.07] }
 
 [piece.19]
 of = ["left-side"]
-centre = [-4.4, 1.21, -2.66]
-radius = 3.55
+centre = [-4.38, 1.27, -2.63]
+radius = 3.53
 far = 5.00
 lives = "the panes glow"
 look_tall = { at = [-4.4, 2.1, -3.0], away = 9.42, yaw = 0.39, pitch = 0.03 }
-wide = { yaw = 0.15, pitch = 0.00, away = 1.09, aim = [-0.22, 0.04, 0.01] }
+wide = { yaw = 0.15, pitch = -0.10, away = 1.17, aim = [-0.23, 0.06, 0.05] }
 
 [piece.20]
 of = ["hats", "gramophone", "telephone", "lamp-standing"]
@@ -226,5 +225,4 @@ far = 3.75
 begins = ["lamp-lanterns"]
 lives = "they glow"
 look_tall = { at = [0.0, 2.5, 1.0], away = 10.58, yaw = 0.47, pitch = 0.13 }
-tall = { yaw = 0.00, pitch = 0.00, away = 1.11, aim = [0.57, 0.2, -0.38] }
 look_wide = { at = [0.28, 1.66, 0.86], away = 6.23, yaw = 0.30, pitch = 0.02 }

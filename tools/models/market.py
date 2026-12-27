@@ -42,9 +42,11 @@ def ground(x, y):
 def paving(g):
     g.zone = 0
     g.dense = 1.35
-    waves(g, -2.6, SIDE - 0.3, -6.6, STEPS_AT, FLOOR)
-    waves(g, SIDE - 0.3, 1.9, FRONT + 0.35, STEPS_AT, FLOOR, start=-6.6)
+    waves(g, -2.6, SIDE - 0.3, -6.6, STEPS_AT, FLOOR, far=(0.1, "paving-far"))
+    g.piece = "paving"
+    waves(g, SIDE - 0.3, 1.9, FRONT + 0.35, STEPS_AT, FLOOR, start=-6.6, far=(0.1, "paving-far"))
     g.dense = 1.0
+    g.piece = "cobbles"
     cobble = mix("#C9B8A6", CHALK, 0.12)
     for x0, x1, y0, y1, n, m in ((-16, -2.52, -6.6, STEPS_AT, 8, 8), (1.84, EAST - 0.3, FRONT + 0.35, STEPS_AT, 3, 4)):
         g.grid(lambda u, v: (x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, FLOOR - 0.012), n, m, cobble, relief="cobble")
@@ -80,7 +82,7 @@ def quay(g):
 
 
 def front_table(g):
-    g.zone = 2
+    g.zone, g.piece = 2, "table"
     with g.at(*TABLE, FLOOR):
         table(g, cloth=(CORAL, CHALK))
         # Below it, seen between the legs: spare boxes.
@@ -92,7 +94,9 @@ def flower_stall(g):
     """Left: flowers in buckets under sunny cloth."""
     g.zone = 3
     with g.at(-2.0, 1.35, FLOOR, rz=0.3):
+        g.piece = "flower-cloth"
         canopy(g, 1.75, (-0.62, 1.92), (0.62, 2.35), (SUNNY, CHALK), 7)
+        g.piece = "flowers"
         wood = mix(TIMBER, SEA, 0.35)
         for k, (y0, y1, z) in enumerate(((-0.5, -0.1, 0.34), (-0.1, 0.3, 0.62), (0.3, 0.55, 0.9))):
             g.box(-0.76, 0.76, y0, y1, z - 0.05, z, g.tint(wood, 0.05), r=0.015, skip="-z", kind=WOOD, relief="woodx")
@@ -123,7 +127,9 @@ def green_stall(g):
     """Right, behind the fish: fruit and vegetables under sea-green cloth."""
     g.zone = 4
     with g.at(2.15, 2.55, FLOOR, rz=-0.28):
+        g.piece = "green-cloth"
         canopy(g, 1.9, (-0.6, 1.95), (0.6, 2.42), (SEA, CHALK), 7)
+        g.piece = "greens"
         wood = mix(TIMBER, SAND, 0.25)
         for k, (y, z) in enumerate(((-0.42, 0.5), (0.02, 0.72))):
             g.box(-0.85, 0.85, y - 0.2, y + 0.24, z - 0.06, z, g.tint(wood, 0.05), r=0.015, skip="-z", kind=WOOD, relief="woodx")
@@ -139,6 +145,7 @@ def green_stall(g):
 def fish_quay(g):
     """A sloping bed of ice with the catch, and the board that tells the weather."""
     g.zone = 5
+    g.piece = "fish"
     ice = mix("#E6F1F4", CHALK, 0.3)
     with g.at(2.1, 0.62, FLOOR, rz=-0.2):
         blue = mix(BLUE, CHALK, 0.12)
@@ -159,6 +166,7 @@ def fish_quay(g):
             for i in range(3):
                 fish(g, -0.45 + 0.24 * i, 0.24, 0.1, 0.36, 0.1 * i, g.tint("#6F93A8", 0.1))
     # The weather board: a small roof, and painted shapes for sun, cloud, rain and wind.
+    g.piece = "weather"
     with g.at(1.2, 1.75, FLOOR, rz=0.05):
         for x in (-0.44, 0.44):
             g.box(x - 0.045, x + 0.045, -0.02, 0.07, 0, 1.62, g.tint(TIMBER, 0.05), r=0.015, skip="-z", kind=WOOD, relief="woodz")
@@ -188,12 +196,15 @@ def shop(g):
     """Clothes in a bay window, azulejos below, a balcony above."""
     g.zone = 6
     x, y = SHOP
+    g.roof = "shop-roof"
     with g.at(x, y, TERRACE):
         wall = mix("#EFA58E", CORAL, 0.2)
         gable_house(g, 2.9, 2.1, 2.95, 1.2, wall, CHALK, cols=6)
         wall_tiles(g, -1.42, 1.42, 0.06, 0.62, gaps=((-1.24, 0.24, 2), (0.45, 1.25, 2)))
         door(g, 0.85, 0.64, 1.55, SEA)
+        g.piece = "bay"
         bay(g, -0.5)
+        g.piece = "shop-upper"
         for wx in (-0.75, 0.0, 0.75):
             window(g, wx, 1.95, 0.4, 0.62, shut=SEA if wx else None, arch=0.12)
         balcony(g, 0.0, 1.9, 0.9)
@@ -258,20 +269,26 @@ def bay(g, x):
 
 
 def houses(g):
-    g.zone = 7
+    g.zone, g.roof = 7, "house-roofs"
     g.arc = 2
+    g.piece = "yellow-house"
     with g.at(-2.75, 5.75, TERRACE, rz=0.06):
         eaves_house(g, 2.3, 1.9, 2.3, 0.85, mix("#F6D48A", SUNNY, 0.3), CHALK, cols=8, rows=4)
         door(g, 0.62, 0.55, 1.4, BLUE)
         window(g, -0.4, 0.68, 0.5, 0.56, shut=BLUE, box=TERRA)
         for x in (-0.6, 0.45):
             window(g, x, 1.55, 0.36, 0.42, shut=BLUE)
+        g.piece = g.roof
         chimney(g, -0.6, 1.0, 2.9)
+    g.piece = "white-house"
     with g.at(3.2, 6.0, TERRACE, rz=-0.08):
         eaves_house(g, 2.2, 1.9, 2.0, 0.8, mix(CHALK, "#F3E3D3", 0.5), BLUE, cols=8, rows=4)
         door(g, -0.6, 0.55, 1.4, PLUM)
         window(g, 0.35, 0.68, 0.48, 0.56, shut=CORAL, box=TERRA)
+        g.piece = g.roof
         chimney(g, 0.6, 1.0, 2.5)
+    g.roof = ""
+    g.piece = "far-houses"
     for x, y, w, tall, c, trim, style, turn in ((-1.9, 8.8, 1.8, 2.0, mix("#9CCFC4", SEA, 0.12), CHALK, "gable", 0.08), (-4.4, 8.3, 1.9, 2.1, mix(CHALK, SAND, 0.4), CORAL, "eaves", 0.12),
                                                (-5.6, 4.6, 2.1, 2.2, mix("#8FB7DC", BLUE, 0.18), CHALK, "gable", 0.25), (1.35, 9.0, 1.7, 1.6, mix("#F3C5A8", TERRA, 0.2), CHALK, "gable", -0.12)):
         with g.at(x, y, ground(x, y) - 0.1 if y > 5 else FLOOR, rz=turn):
@@ -296,6 +313,7 @@ def hill(g):
     for xs, ys in ((left + [-3.2, -1.8, -0.5, 0.8, 2, 3.2] + right, [6.4, 7.4, 8.4, 9.4, 10.4, 11.4, 12.6, 14, 16, 19]), (left, [STEPS_AT, 4.2, 5, 5.7, 6.4]), (right, [STEPS_AT + 0.95, 5, 5.7, 6.4])):
         g.grid(lambda u, v: (u, v, ground(u, v)), np.array(xs, float), np.array(ys, float), paint, relief="sand")
     g.dense = 1.0
+    g.piece = "mill"
     x, y = MILL
     with g.at(x, y, ground(x, y) - 0.1):
         g.lathe([(0.98, 0), (0.95, 0.1), (0.9, 0.14)], STONE, n=20, caps=False)
@@ -306,6 +324,7 @@ def hill(g):
             door(g, 0, 0.42, 0.85, BLUE, glass=False)
         with g.at(0.0, -0.78, 1.15, rx=-0.07):
             window(g, 0, 0, 0.2, 0.26, bars=False)
+    g.piece = "hill"
     for px, py, tall, kind in ((-0.6, 11.5, 1.9, "pine"), (-3.4, 11.2, 2.2, "pine"), (4.0, 11.6, 1.5, "cypress"), (0.0, 9.6, 1.5, "cypress"), (-6.6, 10.5, 2.0, "pine"), (0.4, 9.9, 1.7, "cypress"), (-8.6, 7.6, 2.0, "pine"), (-7.2, 6.2, 1.8, "cypress")):
         z = ground(px, py)
         pine(g, px, py, z, tall, g.rng.uniform(-0.12, 0.12)) if kind == "pine" else cypress(g, px, py, z, tall)
@@ -316,6 +335,7 @@ def hill(g):
 def stories(g):
     """The board says sun and Teo is wet: his umbrella dries beside it. The cat watches the fish from above."""
     g.zone = 5
+    g.piece = "umbrella"
     with g.at(0.62, 1.62, FLOOR + 0.3, rx=1.05, rz=0.35):
         parasol(g, 0, 0, -0.3, 0.42, (CORAL, "#E85B3E"), pole=0.34)
         g.tube([(0, 0, -0.3), (0, 0, -0.42), (0.04, 0, -0.46), (0.075, 0, -0.42)], 0.014, NAVY, n=6)
@@ -323,6 +343,7 @@ def stories(g):
     g.add(puddle + [(0.86, 1.18, FLOOR + 0.009)], [[i, (i + 1) % 14, 14] for i in range(14)], mix("#8FB9C9", BLUE, 0.15), kind=GLASS, relief="smooth", face=(0, 0, 1))
     cat(g, 1.34, 1.7, FLOOR + 1.77, 0.75, 1.1, "#4A4560")
     # Sardines on a small grill, for wide screens, and fish drying on a frame.
+    g.piece = "grill"
     with g.at(3.05, -0.02, FLOOR):
         for t in (0.6, 2.7, 4.8):
             g.tube([(0.2 * math.cos(t), 0.2 * math.sin(t), 0), (0.13 * math.cos(t), 0.13 * math.sin(t), 0.42)], 0.018, IRON, n=5, caps=False, kind=METAL)
@@ -341,6 +362,7 @@ def stories(g):
                 with g.at(-0.42 + 0.17 * k, -0.02, z - 0.15, ry=math.pi / 2):
                     fish(g, 0, 0, 0, 0.24, 0.0, g.tint("#A9B4B8", 0.08), lie=False)
     # A balance under the green cloth, baskets under the yellow one, price boards without prices.
+    g.piece = "greens"
     brass = lin("#E0A53C")
     with g.at(2.15, 2.55, FLOOR, rz=-0.28):
         with g.at(-0.62, -0.55, 1.52):
@@ -355,11 +377,13 @@ def stories(g):
         for i in range(3):
             price(g, -0.42 + 0.56 * i, 0.12, 0.92, (CHALK, SUNNY, CHALK)[i])
     with g.at(-2.0, 1.35, FLOOR, rz=0.3):
+        g.piece = "flowers"
         for i, (x, k) in enumerate(((0.3, 0.9), (0.68, 0.75))):
             g.tube([(x, -0.56, 1.88), (x, -0.56, 1.42 + 0.28 * k)], 0.006, ROPE, n=3, caps=False)
             basket(g, x, -0.56, 1.42 - 0.07 * k, k, ("#D9A85C", "#C98242")[i])
     basket(g, -1.18, -0.62, FLOOR, 1.15, fill=(CORAL, "#D8493C"))
     # A folding board beside the steps of the shop.
+    g.piece = "bay"
     with g.at(0.92, STEPS_AT + 1.3, TERRACE, rz=-0.15):
         for s_ in (-1, 1):
             with g.at(0, s_ * 0.13, 0, rx=-s_ * -0.2):
@@ -371,6 +395,7 @@ def stories(g):
                     g.tube([(-0.09, -0.026, 0.2), (0.03, -0.026, 0.2)], 0.008, SUNNY, n=4)
     # A cart with melons, left of everything.
     g.zone = 3
+    g.piece = "melons"
     with g.at(-3.65, -0.55, FLOOR, rz=-0.3):
         fruit(g, 0, 0, 0.42, 1.0, 0.62, (LEAF, "#8DB04E", mix(LEAF, DEEP, 0.3)), (4, 3), 0.13, wood=mix(TIMBER, CORAL, 0.45), high=0.2)
         for s_ in (-1, 1):
@@ -410,26 +435,36 @@ def across(g):
     g.dense = 0.3
     with g.at(24, 44, -0.3):
         g.blob((14, 3, 2.6), mix(mix(LEAF, SAND, 0.4), "#9FC3D0", 0.4), rings=4, n=18, rough=0.25, seed=5, flat=0.0, relief="sand")
+    g.piece = "part:sail"
+    sailing(g)
+    g.dense = 1.0
+
+
+def sailing(g):
+    """Three boats far out. They have their place in the light map like all that stands still, but are a part."""
     for x, y, c in ((9.5, 14, CHALK), (13.5, 20, CORAL), (7.4, 23, SUNNY)):
         with g.at(x, y, 0, rz=0.4):
             g.tube([(-0.8, 0, 0.18), (-0.4, 0, 0.1), (0.5, 0, 0.1), (0.85, 0, 0.2)], [0.03, 0.17, 0.17, 0.03], NAVY, n=7, kind=WOOD)
             g.tube([(0, 0, 0.1), (0, 0, 1.9)], 0.03, TIMBER, n=5, kind=WOOD)
             g.add([(0.05, 0, 0.4), (0.05, 0, 1.85), (0.85, 0, 0.45), (0.3, -0.12, 0.8)], [[0, 3, 1], [1, 3, 2], [2, 3, 0]], c, face=(0, -1, 0))
             g.add([(-0.05, 0, 0.45), (-0.05, 0, 1.6), (-0.65, 0, 0.5), (-0.25, -0.1, 0.8)], [[0, 3, 1], [1, 3, 2], [2, 3, 0]], CHALK, face=(0, -1, 0))
-    g.dense = 1.0
 
 
 def props(g):
     g.zone = 5
+    g.piece = "barrels"
     crate(g, 1.95, -0.02, FLOOR, 0.15, 0.95, color=mix(TIMBER, BLUE, 0.4))
     barrel(g, 3.35, 0.35, FLOOR, 1.2)
     barrel(g, 3.8, 0.9, FLOOR, 1.1, mix(TIMBER, SEA, 0.45))
     g.zone = 3
+    g.piece = "pots"
     pot(g, -1.35, STEPS_AT + 0.82, TERRACE, 1.3, "round", BLUE)
     pot(g, 1.72, STEPS_AT + 1.2, TERRACE, 1.3, "flowers")
     pot(g, -1.62, STEPS_AT + 1.55, TERRACE, 1.2, "agave")
+    g.piece = "boxes"
     crate(g, -1.72, -0.35, FLOOR, 0.35, 1.2, fill=(SUNNY, "#F6A13C"))
     crate(g, -2.45, -0.5, FLOOR, -0.1, 1.2, fill=("#E9D9B4", "#D9BE86"))
+    g.piece = "pots"
     pot(g, -3.25, 1.95, FLOOR, 1.5, "round")
 
 
@@ -445,6 +480,10 @@ def parts():
     out.append(("bunting", hp.bunting((SHOP[0] + 1.5, SHOP[1] - 0.1, TERRACE + 2.75), (3.0, 1.55, FLOOR + 2.34), 13, 0.3), None))
     out.append(("bunting-2", hp.bunting((-2.6, 5.5, TERRACE + 2.5), (1.95, STEPS_AT + 1.05, TERRACE + 1.86), 13, 0.4, "bunting-2"), None))
     out.append(("sun", sun_plate(), None))
+    g = Geo("sail", 43)
+    g.dense = 0.3
+    sailing(g)
+    out.append(("sail", Mesh(g, hand=0, pivot=(9.5, 14, 0), rays=0), None))
     out.append(("mill", sails(), None))
     out += hp.gull("gull-1", (-0.9, 5.0, 5.6), 0.8) + hp.gull("gull-2", (1.6, 8.0, 7.0), -0.7)
     out.append(("flag", flag(), None))
