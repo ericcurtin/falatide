@@ -92,6 +92,9 @@ fn turn(mut commands: Commands, time: Res<Time>, here: Res<Here>, mut left: ResM
     }
 }
 
+/// So many words that came back are named. With more of them the card would lie over the faces.
+const NAMED: usize = 8;
+
 /// The words of a round that were known, each once.
 fn came_back(play: &Play) -> Vec<&'static Word> {
     let mut out: Vec<&'static Word> = Vec::new();
@@ -103,6 +106,7 @@ fn came_back(play: &Play) -> Vec<&'static Word> {
             out.push(word);
         }
     }
+    out.truncate(NAMED);
     out
 }
 

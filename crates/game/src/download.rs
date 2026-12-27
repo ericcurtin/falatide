@@ -283,6 +283,15 @@ pub enum On {
     Festival,
 }
 
+/// What is said beside the offer, when so many units are here already.
+fn offer(units: usize) -> &'static str {
+    match units {
+        0 => "more.none",
+        1 => "more.text.one",
+        _ => "more.text",
+    }
+}
+
 /// Says that more voices can be had, when that is so. The rest happens by itself.
 pub fn row(p: &mut ChildSpawnerCommands, on: On) {
     p.spawn((
@@ -341,7 +350,7 @@ fn fill(
             match view {
                 View::Nothing => on_with(p, "go-on", true),
                 View::Offer => {
-                    text(p, if units == 0 { "more.none" } else { "more.text" });
+                    text(p, offer(units));
                     button(p, &fonts, &say("more.get"), Act::Get, true);
                     on_with(p, if units == 0 { "more.without" } else { "more.later" }, false);
                 }
@@ -457,6 +466,7 @@ mod tests {
             for key in [
                 "more",
                 "more.text",
+                "more.text.one",
                 "more.none",
                 "more.later",
                 "more.without",
@@ -477,6 +487,7 @@ mod tests {
             ] {
                 assert!(!tr(&book, key).is_empty(), "{key}");
             }
+            assert!(!tr(&book, offer(1)).contains('{') && tr(&book, offer(2)).contains("{units}"));
         }
     }
 
