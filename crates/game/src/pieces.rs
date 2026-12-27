@@ -315,6 +315,8 @@ pub struct Begins {
     pub grown: f32,
     /// Seconds since it was won, or since the place was built.
     pub since: f32,
+    /// It has moved and was lost again, so it is on its way home.
+    returns: bool,
     /// The paint of its own while it is away from home and unfinished.
     own: Option<Handle<Paint>>,
 }
@@ -322,7 +324,7 @@ pub struct Begins {
 impl Begins {
     pub fn find(place: &str, name: &str, home: Transform) -> Option<Self> {
         let piece = of(place).iter().position(|p| p.begins.contains(&name))? + 1;
-        Some(Self { piece, home, grown: 0.0, since: 0.0, own: None })
+        Some(Self { piece, home, grown: 0.0, since: 0.0, returns: false, own: None })
     }
 }
 
@@ -340,24 +342,41 @@ fn along(wave: Vec4, home: &Transform, now: &Transform) -> Vec4 {
     moved.transform_point3(wave.truncate()).extend(wave.w * size)
 }
 
+/// One picture closer to home, and at home in the end.
+fn homewards(now: &Transform, home: &Transform, dt: f32) -> Transform {
+    let step = (dt * 3.0).min(1.0);
+    let next = Transform {
+        translation: now.translation.lerp(home.translation, step),
+        rotation: now.rotation.slerp(home.rotation, step),
+        scale: now.scale.lerp(home.scale, step),
+    };
+    let left = next.translation.distance(home.translation) + next.rotation.angle_between(home.rotation);
+    if left < 0.02 { *home } else { next }
+}
+
 /// Gives each part of a piece its paint. What is won has all of its colour, wherever it is.
 fn paint(
     time: Res<Time>,
     colour: Res<Colour>,
     all: Option<Res<Paints>>,
     mut paints: ResMut<Assets<Paint>>,
-    mut parts: Query<(Entity, &mut Begins, &Transform)>,
+    mut parts: Query<(Entity, &mut Begins, &mut Transform)>,
     children: Query<&Children>,
     mut meshes: Query<&mut MeshMaterial3d<Paint>>,
 ) {
     let Some(all) = all else { return };
-    for (e, mut part, now) in &mut parts {
+    for (e, mut part, mut now) in &mut parts {
         let whole = colour.whole(part.piece);
         let grown = if whole { (part.grown + time.delta_secs() * 0.8).min(1.0) } else { 0.0 };
         if whole {
-            (part.grown, part.since) = (grown, part.since + time.delta_secs());
+            (part.grown, part.since, part.returns) = (grown, part.since + time.delta_secs(), false);
         } else if part.grown > 0.0 {
-            part.grown = 0.0;
+            // The tide of the first start takes it back. Where it stayed it would need a paint of its own for ever.
+            (part.grown, part.returns) = (0.0, true);
+        }
+        if part.returns {
+            *now = homewards(&now, &part.home, time.delta_secs());
+            part.returns = *now != part.home;
         }
         let near = now.translation.distance(part.home.translation) < 0.02;
         let to = if whole {
@@ -366,11 +385,12 @@ fn paint(
             all.things.clone()
         } else {
             let mut own = paints.get(&all.things).cloned().unwrap_or_else(Paint::grey);
-            own.waves[part.piece] = along(own.waves[part.piece], &part.home, now);
-            own.circle = along(own.circle, &part.home, now);
+            own.waves[part.piece] = along(own.waves[part.piece], &part.home, &now);
+            own.circle = along(own.circle, &part.home, &now);
             match &part.own {
                 Some(h) => {
-                    if let Some(mut p) = paints.get_mut(h) {
+                    let same = paints.get(h).is_some_and(|p| p.shows_the_same(&own));
+                    if !same && let Some(mut p) = paints.get_mut(h) {
                         *p = own;
                     }
                     h.clone()
@@ -574,5 +594,20 @@ mod tests {
         assert_eq!(at(&mut app, 0.5, home).0, all.things);
         assert_eq!(at(&mut app, 1.0, raft).0, all.alive);
         assert_eq!(at(&mut app, 1.0, home).0, all.alive);
+    }
+
+    /// At the first start all of the town moves until the tide comes.
+    #[test]
+    fn what_is_lost_again_goes_home() {
+        let home = Transform::from_xyz(2.0, 0.5, -1.0).with_rotation(Quat::from_rotation_y(0.4));
+        let mut now = Transform::from_xyz(-3.0, 1.2, 0.5).with_rotation(Quat::from_rotation_y(2.0));
+        let mut last = now.translation.distance(home.translation);
+        for _ in 0..180 {
+            let next = homewards(&now, &home, 1.0 / 60.0);
+            let left = next.translation.distance(home.translation);
+            assert!(left <= last && next.translation.distance(now.translation) < 0.3, "{left}");
+            (now, last) = (next, left);
+        }
+        assert_eq!(now, home);
     }
 }

@@ -3,7 +3,16 @@
 //! of an app above theirs, and the game draws in others. So the threads that a picture waits for are lifted too, and
 //! there are as few of them as possible.
 
-use bevy::{app::TaskPoolThreadAssignmentPolicy, prelude::*};
+use bevy::{
+    app::TaskPoolThreadAssignmentPolicy,
+    ecs::schedule::{ScheduleCleanupPolicy, Schedules, SingleThreadedExecutor},
+    prelude::*,
+    render::RenderApp,
+    transform::{
+        components::TransformTreeChanged,
+        systems::{mark_dirty_trees, propagate_parent_transforms},
+    },
+};
 
 /// One helper for the work of a picture instead of one for each core: a picture is ready when the last of them is.
 pub fn few() -> TaskPoolPlugin {
@@ -16,6 +25,49 @@ pub fn few() -> TaskPoolPlugin {
     };
     let task_pool_options = TaskPoolOptions { io: some(1), async_compute: some(2), compute: some(1), ..default() };
     TaskPoolPlugin { task_pool_options }
+}
+
+/// Most systems take less time than waking another thread for them. So the game has one thread and the drawing another,
+/// for all that is there when this is called.
+pub fn one_after_the_other(app: &mut App) {
+    app.world_mut().schedule_scope(PostUpdate, |world, s| {
+        if let Err(e) = s.remove_systems_in_set(mark_dirty_trees, world, ScheduleCleanupPolicy::RemoveSystemsOnly) {
+            error!("what moves is looked for twice: {e}");
+        }
+    });
+    app.add_systems(PostUpdate, mark.in_set(TransformSystems::Propagate).before(propagate_parent_transforms));
+    let one = |world: &mut World| {
+        if let Some(mut all) = world.get_resource_mut::<Schedules>() {
+            all.iter_mut().for_each(|(_, s)| _ = s.set_executor(SingleThreadedExecutor::new()));
+        }
+    };
+    one(app.world_mut());
+    // Apple gives the picture of the screen only to the first thread of a program, and the engine goes there from others.
+    if !cfg!(any(target_os = "ios", target_os = "macos")) {
+        app.get_sub_app_mut(RenderApp).into_iter().for_each(|r| one(r.world_mut()));
+    }
+}
+
+/// Marks what has moved, and all that it belongs to, for the engine. Its own system asks two other threads, for a few
+/// dozen things.
+fn mark(
+    moved: Query<Entity, Or<(Changed<Transform>, Changed<ChildOf>, Added<GlobalTransform>)>>,
+    mut left: RemovedComponents<ChildOf>,
+    mut trees: Query<&mut TransformTreeChanged>,
+    parents: Query<&ChildOf>,
+) {
+    for e in moved.iter().chain(left.read()) {
+        let mut next = Some(e);
+        while let Some(e) = next {
+            let Ok(mut tree) = trees.get_mut(e) else { break };
+            // Somebody else has come by here in this picture.
+            if tree.is_changed() && !tree.is_added() {
+                break;
+            }
+            tree.set_changed();
+            next = parents.get(e).ok().map(ChildOf::parent);
+        }
+    }
 }
 
 pub struct ThreadsPlugin;
@@ -65,6 +117,53 @@ mod android {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The same things move as with the engine alone, whatever moves, comes, goes or gets another place in the tree.
+    #[test]
+    fn everything_is_where_the_engine_puts_it() {
+        let make = |own: bool| {
+            let mut app = App::new();
+            app.add_plugins((MinimalPlugins, TransformPlugin));
+            if own {
+                one_after_the_other(&mut app);
+            }
+            let mut all: Vec<Entity> = vec![];
+            for i in 0..40_usize {
+                let e = app.world_mut().spawn(Transform::from_xyz(i as f32, 1.0, 0.0)).id();
+                if i % 4 > 0 {
+                    app.world_mut().entity_mut(e).insert(ChildOf(all[i - 1]));
+                }
+                all.push(e);
+            }
+            (app, all)
+        };
+        let (mut a, all) = make(false);
+        let (mut b, same) = make(true);
+        assert_eq!(all, same);
+        let mut n = 7_usize;
+        for step in 0..60 {
+            for app in [&mut a, &mut b] {
+                let world = app.world_mut();
+                world.get_mut::<Transform>(all[n % 40]).unwrap().rotate_y(0.3);
+                if step % 7 == 3 {
+                    world.entity_mut(all[n % 40]).remove::<ChildOf>();
+                }
+                if step % 7 == 5 {
+                    // Under one of another tree that is a root for sure.
+                    let root =
+                        (0..40).find(|i| world.get::<ChildOf>(all[*i]).is_none() && i / 4 != n % 40 / 4).unwrap();
+                    world.entity_mut(all[n % 40]).insert(ChildOf(all[root]));
+                }
+                app.update();
+            }
+            for e in &all {
+                let at = [&a, &b].map(|app| *app.world().get::<GlobalTransform>(*e).unwrap());
+                assert_eq!(at[0], at[1], "{step}");
+            }
+            n = n * 31 + 11 + step;
+            n %= 1000;
+        }
+    }
 
     #[test]
     fn the_threads_of_a_picture_are_known() {

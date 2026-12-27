@@ -7,7 +7,7 @@ struct Water {
     waves: array<vec4<f32>, 25>,
     // Colour for all of it or below 0 for the wave, lamps, dusk, unused.
     look: vec4<f32>,
-    // The bits of what is being won, and how much it shimmers.
+    // The bits of what is being won, and since when it shimmers.
     next: vec4<f32>,
     // What an old save brought along: a middle, and metres around it that have their colour.
     circle: vec4<f32>,
@@ -22,6 +22,14 @@ const SUN: vec3<f32> = vec3(-0.5497, 0.6197, 0.5597);
 fn film(x: vec3<f32>) -> vec3<f32> {
     let c = x * 0.78;
     return clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), vec3(0.0), vec3(1.0));
+}
+
+// How much something shimmers since a moment: a few slow waves of light first, and then a rim that stays.
+fn shimmer(since: f32) -> f32 {
+    // The clock begins anew every hour.
+    let t = globals.time - since + select(0.0, 3600.0, globals.time < since);
+    let wave = select(0.0, 0.5 - 0.5 * cos(t / 2.5 * 6.2832), t < 7.5);
+    return min(t * 1.5, 1.0) * 0.35 + wave * 0.65;
 }
 
 // Whether the bit of a piece is set.
@@ -101,7 +109,7 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     colour = mix(colour, vec3(0.92, 0.95, 0.94) * mix(1.0, 0.42, dusk), clamp(foam, 0.0, 0.9));
     // A thin line of warm light. Added to grey water it would be the colour of sand.
     colour = mix(colour, vec3(1.6, 0.6, 0.08), edge * 0.9);
-    let coming = select(0.0, water.next.y * (1.0 - life), is_one_of(number, water.next.x));
+    let coming = select(0.0, shimmer(water.next.y) * (1.0 - life), is_one_of(number, water.next.x));
     colour += coming * vec3(0.17, 0.13, 0.06) * (0.6 + 1.2 * smoothstep(0.2, 1.0, sin(b) * sin(d)));
 
     var out: FragmentOutput;

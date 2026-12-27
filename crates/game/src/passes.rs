@@ -3,6 +3,9 @@
 //! pass that ends or begins moves a whole picture to or from the slow memory. So everything in the
 //! world is drawn in one pass that only keeps the finished picture, and the interface goes straight
 //! to the screen.
+//!
+//! Each pass writes its own list of commands to the end. The engine would do that in other threads, and to wake them takes
+//! longer than the end of so short a list.
 
 use bevy::{
     core_pipeline::{
@@ -14,6 +17,7 @@ use bevy::{
         schedule::{ScheduleCleanupPolicy, ScheduleLabel},
         system::SystemParam,
     },
+    pbr::per_view_shadow_pass,
     prelude::*,
     render::{
         Render, RenderApp, RenderSystems,
@@ -21,8 +25,8 @@ use bevy::{
         diagnostic::RecordDiagnostics,
         extract_component::{ExtractComponent, ExtractComponentPlugin},
         render_asset::RenderAssets,
-        render_phase::{ViewBinnedRenderPhases, ViewSortedRenderPhases},
-        render_resource::{RenderPassDescriptor, StoreOp},
+        render_phase::{TrackedRenderPass, ViewBinnedRenderPhases, ViewSortedRenderPhases},
+        render_resource::{CommandEncoderDescriptor, RenderPassDescriptor, StoreOp},
         renderer::{CurrentView, RenderContext, ViewQuery},
         sync_world::MainEntity,
         texture::{GpuImage, ManualTextureViews},
@@ -54,6 +58,9 @@ pub fn few(app: &mut App) {
             s.remove_systems_in_set(main_opaque_pass_3d, world, ScheduleCleanupPolicy::RemoveSystemsOnly),
             s.remove_systems_in_set(main_transparent_pass_3d, world, ScheduleCleanupPolicy::RemoveSystemsOnly),
             s.remove_systems_in_set(upscaling, world, ScheduleCleanupPolicy::RemoveSystemsOnly),
+            // Nothing here throws a shadow of the engine, and an empty list of commands goes to the card as well.
+            s.remove_systems_in_set(per_view_shadow_pass::<false>, world, ScheduleCleanupPolicy::RemoveSystemsOnly),
+            s.remove_systems_in_set(per_view_shadow_pass::<true>, world, ScheduleCleanupPolicy::RemoveSystemsOnly),
         ] {
             if let Err(e) = gone {
                 error!("the world is drawn twice: {e}");
@@ -127,13 +134,16 @@ fn whole(
         colour.ops.store = StoreOp::Discard;
     }
     // The cards of phones only tell the time between passes.
-    let time = diagnostics.time_span(ctx.command_encoder(), "whole world");
-    let mut pass = ctx.begin_tracked_render_pass(RenderPassDescriptor {
+    let device = ctx.render_device().clone();
+    let mut commands = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("world") });
+    let time = diagnostics.time_span(&mut commands, "whole world");
+    let pass = commands.begin_render_pass(&RenderPassDescriptor {
         label: Some("world"),
         color_attachments: &[Some(colour)],
         depth_stencil_attachment: Some(depth.get_attachment(StoreOp::Discard)),
         ..default()
     });
+    let mut pass = TrackedRenderPass::new(&device, pass);
     let span = diagnostics.pass_span(&mut pass, "world");
     if let Some(v) = &camera.viewport {
         pass.set_camera_viewport(v);
@@ -153,7 +163,8 @@ fn whole(
     }
     span.end(&mut pass);
     drop(pass);
-    time.end(ctx.command_encoder());
+    time.end(&mut commands);
+    ctx.add_command_buffer(commands.finish());
 }
 
 /// The interface, on the screen itself.
@@ -174,17 +185,21 @@ fn screen(
     let Some(colour) = target.out_texture_color_attachment(Some(LinearRgba::BLACK)) else { return };
     let diagnostics = ctx.diagnostic_recorder();
     let diagnostics = diagnostics.as_deref();
-    let time = diagnostics.time_span(ctx.command_encoder(), "whole screen");
-    let mut pass = ctx.begin_tracked_render_pass(RenderPassDescriptor {
+    let device = ctx.render_device().clone();
+    let mut commands = device.create_command_encoder(&CommandEncoderDescriptor { label: Some("screen") });
+    let time = diagnostics.time_span(&mut commands, "whole screen");
+    let pass = commands.begin_render_pass(&RenderPassDescriptor {
         label: Some("screen"),
         color_attachments: &[Some(colour)],
         ..default()
     });
+    let mut pass = TrackedRenderPass::new(&device, pass);
     let span = diagnostics.pass_span(&mut pass, "screen");
     if let Err(e) = phase.render(&mut pass, world, *entity) {
         error!("the interface: {e:?}");
     }
     span.end(&mut pass);
     drop(pass);
-    time.end(ctx.command_encoder());
+    time.end(&mut commands);
+    ctx.add_command_buffer(commands.finish());
 }

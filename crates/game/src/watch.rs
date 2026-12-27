@@ -16,6 +16,7 @@ use bevy::{
     ecs::{schedule::ScheduleLabel, system::SystemParam},
     prelude::*,
     render::{Render, RenderApp, RenderSystems},
+    text::TextLayoutInfo,
 };
 use std::{
     collections::HashSet,
@@ -44,7 +45,13 @@ pub struct Picture {
     /// The work of the drawing thread that this picture waited for.
     draw: [f32; DRAW.len()],
     news: Vec<String>,
+    /// How many of each of [`STIRS`] were touched.
+    stirs: [f32; STIRS.len()],
 }
+
+/// What costs time in every picture in which it is touched, also when it stays the same.
+const STIRS: [&str; 9] =
+    ["materials", "places", "nodes", "laid out", "texts", "letters", "shifts", "grounds", "visibility"];
 
 fn list(names: &[&str], ms: &[f32]) -> String {
     names.iter().zip(ms).map(|(n, t)| format!("{n} {t:.1}")).collect::<Vec<_>>().join(", ")
@@ -63,7 +70,11 @@ impl Picture {
             self.whole(),
             list(&MAIN, &self.main),
             list(&DRAW, &self.draw)
-        )
+        ) + &if self.stirs.iter().any(|s| *s > 0.0) {
+            format!("; touched: {}", list(&STIRS, &self.stirs))
+        } else {
+            String::new()
+        }
     }
 }
 
@@ -110,7 +121,12 @@ impl Watch {
     pub fn average(&self) -> Picture {
         let mut b = self.board();
         let (sum, count) = (std::mem::take(&mut b.sum), std::mem::take(&mut b.count).max(1.0));
-        Picture { main: sum.main.map(|t| t / count), draw: sum.draw.map(|t| t / count), news: vec![] }
+        Picture {
+            main: sum.main.map(|t| t / count),
+            draw: sum.draw.map(|t| t / count),
+            news: vec![],
+            stirs: sum.stirs.map(|t| t / count),
+        }
     }
 }
 
@@ -130,6 +146,7 @@ impl Board {
         }
         self.sum.main.iter_mut().zip(done.main).for_each(|(s, t)| *s += t);
         self.sum.draw.iter_mut().zip(done.draw).for_each(|(s, t)| *s += t);
+        self.sum.stirs.iter_mut().zip(done.stirs).for_each(|(s, t)| *s += t);
         if done.whole() > LATE {
             self.late.push((self.born.elapsed().as_secs_f32() - done.whole() / 1000.0, done));
         }
@@ -217,6 +234,18 @@ struct News<'w, 's> {
     places: Query<'w, 's, (), Added<Transform>>,
     nodes: Query<'w, 's, (), Added<Node>>,
     texts: Query<'w, 's, (), Changed<Text>>,
+    stirs: Stirs<'w, 's>,
+}
+
+#[derive(SystemParam)]
+struct Stirs<'w, 's> {
+    places: Query<'w, 's, (), Changed<GlobalTransform>>,
+    nodes: Query<'w, 's, (), Changed<Node>>,
+    laid: Query<'w, 's, (), Changed<ComputedNode>>,
+    letters: Query<'w, 's, (), Changed<TextLayoutInfo>>,
+    shifts: Query<'w, 's, (), Changed<UiTransform>>,
+    grounds: Query<'w, 's, (), Changed<BackgroundColor>>,
+    seen: Query<'w, 's, (), Changed<Visibility>>,
 }
 
 /// How many came and how many changed.
@@ -261,6 +290,7 @@ fn news(watch: Res<Watch>, mut new: News, mut before: Local<Option<(Scene, Exerc
         ("shapes", events(&mut new.meshes)),
         ("materials", events(&mut new.paints)),
     ];
+    let materials = changes[2].1[1];
     for (what, [came, changed]) in changes {
         if came > 0 {
             out.push(format!("{came} {what}"));
@@ -276,7 +306,20 @@ fn news(watch: Res<Watch>, mut new: News, mut before: Local<Option<(Scene, Exerc
         ("texts", new.texts.iter().count()),
     ];
     out.extend(counts.iter().filter(|c| c.1 > 0).map(|(what, n)| format!("{n} {what}")));
-    watch.board().now.news = out;
+    let s = &new.stirs;
+    let stirs = [
+        materials,
+        s.places.iter().count(),
+        s.nodes.iter().count(),
+        s.laid.iter().count(),
+        new.texts.iter().count(),
+        s.letters.iter().count(),
+        s.shifts.iter().count(),
+        s.grounds.iter().count(),
+        s.seen.iter().count(),
+    ];
+    let mut b = watch.board();
+    (b.now.news, b.now.stirs) = (out, stirs.map(|n| n as f32));
 }
 
 #[cfg(test)]

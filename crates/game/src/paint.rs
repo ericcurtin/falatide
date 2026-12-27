@@ -29,7 +29,7 @@ pub struct Paint {
     pub look: Vec4,
     #[uniform(0)]
     pub piece: Vec4,
-    /// The bits of what is being won, and how much it shimmers.
+    /// The bits of what is being won, and since when it shimmers.
     #[uniform(0)]
     pub next: Vec4,
     /// What an old save brought along: a middle, and metres around it.
@@ -55,6 +55,12 @@ impl Paint {
             light: None,
             lamps: None,
         }
+    }
+
+    /// Whether the card has to be told nothing new. Things without baked light are compared.
+    pub fn shows_the_same(&self, other: &Self) -> bool {
+        let all = |p: &Self| (p.waves, p.look, p.piece, p.next, p.circle);
+        all(self) == all(other)
     }
 }
 
@@ -185,7 +191,7 @@ pub struct Colour {
     /// What shines: how far out it begins or the bits of its pieces, and for how long already.
     shine: Option<(f32, f32, f32)>,
     /// The bits of what is being won, and since when that is known.
-    coming: Option<(f32, f32)>,
+    coming: Option<(f32, Option<f32>)>,
     /// What an old save brought along.
     circle: Vec4,
 }
@@ -333,9 +339,6 @@ impl Colour {
                 None => self.seen.push((of, self.now)),
             }
         }
-        if let Some((_, t)) = &mut self.coming {
-            *t += dt;
-        }
         if let Some((_, _, t)) = &mut self.shine {
             *t += dt;
         }
@@ -345,17 +348,13 @@ impl Colour {
     /// This piece is being won. What is still grey of it shimmers, so that one knows what will come back.
     pub fn expect(&mut self, pieces: f32) {
         if self.coming.map_or(0.0, |c| c.0) != pieces {
-            self.coming = (pieces > 0.0).then_some((pieces, 0.0));
+            self.coming = (pieces > 0.0).then_some((pieces, None));
         }
     }
 
-    /// Its number and how much it shimmers: a few slow waves of light first, and then a rim that stays.
+    /// Its number and since when it shimmers. The card works out how much, so that nothing is sent to it in every picture.
     fn next(&self) -> Vec4 {
-        const WAVES_OF_LIGHT: f32 = 7.5;
-        self.coming.map_or(Vec4::ZERO, |(n, t)| {
-            let wave = if t < WAVES_OF_LIGHT { 0.5 - 0.5 * (t / 2.5 * std::f32::consts::TAU).cos() } else { 0.0 };
-            Vec4::new(n, (t * 1.5).min(1.0) * 0.35 + wave * 0.65, 0.0, 0.0)
-        })
+        self.coming.map_or(Vec4::ZERO, |(n, since)| Vec4::new(n, since.unwrap_or(0.0), 0.0, 0.0))
     }
 
     /// From where on something shines, how much, and the numbers of its pieces.
@@ -548,6 +547,10 @@ pub fn spread(
     let dt = time.delta_secs();
     let c = colour.bypass_change_detection();
     c.step(dt);
+    if let Some((_, since)) = &mut c.coming {
+        // The clock of the shaders.
+        since.get_or_insert(time.elapsed_secs_wrapped());
+    }
     c.lamps += (c.lamps_want - c.lamps) * (dt * 2.0).min(1.0);
     let step = c.dusk_want - c.dusk;
     c.dusk += step.signum() * step.abs().min(dt * 0.45);

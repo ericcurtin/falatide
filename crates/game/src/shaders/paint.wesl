@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The one material of the miniature. Light is worked out beforehand: for scenery it comes from a
 // light map, for what moves from one sun, the sky and the openness stored with each corner.
-import bevy_pbr::render::{forward_io::{VertexOutput, FragmentOutput}, mesh_view_bindings::view};
+import bevy_pbr::render::{forward_io::{VertexOutput, FragmentOutput}, mesh_view_bindings::{globals, view}};
 
 struct Paint {
     // Where the colour of each piece spreads from, and how far it has come. The first is for what has no number.
@@ -10,7 +10,7 @@ struct Paint {
     look: vec4<f32>,
     // What was won last: from how far out, how much it shines, and the bits of its pieces.
     piece: vec4<f32>,
-    // The bits of what is being won, and how much it shimmers.
+    // The bits of what is being won, and since when it shimmers.
     next: vec4<f32>,
     // What an old save brought along: a middle, and metres around it that have their colour.
     circle: vec4<f32>,
@@ -32,6 +32,14 @@ const CLAY: vec3<f32> = vec3(0.50, 0.49, 0.50);
 fn film(x: vec3<f32>) -> vec3<f32> {
     let c = x * 0.92;
     return clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), vec3(0.0), vec3(1.0));
+}
+
+// How much something shimmers since a moment: a few slow waves of light first, and then a rim that stays.
+fn shimmer(since: f32) -> f32 {
+    // The clock begins anew every hour.
+    let t = globals.time - since + select(0.0, 3600.0, globals.time < since);
+    let wave = select(0.0, 0.5 - 0.5 * cos(t / 2.5 * 6.2832), t < 7.5);
+    return min(t * 1.5, 1.0) * 0.35 + wave * 0.65;
 }
 
 // Whether the bit of a piece is set.
@@ -112,7 +120,7 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     let beyond = select(smoothstep(-0.1, 0.4, away - paint.piece.x), 0.0, own_life || paint.piece.z > 0.0);
     let new_piece = is_one_of(number, paint.piece.z);
     out_colour += select(beyond, 1.0, new_piece) * life * paint.piece.y * (own * 0.45 + vec3(1.0, 0.72, 0.34) * 0.14);
-    let coming = select(0.0, paint.next.y * (1.0 - life), is_one_of(number, paint.next.x));
+    let coming = select(0.0, shimmer(paint.next.y) * (1.0 - life), is_one_of(number, paint.next.x));
     out_colour += coming * (rim * vec3(1.0, 0.80, 0.45) * 0.9 + vec3(0.21, 0.155, 0.07) * open);
     out_colour += rim * paint.look.w * vec3(1.0, 0.78, 0.40) * 1.6;
 

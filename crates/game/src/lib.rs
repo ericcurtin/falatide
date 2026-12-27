@@ -68,10 +68,13 @@ mod watch;
 mod way;
 
 use bevy::{
+    anti_alias::AntiAliasPlugin,
     asset::io::AssetSourceId,
-    ecs::schedule::{Schedules, SingleThreadedExecutor},
+    gilrs::GilrsPlugin,
+    gizmos_render::GizmoRenderPlugin,
     light::cluster::GlobalClusterSettings,
     pbr::PbrPlugin,
+    post_process::PostProcessPlugin,
     prelude::*,
     render::{
         RenderApp, RenderPlugin, RenderStartup,
@@ -149,6 +152,7 @@ pub fn run() -> AppExit {
         ..default()
     };
     let film = args.film.is_some();
+    let phone = camera::PHONE || args.phone;
     stage::PLAIN.fetch_or(args.phone, std::sync::atomic::Ordering::Relaxed);
     let mut app = App::new();
     app.register_asset_source(AssetSourceId::Default, small::source(assets()));
@@ -165,7 +169,13 @@ pub fn run() -> AppExit {
             DefaultPlugins
                 .build()
                 .disable::<bevy::audio::AudioPlugin>()
-                .set(if camera::PHONE { threads::few() } else { TaskPoolPlugin::default() })
+                // Nobody here draws lines, plays with a pad or works a picture over, and all of that would look in every
+                // picture whether there is something to do.
+                .disable::<GizmoRenderPlugin>()
+                .disable::<PostProcessPlugin>()
+                .disable::<AntiAliasPlugin>()
+                .disable::<GilrsPlugin>()
+                .set(if phone { threads::few() } else { TaskPoolPlugin::default() })
                 .set(WindowPlugin { primary_window: Some(window), ..default() })
                 .set(PbrPlugin { use_gpu_instance_buffer_builder: false, ..default() })
                 .set(RenderPlugin { render_creation: RenderCreation::Automatic(Box::new(card)), ..default() }),
@@ -231,14 +241,11 @@ pub fn run() -> AppExit {
     app.add_systems(PreStartup, |all: Option<ResMut<GlobalClusterSettings>>| {
         all.into_iter().for_each(|mut s| s.gpu_clustering = None);
     });
-    if camera::PHONE {
-        // Most systems take less time than waking another thread for them.
-        if let Some(mut all) = app.world_mut().get_resource_mut::<Schedules>() {
-            all.iter_mut().for_each(|(_, s)| _ = s.set_executor(SingleThreadedExecutor::new()));
-        }
-    }
     app.add_systems(Last, (leave::write_before_rest, leave::sleep));
     #[cfg(not(target_os = "android"))]
     leave::at_once(&mut app);
+    if phone {
+        threads::one_after_the_other(&mut app);
+    }
     app.run()
 }
