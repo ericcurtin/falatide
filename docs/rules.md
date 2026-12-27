@@ -15,8 +15,8 @@ these rules, and `crates/core/tests/rules.rs` checks them.
 | A chat | Choose what to say. Every line is correct, but each leads somewhere else | Nothing is wrong. The endings you have seen are kept, and there is always a way to one |
 | Echo | Hear a line, say it, and judge yourself | It never counts against you, and you can skip it when you cannot speak |
 | Message in a bottle | Read and answer, then write words and fill gaps | One letter off: you see how far it was right and try once more |
-| Harbour test | A bit of everything from one place | The words you missed come back soon, at high tide |
-| High tide, on land Old friends | Words that are about to fade | As in the exercise it is asked in |
+| Harbour test, on land Test | A bit of everything from one unit | The words you missed come back soon |
+| High tide, on land Old friends | Words you have met before and are about to forget | As in the exercise it is asked in |
 | Mock exam | Six tasks for each skill, one try each, no help | You see your weakest skill and the places to visit again |
 
 New words come in the order of the course, each right before the first task that needs it. A task with
@@ -86,30 +86,48 @@ gives no points, but what you learned is kept.
 - Sentences and notices that did not come yet today are taken first. No sentence of a unit comes more
   than three times in one evening, unless it is missed. The same goes for a mock exam that is tried again.
 - In one round a word can move up only once. A later mistake still counts.
-- On the day a word was learned it may come again within the rounds, but nobody is told that it fades.
-  That begins the day after.
-- The next stage comes first. Only once a day, when 14 words are about to fade, these come before it. After
-  two more stages they are offered beside the next one, never twice in a row and never with a number.
-- Whoever forgets a lot, less than 80% right among old words in the last days, gets that offer after every stage.
+- On the day a word was learned it may come again within the rounds. It counts as an old word from the day after.
+- The next stage comes first. Only once a day, when 14 old words are due, these come before it. After
+  two more stages they are offered beside the next one, as long as 14 are due, never twice in a row and never with a
+  number.
+- Whoever forgets a lot, less than 80% right among at least 20 old words in the last days, gets that offer after every
+  stage.
 - Old words are played where the player is. In the harbour that is called high tide, on land old friends.
   Afterwards the lamps of the town burn for the rest of the day.
 - A sentence to lay says whom it is for where the language learned has another word for each and the prompt does not tell.
+- No sentence to lay in a stage comes before the cards of its words.
 
 ## Passing
 
-- A harbour test needs 75%. A second try counts half, and speaking does not count.
-- The test is open from the start, for those who know a place already. If you pass, its words come by
-  at high tide to be checked. If you do not, words you have not met yet are taught as new.
+- The test of a unit, the harbour test, needs 75%. A second try counts half, and speaking does not count.
+- The test of a unit is open from the start, for those who know it already. If you pass, its words come by
+  among the old words to be checked. If you do not, words you have not met yet are taught as new.
 - The mock exam needs 75% in all and at least half in each of listening, reading, sentences and
   writing. You judge your speaking yourself, so it is shown but does not count.
 - After that the A1 course is complete. This is practice and not a certificate.
 
+## What comes back to the town
+
+- Every place has 24 pieces, such as the crab or the bakery: one for each of the eight stages of its three units.
+  Between the two kinds of Portuguese a place has a third of the stages, and each wins three.
+- A right answer paints a part of the piece of its stage, and the last one completes it. In a test the answers paint
+  up to 90%, and the rest comes when it is passed. Passing the test of a unit wins all of its pieces.
+- What is painted stays, also when a round is left early or a word is forgotten. Playing a stage again can only add to it.
+- The result shows the piece with one line about it, or its name and how much of it has its colours. Some pieces
+  move from then on.
+- Old words and the exam paint nothing. After old words the lamps burn.
+- Whoever played before there were pieces keeps all the colour they had, and the stages that are left win the rest.
+
 ## The end of a unit
 
 A unit begins with one line about what you will be able to do, and passing its harbour test for the first
-time ends it with the same line, the words you met and the part of town that stays. There it is as easy to
+time ends it with the same line, the words you met and the story of what is back in the town. There it is as easy to
 stop for today as to go on. The title page then says when the first words want to be seen again, which is
-tomorrow at the earliest.
+tomorrow at the earliest. Whoever comes back on another day is welcomed with one line, never the same twice in a row.
+
+When the rest of the voices has to be fetched, that is offered on a card of its own after the result, or on the title
+page.
+If progress cannot be saved, a card says so once after each start, and the round goes on.
 
 ## For contributors
 
