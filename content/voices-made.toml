@@ -2,14 +2,14 @@
 # Who speaks in the voice packs, measured by `cargo xtask voices pack`.
 
 [br]
-sha256 = "0fdcfdc2b42396064bd7425e691838dc3dad308400278fd1cb8dddf7f4ac7f44"
+sha256 = "2d0a484097cd61977168c16cfe64a9a2c0b72325d260c39fece03bc3d151928b"
 
 [br.cast.bruno]
 voice = "cadu"
 sex = "male"
-clips = 204
-needed = 214
-pitch = 136.0
+clips = 212
+needed = 222
+pitch = 135.9
 
 [br.cast.bruno.lowest]
 clip = "u13-l08"
@@ -22,13 +22,13 @@ hz = 162.7
 [br.cast.bruno.least_sure]
 clip = "u13-l18~"
 percent = 98.9
-pack = "0fdcfdc2b42396064bd7425e691838dc3dad308400278fd1cb8dddf7f4ac7f44"
+pack = "2d0a484097cd61977168c16cfe64a9a2c0b72325d260c39fece03bc3d151928b"
 
 [br.cast.nuno]
 voice = "faber"
 sex = "male"
-clips = 294
-needed = 298
+clips = 296
+needed = 300
 pitch = 150.3
 
 [br.cast.nuno.lowest]
@@ -42,10 +42,30 @@ hz = 165.7
 [br.cast.nuno.least_sure]
 clip = "u17-l16~"
 percent = 95.0
-pack = "0fdcfdc2b42396064bd7425e691838dc3dad308400278fd1cb8dddf7f4ac7f44"
+pack = "2d0a484097cd61977168c16cfe64a9a2c0b72325d260c39fece03bc3d151928b"
 
 [en]
-sha256 = "226f34e53019ed551df3b36f89fef766c53bce17d7d714e9a7bfd3ec19325e07"
+sha256 = "426931e34b111358afb3a63752c75ed14c089d3eb482af2faae0b9bd738356b6"
+
+[en.cast.bruno]
+voice = "reader p274"
+sex = "male"
+clips = 222
+needed = 222
+pitch = 90.7
+
+[en.cast.bruno.lowest]
+clip = "u13-l18"
+hz = 80.0
+
+[en.cast.bruno.highest]
+clip = "u20-l25"
+hz = 113.5
+
+[en.cast.bruno.least_sure]
+clip = "u19-l01~"
+percent = 95.5
+pack = "426931e34b111358afb3a63752c75ed14c089d3eb482af2faae0b9bd738356b6"
 
 [en.cast.lia]
 voice = "Emma"
@@ -65,7 +85,7 @@ hz = 193.7
 [en.cast.lia.least_sure]
 clip = "he"
 percent = 97.2
-pack = "226f34e53019ed551df3b36f89fef766c53bce17d7d714e9a7bfd3ec19325e07"
+pack = "426931e34b111358afb3a63752c75ed14c089d3eb482af2faae0b9bd738356b6"
 
 [en.cast.marta]
 voice = "ljspeech"
@@ -85,14 +105,74 @@ hz = 285.3
 [en.cast.marta.least_sure]
 clip = "u17-l12"
 percent = 98.8
-pack = "226f34e53019ed551df3b36f89fef766c53bce17d7d714e9a7bfd3ec19325e07"
+pack = "426931e34b111358afb3a63752c75ed14c089d3eb482af2faae0b9bd738356b6"
+
+[en.cast.nuno]
+voice = "reader p226"
+sex = "male"
+clips = 300
+needed = 300
+pitch = 97.65
+
+[en.cast.nuno.lowest]
+clip = "u02-l28"
+hz = 82.1
+
+[en.cast.nuno.highest]
+clip = "u14-n3~"
+hz = 126.5
+
+[en.cast.nuno.least_sure]
+clip = "u02-l03~"
+percent = 96.7
+pack = "426931e34b111358afb3a63752c75ed14c089d3eb482af2faae0b9bd738356b6"
+
+[en.cast.rosa]
+voice = "Lily"
+sex = "female"
+clips = 394
+needed = 396
+pitch = 179.65
+
+[en.cast.rosa.lowest]
+clip = "u09-l12~"
+hz = 153.4
+
+[en.cast.rosa.highest]
+clip = "u23-l10"
+hz = 233.6
+
+[en.cast.rosa.least_sure]
+clip = "u24-l10"
+percent = 99.4
+pack = "426931e34b111358afb3a63752c75ed14c089d3eb482af2faae0b9bd738356b6"
+
+[en.cast.teo]
+voice = "Daniel and Lewis"
+sex = "male"
+clips = 242
+needed = 242
+pitch = 119.5
+
+[en.cast.teo.lowest]
+clip = "u15-o4"
+hz = 111.2
+
+[en.cast.teo.highest]
+clip = "u02-l16"
+hz = 132.7
+
+[en.cast.teo.least_sure]
+clip = "u17-l25~"
+percent = 96.8
+pack = "426931e34b111358afb3a63752c75ed14c089d3eb482af2faae0b9bd738356b6"
 
 [en.cast.you]
 voice = "Isabella"
 sex = "female"
-clips = 804
-needed = 806
-pitch = 212.45
+clips = 792
+needed = 794
+pitch = 212.6
 
 [en.cast.you.lowest]
 clip = "u18-t-a1"
@@ -103,14 +183,14 @@ clip = "u05-l01~"
 hz = 237.1
 
 [es]
-sha256 = "9bb5929ad92a4479f393c0c0943a6a556c03e5c7fd4d930a7be4100b7b5a191c"
+sha256 = "6d9e49450e5f87fd3194867bac4776713040278454c5f9f3fb2b8f04703d4ba3"
 
 [es.cast.bruno]
 voice = "davefx"
 sex = "male"
-clips = 212
-needed = 214
-pitch = 119.649994
+clips = 220
+needed = 222
+pitch = 119.9
 
 [es.cast.bruno.lowest]
 clip = "u04-l03"
@@ -123,17 +203,17 @@ hz = 154.3
 [es.cast.bruno.least_sure]
 clip = "u17-l05~"
 percent = 99.5
-pack = "9bb5929ad92a4479f393c0c0943a6a556c03e5c7fd4d930a7be4100b7b5a191c"
+pack = "6d9e49450e5f87fd3194867bac4776713040278454c5f9f3fb2b8f04703d4ba3"
 
 [pt]
-sha256 = "ee5a81da9cbe872067dc7b058eb847d5e1f323913f8a1ade1b2997747195eb62"
+sha256 = "cd1844d3e0999a94369edc52a80e7b71f74fd696923ef3167ace025ab3ba3f73"
 
 [pt.cast.bruno]
 voice = "Mihai"
 sex = "male"
-clips = 214
-needed = 214
-pitch = 130.85
+clips = 222
+needed = 222
+pitch = 131.25
 
 [pt.cast.bruno.lowest]
 clip = "u19-l20~"
@@ -146,14 +226,14 @@ hz = 165.3
 [pt.cast.bruno.least_sure]
 clip = "u08-l28~"
 percent = 95.6
-pack = "ee5a81da9cbe872067dc7b058eb847d5e1f323913f8a1ade1b2997747195eb62"
+pack = "cd1844d3e0999a94369edc52a80e7b71f74fd696923ef3167ace025ab3ba3f73"
 
 [pt.cast.lia]
 voice = "Paola"
 sex = "female"
 clips = 1786
 needed = 1788
-pitch = 224.25
+pitch = 224.3
 
 [pt.cast.lia.lowest]
 clip = "sorry"
@@ -166,7 +246,7 @@ hz = 296.4
 [pt.cast.lia.least_sure]
 clip = "nobody~"
 percent = 95.0
-pack = "ee5a81da9cbe872067dc7b058eb847d5e1f323913f8a1ade1b2997747195eb62"
+pack = "cd1844d3e0999a94369edc52a80e7b71f74fd696923ef3167ace025ab3ba3f73"
 
 [pt.cast.marta]
 voice = "Anna"
@@ -186,14 +266,14 @@ hz = 248.6
 [pt.cast.marta.least_sure]
 clip = "u11-l17~"
 percent = 98.8
-pack = "ee5a81da9cbe872067dc7b058eb847d5e1f323913f8a1ade1b2997747195eb62"
+pack = "cd1844d3e0999a94369edc52a80e7b71f74fd696923ef3167ace025ab3ba3f73"
 
 [pt.cast.nuno]
 voice = "tugão"
 sex = "male"
-clips = 298
-needed = 298
-pitch = 130.2
+clips = 300
+needed = 300
+pitch = 130.15
 
 [pt.cast.nuno.lowest]
 clip = "u08-l18"
@@ -206,7 +286,7 @@ hz = 165.7
 [pt.cast.nuno.least_sure]
 clip = "u19-l06~"
 percent = 95.7
-pack = "ee5a81da9cbe872067dc7b058eb847d5e1f323913f8a1ade1b2997747195eb62"
+pack = "cd1844d3e0999a94369edc52a80e7b71f74fd696923ef3167ace025ab3ba3f73"
 
 [pt.cast.rosa]
 voice = "reader 4992"
@@ -226,14 +306,14 @@ hz = 270.4
 [pt.cast.rosa.least_sure]
 clip = "u18-l18"
 percent = 98.2
-pack = "ee5a81da9cbe872067dc7b058eb847d5e1f323913f8a1ade1b2997747195eb62"
+pack = "cd1844d3e0999a94369edc52a80e7b71f74fd696923ef3167ace025ab3ba3f73"
 
 [pt.cast.teo]
 voice = "Pim"
 sex = "male"
-clips = 240
-needed = 240
-pitch = 139.70001
+clips = 242
+needed = 242
+pitch = 139.55
 
 [pt.cast.teo.lowest]
 clip = "u11-l19"
@@ -246,13 +326,13 @@ hz = 165.7
 [pt.cast.teo.least_sure]
 clip = "u16-l15"
 percent = 97.8
-pack = "ee5a81da9cbe872067dc7b058eb847d5e1f323913f8a1ade1b2997747195eb62"
+pack = "cd1844d3e0999a94369edc52a80e7b71f74fd696923ef3167ace025ab3ba3f73"
 
 [pt.cast.you]
 voice = "reader 2961"
 sex = "female"
-clips = 792
-needed = 806
+clips = 780
+needed = 794
 pitch = 164.05
 
 [pt.cast.you.lowest]
