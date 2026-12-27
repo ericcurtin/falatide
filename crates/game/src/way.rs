@@ -665,7 +665,7 @@ fn question(p: &mut ChildSpawnerCommands, fonts: &Fonts, pictures: &Pictures, bo
             let names: Vec<&str> = units.iter().map(|u| u.title.get(book.from())).collect();
             (Game::Checkpoint, tr(book, "test.ask").replace("{unit}", &names.join(", ")), "place.skip")
         }
-        _ => (Game::Exam, tr(book, "exam.ask").replace("{n}", &EXAM_LONG.to_string()), "start"),
+        _ => (Game::Exam, tr(book, "exam.ask").replace("{n}", &EXAM_LONG.to_string()), "exam.start"),
     };
     let card = Node {
         width: px(350),

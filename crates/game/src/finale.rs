@@ -60,7 +60,7 @@ pub fn until(book: &Book) -> Option<String> {
     let day = chrono::DateTime::from_timestamp(due, 0)?.with_timezone(&chrono::Local).date_naive();
     // What was learned today is not asked for today.
     let days = (day - chrono::Local::now().date_naive()).num_days().max(1);
-    let key = if days == 1 { "rest.one" } else { "rest" };
+    let key = if days == 1 { "rest.one" } else { "rest.days" };
     Some(tr(book, key).replace("{n}", &days.to_string()))
 }
 
