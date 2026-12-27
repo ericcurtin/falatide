@@ -10,7 +10,7 @@ use crate::{
     cards,
     festival::{AsksNext, ask_for_voices},
     finale::{Enough, Resting},
-    frame::{Begin, GoOn, Goal, Only, Running, Scene, lamps, paper_button, tr},
+    frame::{Begin, GoOn, Goal, Only, Running, Scene, lamps, life, paper_button, tr},
     leave::leave,
     paint::Colour,
     pictures::{self, Picture, Pictures, Signs},
@@ -24,7 +24,7 @@ use falatide_core::{
     content::a1,
     path::{CHECKPOINT, Game, STAGES, Stop, open_stops, stops},
     progress::Journey,
-    round::{EXAM_LONG, Next, can_examine, offers_repeat, what_next},
+    round::{EXAM_LONG, Next, can_examine, count_due, offers_repeat, what_next},
     voice::is_whole,
 };
 
@@ -173,6 +173,10 @@ impl Exam {
 fn next(all: &[Stop], journey: &Journey, last: Option<Game>, exam: Exam) -> Goal {
     match what_next(all, journey, now(), last) {
         Next::HighTide => Goal::Tide,
+        // Whoever has passed it looks after the words, and tries it again only when they like.
+        Next::Exam if journey.exam.is_some() && last != Some(Game::HighTide) && count_due(all, journey, now()) > 0 => {
+            Goal::Tide
+        }
         Next::Exam if exam == Exam::Open => Goal::Exam,
         Next::Exam => Goal::Tide,
         Next::Stage(from, _) => {
@@ -234,6 +238,11 @@ pub fn opens_in(book: &Book) -> &'static str {
     open.or_else(|| next_stage(book)).map_or(PLACES[0], |id| PLACES[chapter(id)])
 }
 
+/// Whether this place is finished and the next stage is in another one.
+fn moves_on(book: &Book, place: &str) -> bool {
+    next_stage(book).is_some_and(|id| PLACES[chapter(id)] != place) && life(&book.save, place) >= 1.0
+}
+
 /// Whether a goal is played in the harbour. Old words come to the place the player has reached.
 fn by_the_water(goal: Goal, book: &Book) -> bool {
     goal.place(book) == PLACES[0]
@@ -269,6 +278,12 @@ fn way(
     } else {
         page.asks = None;
     }
+    if moves_on(&book, here.place) {
+        // First the finished place is looked at, and the button leads on.
+        let mine = |s: &Stop| PLACES[chapter(s.id)] == here.place;
+        let stop = all.iter().rposition(mine).unwrap_or(0);
+        *page = Page { chapter: chapter(all[stop].id), stop, asks: None };
+    }
     commands.spawn((Only(Scene::Way), Free, crate::frame::whole(AlignItems::Stretch), Pickable::IGNORE)).with_child((
         Panel,
         Node::default(),
@@ -301,7 +316,7 @@ fn fill(
     fonts: Res<Fonts>,
     book: Res<Book>,
     running: Res<Running>,
-    (pictures, signs): (Res<Pictures>, Res<Signs>),
+    (pictures, signs, here): (Res<Pictures>, Res<Signs>, Res<Here>),
     page: Res<Page>,
     panels: Query<(Entity, Ref<Panel>)>,
     mut had: Local<bool>,
@@ -352,36 +367,50 @@ fn fill(
             };
             let done = all.iter().all(|s| s.is_passed(journey));
             if let Some(key) = exam.waits().filter(|_| done) {
-                let pill = Node {
-                    max_width: px(330),
-                    padding: UiRect::axes(px(18), px(10)),
-                    border_radius: BorderRadius::all(px(20)),
-                    ..default()
-                };
-                p.spawn((Moves::up(first + 0.2), ui::unseen(), ui::paper(PAPER), pill))
-                    .with_child((label(tr(&book, key), &fonts.bold, 15.0, INK), TextLayout::justify(Justify::Center)));
+                note(p, &fonts, tr(&book, key), first + 0.2);
             }
             let water = by_the_water(goal, &book);
-            main(
-                p,
-                &fonts,
-                &pictures,
-                (pictures::of(game, water), tr(&book, key(game, water))),
-                &small,
-                first + 0.3,
-                goal,
-            );
+            let small_one = |p: &mut ChildSpawnerCommands, text: &str, goal: Goal, leads: bool| {
+                let mut b = p.spawn((button(PAPER, first + 0.38, 48.0), Choice::Play(goal)));
+                b.with_child(label(text, &fonts.bold, 15.0, INK));
+                if leads {
+                    b.insert(GoOn);
+                }
+            };
+            // After the exam nothing has to be done any more.
+            let (over, free) = (journey.exam.is_some() && exam == Exam::Open, goal == Goal::Exam);
+            if over && free {
+                note(p, &fonts, tr(&book, "way.free"), first + 0.2);
+            } else {
+                let on = matches!(goal, Goal::Stage(..)) && moves_on(&book, here.place);
+                let place = format!("place.{}", goal.place(&book));
+                let (text, small) = match on {
+                    true => (tr(&book, &place), tr(&book, "place.next")),
+                    false => (tr(&book, key(game, water)), small.as_str()),
+                };
+                main(p, &fonts, &pictures, (pictures::of(game, water), text), small, first + 0.3, goal);
+            }
+            if over {
+                small_one(p, tr(&book, "game.exam"), Goal::Exam, free);
+            }
             if offers {
                 let text = tr(&book, key(Game::HighTide, by_the_water(Goal::Tide, &book)));
-                p.spawn((button(PAPER, first + 0.38, 48.0), Choice::Play(Goal::Tide))).with_child(label(
-                    text,
-                    &fonts.bold,
-                    15.0,
-                    INK,
-                ));
+                small_one(p, text, Goal::Tide, false);
             }
         });
     });
+}
+
+/// A line above the buttons.
+fn note(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, wait: f32) {
+    let pill = Node {
+        max_width: px(330),
+        padding: UiRect::axes(px(18), px(10)),
+        border_radius: BorderRadius::all(px(20)),
+        ..default()
+    };
+    p.spawn((Moves::up(wait), ui::unseen(), ui::paper(PAPER), pill))
+        .with_child((label(text, &fonts.bold, 15.0, INK), TextLayout::justify(Justify::Center)));
 }
 
 /// Something to press, as high as a finger needs it.
@@ -935,6 +964,39 @@ mod tests {
         assert!(asks_first(&book, Goal::Stage("u02", CHECKPOINT)));
         book.save.journey_of(direction).passed.insert("u02".into(), 80);
         assert!(!asks_first(&book, Goal::Stage("u02", CHECKPOINT)), "passed before");
+    }
+
+    #[test]
+    fn a_finished_place_is_looked_at_before_the_next() {
+        let mut book = Book::open(&Args { auto: true, ..default() });
+        let finish = |book: &mut Book, id: &str| {
+            (0..STAGES).for_each(|s| _ = book.save.journey_mut().finish(id, s));
+            book.save.journey_mut().passed.insert(id.into(), 90);
+        };
+        ["u01", "u02"].iter().for_each(|u| finish(&mut book, u));
+        assert!(!moves_on(&book, "harbour"));
+        finish(&mut book, "u03");
+        assert!(moves_on(&book, "harbour") && !moves_on(&book, "cafe"));
+        a1().units.iter().for_each(|u| finish(&mut book, &u.id));
+        assert!(!moves_on(&book, "island"), "there is no next one");
+    }
+
+    #[test]
+    fn after_the_exam_nothing_has_to_be_done() {
+        let all = stops(a1(), Direction::DEFAULT);
+        let mut j = Journey::default();
+        for s in &all {
+            (0..STAGES).for_each(|n| _ = j.finish(s.id, n));
+            j.passed.insert(s.id.into(), 90);
+        }
+        let long_ago = falatide_core::progress::Now { secs: 1_000_000, day: 11 };
+        j.learn("hello", falatide_core::fsrs::Grade::Good, long_ago);
+        assert_eq!(next(&all, &j, None, Exam::Open), Goal::Exam, "one word is no reason to wait");
+        j.exam = Some(90);
+        assert_eq!(next(&all, &j, None, Exam::Open), Goal::Tide);
+        assert_eq!(next(&all, &j, Some(Game::HighTide), Exam::Open), Goal::Exam, "never twice, and only offered");
+        j.cards.clear();
+        assert_eq!(next(&all, &j, None, Exam::Open), Goal::Exam);
     }
 
     #[test]
