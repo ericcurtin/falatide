@@ -6,7 +6,7 @@
 use crate::{
     args::Args,
     camera::{Eye, on_screen},
-    frame::{Came, GoOn, Running, Step},
+    frame::{Came, GoOn, Running, Scene, Step},
     keyboard::Form,
     touch::{Touchable, Touched},
     ui::Moves,
@@ -69,6 +69,19 @@ struct Finger {
     count: usize,
 }
 
+/// Somebody in a hurry touches the picture again and again while an answer or a new word is shown.
+fn hurry(
+    mut commands: Commands,
+    args: Res<Args>,
+    running: Res<Running>,
+    here: Res<crate::stage::Here>,
+) {
+    let shows = matches!(running.step, Step::Told | Step::Meet | Step::Goal);
+    if args.hurry && shows && running.play.is_some() {
+        commands.trigger(Press::world(here.spot(false).translation + Vec3::Y));
+    }
+}
+
 /// Seconds that a finger stays down, also with a letter to choose above the key.
 const SHORT: f32 = 0.09;
 const LONG: f32 = 0.75;
@@ -82,7 +95,7 @@ impl Plugin for HandsPlugin {
             .add_systems(PreUpdate, touch.before(InputSystems).run_if(by_touch))
             .add_systems(PreUpdate, (leave, rest).before(InputSystems))
             .add_observer(tell)
-            .add_systems(Update, go_on);
+            .add_systems(Update, (go_on, hurry.run_if(in_state(Scene::Round))));
     }
 }
 

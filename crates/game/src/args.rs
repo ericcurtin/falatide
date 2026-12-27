@@ -25,6 +25,7 @@ Usage: falatide [options]
   --unit uNN      Start with a round of this unit.
   --clumsy        Make many mistakes when it plays by itself.
   --hands HOW     Play by itself with real presses: touch, or mouse for a pointer moved from outside.
+  --hurry         Touch the picture to go on as soon as possible, with --hands.
   --leave N       Leave the first round after N seconds, and go on with another.
   --end N         Head for this ending of a talk, from 1, when it plays by itself.
   --stage N       Start with this stage of a unit, 1 to 8.
@@ -56,6 +57,7 @@ pub struct Args {
     pub save: Option<String>,
     pub phone: bool,
     pub clumsy: bool,
+    pub hurry: bool,
     pub leave: Option<f32>,
     pub hands: Option<String>,
     pub pace: bool,
@@ -117,6 +119,7 @@ impl Args {
                 "--unit" => a.unit = all.next(),
                 "--leave" => a.leave = all.next().and_then(|n| n.parse().ok()),
                 "--clumsy" => a.clumsy = true,
+                "--hurry" => a.hurry = true,
                 "--hands" => (a.hands, a.auto) = (all.next(), true),
                 "--end" => a.end = all.next().and_then(|n| n.parse().ok()),
                 "--stage" => a.stage = all.next().and_then(|n| n.parse().ok()),

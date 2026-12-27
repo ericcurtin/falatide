@@ -18,6 +18,7 @@ use crate::{
     finale::{self, Resting},
     how::{ShowHow, is_new},
     labels,
+    onward::Onward,
     paint::Colour,
     person::{Cast, Mood, Person, tall},
     pictures::{Picture, Pictures},
@@ -1041,7 +1042,7 @@ fn run(
     old: Query<Entity, Or<(With<OfTask>, With<Bubble>)>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     (pressed, keys): (Query<&Tap, With<GoOn>>, Res<ButtonInput<KeyCode>>),
-    (mouse, touches): (Res<ButtonInput<MouseButton>>, Res<Touches>),
+    onward: Onward,
 ) {
     let r = &mut *running;
     // The first task waits for the mist and the curtain.
@@ -1069,9 +1070,7 @@ fn run(
     match r.step {
         _ if on || r.held => {}
         Step::Goal => {
-            let touched = windows.iter().any(|w| ui::press(w, &mouse, &touches).is_some());
-            let yes = touched || keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]);
-            on = r.t > 5.0 || yes && r.t > 0.6;
+            on = r.t > 5.0 || onward.wants(r.t);
             first = on;
         }
         Step::Meet if r.t > 0.5 && !r.said => {
@@ -1088,7 +1087,7 @@ fn run(
                 speaks(&mut people, &here, r.roles, Mood::Glad);
             }
         }
-        Step::Meet if r.t > 3.0 => {
+        Step::Meet if r.t > 3.0 || onward.wants_after(0.5, r.t) => {
             let t = r.t;
             on = r.play.as_mut().is_some_and(|p| p.next(t));
         }
@@ -1108,6 +1107,8 @@ fn run(
         }
         Step::Coming if r.t > r.comes => (r.step, r.t) = (Step::Open, 0.0),
         Step::Open if r.left().is_some_and(|l| l <= 0.0) => commands.trigger(Give(Answer::TimeOut)),
+        // What is there leaves as it always does, only earlier. A talk has its own pace.
+        Step::Told if r.stays < f32::MAX && onward.wants(r.t) => r.stays = r.stays.min(r.t + 0.3),
         Step::Told if r.t > r.stays => {
             let t = r.t;
             r.play.iter_mut().for_each(|p| p.spend(t));

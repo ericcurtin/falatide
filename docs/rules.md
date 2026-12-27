@@ -57,6 +57,9 @@ twice as much. Reading, writing and speaking have no limit, and "No time limits"
 removes them all. When time runs out, what you have laid or put on the tray still counts if it is
 right. After two run-outs in a row the clock waits for you.
 
+A touch goes on as soon as the answer has been shown, and after a new word as soon as it has been heard.
+Without one everything takes its time.
+
 ## Points
 
 | For | Points |
