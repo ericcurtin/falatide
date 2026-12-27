@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The band plays from one stream. A thread of its own decodes the layers that somebody hears, some time ahead, and
-//! the sound thread only adds up what is ready: no decoding there, no memory asked for and nothing to wait for.
+//! The band plays from one stream. A thread of its own decodes the layers that somebody hears, some time ahead and
+//! only once, and the sound thread adds up what is there: no decoding, no memory asked for and nothing to wait for.
 
 use bevy::audio::Source;
 use lewton::{inside_ogg::OggStreamReader, samples::InterleavedSamples};
@@ -8,7 +8,7 @@ use std::{
     io::Cursor,
     num::{NonZeroU16, NonZeroU32},
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::*},
     },
     thread::{self, Thread},
@@ -17,42 +17,75 @@ use std::{
 
 /// Moments a second. All layers have this rate.
 pub const RATE: u32 = 44_100;
-/// How many moments are kept ready, and how many there is room for. The thread may be kept waiting for 0.7 s.
+/// How many moments are ready before they are played. The thread may be kept waiting for 0.7 s.
 const AHEAD: u64 = RATE as u64 * 8 / 10;
-const ROOM: u64 = AHEAD + 720;
 const LOOK: Duration = Duration::from_millis(100);
-/// The way to the sound thread for a layer that comes in where others are ready already.
-const SOON: u64 = RATE as u64 / 20;
-/// How often the loudness is looked at, 5 ms.
-const LATCH: u64 = RATE as u64 / 200;
-const NEVER: u64 = u64::MAX;
+/// The moments of a piece, which is decoded in one go and then kept.
+const PIECE: u64 = 4096;
+/// The loudness is looked at every 5 ms, and so many moments are added up together.
+const LATCH: usize = RATE as usize / 200;
 
 type Bytes = Arc<[u8]>;
 
-/// What the game says about a layer, and what the thread answers.
-#[derive(Default)]
+/// A layer: what the game says about it, and as much of it as somebody has heard.
 struct Part {
-    /// Its place among the samples of a moment.
-    slot: usize,
-    stereo: bool,
-    /// The bits of a `f32`, as all numbers here that are not whole.
+    channels: usize,
+    /// In moments. After the last one comes the first again.
+    long: u64,
+    pieces: Vec<OnceLock<Box<[i16]>>>,
+    /// The bits of a `f32`.
     gain: AtomicU32,
     /// Somebody hears it, or will soon.
     wanted: AtomicBool,
-    /// The moment from which it is there.
-    from: AtomicU64,
+}
+
+impl Part {
+    /// The piece with a moment, and where in it that is.
+    fn find(&self, moment: u64) -> (usize, usize) {
+        let at = moment % self.long;
+        ((at / PIECE) as usize, (at % PIECE) as usize)
+    }
+
+    /// The samples from a moment on to the end of its piece.
+    fn from(&self, moment: u64) -> Option<&[i16]> {
+        let (piece, at) = self.find(moment);
+        self.pieces[piece].get().map(|p| &p[at * self.channels..])
+    }
+
+    /// Whether the next moments are there. No piece is so short that a third one could be among them.
+    fn is_there(&self, moment: u64) -> bool {
+        self.from(moment).is_some() && self.from(moment + LATCH as u64 - 1).is_some()
+    }
+
+    /// Adds the next moments to a sum.
+    fn add(&self, mut moment: u64, gain: f32, sum: &mut [[f32; 2]]) {
+        let (gain, mut sum) = (gain / 32768.0, sum);
+        while let (false, Some(from)) = (sum.is_empty(), self.from(moment)) {
+            let (now, rest) = sum.split_at_mut(sum.len().min(from.len() / self.channels));
+            if self.channels > 1 {
+                for (s, both) in now.iter_mut().zip(from.chunks_exact(self.channels)) {
+                    s[0] += f32::from(both[0]) * gain;
+                    s[1] += f32::from(both[1]) * gain;
+                }
+            } else {
+                for (s, one) in now.iter_mut().zip(from) {
+                    let v = f32::from(*one) * gain;
+                    s[0] += v;
+                    s[1] += v;
+                }
+            }
+            moment += now.len() as u64;
+            sum = rest;
+        }
+    }
 }
 
 /// What the game, the thread and the sound thread share.
 pub struct Band {
     parts: Vec<Part>,
-    /// Samples for each moment.
-    wide: usize,
-    ring: Vec<AtomicU32>,
-    /// The moment that is played next, and the end of what is ready.
+    /// The moment that is played next.
     played: AtomicU64,
-    ready: AtomicU64,
-    /// How often there was nothing to play.
+    /// How often something was not there in time.
     gaps: AtomicU32,
     resting: AtomicBool,
 }
@@ -72,10 +105,6 @@ impl Band {
     /// Falls silent, and holds the place.
     pub fn rest(&self, on: bool) {
         self.resting.store(on, Release);
-    }
-
-    fn at(&self, moment: u64, slot: usize) -> &AtomicU32 {
-        &self.ring[(moment % ROOM) as usize * self.wide + slot]
     }
 }
 
@@ -98,10 +127,13 @@ impl Stream {
         let file = open(bytes)?;
         let channels = usize::from(file.ident_hdr.audio_channels);
         let mut s = Stream { bytes: bytes.clone(), file, channels, left: Vec::new(), used: 0 };
-        let mut at = s.jump(start);
-        if at > start {
-            (s.file, at) = (open(bytes)?, 0);
-        }
+        let at = match s.jump(start).filter(|at| *at <= start) {
+            Some(at) => at,
+            None => {
+                s.file = open(bytes)?;
+                0
+            }
+        };
         // Now it goes on sample by sample.
         for _ in at..start {
             s.next();
@@ -110,17 +142,17 @@ impl Stream {
     }
 
     /// Goes to a page before a place and tells where it is, which is known from the end of that page on.
-    fn jump(&mut self, start: u64) -> u64 {
+    fn jump(&mut self, start: u64) -> Option<u64> {
         let early = start.saturating_sub(2 * u64::from(RATE));
         if early == 0 || self.file.seek_absgp_pg(early).is_err() {
-            return NEVER;
+            return None;
         }
         loop {
             let packet = self.file.read_dec_packet_generic::<InterleavedSamples<f32>>();
             match (packet, self.file.get_last_absgp()) {
-                (Ok(Some(_)), Some(at)) => return at,
+                (Ok(Some(_)), Some(at)) => return Some(at),
                 (Ok(Some(_)), None) => {}
-                _ => return NEVER,
+                _ => return None,
             }
         }
     }
@@ -152,50 +184,52 @@ fn length(bytes: &[u8]) -> Option<u64> {
     Some(u64::from_le_bytes(bytes.get(page + 6..page + 14)?.try_into().ok()?)).filter(|n| *n > 0)
 }
 
-/// Keeps the ring full.
+/// Decodes what will be heard and is not there.
 struct Filler {
     band: Arc<Band>,
-    files: Vec<(Bytes, u64)>,
-    open: Vec<Option<Stream>>,
+    /// The files that are not decoded to their end.
+    files: Vec<Option<Bytes>>,
+    /// A file in use, and the piece that it comes to next.
+    open: Vec<Option<(Stream, usize)>>,
 }
 
 impl Filler {
-    fn write(&mut self, layer: usize, moments: std::ops::Range<u64>) {
-        let Some(stream) = &mut self.open[layer] else { return };
+    fn decode(&mut self, layer: usize, piece: usize) {
         let part = &self.band.parts[layer];
-        for m in moments {
-            let both = stream.next();
-            self.band.at(m, part.slot).store(both[0].to_bits(), Relaxed);
-            if part.stereo {
-                self.band.at(m, part.slot + 1).store(both[1].to_bits(), Relaxed);
-            }
+        let Some(bytes) = &self.files[layer] else { return };
+        let start = piece as u64 * PIECE;
+        if self.open[layer].as_ref().is_none_or(|(_, next)| *next != piece) {
+            self.open[layer] = Stream::new(bytes, start).map(|s| (s, piece));
+        }
+        let Some((stream, next)) = &mut self.open[layer] else { return };
+        let moments = (part.long - start).min(PIECE) as usize;
+        let mut all = Vec::with_capacity(moments * part.channels);
+        for _ in 0..moments {
+            let both = stream.next().map(|v| (v * 32768.0).round() as i16);
+            all.extend(&both[..part.channels.min(2)]);
+        }
+        let _ = part.pieces[piece].set(all.into());
+        *next = (piece + 1) % part.pieces.len();
+        if part.pieces.iter().all(|p| p.get().is_some()) {
+            // It is all there now, and the file is not needed any more.
+            (self.open[layer], self.files[layer]) = (None, None);
         }
     }
 
     fn fill(&mut self) {
         let band = self.band.clone();
-        let ready = band.ready.load(Relaxed);
-        for (n, part) in band.parts.iter().enumerate() {
-            match (part.wanted.load(Acquire), self.open[n].is_some()) {
-                (true, false) => {
-                    // It joins the others in what is ready already.
-                    let from = (band.played.load(Acquire) + SOON).min(ready);
-                    let (bytes, length) = &self.files[n];
-                    self.open[n] = Stream::new(bytes, from % length);
-                    self.write(n, from..ready);
-                    part.from.store(from, Release);
+        let now = band.played.load(Acquire);
+        // What is heard first comes first. No piece is shorter than these steps.
+        for moment in (now..now + AHEAD).step_by(PIECE as usize / 4) {
+            for (layer, part) in band.parts.iter().enumerate().filter(|(_, p)| p.wanted.load(Acquire)) {
+                let (piece, _) = part.find(moment);
+                if part.pieces[piece].get().is_none() {
+                    self.decode(layer, piece);
                 }
-                (false, true) => {
-                    part.from.store(NEVER, Release);
-                    self.open[n] = None;
-                }
-                _ => {}
             }
         }
-        let end = band.played.load(Acquire) + AHEAD;
-        if end > ready {
-            (0..self.files.len()).for_each(|n| self.write(n, ready..end));
-            band.ready.store(end, Release);
+        for (open, _) in self.open.iter_mut().zip(&band.parts).filter(|(_, p)| !p.wanted.load(Acquire)) {
+            *open = None;
         }
     }
 
@@ -223,29 +257,24 @@ fn step_back() {
 fn step_back() {}
 
 fn gather(files: Vec<Bytes>) -> Option<(Arc<Band>, Filler)> {
-    let (mut parts, mut wide, mut all) = (Vec::new(), 0, Vec::new());
-    for bytes in files {
-        let head = open(&bytes)?.ident_hdr;
-        if head.audio_sample_rate != RATE {
+    let mut parts = Vec::new();
+    for bytes in &files {
+        let (head, long) = (open(bytes)?.ident_hdr, length(bytes)?);
+        if head.audio_sample_rate != RATE || !matches!(head.audio_channels, 1 | 2) {
             return None;
         }
-        let stereo = head.audio_channels > 1;
-        parts.push(Part { slot: wide, stereo, from: AtomicU64::new(NEVER), ..Default::default() });
-        wide += if stereo { 2 } else { 1 };
-        all.push((bytes.clone(), length(&bytes)?));
+        parts.push(Part {
+            channels: head.audio_channels.into(),
+            long,
+            pieces: (0..long.div_ceil(PIECE)).map(|_| OnceLock::new()).collect(),
+            gain: AtomicU32::new(0),
+            wanted: AtomicBool::new(false),
+        });
     }
-    let ring = (0..ROOM as usize * wide).map(|_| AtomicU32::new(0)).collect();
-    let band = Arc::new(Band {
-        parts,
-        wide,
-        ring,
-        played: AtomicU64::new(0),
-        ready: AtomicU64::new(0),
-        gaps: AtomicU32::new(0),
-        resting: AtomicBool::new(false),
-    });
-    let open = all.iter().map(|_| None).collect();
-    Some((band.clone(), Filler { band, files: all, open }))
+    let band =
+        Arc::new(Band { parts, played: AtomicU64::new(0), gaps: AtomicU32::new(0), resting: AtomicBool::new(false) });
+    let open = files.iter().map(|_| None).collect();
+    Some((band.clone(), Filler { band, files: files.into_iter().map(Some).collect(), open }))
 }
 
 /// Starts the thread for these files. `None` when one of them cannot be played.
@@ -259,55 +288,52 @@ pub fn start(files: Vec<Bytes>) -> Option<(Arc<Band>, Thread)> {
     Some((band, thread.thread().clone()))
 }
 
-/// Adds up what is ready, in the sound thread.
+/// Adds up what is there, in the sound thread.
 pub struct Player {
     band: Arc<Band>,
     moment: u64,
-    ready: u64,
-    gains: Vec<f32>,
-    /// The other half of a moment.
-    right: Option<f32>,
+    /// The sum of a few moments, and how many samples of it are used.
+    sum: [[f32; 2]; LATCH],
+    used: usize,
+    /// The layers that were heard just now.
+    heard: Vec<bool>,
     dry: bool,
 }
 
 impl Player {
     pub fn new(band: Arc<Band>) -> Self {
-        let (moment, gains) = (band.played.load(Acquire), vec![0.0; band.parts.len()]);
-        Self { band, moment, ready: 0, gains, right: None, dry: true }
+        let (moment, heard) = (band.played.load(Acquire), vec![false; band.parts.len()]);
+        Self { band, moment, sum: [[0.0; 2]; LATCH], used: 2 * LATCH, heard, dry: false }
     }
 
-    fn moment(&mut self) -> [f32; 2] {
+    /// Adds up the next moments, or stays where it is when something is missing.
+    fn go_on(&mut self) {
         let band = &*self.band;
-        if self.moment >= self.ready {
-            self.ready = band.ready.load(Acquire);
-            if self.moment >= self.ready {
-                // Before the first moment nothing is missing.
-                if !self.dry {
-                    band.gaps.fetch_add(1, Relaxed);
-                }
-                self.dry = true;
-                return [0.0; 2];
+        (self.sum, self.used) = ([[0.0; 2]; LATCH], 0);
+        if band.resting.load(Acquire) {
+            return;
+        }
+        let mut dry = false;
+        for (part, heard) in band.parts.iter().zip(&mut self.heard) {
+            let gain = f32::from_bits(part.gain.load(Relaxed));
+            let there = gain > 0.0 && part.is_there(self.moment);
+            // Who has not come in yet comes in when it is ready.
+            dry |= *heard && gain > 0.0 && !there;
+            if there {
+                part.add(self.moment, gain, &mut self.sum);
             }
+            *heard = there || *heard && gain > 0.0;
         }
-        self.dry = false;
-        if self.moment.is_multiple_of(LATCH) {
-            for (gain, part) in self.gains.iter_mut().zip(&band.parts) {
-                let there = part.from.load(Acquire) <= self.moment;
-                *gain = if there { f32::from_bits(part.gain.load(Relaxed)) } else { 0.0 };
+        if dry {
+            self.sum = [[0.0; 2]; LATCH];
+            if !self.dry {
+                band.gaps.fetch_add(1, Relaxed);
             }
-        }
-        let mut sum = [0.0; 2];
-        for (gain, part) in self.gains.iter().zip(&band.parts).filter(|(g, _)| **g > 0.0) {
-            let ready = |slot| f32::from_bits(band.at(self.moment, slot).load(Relaxed)) * gain;
-            let left = ready(part.slot);
-            sum[0] += left;
-            sum[1] += if part.stereo { ready(part.slot + 1) } else { left };
-        }
-        self.moment += 1;
-        if self.moment.is_multiple_of(64) {
+        } else {
+            self.moment += LATCH as u64;
             band.played.store(self.moment, Release);
         }
-        sum
+        self.dry = dry;
     }
 }
 
@@ -315,16 +341,11 @@ impl Iterator for Player {
     type Item = f32;
 
     fn next(&mut self) -> Option<f32> {
-        if let Some(right) = self.right.take() {
-            return Some(right);
+        if self.used >= 2 * LATCH {
+            self.go_on();
         }
-        if self.band.resting.load(Relaxed) {
-            self.right = Some(0.0);
-            return Some(0.0);
-        }
-        let [left, right] = self.moment();
-        self.right = Some(right);
-        Some(left)
+        self.used += 1;
+        Some(self.sum[(self.used - 1) / 2][(self.used - 1) % 2])
     }
 }
 
@@ -379,7 +400,8 @@ mod tests {
         let (band, mut filler) = gather(files).unwrap();
         let mut player = Player::new(band.clone());
         let (mut now, mut gains) = ([0.0; 7], [0.0; 7]);
-        let (picture, mut heard, mut open) = (RATE as usize / 60, [false; 7], 0);
+        let (picture, mut heard) = (RATE as usize / 60, [false; 7]);
+        let kept = |n: usize| band.parts[n].pieces.iter().filter(|p| p.get().is_some()).count();
         for p in 0..130 * 60 {
             let t = p as f32 / 60.0;
             // Somebody speaks for two seconds of each five.
@@ -387,12 +409,11 @@ mod tests {
             if p % 6 == 0 && p % 120 >= 18 || p == 0 {
                 filler.fill();
             }
-            open = open.max(filler.open.iter().flatten().count());
             if t < 5.0 {
-                assert!(filler.open.iter().flatten().count() <= 3, "it decodes what nobody hears");
+                assert!((0..7).filter(|n| kept(*n) > 0).count() <= 3, "it decodes what nobody hears");
             }
             for m in p * picture..(p + 1) * picture {
-                if m % LATCH as usize == 0 {
+                if m % LATCH == 0 {
                     gains = now;
                 }
                 let mut want = [0.0f32; 2];
@@ -403,13 +424,15 @@ mod tests {
                     want[1] += all[at + channels - 1] * gains[n];
                 }
                 let got = [player.next().unwrap(), player.next().unwrap()];
-                assert!(
-                    (got[0] - want[0]).abs() < 1e-5 && (got[1] - want[1]).abs() < 1e-5,
-                    "{t:.3} s: {got:?} {want:?}"
-                );
+                // Half a step of 16 bit for each layer, as loud as it is, and what a sum of `f32` rounds.
+                let near = gains.iter().sum::<f32>() * 0.5 / 32768.0 + 2e-7;
+                assert!((0..2).all(|c| (got[c] - want[c]).abs() < near), "{t:.3} s: {got:?} {want:?} {near}");
             }
         }
-        assert_eq!((band.gaps(), heard, open), (0, [true; 7], 7));
+        assert_eq!((band.gaps(), heard), (0, [true; 7]));
+        // The two that nobody left are complete after two rounds, and nothing is decoded again.
+        assert!([0, 1, 2].iter().all(|n| kept(*n) == band.parts[*n].pieces.len() && filler.files[*n].is_none()));
+        assert_eq!(filler.open.iter().flatten().count(), filler.files.iter().flatten().count());
     }
 
     #[test]
@@ -432,20 +455,21 @@ mod tests {
     fn a_thread_that_comes_too_late_is_counted_and_the_place_kept() {
         let Some(files) = files() else { return };
         let (band, mut filler) = gather(files).unwrap();
-        band.set(0, 0.5, true);
         let mut player = Player::new(band.clone());
-        assert_eq!((player.next(), band.gaps()), (Some(0.0), 0), "it has not begun yet");
-        player.next();
+        let mut play = |chunks: usize| {
+            let loud = (0..chunks * 2 * LATCH).filter(|_| player.next().unwrap() != 0.0).count();
+            (loud > 0, player.moment, band.gaps())
+        };
+        band.set(0, 0.5, true);
+        assert_eq!(play(10), (false, 2200, 0), "it comes in when it is ready");
         filler.fill();
-        (0..2 * AHEAD).for_each(|_| _ = player.next());
-        assert_eq!((player.moment, band.gaps()), (AHEAD, 0));
-        (0..5_000).for_each(|_| assert_eq!(player.next(), Some(0.0)));
-        assert_eq!((player.moment, band.gaps()), (AHEAD, 1), "one gap, however long");
+        let end = (2200 + AHEAD).next_multiple_of(PIECE) / LATCH as u64 * LATCH as u64;
+        assert_eq!(play((end as usize - 2200) / LATCH), (true, end, 0));
+        assert_eq!(play(50), (false, end, 1), "one gap, however long");
         band.rest(true);
         filler.fill();
-        assert_eq!((player.next(), player.next(), player.moment), (Some(0.0), Some(0.0), AHEAD));
+        assert_eq!(play(3), (false, end, 1));
         band.rest(false);
-        player.next();
-        assert_eq!(player.moment, AHEAD + 1);
+        assert_eq!(play(3), (true, end + 3 * LATCH as u64, 1), "it goes on where it was");
     }
 }
