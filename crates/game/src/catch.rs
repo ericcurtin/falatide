@@ -6,6 +6,7 @@ use crate::{
     args::Args,
     book::Book,
     camera::{Eye, Gaze, Shot, on_screen},
+    faults::Covers,
     focus::Item,
     frame::{Asked, Came, Exercise, Give, Helped, OfTask, Question, Running, Step},
     hands::Press,
@@ -113,7 +114,7 @@ fn asked(
         commands
             .spawn((
                 OfTask,
-                (Tag { lane, spot: Rect::EMPTY }, Item, ByColour, Tap::default()),
+                (Tag { lane, spot: Rect::EMPTY }, Covers("word"), Item, ByColour, Tap::default()),
                 paper(PAPER),
                 UiTransform::default(),
                 Node {
