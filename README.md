@@ -14,7 +14,7 @@ a language are one file, which the game downloads from this project's releases w
 internet for nothing else and sends nothing about you.
 
 > **In development.** The town is a real-time 3D miniature with eight places, from the harbour to the island. Every
-> right answer brings back its colour. Rounds go on through the 700 words of the A1 course, explain new words first and
+> right answer brings back some of its colour, and what is won stays. Rounds go on through the 700 words of the A1 course, explain new words first and
 > bring back words that begin to fade.
 >
 > Ready: the text of the A1 course, 24 units in all four languages, checked twice; grammar tips for every
