@@ -77,6 +77,9 @@ gives no points, but what you learned is kept.
 - After each answer the game works out when you would begin to forget, and asks again about then: after
   minutes for a missed word, after days for a new one, after months for one you know well.
 - An answer with help, at a second try or without its accents counts as "hard", and comes back sooner.
+- Of the four sentences to lay in a harbour test two were practised that day and two were not.
+- Sentences and notices that did not come yet today are taken first. No sentence of a unit comes more
+  than three times in one evening, unless it is missed.
 - In one round a word can move up only once. A later mistake still counts.
 - On the day a word was learned it may come again within the rounds, but nobody is told that it fades.
   That begins the day after.

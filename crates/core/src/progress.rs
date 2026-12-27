@@ -103,6 +103,9 @@ pub struct Journey {
     pub endings: BTreeSet<String>,
     /// Best result in percent of a passed mock exam.
     pub exam: Option<u8>,
+    /// Sentences that were read, laid, said or completed on the day `said_on`, and how often.
+    pub said: BTreeMap<String, u32>,
+    pub said_on: i64,
 }
 
 impl Journey {
@@ -149,6 +152,24 @@ impl Journey {
     /// The chance that an item would be remembered now.
     pub fn recall(&self, key: &str, now: Now) -> f64 {
         self.cards.get(key).map_or(0.0, |c| c.memory.recall((now.secs - c.last).max(0) as f64 / 86_400.0))
+    }
+
+    /// Remembers a sentence for the rest of the day.
+    pub fn say(&mut self, sentence: String, now: Now) {
+        if self.said_on != now.day {
+            self.said.clear();
+            self.said_on = now.day;
+        }
+        *self.said.entry(sentence).or_default() += 1;
+    }
+
+    /// How often a sentence came today.
+    pub fn times(&self, sentence: &str, now: Now) -> u32 {
+        if self.said_on == now.day {
+            self.said.get(sentence).copied().unwrap_or(0)
+        } else {
+            0
+        }
     }
 
     /// Words met, whether or not they can be produced yet.

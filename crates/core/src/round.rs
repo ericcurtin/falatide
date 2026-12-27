@@ -61,6 +61,17 @@ impl Task {
         }
     }
 
+    /// The sentence that it is about, whichever way it is asked for.
+    pub fn sentence(&self, to: Lang) -> Option<String> {
+        let text = match self {
+            Task::Build { line, .. } | Task::Say { line } => line.text().get(to).to_string(),
+            Task::Notice { notice, .. } => notice.text.get(to).to_string(),
+            Task::Fill { before, answers, after, .. } => format!("{before}{}{after}", answers.first()?),
+            _ => return None,
+        };
+        Some(answer::words(&text).join(" "))
+    }
+
     /// The items this task trains, as keys of a journey.
     pub fn keys(&self) -> Vec<String> {
         match self {
@@ -449,7 +460,7 @@ impl Maker<'_> {
             l.uses.iter().filter(|id| new(id)).count()
         };
         let today = |l: &Line| l.uses.iter().any(|u| fresh.iter().any(|w| w.id == **u));
-        lines.sort_by_key(|l| (unmet(l), !today(l)));
+        lines.sort_by_key(|l| (unmet(l), self.times(l), !today(l)));
         lines.truncate(n);
         lines.sort_by_key(|l| pieces(l.text().get(self.to())).len());
         let mut builds: Vec<Task> = Vec::new();
@@ -488,11 +499,26 @@ impl Maker<'_> {
         weave(words, tasks, fresh)
     }
 
-    fn echo(&mut self, stop: &Stop) -> Vec<Task> {
+    /// How often a line came today.
+    fn times(&self, line: &Line) -> u32 {
+        let words = answer::words(line.text().get(self.to())).join(" ");
+        self.journey.times(&words, self.now)
+    }
+
+    /// The lines of a stop, those that did not come today first.
+    fn rested(&mut self, stop: &Stop) -> Vec<&'static Line> {
         let mut lines = stop.lines.clone();
         self.rng.shuffle(&mut lines);
+        lines.sort_by_cached_key(|l| self.times(l));
+        lines
+    }
+
+    fn echo(&mut self, stop: &Stop) -> Vec<Task> {
+        let mut lines = self.rested(stop);
+        lines.truncate(12);
+        self.rng.shuffle(&mut lines);
         let mut tasks = Vec::new();
-        for (i, line) in lines.into_iter().take(12).enumerate() {
+        for (i, line) in lines.into_iter().enumerate() {
             let long = pieces(line.text().get(self.to())).len() >= 2;
             tasks.push(if i % 3 == 2 && long { self.build(line) } else { Task::Say { line } });
         }
@@ -515,32 +541,51 @@ impl Maker<'_> {
         tasks
     }
 
+    /// Puts tasks whose sentences came today behind the others.
+    fn rest(&self, tasks: &mut [Task]) {
+        let times = |t: &Task| t.sentence(self.to()).map_or(0, |s| self.journey.times(&s, self.now));
+        tasks.sort_by_cached_key(times);
+    }
+
     fn checkpoint(&mut self, stop: &Stop, at: usize) -> Vec<Task> {
         let mut words = stop.words.clone();
         self.rng.shuffle(&mut words);
-        let mut lines = stop.lines.clone();
-        self.rng.shuffle(&mut lines);
+        let lines = self.rested(stop);
         let mut tasks: Vec<Task> = Vec::new();
         for (i, word) in words.iter().take(6).enumerate() {
             tasks.push(self.pick(word, at, i % 2 == 0));
         }
-        for unit in &stop.units {
-            tasks.extend(unit.notices.iter().map(|n| self.notice(n)));
-        }
+        let mut notices: Vec<Task> = stop.units.iter().flat_map(|u| &u.notices).map(|n| self.notice(n)).collect();
+        self.rest(&mut notices);
+        tasks.extend(notices);
         tasks.truncate(10);
         if let Some(order) = stop.units.iter().find_map(|u| u.orders.last()) {
             let serve = self.counter(stop, &[], at).into_iter();
             tasks.extend(serve.filter(|t| matches!(t, Task::Serve { order: o, .. } if o.id == order.id)));
         }
         let long: Vec<_> = lines.iter().copied().filter(|l| pieces(l.text().get(self.to())).len() >= 3).collect();
-        for line in long.iter().take(4) {
+        // Half of them were practised today, as far as any were, and half are new, so that a test is neither a
+        // repetition nor a surprise.
+        const HALF: usize = 2;
+        let (new, practised): (Vec<_>, Vec<_>) = long.into_iter().partition(|l| self.times(l) == 0);
+        let halves = practised.iter().take(HALF).chain(new.iter().take(HALF));
+        let rest = new.iter().skip(HALF).chain(practised.iter().skip(HALF));
+        let mut chosen: Vec<&'static Line> = halves.chain(rest).copied().take(2 * HALF).collect();
+        self.rng.shuffle(&mut chosen);
+        for line in &chosen {
             tasks.push(self.build(line));
         }
-        tasks.extend(lines.iter().rev().take(2).map(|line| Task::Say { line }));
+        let built: Vec<_> = chosen.iter().map(|l| l.id.as_str()).collect();
+        let others = lines.iter().copied().filter(|l| !built.contains(&l.id.as_str()));
+        tasks.extend(others.take(2).map(|line| Task::Say { line }));
         let typed: Vec<_> = words.iter().rev().copied().filter(|w| self.can_type(w)).take(2).collect();
         tasks.extend(typed.into_iter().map(|word| Task::Write { word }));
         let mut fills: Vec<Task> = stop.units.iter().flat_map(|u| self.fills(&u.letter.lines)).collect();
         self.rng.shuffle(&mut fills);
+        // What was just laid or said is no question any more.
+        let asked: Vec<_> = tasks.iter().filter_map(|t| t.sentence(self.to())).collect();
+        self.rest(&mut fills);
+        fills.sort_by_cached_key(|t| t.sentence(self.to()).is_some_and(|s| asked.contains(&s)));
         tasks.extend(fills.into_iter().take(2));
         tasks
     }
@@ -646,6 +691,8 @@ impl Maker<'_> {
             .filter(|l| l.uses.contains(&word.id) && l.uses.iter().all(known) && is_new(&l.text(), self.direction))
             .filter(|l| pieces(l.text().get(self.to())).len() >= 2)
             .collect();
+        let least = lines.iter().map(|l| self.times(l)).min();
+        let lines: Vec<_> = lines.into_iter().filter(|l| Some(self.times(l)) == least).collect();
         self.rng.pick(&lines).copied()
     }
 

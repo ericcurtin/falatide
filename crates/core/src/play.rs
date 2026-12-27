@@ -640,6 +640,9 @@ impl Play {
         let right = matches!(mark, Mark::Right | Mark::Noted);
         let half = right && (again || self.helped || self.second_try);
         let learned = self.learn(journey, &task, mark, half || judged.unsure, seconds, now);
+        if let Some(sentence) = task.sentence(self.direction.to()) {
+            journey.say(sentence, now);
+        }
         self.count(&task, mark, half);
         let just_in_time = right && limit.is_some_and(|l| timeout || seconds >= l as f32 * LAST_MOMENT);
         let back = mark == Mark::Wrong && !again && !self.is_test();

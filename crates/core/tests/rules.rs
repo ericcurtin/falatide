@@ -8,7 +8,7 @@ use falatide_core::{
     play::{endings, Answer, End, Mark, Moment, Note, Outcome, Play, Said, Slip},
     progress::{Journey, Now, Save},
     rng::Rng,
-    round::{are_kin, count_due, what_next, Cue, Maker, Meet, Next, Round, Task},
+    round::{are_kin, count_due, pieces, what_next, Cue, Maker, Meet, Next, Round, Task},
     Direction, Lang,
 };
 
@@ -480,6 +480,53 @@ fn nothing_fades_on_the_day_it_was_learned() {
     let morning = Now { secs: NOW.secs + 40_000, day: NOW.day + 1 };
     assert_eq!(count_due(&all, &journey, morning), all[0].words.len() + all[1].words.len());
     assert_eq!(what_next(&all, &journey, morning, None), Next::HighTide);
+}
+
+/// Whoever plays a whole unit in one evening meets no sentence more often than three times, and the test asks for what
+/// did not come yet, as far as there is any.
+#[test]
+fn an_evening_does_not_repeat_itself() {
+    for direction in Direction::all().filter(|d| !d.is_contrast()) {
+        let (all, to) = (stops(a1(), direction), direction.to());
+        for (at, seed) in (0..all.len()).flat_map(|at| (1..4).map(move |s| (at, s))) {
+            let mut journey = Journey::default();
+            for stage in 0..STAGES {
+                let mut maker = Maker {
+                    course: a1(),
+                    stops: &all,
+                    direction,
+                    journey: &journey,
+                    now: NOW,
+                    rng: Rng::new(seed * 100 + stage as u64),
+                };
+                let round = maker.stage(at, stage);
+                let of = |t: &Task| t.sentence(to);
+                let name = format!("{} {} {stage}", direction.key(), all[at].id);
+                if stage == CHECKPOINT {
+                    // Two sentences of those that were practised and two others, and what is said is new.
+                    let long = |l: &&Line| pieces(l.text().get(to)).len() >= 3;
+                    let came = |t: &Task| of(t).is_some_and(|s| journey.times(&s, NOW) > 0);
+                    let there = |old: bool| {
+                        let lines = all[at].lines.iter().copied().filter(long);
+                        lines.filter(|l| came(&Task::Say { line: l }) == old).count()
+                    };
+                    let is_build = |t: &&Task| matches!(t, Task::Build { .. });
+                    let built = |old: bool| round.tasks.iter().filter(is_build).filter(|t| came(t) == old).count();
+                    for old in [true, false] {
+                        let (n, of) = (built(old), there(old));
+                        assert!(n >= of.min(2), "{name}: {n} of {of}, practised: {old}");
+                    }
+                    assert_eq!(built(true) + built(false), 4, "{name}");
+                }
+                for task in &round.tasks {
+                    of(task).into_iter().for_each(|s| journey.say(s, NOW));
+                    task.keys().iter().for_each(|k| journey.learn(k, Grade::Good, NOW));
+                }
+                let most = journey.said.iter().max_by_key(|s| s.1);
+                assert!(most.is_none_or(|(_, n)| *n <= 3), "{name}: {most:?}");
+            }
+        }
+    }
 }
 
 #[test]
