@@ -172,10 +172,12 @@ fn high(pieces: &[(&str, bool)], size: f32, room: f32) -> f32 {
 /// The height of a card as `tip` and `part` in the game lay it out on a short screen.
 fn height(note: &Note) -> f32 {
     let head = 26.0 + 15.0 * 1.2 + 6.0 + high(&[(&note.title, true)], 21.0, 302.0);
+    // A sum has nothing below it.
+    let below = |t: &str| if t.is_empty() { 0.0 } else { high(&[(t, false)], 15.0, 276.0) };
     let part = |p: &Part| match p {
         Part::Rule(t) => high(&[(t, false)], 19.0, 302.0),
         Part::More(t) => high(&[(t, false)], 15.0, 302.0),
-        Part::Example { text, meaning } => 13.0 + high(text, 17.0, 276.0) + high(&[(meaning, false)], 15.0, 276.0),
+        Part::Example { text, meaning } => 13.0 + high(text, 17.0, 276.0) + below(meaning),
     };
     head + note.parts().iter().map(|p| 6.0 + part(p)).sum::<f32>()
 }

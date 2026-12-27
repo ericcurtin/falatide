@@ -1551,7 +1551,9 @@ fn part(p: &mut ChildSpawnerCommands, fonts: &Fonts, part: &card::Part) {
                 p.spawn((TextSpan::new(joined(words)), ui::font(f, 17.0), TextColor(colour)));
             }
         });
-        p.spawn(label(joined(meaning), &fonts.text, 15.0, QUIET));
+        if !meaning.is_empty() {
+            p.spawn(label(joined(meaning), &fonts.text, 15.0, QUIET));
+        }
     });
 }
 

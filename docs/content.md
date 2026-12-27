@@ -44,6 +44,8 @@ A card in `a1/tips/` has a title and a text. Its first sentence is the rule and 
   the one who tells it on a screen of 360 by 640: a test counts how high it gets. If there is more to say, leave out the
   warning that only repeats the rule, or say it on a later card.
 - The first three cards of every direction are one sentence and two examples, because they come after a handful of words.
+- A sum is a line of its own, without a full stop: `*de* + *o* = *do*`. Inside a sentence it could be
+  broken into two lines.
 - Pairs save room: `fal*o*, fala*s* = I speak, you speak`.
 - An example is a line of its own, `Example. = Meaning.`, or follows a colon at the end of a line. What comes after the
   meaning is told as an explanation again.

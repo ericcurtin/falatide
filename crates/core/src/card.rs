@@ -14,6 +14,7 @@ pub enum Part<'a> {
     Example {
         /// Pieces of the example one after the other, and whether each of them shows the point.
         text: Vec<(&'a str, bool)>,
+        /// Nothing below a sum such as "de + o = do", which is one line.
         meaning: &'a str,
     },
 }
@@ -35,6 +36,10 @@ fn ends(text: &str) -> Vec<usize> {
     out
 }
 
+fn pieces(own: &str) -> Vec<(&str, bool)> {
+    own.split(STAR).enumerate().map(|(i, t)| (t, i % 2 == 1)).filter(|t| !t.0.is_empty()).collect()
+}
+
 impl Note {
     /// All of it, as it is read.
     pub fn text(&self) -> String {
@@ -45,6 +50,10 @@ impl Note {
     pub fn parts(&self) -> Vec<Part<'_>> {
         let mut out: Vec<Part> = Vec::new();
         for line in self.marked.lines() {
+            if line.starts_with(STAR) && line.contains(" + ") {
+                out.push(Part::Example { text: pieces(line), meaning: "" });
+                continue;
+            }
             let Some((own, meaning)) = line.split_once(" = ").filter(|p| !p.1.contains(" = ")) else {
                 out.push(Part::More(line));
                 continue;
@@ -61,8 +70,7 @@ impl Note {
             let own_ends = ends(own).len();
             let at = ends(meaning).get(own_ends - 1).copied().unwrap_or(meaning.len());
             let (meaning, rest) = meaning.split_at(at);
-            let text = own.split(STAR).enumerate().map(|(i, t)| (t, i % 2 == 1)).filter(|t| !t.0.is_empty());
-            out.push(Part::Example { text: text.collect(), meaning });
+            out.push(Part::Example { text: pieces(own), meaning });
             if !rest.trim().is_empty() {
                 out.push(Part::More(rest.trim()));
             }
@@ -83,17 +91,21 @@ impl Note {
     pub fn faults(&self) -> Vec<String> {
         let mut out = Vec::new();
         let lost = |t: &str| t.contains(STAR).then(|| format!("a star outside of an example: {t}"));
+        let sum =
+            |t: &str| t.contains('+').then(|| format!("a sum needs a line of its own, or it is broken into two: {t}"));
         out.extend(lost(&self.title));
         for part in self.parts() {
             let (text, meaning) = match part {
                 Part::Rule(t) | Part::More(t) => {
                     out.extend(lost(t));
+                    out.extend(sum(t));
                     continue;
                 }
                 Part::Example { text, meaning } => (text, meaning),
             };
             out.extend(lost(meaning));
             let own: String = text.iter().map(|t| t.0).collect();
+            out.extend(sum(&own).filter(|_| !meaning.is_empty()));
             let mut say = |what: &str| out.push(format!("{what}: {own}"));
             let points: Vec<&str> = text.iter().filter(|t| t.1).map(|t| t.0).collect();
             if points.is_empty() {
@@ -155,6 +167,17 @@ mod tests {
             .collect();
         assert_eq!(own, [[("médic", false), ("a", true)], [("Querida", true), (" Rosa: ¿cómo estás?", false)]]);
         assert_eq!(n.faults(), [""; 0]);
+    }
+
+    #[test]
+    fn a_sum_is_one_line() {
+        let n = note("From", "De joins the word for the.\n*de* + *o* = *do*\n*Do* Brasil. = From Brazil.");
+        let sum = vec![("de", true), (" + ", false), ("o", true), (" = ", false), ("do", true)];
+        assert_eq!(n.parts()[1], Part::Example { text: sum, meaning: "" });
+        assert_eq!(n.faults(), [""; 0]);
+        for text in ["A rule: de + o = do.", "A rule: de + o = do, de + a = da."] {
+            assert!(note("Here", text).faults()[0].contains("line of its own"), "{text}");
+        }
     }
 
     #[test]
