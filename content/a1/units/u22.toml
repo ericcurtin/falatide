@@ -99,7 +99,7 @@ steps = [
     { go = "d", en = "Come with me! I want to see the view with you.", pt = "Vem comigo! Quero ver a vista contigo.", br = "Vem comigo! Quero ver a vista com você.", es = "¡Ven conmigo! Quiero ver la vista contigo." },
     { go = "e", en = "OK. Can you take a photo of me?", pt = "Está bem. Podes tirar-me uma fotografia?", br = "Está bem. Você pode tirar uma foto minha?", es = "Vale. ¿Me puedes hacer una foto?" },
   ] },
-  { id = "c", who = "marta", en = "Perfect! A beach is never high.", pt = "Perfeito! Uma praia nunca é alta.", br = "Perfeito! Uma praia nunca é alta.", es = "¡Perfecto! Una playa nunca es alta.", choices = [
+  { id = "c", who = "marta", en = "Perfect! A beach is never tall.", pt = "Perfeito! Uma praia nunca é alta.", br = "Perfeito! Uma praia nunca é alta.", es = "¡Perfecto! Una playa nunca es alta.", choices = [
     { go = "g", en = "Can we stay and see the stars?", pt = "Podemos ficar para ver as estrelas?", br = "A gente pode ficar para ver as estrelas?", es = "¿Podemos quedarnos a ver las estrellas?" },
     { go = "d", en = "But the mountain is very near!", pt = "Mas a montanha fica muito perto!", br = "Mas a montanha fica muito perto!", es = "¡Pero la montaña está muy cerca!" },
   ] },
