@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Leaving the game: a computer closes it, and Android puts it in the background, as it does with other apps.
 
-use bevy::prelude::*;
+use bevy::{prelude::*, window::AppLifecycle};
 
 /// A phone may end a game in the background at any time and without a word. So whatever is new is written before it
 /// goes there.
-pub fn write_before_rest(mut news: MessageReader<bevy::window::AppLifecycle>, book: Res<crate::book::Book>) {
-    if news.read().any(|n| *n == bevy::window::AppLifecycle::WillSuspend) {
+pub fn write_before_rest(mut news: MessageReader<AppLifecycle>, book: Res<crate::book::Book>) {
+    // The engine never says `WillSuspend`, though it knows the word.
+    if news.read().any(|n| *n == AppLifecycle::Suspended) {
         book.finish();
     }
 }
@@ -100,7 +101,6 @@ pub mod android {
 mod tests {
     use super::*;
     use crate::{args::Args, book::Book};
-    use bevy::window::AppLifecycle;
 
     #[test]
     fn a_phone_writes_the_save_before_it_rests() {
@@ -113,7 +113,7 @@ mod tests {
         app.add_message::<AppLifecycle>().insert_resource(book).add_systems(Last, write_before_rest);
         app.update();
         assert!(!dir.exists());
-        app.world_mut().write_message(AppLifecycle::WillSuspend);
+        app.world_mut().write_message(AppLifecycle::Suspended);
         app.update();
         assert!(falatide_core::store::Store::at(&dir).load().started);
         let _ = std::fs::remove_dir_all(&dir);
