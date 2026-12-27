@@ -11,7 +11,7 @@ use crate::{
     frame::{Asked, Came, Exercise, Give, Helped, OfTask, Running, Step, in_words, is_exam, tr},
     hands::{Aim, Press},
     insets::Insets,
-    keyboard::{self, Board, Typed},
+    keyboard::{self, Board, Fingers, Keyboard, Typed},
     labels::is_low,
     person::{Mood, Person, tall},
     stage::Here,
@@ -116,7 +116,7 @@ fn asked(
     book: Res<Book>,
     fonts: Res<Fonts>,
     toys: Toys,
-    (ui, insets): (Res<UiScale>, Res<Insets>),
+    (ui, insets, fingers): (Res<UiScale>, Res<Insets>, Res<Fingers>),
     windows: Query<&Window, With<PrimaryWindow>>,
     mut gaze: ResMut<Gaze>,
     mut people: Query<&mut Person>,
@@ -161,13 +161,26 @@ fn asked(
         Flies { wait: 0.05, long: 0.55, high: 0.10, ..Flies::new(from, to) },
     ));
 
+    let how = match (wide, fingers.0) {
+        (false, _) => Keyboard::Upright,
+        (true, true) if low => Keyboard::Right,
+        (true, true) => Keyboard::Middle,
+        (true, false) => Keyboard::Strip,
+    };
     let board = keyboard::height(!wide);
+    // All the keys need the right half of a low screen, and the sheet lies beside them.
+    let beside = writes && how == Keyboard::Right;
+    let broad = (screen.x - if beside { keyboard::BESIDE + 24.0 } else { 224.0 }).min(530.0);
     let place = if wide {
         Node {
             position_type: PositionType::Absolute,
-            right: if low { px(14) } else { percent(5) },
+            right: match () {
+                () if beside => px(keyboard::BESIDE + 12.0),
+                () if low => px(14),
+                () => percent(5),
+            },
             top: px(over + if low { 10.0 } else { 70.0 }),
-            width: px(if low { 530 } else { 560 }),
+            width: px(if low { broad } else { 560.0 }),
             justify_content: JustifyContent::Center,
             ..default()
         }
@@ -186,12 +199,10 @@ fn asked(
     commands.spawn((OfTask, place, GlobalZIndex(2), Pickable::IGNORE)).with_children(|p| {
         p.spawn((
             Node {
-                width: px(if low {
-                    522
-                } else if wide {
-                    540
-                } else {
-                    364
+                width: px(match wide {
+                    _ if low => broad - 8.0,
+                    true => 540.0,
+                    false => 364.0,
                 }),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Stretch,
@@ -222,7 +233,7 @@ fn asked(
         });
     });
     if writes {
-        keyboard::spawn(&mut commands, &fonts, &book, !wide, !is_exam(&running), under);
+        keyboard::spawn(&mut commands, &fonts, &book, how, !is_exam(&running), under, screen);
     }
 }
 

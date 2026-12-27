@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The keyboard of the game, for upright screens: large keys, the accents of the language that is learned in a
-//! row of their own and under a long press. Real keys work too, and on wide screens only the accents are shown.
+//! row of their own and under a long press. Real keys work too, and on the wide screens of computers only the accents
+//! are shown. Whoever touches a wide screen gets all the keys, in the middle or, on a low one, at the right.
 
 use crate::{
     book::Book,
@@ -11,7 +12,7 @@ use crate::{
 };
 use bevy::{
     input::{
-        ButtonState,
+        ButtonState, InputSystems,
         keyboard::{Key, KeyboardInput},
     },
     prelude::*,
@@ -54,6 +55,8 @@ struct Held {
 
 const ROW: f32 = 48.0;
 const GAP: f32 = 6.0;
+/// How wide a key of the accents is where there is room.
+const STRIP: f32 = 40.0;
 /// Seconds until a press is a long one.
 const LONG: f32 = 0.34;
 
@@ -61,9 +64,36 @@ pub struct KeyboardPlugin;
 
 impl Plugin for KeyboardPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Held>().add_systems(Update, (press, hold, real).chain().run_if(any_with_component::<Keys>));
+        app.init_resource::<Held>().insert_resource(Fingers(cfg!(any(target_os = "android", target_os = "ios")))).add_systems(PreUpdate, fingers.after(InputSystems));
+        app.add_systems(Update, (press, hold, real).chain().run_if(any_with_component::<Keys>));
     }
 }
+
+/// Somebody plays with the fingers, so there may be no real keys.
+#[derive(Resource)]
+pub struct Fingers(pub bool);
+
+fn fingers(touches: Res<Touches>, mut by: ResMut<Fingers>) {
+    if !by.0 && touches.any_just_pressed() {
+        by.0 = true;
+    }
+}
+
+/// Where the keys are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Keyboard {
+    /// All of them, as wide as an upright screen.
+    Upright,
+    /// All of them, in the middle of a wide screen.
+    Middle,
+    /// All of them, at the right of a low screen.
+    Right,
+    /// The accents only, in one row.
+    Strip,
+}
+
+/// How wide all the keys are beside something else.
+pub const BESIDE: f32 = 392.0;
 
 /// How high it is, with the room for the accents.
 pub fn height(all: bool) -> f32 {
@@ -98,24 +128,33 @@ pub fn forms(c: char, lang: Lang) -> Vec<char> {
     all.chars().filter(|f| accents(lang).contains(*f)).collect()
 }
 
-pub fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, all: bool, help: bool, under: f32) {
+pub fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, how: Keyboard, help: bool, under: f32, screen: Vec2) {
+    let (all, upright) = (how != Keyboard::Strip, how == Keyboard::Upright);
     let place = Node {
         position_type: PositionType::Absolute,
         left: px(0),
         right: px(0),
         bottom: px(if all { 0.0 } else { under + 44.0 }),
-        justify_content: JustifyContent::Center,
+        justify_content: if how == Keyboard::Right { JustifyContent::End } else { JustifyContent::Center },
         ..default()
     };
     // The keys lie on wood: a board as wide as a phone, or a strip at the lower edge.
     let board = Node {
-        width: if all { percent(100) } else { Val::Auto },
+        width: match how {
+            Keyboard::Upright => percent(100),
+            Keyboard::Strip => Val::Auto,
+            _ => px(BESIDE),
+        },
         flex_direction: if all { FlexDirection::Column } else { FlexDirection::Row },
         align_items: AlignItems::Center,
         justify_content: JustifyContent::Center,
         row_gap: px(GAP),
         column_gap: px(GAP * 1.5),
-        padding: if all { UiRect::new(px(0), px(0), px(9), px(under + 40.0)) } else { UiRect::all(px(9)) },
+        padding: if all {
+            UiRect::new(px(0), px(0), px(9), px(under + if upright { 40.0 } else { 10.0 }))
+        } else {
+            UiRect::all(px(9))
+        },
         border: UiRect::top(px(3)),
         border_radius: if all { BorderRadius::top(px(18)) } else { BorderRadius::all(px(18)) },
         ..default()
@@ -142,7 +181,11 @@ pub fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, all: bool, hel
             let extra: Vec<char> = accents(lang).chars().filter(|c| !all || *c != '-').collect();
             // English has no accents, and its signs are in the last row.
             if !all || extra.len() > 2 {
-                let wide = if all { (376.0 - 5.0 * (extra.len() - 1) as f32) / extra.len() as f32 } else { 40.0 };
+                let wide = if all {
+                    (376.0 - 5.0 * (extra.len() - 1) as f32) / extra.len() as f32
+                } else {
+                    STRIP.min((screen.x - 230.0) / extra.len() as f32 - 5.0)
+                };
                 p.spawn((row(), Pickable::IGNORE)).with_children(|p| {
                     extra.iter().for_each(|c| key(p, fonts, Board::Letter(*c), wide.min(44.0), true));
                 });
