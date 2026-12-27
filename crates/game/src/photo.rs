@@ -195,6 +195,7 @@ fn take(
     gaze: Res<Gaze>,
     (ui, insets): (Res<UiScale>, Res<Insets>),
     windows: Query<&Window, With<PrimaryWindow>>,
+    here: Res<Here>,
     mut people: Query<&mut Person>,
     mut effects: MessageWriter<Effect>,
 ) {
@@ -245,6 +246,13 @@ fn take(
         Pickable::IGNORE,
     ));
     paper(&mut commands, &fonts, &book, &running, p.ending, screen, top);
+    if let Some((second, who)) = wanted.iter().find(|w| w.1 == Who::You) {
+        // Nobody has seen themselves here before.
+        let win = window(screen, top, &last(&running, &book));
+        let at = here.stand(*second, *who).translation + Vec3::Y * 0.6;
+        let across = gaze.want[0].sees(at, running.shape).map_or(win.center().x, |s| s.x);
+        name_tag(&mut commands, &fonts, tr(&book, "who.you"), Vec2::new(across, win.min.y), screen);
+    }
     if p.ending == Ending::Odd {
         let shot = gaze.want[0];
         let win = window(screen, top, &last(&running, &book));
@@ -256,6 +264,23 @@ fn take(
             .with_scale(Vec3::splat(0.29));
         toys.piece(&mut commands, "crab", at).insert((Only(Scene::Round), Peeps { home, t: 0.0 }));
     }
+}
+
+/// A name at the lower edge of the picture, below whoever has it.
+fn name_tag(commands: &mut Commands, fonts: &Fonts, name: &str, at: Vec2, screen: Vec2) {
+    const WIDE: f32 = 120.0;
+    let row = Node {
+        position_type: PositionType::Absolute,
+        left: px((at.x + 1.0) / 2.0 * screen.x - WIDE / 2.0),
+        top: px((1.0 - at.y) / 2.0 * screen.y - 36.0),
+        width: px(WIDE),
+        justify_content: JustifyContent::Center,
+        ..default()
+    };
+    let tag = Node { padding: UiRect::axes(px(11), px(3)), border_radius: BorderRadius::all(px(12)), ..default() };
+    commands.spawn((Only(Scene::Round), row, GlobalZIndex(6), Pickable::IGNORE)).with_children(|p| {
+        p.spawn((BackgroundColor(SUN), tag, Pickable::IGNORE)).with_child(label(name, &fonts.bold, 15.0, INK));
+    });
 }
 
 /// The paper around the picture with the last line on it, and which endings of this talk have been seen.

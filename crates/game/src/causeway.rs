@@ -118,6 +118,8 @@ const TOP: [f32; 2] = [0.11, 0.045];
 const WATER: Vec2 = Vec2::new(1.71, 1.62);
 /// How high the cloth lies over the marks of the table, which has folds and is not flat everywhere.
 const CLOTH: f32 = 0.024;
+/// Seconds in which the right sentence is read before anybody stands on it.
+const READ: f32 = 1.1;
 /// Seconds until the cloth lies on the table.
 const LAID: f32 = 0.30;
 /// Metres that the tide rises while time goes by.
@@ -807,7 +809,7 @@ fn came(on: On<Came>, mut way: ResMut<Way>, mut running: ResMut<Running>, mut pe
         Mark::Right | Mark::Noted => {
             way.walks = Some(0.0);
             (way.shown, way.step) = (true, 0);
-            running.stays = running.stays.max(1.9 + (way.laid.len() + 2) as f32 * pace(way.laid.len() + 2));
+            running.stays = running.stays.max(shown_for(way.laid.len(), way.water));
         }
         _ => {
             // As it should have been.
@@ -824,6 +826,11 @@ fn came(on: On<Came>, mut way: ResMut<Way>, mut running: ResMut<Running>, mut pe
             people.iter_mut().for_each(|mut p| p.act = Some("sorry"));
         }
     }
+}
+
+/// How long the right sentence stays. Over stones somebody comes to the player, on a table it is only read.
+fn shown_for(words: usize, water: bool) -> f32 {
+    if water { 1.55 + READ + (words + 2) as f32 * pace(words + 2) } else { 1.6 + words as f32 * 0.25 }
 }
 
 /// Seconds for each stone. A long way is walked faster.
@@ -858,7 +865,7 @@ fn walk(
     // Over to the player at the end.
     path.extend(way.raft);
     let each = pace(path.len());
-    let along = (t - 0.35).max(0.0) / each;
+    let along = (t - READ).max(0.0) / each;
     let last = path.len() - 1;
     let i = (along as usize).min(last.saturating_sub(1));
     let k = (along - i as f32).clamp(0.0, 1.0);
@@ -1048,6 +1055,15 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_sentence_stays_long_enough_to_be_read() {
+        for words in 2..12 {
+            let (stones, planks) = (shown_for(words, true), shown_for(words, false));
+            assert!(planks >= 2.0 && planks < stones && stones < 6.0, "{words}: {planks} {stones}");
+            assert!(planks / words as f32 >= 0.35, "{words} words in {planks} s");
         }
     }
 
