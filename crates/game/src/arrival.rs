@@ -566,22 +566,24 @@ fn has_passed(book: &Book) -> bool {
 /// Where the player gets when, in words: the honest one when it takes too long, and none for what is reached.
 fn told(what: Told, book: &Book) -> String {
     let (s, d) = (&book.save.settings, book.direction());
-    if s.target == Level::A1 && has_passed(book) {
+    // After the exam the game has nothing more to teach, so the time is not one with the game. The hours of the level
+    // make room for that.
+    let passed = has_passed(book);
+    if passed && (s.target == Level::A1 || matches!(what, Told::Need)) {
         return String::new();
     }
     let done = plan::hours_done(&book.save);
     match what {
         Told::When => match plan::months(s.target, d, done, f64::from(s.minutes)) {
             None => tr(book, "plan.long").into(),
-            Some(0 | 1) => tr(book, "plan.soon").into(),
-            Some(n) => tr(book, "plan.when").replace("{n}", &n.to_string()),
+            Some(0 | 1) => tr(book, if passed { "plan.soon.after" } else { "plan.soon" }).into(),
+            Some(n) => tr(book, if passed { "plan.when.after" } else { "plan.when" }).replace("{n}", &n.to_string()),
         },
         Told::Need => {
             let hours = plan::hours(s.target, d).unwrap_or(0);
             let text =
                 tr(book, "plan.need").replace("{n}", &hours.to_string()).replace("{level}", &format!("{:?}", s.target));
-            // Beside how to go on there is no room for the last two weeks on a small phone.
-            match plan::pace(&book.save, now()).filter(|_| !has_passed(book)) {
+            match plan::pace(&book.save, now()) {
                 Some(real) => format!("{text} {}", tr(book, "plan.real").replace("{n}", &format!("{real:.0}"))),
                 None => text,
             }
@@ -831,7 +833,14 @@ mod tests {
             assert!(has(&after, "plan.after") && !has(&after, "plan.truth"), "{after:?}");
             assert_eq!(forecasts(&after), 0, "A1 is reached: {after:?}");
             let further = page(Level::A2, Some(direction));
-            assert!(has(&further, "plan.after") && forecasts(&further) == 2, "{further:?}");
+            assert!(has(&further, "plan.after") && forecasts(&further) == 1, "{further:?}");
+            // Months to A2 are no promise of a game that ends with A1.
+            let starts = |page: &[String], key: &str| {
+                let start = text(key).split('{').next().unwrap().to_string();
+                page.iter().any(|t| t.starts_with(&start))
+            };
+            assert!(starts(&further, "plan.when.after") && !starts(&further, "plan.when"), "{further:?}");
+            assert!(starts(&page(Level::A2, None), "plan.when"), "before the exam");
             let real = text("plan.real").split('{').next().unwrap().to_string();
             let tells_pace = |page: &[String]| page.iter().any(|t| t.contains(&real));
             assert!(tells_pace(&page(Level::A2, None)) && !tells_pace(&further), "{further:?}");
