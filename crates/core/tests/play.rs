@@ -12,6 +12,7 @@ use falatide_core::{
     round::{pieces, what_next, Maker, Round, Task},
     Direction,
 };
+use std::{collections::BTreeMap, sync::atomic::Ordering::Relaxed};
 
 fn now(day: i64, secs: i64) -> Now {
     Now { secs: day * 86_400 + 36_000 + secs, day }
@@ -157,7 +158,8 @@ struct Finished {
     save: Save,
     days: i64,
     exams: u32,
-    failed: u32,
+    /// Harbour tests that were not passed, by their stop.
+    failed: Vec<&'static str>,
     refused: usize,
     /// Rounds, and the tasks and seconds in them.
     rounds: u32,
@@ -169,7 +171,7 @@ struct Finished {
 fn play_through(direction: Direction, mut bot: Bot) -> Finished {
     let all = stops(a1(), direction);
     let mut save = save(direction);
-    let (mut exams, mut failed, mut last) = (0, 0, None);
+    let (mut exams, mut failed, mut last) = (0, Vec::new(), None);
     let (mut rounds, mut tasks) = (0, 0);
     for day in 0..500 {
         for sitting in 0..8 {
@@ -179,7 +181,8 @@ fn play_through(direction: Direction, mut bot: Bot) -> Finished {
             last = Some(play.round().game);
             let (play, end) = bot.play(play, &mut save, at);
             (rounds, tasks) = (rounds + 1, tasks + play.progress().1);
-            failed += u32::from(play.round().game == Game::Checkpoint && !end.passed);
+            let test = play.round().at.filter(|_| play.round().game == Game::Checkpoint && !end.passed);
+            failed.extend(test.map(|(stop, _)| stop));
             exams += u32::from(play.round().game == Game::Exam);
             if end.exam.is_some() && end.passed {
                 let seconds = save.days.values().map(|d| d.seconds).sum();
@@ -190,16 +193,21 @@ fn play_through(direction: Direction, mut bot: Bot) -> Finished {
     panic!("{} was not finished in 500 days", direction.key());
 }
 
+/// How much of the words would still be there a week after the last round, in percent.
+fn kept(end: &Finished) -> f64 {
+    let journey = end.save.journey().unwrap();
+    let later = now(end.days + 6, 0);
+    let known: Vec<f64> =
+        journey.cards.keys().filter(|k| !k.starts_with('#')).map(|k| journey.recall(k, later)).collect();
+    known.iter().sum::<f64>() / known.len() as f64 * 100.0
+}
+
 /// What everybody who finishes has done, whatever the way.
 fn check(direction: Direction, end: &Finished, name: &str) {
     let key = direction.key();
     let journey = end.save.journey().unwrap();
     let hours = hours_done(&end.save);
-    // What would still be there a week after the last round.
-    let later = now(end.days + 6, 0);
-    let known: Vec<f64> =
-        journey.cards.keys().filter(|k| !k.starts_with('#')).map(|k| journey.recall(k, later)).collect();
-    let kept = known.iter().sum::<f64>() / known.len() as f64 * 100.0;
+    let kept = kept(end);
     let (rounds, tasks) = (f64::from(end.rounds), end.tasks as f64);
     println!(
         "{key} {name}: {} rounds, {:.1} tasks and {:.1} minutes each, {kept:.1}% kept after a week",
@@ -211,7 +219,7 @@ fn check(direction: Direction, end: &Finished, name: &str) {
         "{key} {name}: {} days, {hours:.0} hours, {} words, {} tests failed, exam {}% at try {}, {} refused",
         end.days,
         journey.words(),
-        end.failed,
+        end.failed.len(),
         journey.exam.unwrap(),
         end.exams,
         end.refused
@@ -245,6 +253,46 @@ fn a_good_player_finishes_a1_in_every_direction() {
     let (full, contrast) = (days(false), days(true));
     assert_eq!((full.len(), contrast.len()), (10, 2));
     assert!(contrast.iter().max() < full.iter().min(), "the contrast course is shorter");
+}
+
+/// One player says little, because luck decides a lot. This plays many and prints the median and the range, to compare
+/// two versions of the course: `cargo test -p falatide-core --test play crowd -- --ignored --nocapture`.
+/// To them every word is as hard as any other, so they measure rules and lengths, not whether a unit is hard to learn.
+#[test]
+#[ignore = "takes minutes and only prints"]
+fn how_a_crowd_of_players_fares() {
+    const PLAYERS: u64 = 40;
+    for key in ["en-pt", "en-es", "pt-br"] {
+        let direction = Direction::all().find(|d| d.key() == key).unwrap();
+        for (name, skill) in [("weak", 70), ("good", 88)] {
+            let next = std::sync::atomic::AtomicU64::new(0);
+            let play = || {
+                let seeds = std::iter::from_fn(|| Some(next.fetch_add(1, Relaxed)).filter(|s| *s < PLAYERS));
+                seeds.map(|s| play_through(direction, Bot { dice: Rng::new(s), ..Bot::new(skill) })).collect::<Vec<_>>()
+            };
+            let ends: Vec<Finished> = std::thread::scope(|scope| {
+                let runs: Vec<_> = (0..8).map(|_| scope.spawn(play)).collect();
+                runs.into_iter().flat_map(|r| r.join().unwrap()).collect()
+            });
+            let spread = |of: &dyn Fn(&Finished) -> f64| {
+                let mut all: Vec<f64> = ends.iter().map(of).collect();
+                all.sort_by(f64::total_cmp);
+                let mean = all.iter().sum::<f64>() / all.len() as f64;
+                let (low, high) = (all[0], all[all.len() - 1]);
+                format!(
+                    "{:.1} ({low:.1} to {high:.1}, mean {mean:.1})",
+                    (all[(all.len() - 1) / 2] + all[all.len() / 2]) / 2.0
+                )
+            };
+            println!("{key} {name}: tests failed {}", spread(&|e| e.failed.len() as f64));
+            println!("{key} {name}: tries for the exam {}", spread(&|e| f64::from(e.exams)));
+            println!("{key} {name}: days {}", spread(&|e| e.days as f64));
+            println!("{key} {name}: percent kept {}", spread(&kept));
+            let mut at: BTreeMap<&str, u32> = BTreeMap::new();
+            ends.iter().flat_map(|e| &e.failed).for_each(|stop| *at.entry(stop).or_default() += 1);
+            println!("{key} {name}: failed in {at:?}");
+        }
+    }
 }
 
 #[test]
