@@ -20,7 +20,7 @@ test "$phone" != null
 xcrun simctl boot "$phone"
 xcrun simctl bootstatus "$phone" -b
 # What the game writes goes to the log of the system.
-xcrun simctl spawn "$phone" log stream --level debug --style compact --predicate 'process == "falatide"' \
+xcrun simctl spawn "$phone" log stream --level default --style compact --predicate 'process == "falatide"' \
   >"$out/log.txt" 2>&1 &
 stream=$!
 trap 'kill "$stream" 2>/dev/null; xcrun simctl shutdown "$phone"' EXIT
@@ -77,16 +77,18 @@ start round --from en --to pt --unit u01 --stage 1 --save "$saves" --auto --pace
 shows round
 again round 15
 # The game plays by itself, and the stage is in the save as soon as the result comes.
-for _ in $(seq 200); do
+for _ in $(seq 400); do
   lives "in the round"
   if grep -q '"stages":{"u01":1' "$saves/save.json" 2>/dev/null; then break; fi
-  sleep 2
+  sleep 1
 done
 grep -q '"stages":{"u01":1' "$saves/save.json" || fail "the round has no end"
 echo "result: after $(($(date +%s) - began)) s"
-again result 4
+# First the eye goes to what was won, then the card comes, and soon the game goes on.
+for n in 1 2 3 4 5 6; do again "result-$n" 1; done
 
 if grep -hE 'panicked at|fatal runtime error' "$out/log.txt" "$out"/*.err; then fail "it says that it broke"; fi
 if [ -n "$(find ~/Library/Logs/DiagnosticReports -name 'falatide*' -newer "$work")" ]; then fail "there is a crash report"; fi
-grep -E ' (ERROR|WARN) |<Error>|<Fault>' "$out/log.txt" | sort | uniq -c | sort -rn | head -20 || true
+echo "What the system calls an error or a fault, and how often:"
+sed -nE 's/^.* (E|F)  falatide\[[^]]*\] /\1 /p' "$out/log.txt" | cut -c1-200 | sort | uniq -c | sort -rn | head -20
 echo "the game runs on this phone"
