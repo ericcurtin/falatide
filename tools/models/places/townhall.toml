@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# FINAL 27 Dec 05:28
 # Parts of the town hall that come back with the colour or move, by node name.
 # back: share of colour at which it returns, or left out if it is always there. moves: float, wind, turn or none.
 
@@ -29,3 +30,195 @@ moves = "wind"
 [parcel-walker]
 back = 0.85
 moves = "float"
+
+# The place in 24 pieces, one for each stage in the order of play. A stage gives its piece its colours, for good. What the words
+# below mean is written in harbour.toml. "sky" is the sky of the game.
+
+[piece.1]
+of = ["counter", "bell"]
+centre = [-0.02, 1.14, -1.0]
+radius = 0.99
+far = 1.39
+
+[piece.2]
+of = ["star"]
+centre = [-0.14, 0.01, 2.39]
+radius = 1.48
+far = 1.76
+wide = { yaw = -0.15, pitch = 0.00, away = 1.04, aim = [-0.05, -0.58, -0.6] }
+
+[piece.3]
+of = ["arches"]
+centre = [-0.32, 2.97, -0.25]
+radius = 1.30
+far = 4.70
+wide = { yaw = -0.15, pitch = 0.00, away = 1.09, aim = [-0.05, 0.04, -0.01] }
+
+[piece.4]
+of = ["office"]
+centre = [0.37, 1.57, -2.95]
+radius = 1.22
+far = 1.84
+
+[piece.5]
+of = ["office-room"]
+centre = [-0.3, 1.99, -3.0]
+radius = 2.31
+far = 3.32
+
+[piece.6]
+of = ["arcade"]
+centre = [-0.52, 0.3, -0.34]
+radius = 2.88
+far = 5.93
+tall = { yaw = 0.00, pitch = 0.00, away = 1.11, aim = [0.0, -0.01, -0.07] }
+look_wide = { at = [0.1, 0.3, -1.0], away = 4.95, yaw = -0.39, pitch = 0.56 }
+
+[piece.7]
+of = ["lamp-left", "lamp-right", "lamp-office"]
+centre = [-1.07, 2.63, 0.03]
+radius = 2.52
+far = 2.67
+lives = "they glow"
+tall = { yaw = -0.15, pitch = 0.10, away = 1.20, aim = [-0.03, 0.3, -0.04] }
+look_wide = { at = [-0.01, 2.91, -1.12], away = 4.09, yaw = 0.00, pitch = 0.02 }
+
+[piece.8]
+of = ["upper"]
+centre = [0.05, 4.65, -0.25]
+radius = 2.87
+far = 4.53
+lives = "the panes glow"
+
+[piece.9]
+of = ["tiles"]
+centre = [-0.09, 3.51, -0.22]
+radius = 2.42
+far = 3.62
+tall = { yaw = -0.15, pitch = 0.00, away = 1.09, aim = [-0.03, 0.05, -0.02] }
+look_wide = { at = [0.0, 3.0, 0.0], away = 5.00, yaw = 0.20, pitch = 0.00 }
+
+[piece.10]
+of = ["clinic-room"]
+centre = [-3.07, 1.81, -2.6]
+radius = 2.25
+far = 3.21
+look_tall = { at = [-2.1, 1.9, -1.8], away = 4.82, yaw = 0.13, pitch = 0.22 }
+look_wide = { at = [-2.1, 1.6, -1.6], away = 3.60, yaw = 0.35, pitch = 0.15 }
+
+[piece.11]
+of = ["clinic", "lamp-clinic", "sign-clinic"]
+centre = [-2.2, 0.93, -1.99]
+radius = 2.28
+far = 2.70
+lives = "the lamp glows"
+look_tall = { at = [-2.2, 1.6, -1.7], away = 4.81, yaw = 0.15, pitch = 0.28 }
+look_wide = { at = [-2.1, 1.6, -1.6], away = 3.60, yaw = 0.35, pitch = 0.15 }
+
+[piece.12]
+of = ["square", "pigeons"]
+centre = [1.11, -0.02, 3.92]
+radius = 5.20
+far = 7.49
+look_tall = { at = [0.0, 0.0, 2.7], away = 10.37, yaw = 0.54, pitch = 0.41 }
+look_wide = { at = [0.0, 0.0, 2.7], away = 10.47, yaw = 0.30, pitch = 0.52 }
+
+[piece.13]
+of = ["orange-trees", "bench"]
+centre = [-2.46, 0.73, 1.55]
+radius = 4.68
+far = 5.39
+look_tall = { at = [-1.6, 0.8, 1.8], away = 9.67, yaw = -0.01, pitch = 0.29 }
+look_wide = { at = [-0.06, 1.0, 2.56], away = 7.97, yaw = -0.45, pitch = 0.10 }
+
+[piece.14]
+of = ["balcony"]
+centre = [-0.53, 3.84, 0.28]
+radius = 1.76
+far = 1.95
+look_tall = { at = [0.0, 3.9, 0.0], away = 7.00, yaw = 0.35, pitch = 0.00 }
+look_wide = { at = [-0.18, 3.92, -0.09], away = 2.91, yaw = -0.60, pitch = 0.10 }
+
+[piece.15]
+of = ["bicycle"]
+centre = [1.23, 0.6, 3.61]
+radius = 0.81
+far = 1.11
+look_tall = { at = [1.53, 0.91, 3.61], away = 6.88, yaw = -0.45, pitch = 0.32 }
+look_wide = { at = [1.2, 0.8, 3.6], away = 1.92, yaw = 2.42, pitch = 0.60 }
+
+[piece.16]
+of = ["gable", "roof", "tower-bell"]
+centre = [-0.01, 5.72, -0.28]
+radius = 3.00
+far = 3.88
+begins = ["tower-bell"]
+lives = "the bell swings and rings"
+
+[piece.17]
+of = ["left-side"]
+centre = [-5.5, 1.9, -1.58]
+radius = 3.89
+far = 5.20
+lives = "the panes glow"
+look_tall = { at = [-6.56, 3.36, -3.24], away = 14.46, yaw = 0.15, pitch = 0.02 }
+look_wide = { at = [-5.4, 2.2, -2.6], away = 6.75, yaw = 0.62, pitch = 0.11 }
+
+[piece.18]
+of = ["right-side"]
+centre = [5.47, 1.76, -1.4]
+radius = 3.47
+far = 5.38
+lives = "the panes glow"
+look_tall = { at = [5.8, 2.1, -2.3], away = 7.10, yaw = -0.82, pitch = 0.15 }
+look_wide = { at = [4.6, 1.6, -0.5], away = 6.00, yaw = -0.25, pitch = 0.08 }
+
+[piece.19]
+of = ["cobbles"]
+centre = [1.79, -0.01, 5.97]
+radius = 9.68
+far = 23.91
+look_tall = { at = [0.4, 0.0, 2.4], away = 10.43, yaw = 0.49, pitch = 0.41 }
+look_wide = { at = [0.4, 0.0, 2.4], away = 10.62, yaw = 0.25, pitch = 0.51 }
+
+[piece.20]
+of = ["bunting", "flag"]
+centre = [0.02, 3.51, 0.12]
+radius = 2.76
+far = 4.37
+begins = ["bunting", "flag"]
+lives = "they wave in the wind"
+tall = { yaw = 0.00, pitch = 0.00, away = 1.13, aim = [-0.09, 0.03, -0.01] }
+look_wide = { at = [0.0, 3.6, 0.0], away = 7.50, yaw = 0.15, pitch = 0.02 }
+
+[piece.21]
+of = ["sign-board"]
+centre = [0.11, 3.99, 0.42]
+radius = 0.91
+far = 1.08
+look_tall = { at = [0.0, 3.9, 0.0], away = 6.00, yaw = -0.35, pitch = 0.02 }
+look_wide = { at = [0.15, 4.07, 0.29], away = 1.75, yaw = 0.60, pitch = 0.02 }
+
+[piece.22]
+of = ["post-room", "lamp-post"]
+centre = [3.08, 1.81, -2.27]
+radius = 2.19
+far = 3.03
+lives = "the lamp glows"
+look_tall = { at = [2.1, 1.9, -1.8], away = 4.80, yaw = -0.13, pitch = 0.22 }
+look_wide = { at = [2.1, 1.6, -1.6], away = 3.60, yaw = -0.35, pitch = 0.15 }
+
+[piece.23]
+of = ["sky"]
+look_tall = { at = [0.0, 3.05, -0.7], away = 11.90, yaw = 0.04, pitch = 0.10 }
+look_wide = { at = [0.0, 2.9, -0.7], away = 12.60, yaw = 0.04, pitch = 0.10 }
+
+[piece.24]
+of = ["post", "parcel-walker", "sign-post", "letter-box"]
+centre = [2.07, 0.96, -2.02]
+radius = 2.43
+far = 3.32
+begins = ["parcel-walker"]
+lives = "the parcel walks to and fro"
+look_tall = { at = [2.2, 1.4, -1.4], away = 4.80, yaw = -0.30, pitch = 0.18 }
+look_wide = { at = [2.1, 1.2, -0.9], away = 4.40, yaw = -0.30, pitch = 0.18 }

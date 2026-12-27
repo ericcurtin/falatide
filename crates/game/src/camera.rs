@@ -29,9 +29,28 @@ pub struct Gaze {
     pub now: Shot,
     /// Where it is heading, on an upright and on a wide screen.
     pub want: [Shot; 2],
+    /// How the piece that is being won moves the eye, on an upright and on a wide screen.
+    pub lean: [Lean; 2],
     /// Turned by the finger, in radians, and springing back.
     pub drag: Vec2,
     pub calm: bool,
+}
+
+/// A change of a shot: added to where it looks and to its turns, and times its distance.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lean {
+    pub aim: Vec3,
+    pub away: f32,
+    pub yaw: f32,
+    pub pitch: f32,
+}
+
+impl Lean {
+    pub const NONE: Lean = Lean { aim: Vec3::ZERO, away: 1.0, yaw: 0.0, pitch: 0.0 };
+
+    pub fn of(&self, s: Shot) -> Shot {
+        Shot::new(s.at + self.aim, s.away * self.away, s.yaw + self.yaw, s.pitch + self.pitch)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -51,7 +70,7 @@ impl Shot {
 impl Default for Gaze {
     fn default() -> Self {
         let s = Shot::new(Vec3::new(0.0, 1.5, 0.0), 12.5, 0.10, 0.16);
-        Self { now: s, want: [s; 2], drag: Vec2::ZERO, calm: false }
+        Self { now: s, want: [s; 2], lean: [Lean::NONE; 2], drag: Vec2::ZERO, calm: false }
     }
 }
 
@@ -244,7 +263,7 @@ fn glide(
     let g = &mut *gaze;
     let shape = sharp.size.x as f32 / sharp.size.y as f32;
     let wide = shape > 1.2;
-    let want = g.want[usize::from(wide)];
+    let want = g.lean[usize::from(wide)].of(g.want[usize::from(wide)]);
     g.now.at = g.now.at.lerp(want.at, k);
     g.now.away += (want.away - g.now.away) * k;
     g.now.yaw += (want.yaw - g.now.yaw) * k;

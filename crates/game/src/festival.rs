@@ -8,7 +8,7 @@ use crate::{
     camera::Gaze,
     download::{self, On},
     finale,
-    frame::{Goal, Only, Running, Scene, big_button, life, tr},
+    frame::{Goal, Only, Running, Scene, big_button, life, painted, tr},
     paint::{Colour, Paints},
     person::{Mood, Person},
     pieces,
@@ -19,7 +19,7 @@ use crate::{
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
-    content::a1,
+    content::{self, a1},
     path::CHECKPOINT,
     play::{End, Exam, HOPELESS},
     progress::Record,
@@ -38,7 +38,11 @@ pub struct FestivalPlugin;
 impl Plugin for FestivalPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(Scene::Festival), festival)
-            .add_systems(Update, (confetti, shower.run_if(in_state(Scene::Festival))));
+            .add_systems(OnExit(Scene::Festival), |mut commands: Commands| commands.remove_resource::<Turns>())
+            .add_systems(
+                Update,
+                (confetti, shower.run_if(in_state(Scene::Festival)), turn.run_if(resource_exists::<Turns>)),
+            );
     }
 }
 
@@ -70,6 +74,39 @@ impl Party {
             Party::Place => 110,
         }
     }
+}
+
+/// Seconds until the eye goes from the new piece back to the whole place.
+#[derive(Resource)]
+struct Turns(f32);
+
+fn turn(mut commands: Commands, time: Res<Time>, here: Res<Here>, mut left: ResMut<Turns>, mut gaze: ResMut<Gaze>) {
+    left.0 -= time.delta_secs();
+    if left.0 <= 0.0 {
+        gaze.want = here.shot("end");
+        commands.remove_resource::<Turns>();
+    }
+}
+
+/// How far the place is: a sign for each of its pieces, and the new one stands out.
+fn signs(p: &mut ChildSpawnerCommands, all: &[f32], new: Option<usize>) {
+    p.spawn(Node { column_gap: px(3), align_items: AlignItems::Center, ..default() }).with_children(|p| {
+        for (n, share) in all.iter().enumerate() {
+            let is_new = new == Some(n + 1);
+            let colour = match () {
+                () if is_new => CORAL,
+                () if *share >= 1.0 => SEA,
+                () => QUIET.with_alpha(0.22),
+            };
+            let size = px(if is_new { 11 } else { 7 });
+            // Three units of eight.
+            let margin = UiRect::left(px(if n > 0 && n % 8 == 0 { 7 } else { 0 }));
+            p.spawn((
+                BackgroundColor(colour),
+                Node { width: size, height: size, margin, border_radius: BorderRadius::all(px(6)), ..default() },
+            ));
+        }
+    });
 }
 
 fn festival(
@@ -131,16 +168,27 @@ fn festival(
     if party.is_evening() {
         effects.write(Effect::Bloom);
     }
-    if !was_done {
+    let mut piece = None;
+    if !was_done && party != Party::None {
         // Who passes a test wins the whole unit.
+        let direction = book.direction();
         let new = at.map_or([0; 2], |(id, stage)| {
             let first = if won.is_some() { 0 } else { stage };
-            [first, stage].map(|s| pieces::number(id, s))
+            [pieces::numbers(direction, id, first)[0], pieces::numbers(direction, id, stage)[1]]
         });
         colour.shine(running.before, new);
+        piece = pieces::of(here.place).get(new[1].wrapping_sub(1)).map(|p| (new[1], p));
     }
     // First the new piece shines, and nothing lies over it.
-    let later = if party == Party::Stage { 1.1 } else { 0.0 };
+    let later = match piece {
+        Some(_) => 1.9,
+        None if party == Party::Stage => 1.1,
+        None => 0.0,
+    };
+    if let Some((_, p)) = piece {
+        gaze.want = p.seen(here.shot("end"), pieces::AFTER);
+        commands.insert_resource(Turns(later + 0.7));
+    }
     let size = windows.single().map_or(Vec2::new(390.0, 845.0), |w| w.size() / ui.0);
     let (wide, high) = (size.x > size.y * 1.2, size.y > 560.0);
     if let Some(stop) = won.and_then(|id| finale::stop_of(id, &book)) {
@@ -149,7 +197,7 @@ fn festival(
             let unheard = result(&book, e, false).map_or(String::new(), |t| format!("\n{t}"));
             format!("{percent}{}{unheard}", told(&book, e))
         });
-        finale::show(&mut commands, &fonts, &book, &stop, &score, wide, size.y);
+        finale::show(&mut commands, &fonts, &book, &stop, &score, wide, size.y, later);
         return;
     }
     commands
@@ -193,6 +241,14 @@ fn festival(
                 let exam = end.as_ref().and_then(|e| e.exam.as_ref());
                 let title = if exam.is_some() { tr(&book, "game.exam") } else { unit.title.get(book.from()) };
                 p.spawn(label(title, &fonts.bold, 25.0, INK));
+                let shares = pieces::shares(&painted(&book.save, here.place));
+                if let Some((n, _)) = piece {
+                    if let Some(own) = content::pieces(here.place).get(n - 1) {
+                        let line = own.line.get(book.from());
+                        p.spawn((label(line, &fonts.bold, 18.0, SEA), TextLayout::justify(Justify::Center)));
+                    }
+                    signs(p, &shares, Some(n));
+                }
                 // The town only gets something back for what was passed.
                 let text = if exam.is_some() || end.as_ref().is_some_and(|e| !e.passed) {
                     String::new()

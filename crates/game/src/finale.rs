@@ -65,7 +65,16 @@ pub fn until(book: &Book) -> Option<String> {
 }
 
 /// `high` is the height of the screen in units of the interface. On a low one the words are only counted.
-pub fn show(commands: &mut Commands, fonts: &Fonts, book: &Book, stop: &Stop, score: &str, wide: bool, high: f32) {
+pub fn show(
+    commands: &mut Commands,
+    fonts: &Fonts,
+    book: &Book,
+    stop: &Stop,
+    score: &str,
+    wide: bool,
+    high: f32,
+    later: f32,
+) {
     let met = met(stop, book);
     let title = if met.is_some() { "unit.now" } else { "unit.knew" };
     // Nobody wins a word that they brought along.
@@ -95,14 +104,19 @@ pub fn show(commands: &mut Commands, fonts: &Fonts, book: &Book, stop: &Stop, sc
     let middle = || TextLayout::justify(Justify::Center);
     let from = book.from();
     commands.spawn((Only(Scene::Festival), Free, screen, Pickable::IGNORE)).with_children(|p| {
-        p.spawn((Moves::up(0.6), ui::unseen(), paper(PAPER), card(14.0, UiRect::top(px(if wide { 0 } else { 22 })))))
-            .with_children(|p| {
-                p.spawn((label(stop.units[0].title.get(from), &fonts.bold, 25.0, INK), middle()));
-                let story = stop.units.last().map_or("", |u| u.story.get(from));
-                p.spawn((label(story, &fonts.text, 17.0, QUIET), middle()));
-            });
         p.spawn((
-            Moves::up(1.3),
+            Moves::up(0.6 + later),
+            ui::unseen(),
+            paper(PAPER),
+            card(14.0, UiRect::top(px(if wide { 0 } else { 22 }))),
+        ))
+        .with_children(|p| {
+            p.spawn((label(stop.units[0].title.get(from), &fonts.bold, 25.0, INK), middle()));
+            let story = stop.units.last().map_or("", |u| u.story.get(from));
+            p.spawn((label(story, &fonts.text, 17.0, QUIET), middle()));
+        });
+        p.spawn((
+            Moves::up(1.3 + later),
             ui::unseen(),
             paper(PAPER),
             card(18.0, UiRect::bottom(px(if wide { 0 } else { 22 }))),
@@ -136,7 +150,7 @@ pub fn show(commands: &mut Commands, fonts: &Fonts, book: &Book, stop: &Stop, sc
                         border_radius: BorderRadius::all(px(32)),
                         ..default()
                     };
-                    (Tap::default(), Moves::up(1.7), ui::unseen(), paper_button(colour), node)
+                    (Tap::default(), Moves::up(1.7 + later), ui::unseen(), paper_button(colour), node)
                 };
                 let word = |key| (label(tr(book, key), &fonts.bold, 18.0, INK), middle());
                 p.spawn((Enough, button(OPEN))).with_child(word("enough"));

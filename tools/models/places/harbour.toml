@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# FINAL 27 Dec 05:16
 # The harbour in 24 pieces, one for each stage in the order of play. A stage gives its piece its colours, for good.
 # Places are in metres and in the axes of the game, angles in radians.
 #
@@ -30,6 +31,7 @@ centre = [-1.71, 1.4, -2.95]
 radius = 1.51
 far = 2.73
 lives = "the panes glow"
+look_tall = { at = [-1.7, 1.5, -2.9], away = 5.6, yaw = 0.08, pitch = 0.30 }
 wide = { yaw = -0.30, pitch = 0.00, away = 1.07, aim = [0.3, 0.03, 0.22] }
 
 [piece.4]
@@ -47,8 +49,8 @@ far = 13.48
 
 [piece.6]
 of = ["boat", "buoy"]
-centre = [2.05, 0.47, 1.37]
-radius = 1.25
+centre = [1.70, 0.45, 1.50]
+radius = 1.55
 far = 4.14
 begins = ["boat", "buoy"]
 lives = "both rock"
@@ -71,8 +73,8 @@ radius = 3.17
 far = 10.21
 begins = ["waver", "waver-arm"]
 lives = "waver-arm turns at the shoulder, 0.35 to each side, about once a second"
-look_tall = { at = [-4.0, 2.2, 1.0], away = 7.00, yaw = 0.60, pitch = 0.30 }
-wide = { yaw = 0.10, pitch = 0.00, away = 1.04, aim = [-0.8, -0.08, -0.16] }
+look_tall = { at = [-4.35, 1.6, 0.5], away = 5.60, yaw = 0.60, pitch = 0.22 }
+look_wide = { at = [-4.3, 1.3, 0.2], away = 4.60, yaw = 0.60, pitch = 0.20 }
 
 [piece.9]
 of = ["hatter", "hatter-roof", "fruit"]
@@ -134,16 +136,6 @@ lives = "flaps in the wind"
 look_wide = { at = [2.0, 2.2, -3.0], away = 7.00, yaw = 0.00, pitch = 0.30 }
 
 [piece.16]
-of = ["lamp"]
-centre = [-1.43, 2.33, -0.91]
-radius = 3.65
-far = 5.26
-begins = ["lamps"]
-lives = "the glass glows"
-tall = { yaw = 0.00, pitch = 0.00, away = 1.10, aim = [-0.25, 0.02, -0.11] }
-wide = { yaw = 0.00, pitch = 0.00, away = 1.13, aim = [-0.37, -0.01, -0.23] }
-
-[piece.17]
 of = ["tram", "rails"]
 centre = [0.11, 1.66, -4.74]
 radius = 3.03
@@ -152,8 +144,16 @@ begins = ["tram"]
 lives = "runs up and down the street along path, its bell rings"
 # On the ground of the street; it leans with the slope. Its pole passes under the washing with a hand to spare. Nine seconds one way.
 path = [[0.05, 0.58, -3.4], [0.05, 0.80, -4.6], [0.05, 1.11, -5.9], [0.07, 1.36, -6.9], [0.08, 1.55, -7.6]]
-tall = { yaw = 0.10, pitch = 0.00, away = 0.96, aim = [-0.11, 0.08, 0.21] }
-wide = { yaw = 0.00, pitch = 0.00, away = 0.99, aim = [0.0, 0.35, 0.13] }
+wide = { yaw = 0.00, pitch = 0.00, away = 1.05, aim = [0.01, 0.15, -0.28] }
+
+[piece.17]
+of = ["lamp"]
+centre = [-1.43, 2.33, -0.91]
+radius = 3.65
+far = 5.26
+begins = ["lamps"]
+lives = "the glass glows"
+tall = { yaw = -0.10, pitch = 0.00, away = 1.05, aim = [0.26, 0.1, 0.23] }
 
 [piece.18]
 of = ["white-house"]
@@ -214,5 +214,5 @@ look_wide = { at = [-1.58, 3.33, -13.34], away = 16.00, yaw = 0.15, pitch = 0.10
 [piece.24]
 of = ["sky"]
 lives = "the big festival"
-tall = { yaw = 0.00, pitch = -0.10, away = 1.16, aim = [0.0, 0.24, -0.21] }
-wide = { yaw = 0.50, pitch = -0.10, away = 1.15, aim = [-0.36, 0.05, -0.26] }
+look_tall = { at = [0.0, 3.2, -4.0], away = 15.00, yaw = 0.10, pitch = 0.05 }
+look_wide = { at = [0.0, 1.5, 0.0], away = 12.50, yaw = 0.10, pitch = 0.16 }

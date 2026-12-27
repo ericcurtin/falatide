@@ -9,7 +9,7 @@ use crate::{
     frame::Scene,
     paint::{self, Colour, Glass, Paint, Paints, Shade, Sky, Water},
     person::{Cast, Person, tall},
-    pieces::Begins,
+    pieces::{self, Begins},
     table::{NUNO, STEEP},
     things::Things,
     warm::{Calm, Shaders},
@@ -70,7 +70,17 @@ pub enum Sways {
     Wind(f32, f32),
     /// Goes round, in turns for each second.
     Turn(f32),
+    /// An arm that waves, about once a second, and rests in between.
+    Wave(f32),
+    /// The hand for the seconds of a clock: sixty steps to the round.
+    Ticks,
+    /// Flames: taller and lower, leaning a little.
+    Flickers,
 }
+
+/// Smoke, water, flames: not there before its piece is won.
+#[derive(Component)]
+struct Airy;
 
 #[derive(Component, Clone, Copy)]
 pub struct Rest(pub Transform);
@@ -440,7 +450,7 @@ pub struct StagePlugin;
 impl Plugin for StagePlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, load)
-            .add_systems(Update, (travel, dress, grow, sway, make_room))
+            .add_systems(Update, (travel, dress, grow, (sway, rise).chain(), make_room))
             .add_systems(PostUpdate, follow.before(TransformSystems::Propagate));
     }
 }
@@ -493,6 +503,9 @@ const HABITS: &[Habit] = include!(concat!(env!("OUT_DIR"), "/habits.rs"));
 
 fn habit(place: &str, name: &str) -> (Option<f32>, Option<Sways>) {
     let part = name.split(['-', '.']).next().unwrap_or(name);
+    if name == "fire-wood" {
+        return (None, None);
+    }
     let own = |n: &str| HABITS.iter().find(|h| h.0 == place && h.1 == n);
     if let Some((_, _, at, way)) = own(name).or_else(|| own(part)) {
         let sways = match *way {
@@ -513,6 +526,8 @@ fn habit(place: &str, name: &str) -> (Option<f32>, Option<Sways>) {
         "laundry" => (Some(0.55), Some(Sways::Wind(0.06, 1.7))),
         "bunting" => (Some(0.70), Some(Sways::Wind(0.03, 1.4))),
         "gull" | "gulls" => (Some(0.60), Some(Sways::Float(0.10, 0.10, 0.7))),
+        "clock" => (None, Some(Sways::Ticks)),
+        "fire" => (None, Some(Sways::Flickers)),
         "smoke" => (Some(0.80), Some(Sways::Float(0.05, 0.05, 0.5))),
         _ => (None, None),
     }
@@ -642,6 +657,7 @@ fn build(
     shadow: &Shadow,
 ) {
     let (Some(place), Some(parts)) = (gltfs.get(&models.place), gltfs.get(&models.parts)) else { return };
+    let numbered = !pieces::of(here.shown).is_empty();
     let mut put = |name: &str, node: &GltfNode, kind: Kind| {
         // Things that only serve as patterns are taken from the file when they are needed.
         if kind == Kind::Thing && ["bottle", "crate", "shell"].iter().any(|n| name.starts_with(n)) {
@@ -657,9 +673,14 @@ fn build(
         let (back, sways) = habit(here.shown, name);
         let begins = Begins::find(here.shown, name, node.transform);
         if let Some(begins) = begins {
-            // It is there from the start, grey and still.
+            // It is there from the start, grey and still. Only what is made of air and light comes with its colour.
             e.insert(begins);
             sways.map(|s| e.insert(s));
+            if ["smoke", "spray", "fire", "sun"].contains(&name.split('-').next().unwrap_or(name)) {
+                e.insert((Airy, Visibility::Hidden));
+            }
+        } else if numbered {
+            // The colour of its piece is all that comes.
         } else if kind == Kind::Thing {
             back.map(|at| e.insert(Returns { at, grown: 0.0 }));
             sways.map(|s| e.insert(s));
@@ -746,7 +767,12 @@ pub fn tree(
         };
     }
     for n in node.children.iter().filter_map(|h| nodes.get(h)) {
-        c.spawn((n.transform, Visibility::default())).with_children(|c| tree(c, n, kind, paints, nodes, meshes));
+        let mut e = c.spawn((n.transform, Visibility::default()));
+        // An arm of somebody who belongs to a piece.
+        if let Some(begins) = Begins::arm(&n.name, n.transform) {
+            e.insert((begins, Rest(n.transform), Sways::Wave(0.35)));
+        }
+        e.with_children(|c| tree(c, n, kind, paints, nodes, meshes));
     }
 }
 
@@ -814,7 +840,27 @@ fn sway(time: Res<Time>, mut all: Query<(&Sways, &Rest, &mut Transform, Option<&
                 let gust = (t * pace + own).sin() + (t * pace * 2.3 + own).sin() * 0.35;
                 place.rotation = rest.0.rotation * Quat::from_rotation_x(gust * turn * much);
             }
+            Sways::Ticks => place.rotation = rest.0.rotation * Quat::from_rotation_z(-t.floor() * PI / 30.0),
+            Sways::Flickers => {
+                let high = (t * 7.3).sin() * 0.10 + (t * 12.1).sin() * 0.06;
+                place.scale = rest.0.scale * Vec3::new(1.0 - high * 0.4, 1.0 + high, 1.0 - high * 0.4);
+                place.rotation = rest.0.rotation * Quat::from_rotation_z((t * 3.1).sin() * 0.07);
+            }
+            Sways::Wave(turn) => {
+                let rests = ((t * 0.9).sin() * 3.0 + 1.6).clamp(0.0, 1.0);
+                place.rotation = rest.0.rotation * Quat::from_rotation_z((t * PI * 2.0).sin() * turn * rests * much);
+            }
             Sways::Turn(pace) => place.rotation = rest.0.rotation * Quat::from_rotation_z(-t * pace * PI * 2.0),
+        }
+    }
+}
+
+/// What is made of air comes up when its piece is won.
+fn rise(mut all: Query<(&Begins, &Rest, &mut Transform, &mut Visibility), With<Airy>>) {
+    for (begins, rest, mut place, mut seen) in &mut all {
+        seen.set_if_neq(if begins.grown > 0.0 { Visibility::Inherited } else { Visibility::Hidden });
+        if begins.grown < 1.0 {
+            place.scale = rest.0.scale * spring(begins.grown).max(0.001);
         }
     }
 }

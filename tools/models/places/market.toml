@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+# FINAL 27 Dec 05:10
 # Parts of the market that come back with the colour or move, by node name.
 # back: share of colour at which it returns, or left out if it is always there. moves: float, wind, turn or none.
 
@@ -47,3 +48,189 @@ moves = "wind"
 [smoke]
 back = 0.8
 moves = "float"
+
+# The place in 24 pieces, one for each stage in the order of play. A stage gives its piece its colours, for good. What the words
+# below mean is written in harbour.toml. "sky" is the sky of the game.
+
+[piece.1]
+of = ["table"]
+centre = [-0.39, 1.22, 1.48]
+radius = 1.01
+far = 1.36
+
+[piece.2]
+of = ["flowers", "flower-cloth", "boxes"]
+centre = [-1.77, 1.24, -1.1]
+radius = 1.83
+far = 2.16
+
+[piece.3]
+of = ["greens", "green-cloth"]
+centre = [1.94, 2.51, -2.2]
+radius = 1.79
+far = 2.48
+wide = { yaw = 0.00, pitch = -0.10, away = 1.12, aim = [-0.02, 0.12, -0.02] }
+
+[piece.4]
+of = ["sea", "across"]
+centre = [1.84, 0.0, 0.89]
+radius = 11.29
+far = 116.46
+begins = ["across"]
+lives = "the sails glide slowly"
+wide = { yaw = -0.30, pitch = 0.00, away = 1.12, aim = [-0.2, 0.01, -0.02] }
+
+[piece.5]
+of = ["quay", "barrels"]
+centre = [1.18, 0.52, 0.52]
+radius = 1.58
+far = 8.15
+
+[piece.6]
+of = ["fish", "grill", "smoke"]
+centre = [2.35, 1.08, -0.4]
+radius = 1.21
+far = 2.86
+begins = ["smoke"]
+lives = "the grill smokes"
+tall = { yaw = 0.00, pitch = 0.00, away = 1.10, aim = [0.14, -0.04, -0.14] }
+
+[piece.7]
+of = ["weather"]
+centre = [1.19, 1.76, -1.68]
+radius = 0.69
+far = 1.35
+tall = { yaw = -0.15, pitch = 0.10, away = 1.01, aim = [-0.06, 0.02, -0.01] }
+wide = { yaw = -0.30, pitch = 0.00, away = 1.10, aim = [0.73, -0.05, 0.33] }
+
+[piece.8]
+of = ["paving"]
+centre = [-0.58, 0.5, 3.28]
+radius = 1.99
+far = 4.12
+
+[piece.9]
+of = ["cobbles", "pots"]
+centre = [-0.16, 1.0, -4.18]
+radius = 4.17
+far = 19.17
+
+[piece.10]
+of = ["house-roofs"]
+centre = [-1.76, 3.77, -6.21]
+radius = 5.72
+far = 6.35
+
+[piece.11]
+of = ["bay"]
+centre = [-0.32, 1.62, -5.17]
+radius = 1.43
+far = 1.67
+lives = "the panes glow"
+wide = { yaw = -0.15, pitch = -0.10, away = 1.01, aim = [-0.13, -0.01, 0.04] }
+
+[piece.12]
+of = ["paving-far"]
+centre = [-0.35, 0.5, -1.02]
+radius = 2.25
+far = 3.41
+
+[piece.13]
+of = ["yellow-house"]
+centre = [-2.39, 2.21, -5.75]
+radius = 1.43
+far = 2.74
+lives = "the panes glow"
+tall = { yaw = 0.15, pitch = 0.10, away = 1.02, aim = [0.01, 0.0, -0.07] }
+wide = { yaw = 0.00, pitch = 0.10, away = 1.03, aim = [-0.02, -0.01, -0.08] }
+
+[piece.14]
+of = ["umbrella"]
+centre = [0.6, 0.86, -1.6]
+radius = 1.74
+far = 1.90
+wide = { yaw = 0.00, pitch = 0.00, away = 1.03, aim = [-0.53, -0.02, 0.02] }
+
+[piece.15]
+of = ["far-houses"]
+centre = [-4.83, 2.28, -4.79]
+radius = 3.55
+far = 9.41
+lives = "the panes glow"
+tall = { yaw = 0.45, pitch = 0.10, away = 1.03, aim = [0.3, -0.02, -0.21] }
+wide = { yaw = 0.00, pitch = 0.00, away = 1.03, aim = [-0.54, -0.02, 0.14] }
+
+[piece.16]
+of = ["shop", "shop-upper", "shop-roof"]
+centre = [0.31, 3.65, -5.51]
+radius = 1.80
+far = 4.13
+lives = "the panes glow"
+
+[piece.17]
+of = ["sign", "bunting"]
+centre = [1.53, 2.86, -4.66]
+radius = 3.32
+far = 4.25
+begins = ["sign-1", "sign-2", "sign-3", "bunting", "bunting-2"]
+lives = "they swing in the wind"
+look_wide = { at = [0.55, 2.68, -3.68], away = 7.61, yaw = 0.00, pitch = 0.32 }
+
+[piece.18]
+of = ["mill", "flag"]
+centre = [2.92, 5.32, -10.58]
+radius = 5.58
+far = 5.82
+begins = ["mill", "flag"]
+lives = "its sails turn, the flag waves"
+
+[piece.19]
+of = ["white-house"]
+centre = [3.34, 1.94, -5.97]
+radius = 1.39
+far = 2.57
+lives = "the panes glow"
+look_tall = { at = [3.17, 2.53, -6.76], away = 9.68, yaw = 0.15, pitch = 0.02 }
+look_wide = { at = [3.22, 1.69, -6.72], away = 9.62, yaw = 0.15, pitch = 0.20 }
+
+[piece.20]
+of = ["lamp"]
+centre = [-1.06, 1.76, -2.42]
+radius = 4.17
+far = 4.46
+lives = "the glass glows"
+wide = { yaw = 0.00, pitch = -0.10, away = 1.02, aim = [0.21, 0.04, 0.01] }
+
+[piece.21]
+of = ["hill"]
+centre = [-7.99, 1.19, -7.47]
+radius = 13.05
+far = 16.64
+look_tall = { at = [-7.6, 1.4, -8.2], away = 18.68, yaw = 0.19, pitch = 0.15 }
+wide = { yaw = 0.00, pitch = 0.10, away = 1.05, aim = [0.5, -0.01, -0.21] }
+
+[piece.22]
+of = ["boat"]
+centre = [2.82, 0.46, 2.46]
+radius = 1.16
+far = 1.48
+begins = ["boat"]
+lives = "it rocks"
+tall = { yaw = 0.15, pitch = -0.10, away = 1.18, aim = [0.13, -0.03, -0.24] }
+look_wide = { at = [2.9, 0.2, 2.3], away = 3.38, yaw = -0.29, pitch = 0.56 }
+
+[piece.23]
+of = ["bread_stall", "melons"]
+centre = [-4.2, 1.14, -1.2]
+radius = 2.18
+far = 2.70
+look_tall = { at = [-4.1, 1.2, -1.2], away = 7.38, yaw = 0.33, pitch = 0.38 }
+wide = { yaw = 0.45, pitch = 0.00, away = 0.72, aim = [-0.37, 0.02, -0.23] }
+
+[piece.24]
+of = ["sky", "sun", "gull"]
+centre = [-0.68, 5.63, -4.77]
+radius = 5.29
+far = 5.36
+begins = ["sun", "gull-1", "gull-2"]
+lives = "the sun comes up on the board"

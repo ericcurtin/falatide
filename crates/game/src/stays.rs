@@ -46,6 +46,9 @@ struct Player {
     seen: HashMap<&'static str, f32>,
     pieces: HashMap<&'static str, [f32; paint::WAVES]>,
     pictures: usize,
+    /// How often the eye went to a piece, and whether it is there.
+    looks: usize,
+    looking: bool,
     /// Where the game was in the last pictures, to be told when something is wrong.
     what: String,
 }
@@ -100,6 +103,8 @@ impl Player {
             seen: HashMap::new(),
             pieces: HashMap::new(),
             pictures: 0,
+            looks: 0,
+            looking: false,
             what: String::new(),
         }
     }
@@ -123,6 +128,9 @@ impl Player {
         self.app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
         self.app.world_mut().resource_mut::<ButtonInput<Key>>().reset_all();
         let (place, scene) = (self.get::<Here>().place, self.scene());
+        let looking = scene == Scene::Round && self.get::<Running>().step == Step::Look;
+        self.looks += usize::from(looking && !self.looking);
+        self.looking = looking;
         let share = self.get::<Colour>().share();
         if self.get::<Colour>().is_before_the_tide() {
             // The one exception: nothing has been won yet.
@@ -450,6 +458,8 @@ fn an_old_save_shows_what_it_always_showed() {
         seen: HashMap::new(),
         pieces: HashMap::new(),
         pictures: 0,
+        looks: 0,
+        looking: false,
         what: String::new(),
     };
     p.rest(30);
@@ -458,4 +468,22 @@ fn an_old_save_shows_what_it_always_showed() {
     assert_eq!(p.pieces["harbour"][1..6], [1.0, 1.0, 1.0, 0.0, 0.0]);
     assert_eq!((p.save().xp, p.on()), (300, Goal::Stage("u01", 3)));
     let _ = now();
+}
+
+/// Where no round can show the piece, the eye goes there once, at the half, and not where the round shows it already. The window
+/// of the tests is a wide one.
+#[test]
+fn the_eye_goes_to_a_piece_that_no_round_shows() {
+    for (stage, most) in [(0, 0), (6, 1)] {
+        let mut p = Player::new(&format!("looks-{stage}"), 100);
+        while p.get::<Colour>().is_before_the_tide() || p.pictures < 9 {
+            p.picture();
+        }
+        (0..stage).for_each(|s| _ = p.app.world_mut().resource_mut::<Book>().save.journey_mut().finish("u01", s));
+        assert_eq!(p.on(), Goal::Stage("u01", stage));
+        assert!(p.round(usize::MAX));
+        assert_eq!(p.looks, most, "stage {}", stage + 1);
+        p.rest(20);
+        assert_eq!(p.get::<Colour>().shares()[stage + 1], 1.0);
+    }
 }

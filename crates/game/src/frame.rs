@@ -13,7 +13,7 @@
 use crate::{
     args::Args,
     book::{Book, now},
-    camera::{Eye, Gaze},
+    camera::{Eye, Gaze, Shot},
     faults::Covers,
     finale::{self, Resting},
     how::{ShowHow, is_new},
@@ -187,6 +187,8 @@ pub enum Step {
     Open,
     /// What became of the answer is shown.
     Told,
+    /// The piece that is being painted, where the round does not show it.
+    Look,
 }
 
 /// The round that is played.
@@ -233,6 +235,8 @@ pub struct Running {
     pub began: bool,
     /// How much of the place had its colour before this round.
     pub before: f32,
+    /// The eye went to the piece in this round.
+    looked: bool,
 }
 
 impl Default for Running {
@@ -262,6 +266,7 @@ impl Default for Running {
             promised: false,
             began: false,
             before: 0.0,
+            looked: false,
         }
     }
 }
@@ -1034,6 +1039,23 @@ fn level(running: Res<Running>, mut all: Query<&mut BackgroundGradient, With<Lev
     }
 }
 
+/// Seconds for a look at the piece between two tasks.
+const LOOKS: f32 = 1.7;
+
+/// Where no round can show the piece, the eye goes there once between two tasks, when half of it is painted.
+fn looks(r: &mut Running, book: &Book, place: &str, wide: bool) -> Option<Shot> {
+    // A test paints nine tenths until it is passed.
+    const HALF: f32 = 0.44;
+    if r.step != Step::Told || r.looked {
+        return None;
+    }
+    let (unit, stage) = r.play.as_ref()?.round().at?;
+    let shot = pieces::at_stake(r).filter(|_| PLACES[chapter(unit)] == place)?.1.looks[usize::from(wide)]?;
+    let share = book.save.journey()?.painted(unit, stage);
+    r.looked = share >= HALF;
+    (HALF..0.85).contains(&share).then_some(shot)
+}
+
 /// Whether the place can be seen, with nothing before it any more.
 pub fn may_begin(trip: &Trip, lifted: bool) -> bool {
     lifted && !trip.busy()
@@ -1122,6 +1144,7 @@ pub fn run(
         Step::Open if r.left().is_some_and(|l| l <= 0.0) => commands.trigger(Give(Answer::TimeOut)),
         // What is there leaves as it always does, only earlier. A talk has its own pace.
         Step::Told if r.stays < f32::MAX && onward.wants(r.t) => r.stays = r.stays.min(r.t + 0.3),
+        Step::Look => on = r.t > LOOKS,
         Step::Told if r.t > r.stays => {
             let t = r.t;
             r.play.iter_mut().for_each(|p| p.spend(t));
@@ -1134,6 +1157,11 @@ pub fn run(
     }
     if !r.held {
         old.iter().for_each(|e| commands.entity(e).try_despawn());
+        if let Some(look) = looks(r, &book, here.place, windows.iter().any(|w| w.width() > w.height() * 1.2)) {
+            (r.step, r.t) = (Step::Look, 0.0);
+            gaze.want = [look; 2];
+            return;
+        }
         if !r.open(here.has_water(), |id| voice::hears(&book.save, id), &book.save) {
             scene.set(Scene::Festival);
             return;
@@ -1663,7 +1691,8 @@ mod tests {
                 }
             }
             assert_eq!(before, 1.0, "all of it at the end");
-            assert!(steps[0] > 0.15, "the first one is seen: {steps:?}");
+            let each = 1.0 / steps.len() as f32;
+            assert!(steps.iter().all(|s| (s - each).abs() < 1e-3), "each has a piece of its own: {steps:?}");
             assert_eq!(life(&save, "harbour"), 0.0);
             // A year later everything is forgotten, and the town keeps its colour.
             let late = Now { secs: 366 * 86_400, ..now() };

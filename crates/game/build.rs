@@ -49,7 +49,26 @@ fn piece(out: &mut String, p: &toml::Value) {
     let begins: Vec<&str> =
         p.get("begins").and_then(|b| b.as_array()).into_iter().flatten().flat_map(|n| n.as_str()).collect();
     let (radius, far) = (own("radius", 1.0), own("far", 1.0));
-    let _ = writeln!(out, "    Piece {{ centre: {centre}, radius: {radius:?}, far: {far:?}, begins: &{begins:?} }},");
+    let sky = p.get("of").and_then(|o| o.as_array()).is_some_and(|all| all.iter().any(|n| n.as_str() == Some("sky")));
+    let of = |t: &toml::Value, k: &str, or: f64| t.get(k).map_or(or, number);
+    let at = |t: &toml::Value, k: &str| t.get(k).map_or("Vec3::ZERO".into(), point);
+    let lean = |k: &str| {
+        p.get(k).map_or("Lean::NONE".into(), |t| {
+            let [yaw, pitch, away] = [("yaw", 0.0), ("pitch", 0.0), ("away", 1.0)].map(|(k, or)| of(t, k, or));
+            format!("Lean {{ aim: {}, away: {away:?}, yaw: {yaw:?}, pitch: {pitch:?} }}", at(t, "aim"))
+        })
+    };
+    let look = |k: &str| {
+        p.get(k).map_or("None".into(), |t| {
+            let [away, yaw, pitch] = [("away", 7.0), ("yaw", 0.0), ("pitch", 0.2)].map(|(k, or)| of(t, k, or));
+            format!("Some(Shot::new({}, {away:?}, {yaw:?}, {pitch:?}))", at(t, "at"))
+        })
+    };
+    let (leans, looks) = (["tall", "wide"].map(lean).join(", "), ["look_tall", "look_wide"].map(look).join(", "));
+    let _ = writeln!(
+        out,
+        "    Piece {{ centre: {centre}, radius: {radius:?}, far: {far:?}, sky: {sky}, begins: &{begins:?}, leans: [{leans}], looks: [{looks}] }},"
+    );
 }
 
 /// A part is a table with a number, the share at which it returns, or a word, the way it moves, or both.

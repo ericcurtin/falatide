@@ -29,6 +29,9 @@ pub struct Paint {
     pub look: Vec4,
     #[uniform(0)]
     pub piece: Vec4,
+    /// The first number of what is being won, how much it shimmers, and the last number.
+    #[uniform(0)]
+    pub next: Vec4,
     #[texture(1)]
     #[sampler(2)]
     pub light: Option<Handle<Image>>,
@@ -40,7 +43,7 @@ impl Paint {
     /// Nothing has its colour.
     pub fn grey() -> Self {
         let look = Vec4::new(-1.0, 0.0, 0.0, 0.0);
-        Self { waves: [Vec4::ZERO; WAVES], look, piece: Vec4::ZERO, light: None, lamps: None }
+        Self { waves: [Vec4::ZERO; WAVES], look, piece: Vec4::ZERO, next: Vec4::ZERO, light: None, lamps: None }
     }
 }
 
@@ -62,6 +65,8 @@ pub struct Water {
     pub waves: [Vec4; WAVES],
     #[uniform(0)]
     pub look: Vec4,
+    #[uniform(0)]
+    pub next: Vec4,
     #[uniform(0)]
     pub rings: [Vec4; 4],
 }
@@ -165,6 +170,8 @@ pub struct Colour {
     before_the_tide: bool,
     /// What shines: how far out it begins or the numbers of its pieces, and for how long already.
     shine: Option<(f32, [usize; 2], f32)>,
+    /// The numbers of what is being won, and since when that is known.
+    coming: Option<([usize; 2], f32)>,
 }
 
 /// Far enough to reach everything.
@@ -193,6 +200,7 @@ impl Default for Colour {
             seen: vec![],
             before_the_tide: false,
             shine: None,
+            coming: None,
         }
     }
 }
@@ -301,10 +309,29 @@ impl Colour {
                 None => self.seen.push((of, self.now)),
             }
         }
+        if let Some((_, t)) = &mut self.coming {
+            *t += dt;
+        }
         if let Some((_, _, t)) = &mut self.shine {
             *t += dt;
         }
         self.shine = self.shine.filter(|s| s.2 < SHINES);
+    }
+
+    /// This piece is being won. What is still grey of it shimmers, so that one knows what will come back.
+    pub fn expect(&mut self, piece: Option<[usize; 2]>) {
+        if self.coming.map(|c| c.0) != piece {
+            self.coming = piece.map(|n| (n, 0.0));
+        }
+    }
+
+    /// Its number and how much it shimmers: a few slow waves of light first, and then a rim that stays.
+    fn next(&self) -> Vec4 {
+        const WAVES_OF_LIGHT: f32 = 7.5;
+        self.coming.map_or(Vec4::ZERO, |(n, t)| {
+            let wave = if t < WAVES_OF_LIGHT { 0.5 - 0.5 * (t / 2.5 * std::f32::consts::TAU).cos() } else { 0.0 };
+            Vec4::new(n[0] as f32, (t * 1.5).min(1.0) * 0.35 + wave * 0.65, n[1] as f32, 0.0)
+        })
     }
 
     /// From where on something shines, how much, and the numbers of its pieces.
@@ -342,7 +369,7 @@ impl Colour {
     }
 
     fn sky(&self) -> f32 {
-        if self.pieces.is_empty() { self.share() } else { self.shares()[MOST] }
+        self.pieces.iter().position(|p| p.sky).map_or(self.share(), |n| self.shares()[n + 1])
     }
 
     fn part(metres: f32) -> f32 {
@@ -417,6 +444,7 @@ pub fn make(
         water: waters.add(Water {
             waves: [Vec4::ZERO; WAVES],
             look: Vec4::new(-1.0, 0.0, 0.0, 0.0),
+            next: Vec4::ZERO,
             rings: [Vec4::ZERO; 4],
         }),
         sky: skies.add(Sky { look: Vec4::ZERO }),
@@ -464,11 +492,10 @@ fn hold(book: Option<Res<Book>>, here: Option<Res<Here>>, args: Option<Res<Args>
     }
     // Pictures of a place can be asked for on the command line.
     let least = args.and_then(|a| a.life).unwrap_or(0.0);
-    let mut shares = painted(&book.save, here.place);
-    let all = together(&shares).max(least);
-    shares.resize(pieces::of(here.place).len(), 0.0);
-    let count = shares.len() as f32;
-    shares.iter_mut().enumerate().for_each(|(n, s)| *s = s.max((least * count - n as f32).clamp(0.0, 1.0)));
+    let stages = painted(&book.save, here.place);
+    let all = together(&stages).max(least);
+    let mut shares = pieces::shares(&stages);
+    shares.iter_mut().enumerate().for_each(|(n, s)| *s = s.max((least * MOST as f32 - n as f32).clamp(0.0, 1.0)));
     colour.bypass_change_detection().hold(of, here.heart(), all, &shares);
 }
 
@@ -480,7 +507,7 @@ pub fn spread(
     mut paints: ResMut<Assets<Paint>>,
     mut waters: ResMut<Assets<Water>>,
     mut skies: ResMut<Assets<Sky>>,
-    mut told: Local<Option<([f32; WAVES], [f32; 9])>>,
+    mut told: Local<Option<([f32; WAVES], [f32; 11])>>,
 ) {
     let Some(all) = all else { return };
     let dt = time.delta_secs();
@@ -499,14 +526,15 @@ pub fn spread(
     }
     let piece = c.piece();
     let heart = c.from[0];
-    let rest = [c.lamps, c.dusk, piece.x, piece.y, piece.z, piece.w, heart.x, heart.y, heart.z];
+    let next = c.next();
+    let rest = [c.lamps, c.dusk, piece.x, piece.y, piece.z, piece.w, heart.x, heart.y, heart.z, next.x, next.y];
     let differ = |a: &[f32], b: &[f32]| a.iter().zip(b).any(|(a, b)| (a - b).abs() > 0.002);
     let moved = told.is_none_or(|t| differ(&t.0, &c.now) || differ(&t.1, &rest));
     let waves = std::array::from_fn(|i| c.from[i].extend(c.now[i]));
     if (moved || rings)
         && let Some(mut w) = waters.get_mut(&all.water)
     {
-        (w.waves, w.rings) = (waves, c.rings);
+        (w.waves, w.rings, w.next) = (waves, c.rings, next);
         (w.look.y, w.look.z) = (c.lamps, c.dusk);
     }
     if !moved {
@@ -517,7 +545,7 @@ pub fn spread(
         if let Some(mut p) = paints.get_mut(h) {
             p.waves = waves;
             (p.look.y, p.look.z) = (lamps, c.dusk);
-            p.piece = piece;
+            (p.piece, p.next) = (piece, next);
         }
     }
     if let Some(mut s) = skies.get_mut(&all.sky) {

@@ -7,6 +7,8 @@ struct Water {
     waves: array<vec4<f32>, 25>,
     // Colour for all of it or below 0 for the wave, lamps, dusk, unused.
     look: vec4<f32>,
+    // The first number of what is being won, how much it shimmers, and the last number.
+    next: vec4<f32>,
     // Rings of touch: place on the water and age.
     rings: array<vec4<f32>, 4>,
 }
@@ -90,6 +92,8 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     foam += smoothstep(0.62, 0.92, near + sin(a * 1.7 + near * 9.0 - t) * 0.10 + sin(d) * 0.05);
     colour = mix(colour, vec3(0.92, 0.95, 0.94) * mix(1.0, 0.42, dusk), clamp(foam, 0.0, 0.9));
     colour += edge * vec3(1.0, 0.66, 0.26) * 0.75;
+    let coming = select(0.0, water.next.y * (1.0 - life), number > 0.0 && number >= water.next.x && number <= water.next.z);
+    colour += coming * vec3(0.17, 0.13, 0.06) * (0.6 + 1.2 * smoothstep(0.2, 1.0, sin(b) * sin(d)));
 
     var out: FragmentOutput;
     out.color = vec4(film(colour), 1.0);

@@ -10,6 +10,8 @@ struct Paint {
     look: vec4<f32>,
     // What was won last: from how far out, how much it shines, and the numbers of its pieces.
     piece: vec4<f32>,
+    // The first number of what is being won, how much it shimmers, and the last number.
+    next: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> paint: Paint;
@@ -57,8 +59,10 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     let away = distance(p, wave.xyz) - ripple;
     let behind = wave.w - away;
     let own_life = paint.look.x >= 0.0;
-    let life = select(smoothstep(0.0, 0.45, behind), paint.look.x, own_life);
-    let edge = select(smoothstep(-0.10, 0.03, behind) * smoothstep(0.30, 0.03, behind), 0.0, own_life);
+    // Near its beginning the edge is narrow, so that small pieces show their own colour from the first answer on.
+    let soft = clamp(wave.w * 0.3, 0.09, 0.45);
+    let life = select(smoothstep(0.0, soft, behind), paint.look.x, own_life);
+    let edge = select(smoothstep(-0.10, 0.03, behind) * smoothstep(max(soft * 0.66, 0.05), 0.03, behind), 0.0, own_life);
     let tone = dot(own, vec3(0.3, 0.6, 0.1));
     let colour = mix(CLAY * (0.72 + 0.5 * tone), own, life);
 
@@ -100,6 +104,8 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     let beyond = select(smoothstep(-0.1, 0.4, away - paint.piece.x), 0.0, own_life || paint.piece.z > 0.0);
     let new_piece = number > 0.0 && number >= paint.piece.z && number <= paint.piece.w;
     out_colour += select(beyond, 1.0, new_piece) * life * paint.piece.y * (own * 0.45 + vec3(1.0, 0.72, 0.34) * 0.14);
+    let coming = select(0.0, paint.next.y * (1.0 - life), number > 0.0 && number >= paint.next.x && number <= paint.next.z);
+    out_colour += coming * (rim * vec3(1.0, 0.80, 0.45) * 0.9 + vec3(0.21, 0.155, 0.07) * open);
     out_colour += rim * paint.look.w * vec3(1.0, 0.78, 0.40) * 1.6;
 
     var out: FragmentOutput;

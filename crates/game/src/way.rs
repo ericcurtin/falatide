@@ -8,17 +8,18 @@ use crate::{
     book::{Book, now},
     camera::Gaze,
     finale::{Enough, Resting},
-    frame::{Begin, GoOn, Goal, Only, Running, Scene, paper_button, tr},
+    frame::{Begin, GoOn, Goal, Only, Running, Scene, painted, paper_button, tr},
     leave::leave,
     paint::Colour,
     pictures::{self, Picture, Pictures},
+    pieces,
     stage::{Here, PLACES, chapter},
     ui::{self, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label},
     voice::{self, Effect},
 };
 use bevy::{input::keyboard::Key, prelude::*};
 use falatide_core::{
-    content::a1,
+    content::{self, a1},
     path::{CHECKPOINT, Game, STAGES, Stop, open_stops, stops},
     progress::Journey,
     round::{EXAM_LONG, Next, can_examine, count_due, what_next},
@@ -228,7 +229,11 @@ fn way(
     mut gaze: ResMut<Gaze>,
     mut colour: ResMut<Colour>,
 ) {
-    gaze.want = here.shot("title");
+    // The newest piece is seen between the cards and the button, or beside them.
+    let won = pieces::shares(&painted(&book.save, here.place)).iter().rposition(|s| *s >= 1.0);
+    let piece = won.and_then(|n| pieces::of(here.place).get(n));
+    let title = here.shot("title");
+    gaze.want = piece.map_or(title, |p| p.seen(title, pieces::ON_THE_WAY));
     (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
     let all = stops(a1(), book.direction());
     let blank = Journey::default();
@@ -414,6 +419,12 @@ fn head(p: &mut ChildSpawnerCommands, fonts: &Fonts, pictures: &Pictures, name: 
 }
 
 /// A unit: its name and what is done, and unfolded all of its stages.
+/// Begins with a capital letter.
+fn capital(text: &str) -> String {
+    let mut all = text.chars();
+    all.next().map_or(String::new(), |c| c.to_uppercase().chain(all).collect())
+}
+
 fn stop(
     p: &mut ChildSpawnerCommands,
     fonts: &Fonts,
@@ -465,7 +476,18 @@ fn stop(
         if !open {
             return;
         }
-        if let [unit] = stop.units.as_slice() {
+        // What is won tells more than what was planned.
+        let own = content::pieces(PLACES[chapter(stop.id)]);
+        let won: Vec<&str> = (0..STAGES)
+            .filter(|s| !pieces::of(PLACES[chapter(stop.id)]).is_empty() && stands(all, at, *s, journey) == Stage::Done)
+            .flat_map(|s| {
+                let [a, b] = pieces::numbers(book.direction(), stop.id, s);
+                own.iter().take(b).skip(a - 1).map(|p| p.name.get(book.from()))
+            })
+            .collect();
+        if !won.is_empty() {
+            p.spawn(label(capital(&won.join("  \u{b7}  ")), &fonts.bold, 15.0, SEA));
+        } else if let [unit] = stop.units.as_slice() {
             p.spawn(label(unit.goal.get(book.from()), &fonts.text, 15.0, QUIET));
         }
         p.spawn((
