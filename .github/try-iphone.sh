@@ -1,0 +1,92 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# try-iphone.sh ZIP FOLDER: starts the game in the iPhone simulator of this Mac, takes a picture of the title, of the
+# first round and of its result, and looks for a crash. Pictures and logs go to FOLDER.
+set -eu
+zip=$1
+mkdir -p "$2"
+out=$(cd "$2" && pwd)
+id=io.github.ericcurtin.falatide
+work=$(mktemp -d)
+ditto -x -k "$zip" "$work"
+
+# The newest system, and of its phones the first one.
+phone=$(xcrun simctl list devices available --json | jq -r '
+  [.devices | to_entries[] | select(.key | test("iOS")) | {system: (.key | [scan("[0-9]+") | tonumber]), all: .value}]
+  | sort_by(.system) | reverse | [.[].all[] | select(.name | startswith("iPhone"))][0] | "\(.udid) \(.name)"')
+echo "phone: $phone"
+phone=${phone%% *}
+test "$phone" != null
+xcrun simctl boot "$phone"
+xcrun simctl bootstatus "$phone" -b
+# What the game writes goes to the log of the system.
+xcrun simctl spawn "$phone" log stream --level debug --style compact --predicate 'process == "falatide"' \
+  >"$out/log.txt" 2>&1 &
+stream=$!
+trap 'kill "$stream" 2>/dev/null; xcrun simctl shutdown "$phone"' EXIT
+xcrun simctl install "$phone" "$work/Falatide.app"
+
+fail() {
+  echo "::error::iPhone: $1"
+  xcrun simctl io "$phone" screenshot "$out/failed.png" || true
+  find ~/Library/Logs/DiagnosticReports -name 'falatide*' -newer "$work" -exec cp {} "$out" \; || true
+  tail -n 60 "$out"/*.txt "$out"/*.err || true
+  exit 1
+}
+
+# start NAME OPTIONS...: the program is a process of this Mac.
+start() {
+  name=$1
+  shift
+  began=$(date +%s)
+  answer=$(xcrun simctl launch --terminate-running-process --stdout="$out/$name.out" --stderr="$out/$name.err" \
+    "$phone" "$id" "$@") || fail "$name does not start"
+  pid=${answer##* }
+}
+
+lives() {
+  kill -0 "$pid" 2>/dev/null || fail "the game ended by itself, $1"
+}
+
+# shows NAME: a picture as soon as there is more than mist, which is one colour and makes a small file.
+shows() {
+  for _ in $(seq 90); do
+    lives "before the $1"
+    xcrun simctl io "$phone" screenshot "$out/$1.png" 2>/dev/null
+    if [ "$(wc -c <"$out/$1.png")" -gt 400000 ]; then
+      echo "$1: something to see after $(($(date +%s) - began)) s"
+      return
+    fi
+    sleep 2
+  done
+  fail "nothing but mist, $1"
+}
+
+again() {
+  sleep "$2"
+  lives "in the $1"
+  xcrun simctl io "$phone" screenshot "$out/$1.png" 2>/dev/null
+}
+
+start title
+shows title
+again title 10
+
+saves=$(xcrun simctl get_app_container "$phone" "$id" data)/Documents/try
+start round --from en --to pt --unit u01 --stage 1 --save "$saves" --auto --pace
+shows round
+again round 15
+# The game plays by itself, and the stage is in the save as soon as the result comes.
+for _ in $(seq 200); do
+  lives "in the round"
+  if grep -q '"stages":{"u01":1' "$saves/save.json" 2>/dev/null; then break; fi
+  sleep 2
+done
+grep -q '"stages":{"u01":1' "$saves/save.json" || fail "the round has no end"
+echo "result: after $(($(date +%s) - began)) s"
+again result 4
+
+if grep -hE 'panicked at|fatal runtime error' "$out/log.txt" "$out"/*.err; then fail "it says that it broke"; fi
+if [ -n "$(find ~/Library/Logs/DiagnosticReports -name 'falatide*' -newer "$work")" ]; then fail "there is a crash report"; fi
+grep -E ' (ERROR|WARN) |<Error>|<Fault>' "$out/log.txt" | sort | uniq -c | sort -rn | head -20 || true
+echo "the game runs on this phone"
