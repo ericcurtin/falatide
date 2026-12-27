@@ -25,9 +25,11 @@ pub enum Picture {
     Medal,
     Snail,
     Arrow,
+    Table,
+    Planks,
 }
 
-const ALL: [Picture; 13] = [
+const ALL: [Picture; 15] = [
     Picture::Bottle,
     Picture::Lens,
     Picture::Bell,
@@ -41,15 +43,20 @@ const ALL: [Picture; 13] = [
     Picture::Medal,
     Picture::Snail,
     Picture::Arrow,
+    Picture::Table,
+    Picture::Planks,
 ];
 
-pub fn of(game: Game) -> Picture {
+/// The picture of a game, by the water of the harbour or on land.
+pub fn of(game: Game, water: bool) -> Picture {
     match game {
-        Game::Catch => Picture::Bottle,
+        Game::Catch if water => Picture::Bottle,
+        Game::Catch => Picture::Table,
         Game::Lookout => Picture::Lens,
         Game::Counter => Picture::Bell,
         Game::Odd => Picture::Crab,
-        Game::Causeway => Picture::Stones,
+        Game::Causeway if water => Picture::Stones,
+        Game::Causeway => Picture::Planks,
         Game::Talk => Picture::Bubble,
         Game::Echo => Picture::Shell,
         Game::Letter => Picture::Letter,
@@ -295,6 +302,30 @@ fn draw(what: Picture) -> Easel {
                 })
                 .collect();
             e.line(PAPER, 0.09, &spiral);
+        }
+        Picture::Table => {
+            for x in [-0.62, 0.62] {
+                e.line(WOOD, 0.14, &[(x, 0.40), (x, 0.84)]);
+            }
+            e.block(WOOD, 0.0, 0.34, 0.90, 0.11, 0.08);
+            e.oval(CORAL, -0.42, -0.02, 0.24, 0.26, 0.0);
+            e.line(WOOD, 0.07, &[(-0.42, -0.22), (-0.38, -0.42)]);
+            e.oval(SEA, -0.24, -0.38, 0.13, 0.07, -0.4);
+            e.oval(SUN, 0.64, 0.02, 0.17, 0.16, 0.0);
+            e.oval(PAPER, 0.64, 0.02, 0.09, 0.08, 0.0);
+            e.block(SUN, 0.34, 0.0, 0.26, 0.24, 0.10);
+            for x in [0.24, 0.44] {
+                e.line(STONE, 0.07, &[(x, -0.36), (x + 0.06, -0.50), (x, -0.64)]);
+            }
+        }
+        Picture::Planks => {
+            for (x, y, w) in
+                [(-0.38, -0.50, 0.46), (0.52, -0.50, 0.34), (-0.52, 0.02, 0.34), (0.38, 0.02, 0.46), (0.0, 0.54, 0.56)]
+            {
+                e.block(Color::srgb(0.60, 0.40, 0.23), x, y + 0.05, w, 0.19, 0.06);
+                e.block(WOOD, x, y, w, 0.19, 0.06);
+                e.line(PAPER, 0.09, &[(x - w * 0.55, y), (x + w * 0.55, y)]);
+            }
         }
         Picture::Arrow => e.line(INK, 0.30, &[(-0.22, -0.50), (0.28, 0.0), (-0.22, 0.50)]),
     }

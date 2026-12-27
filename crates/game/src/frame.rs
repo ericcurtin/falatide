@@ -113,11 +113,11 @@ impl Goal {
         }
     }
 
-    /// Where it is played: bottles, stones and letters need the water of the harbour.
-    fn place(self, game: path::Game) -> &'static str {
-        match (self, game) {
-            (_, path::Game::Catch | path::Game::Causeway | path::Game::Letter) => PLACES[0],
-            (Goal::Stage(stop, _), _) => PLACES[chapter(stop)],
+    /// Where it is played: every stage in the place of its unit, because that is what it paints. Old words come with the
+    /// tide, to the harbour.
+    fn place(self) -> &'static str {
+        match self {
+            Goal::Stage(stop, _) => PLACES[chapter(stop)],
             _ => PLACES[0],
         }
     }
@@ -229,8 +229,7 @@ pub struct Running {
     promised: bool,
     /// Whether the first task was asked for. A round in the same place has no curtain that would tell.
     pub began: bool,
-    /// The place that this round paints, and how much of it had its colour before.
-    pub paints: &'static str,
+    /// How much of the place had its colour before this round.
     pub before: f32,
 }
 
@@ -260,7 +259,6 @@ impl Default for Running {
             said: false,
             promised: false,
             began: false,
-            paints: PLACES[0],
             before: 0.0,
         }
     }
@@ -519,7 +517,7 @@ fn with_maker<T>(save: &Save, seed: u64, run: impl FnOnce(&mut Maker) -> T) -> T
 }
 
 /// A new round without the tasks that have no scene yet.
-fn made(save: &Save, goal: Goal, seed: u64, water: impl Fn(path::Game) -> bool) -> Option<Round> {
+fn made(save: &Save, goal: Goal, seed: u64, water: bool) -> Option<Round> {
     let mut round = with_maker(save, seed, |maker| {
         let round = match goal {
             Goal::Stage(stop, stage) => {
@@ -531,7 +529,6 @@ fn made(save: &Save, goal: Goal, seed: u64, water: impl Fn(path::Game) -> bool) 
         };
         Some(maker.voiced(round, |id| voice::hears(save, id)))
     })?;
-    let water = water(round.game);
     round.tasks.retain(|t| Exercise::of(t, water).is_made());
     round.talk = round.talk.filter(|_| Exercise::Talk.is_made());
     (!round.tasks.is_empty() || round.talk.is_some()).then_some(round)
@@ -570,7 +567,6 @@ fn begin(
     mut things: ResMut<Things>,
     mut cast: ResMut<Cast>,
     mut here: ResMut<Here>,
-    mut colour: ResMut<Colour>,
     args: Res<Args>,
     server: Res<AssetServer>,
 ) {
@@ -585,10 +581,10 @@ fn begin(
         let seed = now().secs as u64;
         with_maker(&book.save, seed, |maker| p.refit(maker, |id| voice::hears(&book.save, id)))
     });
-    let place = |game| args.place.as_deref().map_or_else(|| goal.place(game), |_| here.place);
+    let to = if args.place.is_some() { here.place } else { goal.place() };
     let new = || {
         let seed = if args.auto { 7 } else { now().secs as u64 };
-        let mut round = made(&book.save, goal, seed, |g| place(g) == PLACES[0])?;
+        let mut round = made(&book.save, goal, seed, to == PLACES[0])?;
         if args.long {
             longest(&mut round, &book);
         }
@@ -598,19 +594,15 @@ fn begin(
         warn!("nothing to play yet for {goal:?}");
         return;
     };
-    let to = place(play.round().game);
     things.fetch(&server, needs(play.round()));
     let guests = play.round().tasks.iter().filter_map(|t| Roles::of(Some(t), host(to)).second);
     // Whoever talks to the player, and the player in a picture of it.
     let talk = play.round().talk.map(|t| t.1.steps.iter().map(|s| s.who).chain([Who::You]));
     cast.fetch(&server, guests.chain(talk.into_iter().flatten()), to);
     let alone = Roles::talk(&play).filter(|_| play.round().tasks.is_empty()).map(|r| r.first);
-    // Bottles need the harbour, wherever their words belong.
-    let paints = play.round().at.filter(|_| args.place.is_none()).map_or(to, |(stop, _)| PLACES[chapter(stop)]);
-    let before = life(&book.save, paints);
-    colour.was_seen(direction, paints, before);
+    let before = life(&book.save, to);
     let last = Some(play.round().game);
-    *running = Running { play: Some(play), paints, before, last, clumsy: args.clumsy, ..default() };
+    *running = Running { play: Some(play), before, last, clumsy: args.clumsy, ..default() };
     trip.go(&here, to, Scene::Round);
     trip.behind = running.play.as_ref().is_none_or(|p| p.round().game != path::Game::Talk);
     trip.alone = alone;
@@ -1039,7 +1031,7 @@ fn run(
     args: Res<Args>,
     mut running: ResMut<Running>,
     mut book: ResMut<Book>,
-    (here, mut trip, lifted): (Res<Here>, ResMut<Trip>, Option<Res<Lifted>>),
+    (here, trip, lifted): (Res<Here>, Res<Trip>, Option<Res<Lifted>>),
     (shaders, server): (Res<Shaders>, Res<AssetServer>),
     fonts: Res<Fonts>,
     (mut cast, mut gaze): (ResMut<Cast>, ResMut<Gaze>),
@@ -1129,12 +1121,7 @@ fn run(
     if !r.held {
         old.iter().for_each(|e| commands.entity(e).try_despawn());
         if !r.open(here.has_water(), |id| voice::hears(&book.save, id), &book.save) {
-            // What was painted is seen where it is.
-            if r.paints == here.place {
-                scene.set(Scene::Festival);
-            } else {
-                trip.go(&here, r.paints, Scene::Festival);
-            }
+            scene.set(Scene::Festival);
             return;
         }
         r.roles = match &r.play {
@@ -1679,7 +1666,7 @@ mod tests {
             [("u01", 0), ("u01", 1), ("u04", 1), ("u04", 3), ("u05", 1), ("u01", 7), ("u01", 4), ("u02", 5), ("u03", 6)]
         {
             let goal = Goal::Stage(stop, stage);
-            let round = made(&book.save, goal, 3, |_| false).unwrap();
+            let round = made(&book.save, goal, 3, false).unwrap();
             assert_eq!(Goal::of(&round), goal);
             let play = Some(Play::new(round, book.direction(), &book.save.settings));
             let mut r = Running { play, ..default() };

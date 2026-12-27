@@ -175,20 +175,30 @@ pub const DONE: Color = Color::srgb(0.74, 0.90, 0.86);
 pub const OPEN: Color = Color::srgb(0.90, 0.93, 0.92);
 pub const LOCKED: Color = Color::srgb(0.955, 0.945, 0.92);
 
-fn key(game: Game) -> &'static str {
+/// The name of a game. Where there is no water it is played with other things.
+fn key(game: Game, water: bool) -> &'static str {
     match game {
-        Game::Catch => "game.catch",
+        Game::Catch if water => "game.catch",
+        Game::Catch => "game.catch.land",
         Game::Lookout => "game.lookout",
-        Game::Causeway => "game.causeway",
+        Game::Causeway if water => "game.causeway",
+        Game::Causeway => "game.causeway.land",
         Game::Counter => "game.counter",
         Game::Odd => "game.odd",
         Game::Talk => "game.talk",
         Game::Echo => "game.echo",
-        Game::Letter => "game.letter",
-        Game::Checkpoint => "game.checkpoint",
+        Game::Letter if water => "game.letter",
+        Game::Letter => "game.letter.land",
+        Game::Checkpoint if water => "game.checkpoint",
+        Game::Checkpoint => "game.checkpoint.land",
         Game::HighTide => "game.tide",
         Game::Exam => "game.exam",
     }
+}
+
+/// Whether a goal is played in the harbour.
+fn by_the_water(goal: Goal) -> bool {
+    !matches!(goal, Goal::Stage(id, _) if chapter(id) != 0)
 }
 
 fn way(
@@ -299,7 +309,7 @@ fn fill(
                 p.spawn((Moves::up(first + 0.2), ui::unseen(), ui::paper(PAPER), pill))
                     .with_child((label(tr(&book, key), &fonts.bold, 15.0, INK), TextLayout::justify(Justify::Center)));
             }
-            main(p, &fonts, &pictures, (game, tr(&book, key(game))), &small, first + 0.3, goal);
+            main(p, &fonts, &pictures, (game, tr(&book, key(game, by_the_water(goal)))), &small, first + 0.3, goal);
             if due > 0 && goal != Goal::Tide {
                 let text = if due == 1 {
                     tr(&book, "due.one").into()
@@ -471,7 +481,10 @@ fn stop(
                 ))
                 .with_children(|p| {
                     let grey = state == Stage::Locked && here != goal;
-                    let mut e = p.spawn((pictures.show(pictures::of(game), grey, 52.0), UiTransform::default()));
+                    let mut e = p.spawn((
+                        pictures.show(pictures::of(game, by_the_water(here)), grey, 52.0),
+                        UiTransform::default(),
+                    ));
                     if here == goal {
                         e.insert(Beckons);
                     }
@@ -494,7 +507,7 @@ fn main(
     p.spawn((button(SUN, wait, 80.0), Choice::Play(goal), GoOn)).with_children(|p| {
         let row = Node { align_items: AlignItems::Center, column_gap: px(14), ..default() };
         p.spawn((row, Pickable::IGNORE)).with_children(|p| {
-            p.spawn(pictures.show(pictures::of(game), false, 60.0));
+            p.spawn(pictures.show(pictures::of(game, by_the_water(goal)), false, 60.0));
             let words = Node { flex_direction: FlexDirection::Column, max_width: px(190), ..default() };
             p.spawn((words, Pickable::IGNORE)).with_children(|p| {
                 p.spawn(label(text, &fonts.bold, 21.0, INK));
@@ -546,8 +559,8 @@ fn question(p: &mut ChildSpawnerCommands, fonts: &Fonts, pictures: &Pictures, bo
     p.spawn((Moves::up(0.0), ui::unseen(), ui::paper(PAPER), card)).with_children(|p| {
         let head = Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, ..default() };
         p.spawn((head, Pickable::IGNORE)).with_children(|p| {
-            p.spawn(pictures.show(pictures::of(game), false, 72.0));
-            p.spawn(label(tr(book, key(game)), &fonts.bold, 25.0, INK));
+            p.spawn(pictures.show(pictures::of(game, by_the_water(goal)), false, 72.0));
+            p.spawn(label(tr(book, key(game, by_the_water(goal))), &fonts.bold, 25.0, INK));
         });
         p.spawn((label(text, &fonts.text, 17.0, INK), TextLayout::justify(Justify::Center)));
         let word = |key| (label(tr(book, key), &fonts.bold, 21.0, INK), TextLayout::justify(Justify::Center));
@@ -694,6 +707,33 @@ mod tests {
     use falatide_core::Direction;
 
     #[test]
+    fn no_name_promises_water_where_there_is_none() {
+        use falatide_core::{Lang, content::interface};
+        let all = stops(a1(), Direction::DEFAULT);
+        let wet = |t: &str| {
+            let t = t.to_lowercase();
+            [
+                "water", "bottle", "harbour", "stone", "água", "garrafa", "porto", "pedra", "agua", "botella",
+                "puerto", "piedra",
+            ]
+            .iter()
+            .any(|w| t.contains(w))
+        };
+        for stop in &all {
+            for (stage, game) in stop.games().into_iter().enumerate() {
+                let water = by_the_water(Goal::Stage(stop.id, stage));
+                assert_eq!(water, ["u01", "u02", "u03"].contains(&stop.id));
+                for lang in Lang::ALL {
+                    let name = interface(key(game, water), lang).unwrap();
+                    assert!(water || !wet(name), "{} {stage}: {name}", stop.id);
+                }
+                let picture = pictures::of(game, water);
+                assert!(water || !matches!(picture, Picture::Bottle | Picture::Stones), "{} {stage}", stop.id);
+            }
+        }
+    }
+
+    #[test]
     fn the_way_goes_on_past_what_has_no_scene_yet() {
         let all = stops(a1(), Direction::DEFAULT);
         let mut j = Journey::default();
@@ -775,7 +815,11 @@ mod tests {
             assert!(!tr(&book, &format!("place.{p}")).is_empty(), "{p}");
         }
         for s in stops(a1(), Direction::DEFAULT) {
-            assert!(s.games().into_iter().all(|g| !tr(&book, key(g)).is_empty()));
+            assert!(
+                s.games()
+                    .into_iter()
+                    .all(|g| !tr(&book, key(g, true)).is_empty() && !tr(&book, key(g, false)).is_empty())
+            );
         }
     }
 }

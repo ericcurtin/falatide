@@ -139,7 +139,7 @@ pub struct Colour {
     next: usize,
     /// The place that is seen, in the languages that are learned.
     of: Option<(Direction, &'static str)>,
-    /// How far the colour was seen in each place, so that what was painted elsewhere is seen to come.
+    /// How far the colour was seen in each place, so that nothing is less when somebody comes back.
     seen: Vec<((Direction, &'static str), f32)>,
     /// The opening at the very first start: the town before the tide.
     before_the_tide: bool,
@@ -183,13 +183,6 @@ impl Colour {
     /// How many metres of colour a share is, from 0 for grey to 1 for the last corner.
     fn reach(share: f32) -> f32 {
         if share >= 1.0 { ALL } else { share * (ALL * 0.62 + 1.0) - 1.0 }
-    }
-
-    /// Notes how much of a place somebody has seen in colour, unless that is known.
-    pub fn was_seen(&mut self, direction: Direction, place: &'static str, share: f32) {
-        if !self.seen.iter().any(|s| s.0 == (direction, place)) {
-            self.seen.push(((direction, place), Self::reach(share)));
-        }
     }
 
     /// What was painted beyond a share shines once.

@@ -12,6 +12,11 @@
 "tab.album" = { en = "Album", pt = "Álbum", br = "Álbum", es = "Álbum" }
 "tab.me" = { en = "You", pt = "Tu", br = "Você", es = "Tú" }
 "game.catch" = { en = "Bottle catch", pt = "Apanha a garrafa", br = "Pegue a garrafa", es = "Atrapa la botella" }
+# The same games where there is no water: things and boards on a table, words on planks, a letter in the hand.
+"game.catch.land" = { en = "On the table", pt = "Em cima da mesa", br = "Em cima da mesa", es = "Encima de la mesa" }
+"game.causeway.land" = { en = "Words on planks", pt = "Palavras em tábuas", br = "Palavras em tábuas", es = "Palabras en tablas" }
+"game.letter.land" = { en = "A letter", pt = "Uma carta", br = "Uma carta", es = "Una carta" }
+"game.checkpoint.land" = { en = "Test", pt = "Prova", br = "Prova", es = "Prueba" }
 "game.lookout" = { en = "Lookout", pt = "De vigia", br = "De vigia", es = "El vigía" }
 "game.causeway" = { en = "Causeway", pt = "Pedras na água", br = "Pedras na água", es = "Piedras en el agua" }
 "game.counter" = { en = "At the counter", pt = "Ao balcão", br = "No balcão", es = "En el mostrador" }

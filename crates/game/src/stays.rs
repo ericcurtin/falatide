@@ -15,7 +15,7 @@ use crate::{
     insets::Insets,
     paint::{self, Colour},
     person::Cast,
-    stage::{self, Built, Here, Trip},
+    stage::{self, Built, Here, PLACES, Trip, chapter},
     things::Things,
     ui::Fonts,
     voice::{Effect, Say},
@@ -128,6 +128,11 @@ impl Player {
             self.what
         );
         self.seen.insert(place, share);
+        // A stage is played where its piece is.
+        let at = self.get::<Running>().play.as_ref().and_then(|p| p.round().at);
+        if let (Scene::Round, false, Some((id, _))) = (scene, self.get::<Trip>().busy(), at) {
+            assert_eq!(place, PLACES[chapter(id)], "{id}");
+        }
         // Nothing is lent: no more than what is won.
         let most = life(self.save(), place);
         assert!(share <= Colour::shown_for(most) + 1e-4, "{place} shows {share} and has won {most}, {scene:?}");
@@ -331,11 +336,7 @@ fn over_a_whole_place_no_picture_has_less_colour_than_the_one_before() {
         starts.windows(2).take(23).all(|w| w[1] > w[0]),
         "each stage begins in more colour than the one before: {starts:?}"
     );
-    assert!(
-        p.seen["cafe"] > 0.1,
-        "the first stage of the café is played in the harbour and seen in the café: {:?}",
-        p.seen
-    );
+    assert!(p.seen["cafe"] > 0.1, "the café has begun: {:?}", p.seen);
     // Playing something again, and old words, change nothing.
     let before = p.save().journey().unwrap().clone();
     for goal in [Goal::Stage("u01", 0), Goal::Tide, Goal::Stage("u02", 4)] {
