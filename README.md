@@ -20,10 +20,13 @@ internet for nothing else and sends nothing about you.
 > Ready: the text of the A1 course, 24 units in all four languages, checked twice; grammar tips for every
 > pair of languages; spaced repetition; a plan page that says honestly how long a level takes; settings.
 >
-> In work: the test at the end of a chapter, the exam, and the voices. Many recordings are still missing. In European
-> Portuguese Lia says nearly all single words and more than half of everything is recorded; in the other three languages
-> it is at most one part in eight, and the single words are silent. What has no recording is shown as text. No person has
-> listened to all recordings, and no native speaker has reviewed the course yet.
+> Every unit has a test, for people who know it already or want to be sure, and at the end of the course there is a mock
+> exam. It needs recordings of announcements, so it opens only in languages that have enough of them.
+>
+> In work: the voices. Many recordings are still missing. In European Portuguese Lia says nearly all single words and more
+> than half of everything is recorded; in the other three languages it is at most one part in eight, and the single words
+> are silent. What has no recording is shown as text. No person has listened to all recordings, and no native speaker has
+> reviewed the course yet.
 >
 > Measured in the harbour on a real phone, a Redmi 13: 55 to 58 pictures a second on average, also over fifteen minutes. About
 > two in a thousand still take longer than a thirtieth of a second. The goal is none. The other
