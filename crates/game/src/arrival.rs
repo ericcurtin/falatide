@@ -184,7 +184,8 @@ fn arrival(
     commands.spawn((Only(Scene::Arrival), Free, whole(AlignItems::Stretch), Pickable::IGNORE)).with_children(|p| {
         // In the middle above the town, or beside it.
         let part = Node { flex_direction: FlexDirection::Column, ..default() };
-        let title = Node { max_width: px(350), row_gap: px(6), ..part.clone() };
+        // As wide as "Learn them in European Portuguese."
+        let title = Node { max_width: px(362), row_gap: px(6), ..part.clone() };
         let tall = Node {
             align_items: AlignItems::Center,
             align_self: AlignSelf::Center,
@@ -321,8 +322,8 @@ fn greeting(save: &Save, today: i64) -> Option<usize> {
 }
 
 /// Where the story is: what the tide did, the piece of this place that came back last, the place before this one, or how
-/// it all ended.
-fn story(book: &Book, place: &str) -> String {
+/// it all ended. At the very beginning also what one learns here, once that is `chosen`.
+fn story(book: &Book, place: &str, chosen: bool) -> String {
     if way::next_stage(book).is_none() {
         let passed = book.save.journey().is_some_and(|j| j.exam.is_some());
         return tr(book, if passed { "first.exam" } else { "first.whole" }).into();
@@ -333,7 +334,12 @@ fn story(book: &Book, place: &str) -> String {
     }
     let name = |place: &str| tr(book, &format!("place.{place}"));
     match PLACES.iter().position(|p| *p == place) {
-        None | Some(0) => tr(book, "first.title").into(),
+        None | Some(0) if !chosen => tr(book, "first.title").into(),
+        // Nothing else on this page says that a language is learned here.
+        None | Some(0) => {
+            let lang = tr(book, &format!("lang.{}", book.to().key()));
+            format!("{}\n{}", tr(book, "first.title"), tr(book, "first.learn").replace("{lang}", lang))
+        }
         Some(n) if life(&book.save, PLACES[n - 1]) >= 1.0 => {
             tr(book, "first.next").replace("{place}", name(PLACES[n - 1]))
         }
@@ -343,6 +349,7 @@ fn story(book: &Book, place: &str) -> String {
 }
 
 /// Breaks a line that is too long for a phone near its middle, or where a sentence ends, so that no word stands alone.
+/// One that has its break already stays as it is.
 fn in_two(text: &str) -> String {
     let all: Vec<char> = text.chars().collect();
     let cost = |i: &usize| {
@@ -350,16 +357,16 @@ fn in_two(text: &str) -> String {
         i.abs_diff(all.len() / 2) as i32 - if ends { 8 } else { 0 }
     };
     let gaps = (1..all.len()).filter(|i| all[*i] == ' ');
-    match gaps.min_by_key(cost).filter(|_| all.len() > 33) {
+    match gaps.min_by_key(cost).filter(|_| all.len() > 33 && !all.contains(&'\n')) {
         Some(at) => [&all[..at], &all[at + 1..]].map(|half| half.iter().collect::<String>()).join("\n"),
         None => text.into(),
     }
 }
 
 /// What stands below the name of the game. After some days a greeting goes first.
-fn slogan(book: &Book, place: &str, today: i64) -> String {
+fn slogan(book: &Book, place: &str, today: i64, chosen: bool) -> String {
     let welcome = greeting(&book.save, today).map(|n| tr(book, &format!("back.{n}")).into());
-    welcome.unwrap_or_else(|| in_two(&story(book, place)))
+    welcome.unwrap_or_else(|| in_two(&story(book, place, chosen)))
 }
 
 fn fill(
@@ -393,7 +400,7 @@ fn fill(
             } else {
                 // Who has just stopped for today hears when to come back, and nothing about work.
                 let rest = resting.0.then(|| until(&book)).flatten();
-                rest.unwrap_or_else(|| slogan(&book, here.place, now().day))
+                rest.unwrap_or_else(|| slogan(&book, here.place, now().day, *asking != Asking::Learns))
             };
             // Behind it is the sky of the harbour, but the roofs of other places.
             ground.0 = if first || s.0.is_empty() { Color::NONE } else { PAPER };
@@ -684,10 +691,16 @@ mod tests {
     fn the_title_tells_where_the_story_is() {
         use falatide_core::progress::Day;
         let mut book = Book::open(&Args { auto: true, ..default() });
-        let at = |book: &Book| slogan(book, way::opens_in(book), 5);
-        assert_eq!(at(&book), "The tide took every word in town.");
+        let at = |book: &Book| slogan(book, way::opens_in(book), 5, true);
+        let first = "The tide took every word in town.\nLearn them in European Portuguese.";
+        assert_eq!(at(&book), first);
+        assert_eq!(
+            slogan(&book, "harbour", 5, false),
+            "The tide took every word in town.",
+            "no language is chosen yet"
+        );
         book.save.journey_mut().paint("u01", 0, 0.5);
-        assert_eq!(at(&book), "The tide took every word in town.", "no piece is whole yet");
+        assert_eq!(at(&book), first, "no piece is whole yet");
         book.save.journey_mut().finish("u01", 0);
         assert_eq!(at(&book), "The water sparkles at the quay.");
         book.save.journey_mut().finish("u01", 1);
@@ -699,17 +712,17 @@ mod tests {
         pass(&mut book, 1..=3);
         assert_eq!(way::opens_in(&book), "cafe");
         assert_eq!(at(&book), "The harbour shines again.\nHere the words are still missing.");
-        assert!(slogan(&book, "harbour", 5).contains("The harbour is"), "back from its last round");
-        assert_eq!(slogan(&book, "house", 5), "Rosa's house", "the market before it is grey");
+        assert!(slogan(&book, "harbour", 5, true).contains("The harbour is"), "back from its last round");
+        assert_eq!(slogan(&book, "house", 5, true), "Rosa's house", "the market before it is grey");
         book.save.journey_mut().finish("u04", 0);
         let line = falatide_core::content::pieces("cafe")[0].line.get(Lang::En);
         assert_eq!(at(&book).replace('\n', " "), line);
 
         book.save.days.insert(5, Day::default());
-        assert_eq!(slogan(&book, "cafe", 6), "The sea has brought you back!", "a greeting goes first");
+        assert_eq!(slogan(&book, "cafe", 6, true), "The sea has brought you back!", "a greeting goes first");
         pass(&mut book, 4..=24);
         assert_eq!(at(&book), "Every word is back in town.");
-        assert_eq!(slogan(&book, "island", 5), at(&book));
+        assert_eq!(slogan(&book, "island", 5, true), at(&book));
         book.save.journey_mut().exam = Some(80);
         assert_eq!(at(&book), "The town has its words back,\nand now they are yours too.");
     }
@@ -724,9 +737,15 @@ mod tests {
             let mut all: Vec<String> = pieces.map(|p| p.line.get(lang).to_string()).collect();
             all.extend(["first.title", "first.whole", "first.exam"].map(say));
             all.extend(PLACES.map(|p| say("first.next").replace("{place}", &say(&format!("place.{p}")))));
+            for to in Lang::ALL.into_iter().filter(|to| *to != lang) {
+                let book = Book::open(&Args { auto: true, from: Some(lang), to: Some(to), ..default() });
+                let text = slogan(&book, PLACES[0], 5, true);
+                assert!(text.ends_with(&format!(" {}.", say(&format!("lang.{}", to.key())))), "{text}");
+                all.push(text);
+            }
             for text in all.iter().map(|t| in_two(t)) {
                 let halves: Vec<&str> = text.split('\n').collect();
-                assert!(halves.iter().all(|h| h.chars().count() <= 34), "{text}");
+                assert!(halves.iter().all(|h| h.chars().count() <= 35), "{text}");
                 // A word may stand alone when it is a sentence: "Senta-te!"
                 let whole = halves[0].ends_with(['.', '!', '?']);
                 assert!(halves.len() == 1 || whole || halves.iter().all(|h| h.contains(' ')), "{text}");

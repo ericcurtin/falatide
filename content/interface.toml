@@ -4,7 +4,8 @@
 [text]
 "speak" = { en = "I speak", pt = "Eu falo", br = "Eu falo", es = "Hablo" }
 "learn" = { en = "I want to learn", pt = "Quero aprender", br = "Quero aprender", es = "Quiero aprender" }
-"first.title" = { en = "The tide took every word in town.", pt = "A maré levou as palavras da vila.", br = "A maré levou as palavras da cidade.", es = "La marea se llevó todas las palabras del pueblo." }
+"first.title" = { en = "The tide took every word in town.", pt = "A maré levou as palavras da vila.", br = "A maré levou as palavras da cidade.", es = "La marea se llevó las palabras." }
+"first.learn" = { en = "Learn them in {lang}.", pt = "Aprende-as em {lang}.", br = "Aprenda-as em {lang}.", es = "Apréndelas en {lang}." }
 "first.next" = { en = "{place} shines again. Here the words are still missing.", pt = "{place} já brilha. Aqui ainda faltam as palavras.", br = "{place} já brilha. Aqui ainda faltam as palavras.", es = "{place} ya brilla. Aquí aún faltan las palabras." }
 "first.whole" = { en = "Every word is back in town.", pt = "Todas as palavras voltaram à vila.", br = "Todas as palavras voltaram à cidade.", es = "Todas las palabras han vuelto al pueblo." }
 "first.exam" = { en = "The town has its words back, and now they are yours too.", pt = "A vila recuperou as palavras, e agora também são tuas.", br = "A cidade recuperou as palavras, e agora também são suas.", es = "El pueblo ya tiene sus palabras, y ahora también son tuyas." }
@@ -26,8 +27,8 @@
 "game.tide" = { en = "High tide", pt = "Maré cheia", br = "Maré cheia", es = "Marea alta" }
 "game.tide.land" = { en = "Old friends", pt = "Velhas conhecidas", br = "Velhas conhecidas", es = "Viejas conocidas" }
 "game.exam" = { en = "Mock exam", pt = "Exame de treino", br = "Simulado", es = "Examen de prueba" }
-"how.catch" = { en = "Listen to the word, then tap its bottle.", pt = "Ouve a palavra e depois toca na garrafa certa.", br = "Ouça a palavra e depois toque na garrafa certa.", es = "Escucha la palabra y luego toca su botella." }
-"how.catch.read" = { en = "Read the word, then tap its bottle.", pt = "Lê a palavra e depois toca na garrafa certa.", br = "Leia a palavra e depois toque na garrafa certa.", es = "Lee la palabra y luego toca su botella." }
+"how.catch" = { en = "Listen to the word, then tap the right bottle.", pt = "Ouve a palavra e depois toca na garrafa certa.", br = "Ouça a palavra e depois toque na garrafa certa.", es = "Escucha la palabra y luego toca la botella correcta." }
+"how.catch.read" = { en = "Read the word, then tap the right bottle.", pt = "Lê a palavra e depois toca na garrafa certa.", br = "Leia a palavra e depois toque na garrafa certa.", es = "Lee la palabra y luego toca la botella correcta." }
 "how.take" = { en = "Tap what you hear or read.", pt = "Toca no que ouves ou lês.", br = "Toque no que você ouve ou lê.", es = "Toca lo que oyes o lees." }
 "how.lookout" = { en = "Find what you hear.", pt = "Encontra o que ouves.", br = "Encontre o que você ouve.", es = "Encuentra lo que oyes." }
 "how.lookout.read" = { en = "Find what it says.", pt = "Encontra o que está escrito.", br = "Encontre o que está escrito.", es = "Encuentra lo que pone." }

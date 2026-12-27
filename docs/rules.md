@@ -128,7 +128,7 @@ Below the name of the game stands where the story is, in this order:
 3. Once every place is won, that all words are back, and after the exam that they are the player's too.
 4. The line of the piece of this place that came back last.
 5. In a new place, that the one before it shines again and that the words are still missing here.
-6. At the very beginning, that the tide took every word.
+6. At the very beginning, that the tide took every word, and which language one learns here.
 
 ## The end of a unit
 
