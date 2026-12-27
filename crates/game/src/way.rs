@@ -249,7 +249,7 @@ fn way(
     let won = pieces::shares(&painted(&book.save, here.place)).iter().rposition(|s| *s >= 1.0);
     let piece = won.and_then(|n| pieces::of(here.place).get(n));
     let title = here.shot("title");
-    gaze.want = piece.map_or(title, |p| p.seen(title, pieces::ON_THE_WAY));
+    gaze.want = piece.map_or(title, |p| p.seen(title, pieces::ON_THE_WAY, 1.4));
     (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
     let all = stops(a1(), book.direction());
     let blank = Journey::default();
@@ -414,7 +414,14 @@ fn head(p: &mut ChildSpawnerCommands, fonts: &Fonts, pictures: &Pictures, name: 
                     Moves::up(wait),
                     ui::unseen(),
                     TextLayout::justify(Justify::Center),
-                    Node { max_width: px(236), ..default() },
+                    // Behind it are roofs.
+                    BackgroundColor(PAPER),
+                    Node {
+                        max_width: px(236),
+                        padding: UiRect::axes(px(16), px(5)),
+                        border_radius: BorderRadius::all(px(22)),
+                        ..default()
+                    },
                 ));
             }
             let round = Node {

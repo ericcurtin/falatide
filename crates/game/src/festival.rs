@@ -187,7 +187,7 @@ fn festival(
         None => 0.0,
     };
     if let Some((_, p)) = piece {
-        gaze.want = p.seen(here.shot("end"), pieces::AFTER);
+        gaze.want = p.seen(here.shot("end"), pieces::AFTER, 1.0);
         commands.insert_resource(Turns(later + 0.7));
     }
     let size = windows.single().map_or(Vec2::new(390.0, 845.0), |w| w.size() / ui.0);

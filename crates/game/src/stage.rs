@@ -450,8 +450,9 @@ pub struct StagePlugin;
 impl Plugin for StagePlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, load)
-            .add_systems(Update, (travel, dress, grow, (sway, rise).chain(), make_room))
-            .add_systems(PostUpdate, follow.before(TransformSystems::Propagate));
+            .add_systems(Update, (travel, grow, (sway, rise).chain(), make_room))
+            // Whoever comes is dressed before the first picture, or they would be black in it.
+            .add_systems(PostUpdate, (dress, follow.before(TransformSystems::Propagate)));
     }
 }
 
@@ -905,6 +906,24 @@ mod tests {
         assert!(spring(0.0).abs() < 1e-6 && spring(1.0) == 1.0);
         let most = (0..100).map(|i| spring(i as f32 / 100.0)).fold(0.0, f32::max);
         assert!((1.02..1.4).contains(&most), "{most}");
+    }
+
+    /// People come between the systems of a picture and its drawing.
+    #[test]
+    fn nobody_is_drawn_before_they_are_dressed() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default())).init_asset::<StandardMaterial>();
+        paint::without_card(&mut app);
+        app.add_systems(PostUpdate, dress);
+        app.add_systems(SpawnScene, |mut commands: Commands, there: Query<(), With<GltfMaterialName>>| {
+            if there.is_empty() {
+                commands.spawn((GltfMaterialName("skin".into()), MeshMaterial3d::<StandardMaterial>(default())));
+            }
+        });
+        app.update();
+        let world = app.world_mut();
+        assert_eq!(world.query::<&MeshMaterial3d<Paint>>().iter(world).count(), 1);
+        assert_eq!(world.query::<&MeshMaterial3d<StandardMaterial>>().iter(world).count(), 0);
     }
 
     #[test]

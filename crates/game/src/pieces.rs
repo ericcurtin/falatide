@@ -35,7 +35,8 @@ pub struct Piece {
 
 impl Piece {
     /// The piece alone, at a spot of the picture from -1 to 1, seen as in `from` or as in its own look.
-    pub fn seen(&self, from: [Shot; 2], spots: [Vec2; 2]) -> [Shot; 2] {
+    /// Its own look may be taken from `back` times as far away.
+    pub fn seen(&self, from: [Shot; 2], spots: [Vec2; 2], back: f32) -> [Shot; 2] {
         // The shapes of a phone and of a window. Others see a little more at the sides.
         const SHAPES: [f32; 2] = [0.46, 1.6];
         const NEAR: f32 = 0.9;
@@ -47,7 +48,7 @@ impl Piece {
             // What lies low is seen from above, or whatever stands before it hides it.
             let steep = from[i].pitch.max(0.34 - 0.12 * self.centre.y);
             let shot = own.unwrap_or(Shot { pitch: steep, ..from[i] });
-            let deep = if own.is_some() { shot.away } else { (self.radius * 3.6).clamp(5.5, from[i].away) };
+            let deep = if own.is_some() { shot.away * back } else { (self.radius * 3.6).clamp(5.5, from[i].away) };
             let mut shot = shot.put(own.map_or(self.centre, |l| l.at), spots[i], deep, SHAPES[i]);
             // The world ends behind the player.
             if own.is_none() {
@@ -247,10 +248,10 @@ mod tests {
     #[test]
     fn a_new_piece_is_in_the_picture() {
         let here = Here::at("harbour");
-        for (from, spots) in [("end", AFTER), ("title", ON_THE_WAY)] {
+        for (from, spots, back) in [("end", AFTER, 1.0), ("title", ON_THE_WAY, 1.4)] {
             for (n, p) in of("harbour").iter().enumerate().filter(|p| !p.1.sky) {
                 for (i, shape) in [0.46, 1.6].into_iter().enumerate() {
-                    let shot = p.seen(here.shot(from), spots)[i];
+                    let shot = p.seen(here.shot(from), spots, back)[i];
                     let at = shot.sees(p.looks[i].map_or(p.centre, |l| l.at), shape).unwrap_or(Vec2::MAX);
                     assert!(at.abs().max_element() < 0.85, "{from} {} {i}: {at}", n + 1);
                     let eye = shot.eye();
