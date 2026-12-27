@@ -30,26 +30,33 @@ impl Store {
     /// The newest whole save, or a fresh one.
     pub fn load(&self) -> Save {
         let Some(dir) = &self.dir else { return Save::default() };
-        ["", ".tmp", ".bak"]
+        // Of two with the same number the last one here counts, and the backup is always the older one.
+        [".bak", "", ".tmp"]
             .iter()
             .filter_map(|end| read(&dir.join(format!("{NAME}{end}"))))
             .max_by_key(|save| save.writes)
             .unwrap_or_default()
     }
 
+    /// Writes are begun beside the game, and on a busy machine an older one may come after a newer one. It is left out, or two
+    /// of them would push the newest off the disk.
     pub fn save(&self, save: &mut Save) -> io::Result<()> {
         save.writes += 1;
         let Some(dir) = &self.dir else { return Ok(()) };
         fs::create_dir_all(dir)?;
-        let body = serde_json::to_vec(save)?;
         let (path, tmp) = (dir.join(NAME), dir.join(format!("{NAME}.tmp")));
+        let old = read(&path);
+        if old.as_ref().is_some_and(|old| old.writes > save.writes) {
+            return Ok(());
+        }
+        let body = serde_json::to_vec(save)?;
         let mut file = File::create(&tmp)?;
         writeln!(file, "{MAGIC} {:016x}", checksum(&body))?;
         file.write_all(&body)?;
         file.sync_all()?;
         drop(file);
         // Only a whole file may become the backup.
-        if read(&path).is_some() {
+        if old.is_some() {
             fs::rename(&path, dir.join(format!("{NAME}.bak")))?;
         }
         fs::rename(&tmp, &path)?;
@@ -133,5 +140,24 @@ mod tests {
         next.xp = 3;
         store.save(&mut next).unwrap();
         assert_eq!(store.load().xp, 3);
+    }
+
+    #[test]
+    fn a_late_write_never_replaces_a_newer_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::at(dir.path());
+        let (mut first, mut second) = (with_xp(1), with_xp(2));
+        second.writes = 1;
+        let mut last = with_xp(3);
+        last.writes = 2;
+        store.save(&mut last).unwrap();
+        store.save(&mut second).unwrap();
+        store.save(&mut first).unwrap();
+        assert_eq!(store.load().xp, 3);
+        // The same number again is a newer state: the end of a session does not count its write.
+        let mut again = with_xp(4);
+        again.writes = 2;
+        store.save(&mut again).unwrap();
+        assert_eq!(store.load().xp, 4);
     }
 }
