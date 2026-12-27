@@ -24,9 +24,16 @@ out of the pack and the game shows the text.
 The right name in a list is not enough, because a single clip can come out far too high. So `voices pack` decodes and
 measures every clip and refuses a pack in which one lies more than 1.35 times above or below the median of its speaker,
 a man's above 170 Hz, a woman's below 150 Hz, or in which one cannot be measured. Such a clip is recorded again or left
-out; no voice is ever lifted or lowered afterwards. What was measured, with the lowest and the highest clip of everybody
-and the checksum of the pack, goes into `content/voices-made.toml`. A test compares that with the cast, the limits and
-`content/voices.toml`, so publish the three together.
+out; no voice is ever lifted or lowered afterwards.
+
+A pitch that fits can still sound like the other sex. So a model that tells men from women listens to every clip, and must
+be 95 percent sure that a man speaks as a man and a woman as a woman; only `you` may sound like anybody. The model is too
+big to run here. The voice build leaves `DIR/heard.tsv` beside the recordings: the SHA-256 of each file, a tab, and how
+likely a man speaks in it, from 0 to 1. `voices pack` refuses a pack with a recording that is not in the list or is less sure.
+
+What was measured goes into `content/voices-made.toml`: the lowest, the highest and the least sure clip of everybody, and
+the checksum of the pack. A test compares that with the cast, the limits and `content/voices.toml`, so publish the three
+together.
 
 ## Clips
 

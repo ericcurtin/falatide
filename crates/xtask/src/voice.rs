@@ -26,9 +26,11 @@ pub fn list() -> Result {
     Ok(())
 }
 
+/// Packs `DIR/LANG/ID.opus`. `DIR/heard.tsv` says how each recording was heard, see `cast::heard`.
 /// A clip may be missing: the game then shows the text, which is better than somebody else's voice.
 pub fn pack(dir: &Path) -> Result {
     let plan = cast::plan()?;
+    let heard = cast::heard(&read(&dir.join("heard.tsv"))?)?;
     let mut packs = BTreeMap::new();
     for lang in Lang::ALL {
         let from = dir.join(lang.key());
@@ -37,12 +39,14 @@ pub fn pack(dir: &Path) -> Result {
             continue;
         }
         let mut clips = BTreeMap::new();
+        let mut sums = BTreeMap::new();
         for entry in std::fs::read_dir(&from).map_err(|e| format!("{}: {e}", from.display()))? {
             let path = entry.map_err(|e| e.to_string())?.path();
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             let Some(id) = name.strip_suffix(".opus") else { continue };
             let key = id.strip_suffix(".slow").map_or_else(|| id.to_string(), |id| format!("{id}~"));
             let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            sums.insert(key.clone(), fetch::sum_of(&bytes));
             clips.insert(key, clip(&bytes).map_err(|e| format!("{}: {e}", path.display()))?);
         }
         let bytes = join(&clips)?;
@@ -68,9 +72,11 @@ pub fn pack(dir: &Path) -> Result {
             let (id, slow) = key.strip_suffix('~').map_or((key.as_str(), false), |id| (id, true));
             voices.clip(id, slow).ok_or_else(|| format!("{key} does not decode"))?;
         }
-        let speakers = cast::measure(&voices, &plan).map_err(|e| format!("the {} pack is refused: {e}", lang.key()))?;
+        let refused = |e| format!("the {} pack is refused: {e}", lang.key());
+        let least_sure = cast::listened(&sums, &heard, &plan).map_err(refused)?;
+        let speakers = cast::measure(&voices, &plan).map_err(refused)?;
         write(&file(lang), &bytes)?;
-        packs.insert(lang, cast::Measured { sha256: fetch::sum(&file(lang)).unwrap_or_default(), speakers });
+        packs.insert(lang, cast::Measured { sha256: fetch::sum_of(&bytes), speakers, least_sure });
     }
     cast::record(&packs, &plan)
 }

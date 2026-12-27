@@ -60,6 +60,20 @@ pub struct Part {
     pub pitch: f32,
     pub lowest: Clip,
     pub highest: Clip,
+    /// The clip a listener was least sure about. Nobody asks that about `you`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub least_sure: Option<Heard>,
+}
+
+/// How sure a model that tells men from women is about a clip.
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Heard {
+    pub clip: String,
+    /// That the clip is spoken by somebody of the person's sex.
+    pub percent: f32,
+    /// Of the pack with the clip.
+    pub pack: String,
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
@@ -75,6 +89,8 @@ const FAR: f32 = 1.35;
 /// No man speaks above this and no woman below that, in Hz.
 const MAN_AT_MOST: f32 = 170.0;
 const WOMAN_AT_LEAST: f32 = 150.0;
+/// So sure a listener must be of every clip that a man speaks as a man and a woman as a woman.
+const SURE: f32 = 95.0;
 
 /// What is wrong with a clip at `hz` when the speaker's median is `middle`.
 fn misfit(sex: Sex, hz: f32, middle: f32) -> Option<String> {
@@ -86,6 +102,63 @@ fn misfit(sex: Sex, hz: f32, middle: f32) -> Option<String> {
         Sex::Female if hz < WOMAN_AT_LEAST => Some(format!("at {hz:.0} Hz, too low for a woman")),
         _ => None,
     }
+}
+
+/// What was heard of each recording: the SHA-256 of its file, and how likely a man speaks in it, from 0 to 1.
+/// The model that listens is far too big to run here, so the voice build leaves this list beside the recordings.
+pub fn heard(list: &str) -> Result<BTreeMap<String, f32>> {
+    list.lines()
+        .map(|line| {
+            let (sum, man) = line.split_once('\t').ok_or_else(|| format!("not a checksum and a number: {line}"))?;
+            let man =
+                man.parse().ok().filter(|m| (0.0..=1.0).contains(m)).ok_or_else(|| format!("{line}: no share"))?;
+            Ok((sum.to_string(), man))
+        })
+        .collect()
+}
+
+/// Looks up every clip, by the checksum of its recording, and gives the least sure one of each person. It is an
+/// error when nobody has listened to a clip, or when it does not sound like somebody of the person's sex.
+pub fn listened(
+    sums: &BTreeMap<String, String>,
+    heard: &BTreeMap<String, f32>,
+    plan: &BTreeMap<String, Person>,
+) -> Result<BTreeMap<String, (String, f32)>> {
+    let who: BTreeMap<String, Who> = a1().units.iter().flat_map(speakers).collect();
+    let mut wrong = Vec::new();
+    let mut out: BTreeMap<String, (String, f32)> = BTreeMap::new();
+    for (key, sum) in sums {
+        let Some(who) = who.get(key.trim_end_matches('~')).map(|w| name(*w)) else {
+            wrong.push(format!("nobody speaks {key}"));
+            continue;
+        };
+        let sex = plan.get(&who).ok_or_else(|| format!("{who} is not in content/cast.toml"))?.sex;
+        let Some(man) = heard.get(sum) else {
+            wrong.push(format!("{who} {key}: nobody has listened to this recording"));
+            continue;
+        };
+        let percent = match sex {
+            Sex::Male => man * 100.0,
+            Sex::Female => (1.0 - man) * 100.0,
+            Sex::Any => continue,
+        };
+        if percent < SURE {
+            wrong.push(format!("{who} {key}: {}", unsure(sex, percent)));
+        }
+        let least = out.entry(who).or_insert_with(|| (key.clone(), percent));
+        if percent < least.1 {
+            *least = (key.clone(), percent);
+        }
+    }
+    if wrong.is_empty() {
+        Ok(out)
+    } else {
+        Err(format!("{} clips are not heard as they should be\n{}", wrong.len(), wrong.join("\n")))
+    }
+}
+
+fn unsure(sex: Sex, percent: f32) -> String {
+    format!("only {percent:.1} percent sure to be {}", if sex == Sex::Male { "a man" } else { "a woman" })
 }
 
 pub fn plan() -> Result<BTreeMap<String, Person>> {
@@ -175,9 +248,10 @@ pub fn needed() -> BTreeMap<String, usize> {
 pub struct Measured {
     pub sha256: String,
     pub speakers: BTreeMap<String, Vec<Clip>>,
+    pub least_sure: BTreeMap<String, (String, f32)>,
 }
 
-/// Writes `content/voices-made.toml`: who speaks in the packs, how much, how high and how low.
+/// Writes `content/voices-made.toml`: who speaks in the packs, how much, how high, how low and how surely.
 pub fn record(packs: &BTreeMap<Lang, Measured>, plan: &BTreeMap<String, Person>) -> Result {
     let needed = needed();
     let mut made: BTreeMap<&str, Made> = BTreeMap::new();
@@ -194,6 +268,12 @@ pub fn record(packs: &BTreeMap<Lang, Measured>, plan: &BTreeMap<String, Person>)
                 pitch: median(clips),
                 lowest: clips[0].clone(),
                 highest: clips[clips.len() - 1].clone(),
+                least_sure: pack.least_sure.get(who).map(|(clip, percent)| Heard {
+                    clip: clip.clone(),
+                    // Rounded down, so that nothing looks surer than it is.
+                    percent: (percent * 10.0).floor() / 10.0,
+                    pack: pack.sha256.clone(),
+                }),
             };
             cast.insert(who.clone(), part);
         }
@@ -266,6 +346,17 @@ mod tests {
                         out.push(format!("{who} speaks {} in {key} {why}", end.clip));
                     }
                 }
+                let sex = plan.get(who).map_or(Sex::Any, |p| p.sex);
+                match &part.least_sure {
+                    None if sex != Sex::Any => out.push(format!("nobody has listened to {who} in {key}")),
+                    Some(heard) if heard.pack != made.sha256 => {
+                        out.push(format!("{who} was heard in another {key} pack"));
+                    }
+                    Some(heard) if sex != Sex::Any && heard.percent < SURE => {
+                        out.push(format!("{who} speaks {} in {key}, {}", heard.clip, unsure(sex, heard.percent)));
+                    }
+                    _ => {}
+                }
                 if plan
                     .get(who)
                     .and_then(|p| p.voices.get(lang))
@@ -319,6 +410,41 @@ mod tests {
         let nuno = made.get_mut(&Lang::Pt).unwrap().cast.get_mut("nuno").unwrap();
         nuno.highest = Clip { clip: "u13-o1~".into(), hz: 235.0 };
         assert!(problems(&plan, &made, &sums).iter().any(|p| p.starts_with("nuno speaks u13-o1~ in pt at 235 Hz")));
+    }
+
+    #[test]
+    fn a_man_who_sounds_like_a_woman_is_found() {
+        let plan = plan().unwrap();
+        let mut made = made();
+        let sums = made.iter().map(|(l, m)| (*l, m.sha256.clone())).collect();
+        let pack = &made[&Lang::Pt].sha256.clone();
+        let mut nuno = |heard: Option<Heard>| {
+            made.get_mut(&Lang::Pt).unwrap().cast.get_mut("nuno").unwrap().least_sure = heard;
+            problems(&plan, &made, &sums).join("\n")
+        };
+        let heard = |percent, pack: &str| Some(Heard { clip: "u09-l04~".into(), percent, pack: pack.into() });
+        assert_eq!(nuno(heard(95.0, pack)), "");
+        assert!(nuno(heard(94.9, pack)).contains("nuno speaks u09-l04~ in pt, only 94.9 percent sure to be a man"));
+        assert!(nuno(heard(99.0, "0")).contains("nuno was heard in another pt pack"));
+        assert!(nuno(None).contains("nobody has listened to nuno in pt"));
+    }
+
+    #[test]
+    fn a_recording_nobody_heard_is_refused() {
+        let plan = plan().unwrap();
+        let unit = &a1().units[0];
+        let of = |who: &str| speakers(unit).into_iter().find(|(_, w)| name(*w) == who).unwrap().0;
+        let sums: BTreeMap<String, String> =
+            ["nuno", "lia", "you"].iter().map(|who| (of(who), format!("sum of {who}"))).collect();
+        let list = |nuno: &str| heard(&format!("sum of nuno\t{nuno}\nsum of lia\t0.02\nsum of you\t0.6")).unwrap();
+        let least = listened(&sums, &list("0.99"), &plan).unwrap();
+        assert_eq!(least["nuno"].0, of("nuno"));
+        assert!((least["lia"].1 - 98.0).abs() < 0.01 && !least.contains_key("you"));
+        assert!(listened(&sums, &list("0.94"), &plan).unwrap_err().contains("only 94.0 percent sure to be a man"));
+        let mut deaf = list("0.99");
+        deaf.remove("sum of you");
+        assert!(listened(&sums, &deaf, &plan).unwrap_err().contains("nobody has listened to this recording"));
+        assert!(heard("abc\t95").is_err() && heard("abc").is_err());
     }
 
     #[test]

@@ -25,6 +25,9 @@ pub fn file(url: &str, sha256: &str, path: &Path) -> Result<bool> {
 }
 
 pub fn sum(path: &Path) -> Option<String> {
-    let bytes = std::fs::read(path).ok()?;
-    Some(Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect())
+    Some(sum_of(&std::fs::read(path).ok()?))
+}
+
+pub fn sum_of(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
