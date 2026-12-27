@@ -184,6 +184,12 @@ mod tests {
             }
         }
         assert!(count > 40, "{count}");
+        // The buttons of the title page are bold, and get their size as a number of their own.
+        let title = include_str!("arrival.rs");
+        let pills: Vec<f32> = (title.lines().filter(|l| l.trim_start().starts_with("pill(p, ")))
+            .map(|l| l.split(", ").find_map(|part| part.parse().ok()).expect(l))
+            .collect();
+        assert!(pills.len() > 6 && pills.iter().all(|size| is_ready(*size, Some(true))), "{pills:?}");
     }
 
     #[test]

@@ -436,7 +436,7 @@ fn fill(
                 }
                 Asking::Speaks => {
                     for (n, l) in Lang::ALL.into_iter().enumerate() {
-                        pill(p, &fonts, &i_speak(l), 19.0, late(n), Choice::Speaks(l));
+                        pill(p, &fonts, &i_speak(l), 18.0, late(n), Choice::Speaks(l));
                     }
                 }
                 Asking::Learns => {
@@ -448,7 +448,7 @@ fn fill(
                     let head = label(tr(&book, "learn"), &fonts.bold, 21.0, INK);
                     p.spawn((Moves::up(wait), ui::unseen(), ui::paper(PAPER), round)).with_child(head);
                     for (n, l) in others(book.from()).enumerate() {
-                        pill(p, &fonts, l.name(), 19.0, late(n + 1), Choice::Learns(l));
+                        pill(p, &fonts, l.name(), 18.0, late(n + 1), Choice::Learns(l));
                     }
                 }
             }
@@ -476,8 +476,11 @@ fn under(p: &mut ChildSpawnerCommands, fill: impl FnOnce(&mut ChildSpawnerComman
 }
 
 fn close(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, wait: f32, low: bool) {
-    let size = if low { 16.0 } else { 19.0 };
-    pill(p, fonts, text, size, wait, Choice::Close);
+    if low {
+        pill(p, fonts, text, 15.0, wait, Choice::Close);
+    } else {
+        pill(p, fonts, text, 18.0, wait, Choice::Close);
+    }
 }
 
 fn card(above: f32, low: bool) -> impl Bundle {
