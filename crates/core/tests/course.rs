@@ -2,7 +2,7 @@
 //! The course as a whole: size, coverage, and each language kept to itself.
 
 use falatide_core::{
-    content::{a1, interface, pieces, spoken, Skill, Text},
+    content::{a1, interface, pieces, spoken, Skill, Text, Who},
     forms::shows,
     path::{stops, CHECKPOINT, STAGES},
     progress::{Journey, Now},
@@ -107,6 +107,30 @@ fn every_stage_of_a_place_wins_a_piece_with_a_name_and_a_line() {
 
 /// The texts of the course and the interface in one language, with a name to find them by: those
 /// shown and spoken, or with `all` every accepted answer too.
+/// Somebody of the town signs a notice, says a name first, or is asked about: "What is Bruno out of?" Then `who` says it,
+/// because it is read in that voice.
+#[test]
+fn a_notice_that_somebody_says_has_that_speaker() {
+    let people = [
+        (Who::Marta, "Marta"),
+        (Who::Bruno, "Bruno"),
+        (Who::Rosa, "Rosa"),
+        (Who::Lia, "Lia"),
+        (Who::Nuno, "Nuno"),
+        (Who::Teo, "Teo"),
+    ];
+    for notice in a1().units.iter().flat_map(|u| &u.notices) {
+        let (text, ask) = (notice.text.get(Lang::En), notice.ask.get(Lang::En));
+        for (who, name) in people {
+            let says = ["I'm", "it's", "this is", "My name is"].iter().any(|s| text.contains(&format!("{s} {name}")));
+            let asked = notice.heard && ask.contains(name) && !text.contains(name);
+            if says || asked || text.ends_with(name) {
+                assert_eq!(notice.who, Some(who), "{}", notice.id);
+            }
+        }
+    }
+}
+
 /// Words that every sentence of their unit says in another way, such as `last` in "no ano passado". Their cards show none.
 const WITHOUT: [(Lang, &str); 4] = [
     (Lang::En, "well grandfather"),
