@@ -24,6 +24,12 @@ several new words waits until all of them have been shown. A grammar card comes 
 the stage of the words it is about, once these have been shown and tried. Between the two kinds of
 Portuguese a card can be about none of the new words. It then comes right before a sentence that shows it.
 
+Whatever a stage is called, its own game comes as one of the first three tasks and is at least half of them. Nobody
+does the same more than five times in a row; beside the water, words on bottles and words on boards count as two
+things. The exam is an exception, because it has six tasks for each skill. The very first round is short: ten tasks,
+of which the fifth asks for the four words that were just learned, and the last one is a whole sentence of new words.
+`crates/core/src/mix.rs` puts the tasks in their order.
+
 What there is to do stands beside the task in one line, the first time an exercise comes, and goes when
 an answer was right. Until then no time runs out. Afterwards the line is behind the question mark.
 

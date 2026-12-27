@@ -7,6 +7,7 @@ use crate::{
     forms::{shows, shows_as_it_is},
     fsrs::Grade,
     kept::Kept,
+    mix::{arrange, is_own, kind, too_many, Kind as Way},
     path::{Game, Stop, CHECKPOINT},
     progress::{Journey, Now},
     rng::Rng,
@@ -135,7 +136,19 @@ pub struct Maker<'a> {
 
 const REVIEW: usize = 14;
 /// Most old words in a stage that brings new ones, and in one that says or writes what is known.
-const OLD: (usize, usize) = (6, 4);
+const OLD: (usize, usize) = (7, 4);
+/// Sentences in a stage that is about them.
+const LINES: usize = 9;
+/// Puzzles of the crab in a stage that is about them.
+const ODD: usize = 9;
+/// Orders at the counter.
+const ORDERS: usize = 13;
+/// So many old words bring one more task of the game of the stage with them.
+const PAIRS: usize = 3;
+/// So many tasks of another kind are added at the most where one kind would come too often in a row.
+const MORE: usize = 4;
+/// A stage with fewer tasks gets more sentences.
+const SHORT: usize = 10;
 
 impl Maker<'_> {
     fn to(&self) -> Lang {
@@ -164,22 +177,25 @@ impl Maker<'_> {
         }
         let cards = stop.cards(stage, self.direction);
         meet.extend(cards.iter().map(|(point, _)| Meet::Tip(point)));
+        let is_first = at == 0 && stage == 0 && self.journey.is_fresh();
         let mut talk = None;
-        let mut tasks = match game {
-            Game::Catch => self.catch(&fresh, at),
+        // One task for each new word, and the others.
+        let (first, mut rest) = match game {
+            Game::Catch if is_first => (vec![], self.beginning(stop, &fresh)),
+            Game::Catch => self.catch(stop, stage, &fresh, at),
             Game::Lookout => self.lookout(&fresh, at),
             Game::Odd => self.odd(&fresh, at, stage),
-            Game::Causeway => self.causeway(stop, stage, &fresh, 9),
+            Game::Causeway => self.causeway(stop, stage, &fresh, LINES),
             Game::Counter => self.counter(stop, &fresh, at),
-            Game::Echo => self.echo(stop),
-            Game::Letter => self.letter(stop),
-            Game::Checkpoint => self.checkpoint(stop, at),
+            Game::Echo => (vec![], self.echo(stop)),
+            Game::Letter => (vec![], self.letter(stop)),
+            Game::Checkpoint => (vec![], self.checkpoint(stop, at)),
             Game::Talk => {
                 let unit = self.rng.pick(&stop.units).copied().unwrap_or(stop.units[0]);
                 talk = Some((unit.id.as_str(), &unit.talk));
-                Vec::new()
+                (vec![], vec![])
             }
-            Game::HighTide | Game::Exam => Vec::new(),
+            Game::HighTide | Game::Exam => (vec![], vec![]),
         };
         // The contrast course can be short of new words, but not of sentences that differ. A card about none of the
         // words brings a sentence that shows what it explains.
@@ -187,31 +203,61 @@ impl Maker<'_> {
             let mut lines = stop.shown(point, self.direction);
             lines.retain(|l| stop.ready(l) <= stage);
             let there = |t: &Task| matches!(t, Task::Build { line, .. } if lines.contains(line));
-            if let (false, Some(line)) = (tasks.iter().any(there), self.rng.pick(&lines).copied()) {
+            if let (false, Some(line)) = (rest.iter().any(there), self.rng.pick(&lines).copied()) {
                 let task = self.build(line);
-                tasks.push(task);
+                rest.push(task);
             }
         }
-        if stage < 4 && tasks.len() < 10 {
-            let mut more = self.causeway(stop, stage, &[], 10 - tasks.len());
+        if stage < 4 && first.len() + rest.len() < SHORT {
+            // Not more of them than of its own game.
+            let own = first.iter().chain(&rest).filter(|t| is_own(game, t)).count() * 2;
+            let there = first.len() + rest.len();
+            let room = if game == Game::Causeway { SHORT } else { own.min(SHORT) };
+            let mut more = self.causeway(stop, stage, &[], room.saturating_sub(there)).1;
             // Nothing asks for a word that nobody has shown.
             more.retain(|t| !matches!(t, Task::Build { line, .. } if stop.ready(line) > stage));
-            more.retain(|t| tasks.iter().all(|o| o.keys() != t.keys()));
-            tasks.extend(more);
+            more.retain(|t| first.iter().chain(&rest).all(|o| o.keys() != t.keys()));
+            rest.extend(more);
         }
-        // Old words between the new ones, and a few where lines are said and letters are written.
+        // Old words between the new ones, and a few where lines are said and letters are written. Most of a stage is
+        // what its name says, so they come in its own game where they can, and else only as far as there is room.
         let old = match game {
             _ if stage < 4 => OLD.0,
             Game::Echo | Game::Letter => OLD.1,
             _ => 0,
         };
         if old > 0 {
-            let due = self.due(at, old);
-            for word in due {
-                let task = self.pick(word, at, self.hears(word));
-                let place = self.rng.below(tasks.len() + 1);
-                tasks.insert(place, task);
+            let own = |t: &&Task| is_own(game, t);
+            let mut room = first.iter().chain(&rest).filter(own).count() * 2;
+            room = room.saturating_sub(first.len() + rest.len());
+            let mut pairs = PAIRS;
+            for word in self.due(at, old) {
+                let task = self.again(word, game, at, stage, &rest);
+                if is_own(game, &task) {
+                    room += 1;
+                } else if room > 0 {
+                    room -= 1;
+                } else if pairs > 0 {
+                    // One more of its own game makes room for it.
+                    pairs -= 1;
+                    let Some(more) = self.more(word, game, at, stage, &rest) else { continue };
+                    rest.push(more);
+                } else {
+                    continue;
+                }
+                rest.push(task);
             }
+        }
+        if is_first {
+            let tasks = rest;
+            return Round { game, at: Some((stop.id, stage)), meet, tasks, talk };
+        }
+        let mut tasks = arrange(game, first.clone(), &fresh, rest.clone());
+        for _ in 0..MORE {
+            let Some(many) = too_many(&tasks) else { break };
+            let Some(task) = self.other(many, stop, at, stage, &fresh, &tasks) else { break };
+            rest.push(task);
+            tasks = arrange(game, first.clone(), &fresh, rest.clone());
         }
         Round { game, at: Some((stop.id, stage)), meet, tasks, talk }
     }
@@ -233,7 +279,8 @@ impl Maker<'_> {
         known.sort_by(|a, b| self.fade(a).total_cmp(&self.fade(b)));
         old.extend(known.into_iter().take(want.saturating_sub(old.len())));
         let meet = fresh.iter().map(|w| Meet::Word { word: w, line: self.example(&self.stops[at], w) }).collect();
-        let mut tasks = self.catch(&fresh, at);
+        let (mut tasks, twice) = self.twice(&fresh, at);
+        tasks.extend(twice);
         for (i, word) in old.into_iter().enumerate() {
             let hears = self.hears(word);
             let mut task = self.pick(word, at, hears);
@@ -277,6 +324,7 @@ impl Maker<'_> {
                 _ => self.pick(word, at, false),
             });
         }
+        let tasks = arrange(Game::HighTide, vec![], &[], tasks);
         Round { game: Game::HighTide, at: None, meet: Vec::new(), tasks, talk: None }
     }
 
@@ -394,24 +442,137 @@ impl Maker<'_> {
         Round { game: Game::Exam, at: None, meet: Vec::new(), tasks, talk: None }
     }
 
-    fn catch(&mut self, fresh: &[&'static Word], at: usize) -> Vec<Task> {
-        let mut tasks = Vec::new();
-        for pass in 0..2 {
-            let mut words = fresh.to_vec();
-            // First hear it and find its meaning, in the order of the course. Then hear it and find its spelling.
-            if pass == 1 {
-                self.rng.shuffle(&mut words);
-            }
-            for word in words {
-                let options = self.options(word, at, 4, false);
-                let right = options.iter().position(|w| w.id == word.id).unwrap_or(0);
-                tasks.push(Task::Pick { word, cue: Cue::Hear(word.id.clone()), options, right, target: pass == 1 });
-            }
-        }
-        tasks
+    /// First hear each word and find its meaning, in the order of the course. Then hear it and find its spelling.
+    fn twice(&mut self, fresh: &[&'static Word], at: usize) -> (Vec<Task>, Vec<Task>) {
+        let first = fresh.iter().map(|w| self.hear(w, at, false)).collect();
+        let mut words = fresh.to_vec();
+        self.rng.shuffle(&mut words);
+        (first, words.iter().map(|w| self.hear(w, at, true)).collect())
     }
 
-    fn lookout(&mut self, fresh: &[&'static Word], at: usize) -> Vec<Task> {
+    /// Hear a word and choose from any words, by their meaning or by their spelling.
+    fn hear(&mut self, word: &'static Word, at: usize, target: bool) -> Task {
+        let options = self.options(word, at, 4, false);
+        let right = options.iter().position(|w| w.id == word.id).unwrap_or(0);
+        Task::Pick { word, cue: Cue::Hear(word.id.clone()), options, right, target }
+    }
+
+    /// The very first round is short: after four words these four are told apart, some of the others come twice, and
+    /// what it ends with is a whole sentence of words that were just learned.
+    fn beginning(&mut self, stop: &Stop, fresh: &[&'static Word]) -> Vec<Task> {
+        const FOUR: usize = 4;
+        let mut out: Vec<Task> = Vec::new();
+        let mut spare = SHORT.saturating_sub(fresh.len() + 1);
+        for (i, word) in fresh.iter().enumerate() {
+            out.push(self.hear(word, 0, false));
+            // After the fourth word, and then after every second one.
+            if spare == 0 || i + 1 < FOUR || !(i + 1 - FOUR).is_multiple_of(2) {
+                continue;
+            }
+            let mut few = fresh[i + 1 - FOUR..=i].to_vec();
+            self.rng.shuffle(&mut few);
+            let unlike = (0..FOUR).all(|a| (0..a).all(|b| !clash(few[a], few[b], self.direction)));
+            let right = self.rng.below(FOUR);
+            let word = few[right];
+            out.push(if unlike {
+                Task::Pick { word, cue: Cue::Hear(word.id.clone()), options: few, right, target: true }
+            } else {
+                self.hear(word, 0, true)
+            });
+            spare -= 1;
+        }
+        let ready = |l: &&Line| l.uses.iter().all(|u| fresh.iter().any(|w| w.id == *u));
+        let long = |l: &Line| pieces(l.text().get(self.to())).len();
+        let lines = stop.lines.iter().copied().filter(ready).filter(|l| long(l) >= 2);
+        if let Some(line) = lines.min_by_key(|l| long(l)) {
+            // What misleads is among the new words too.
+            let used: BTreeSet<String> = line.text().all(self.to()).flat_map(answer::words).collect();
+            let mut all = pieces(line.text().get(self.to()));
+            let count = all.len() + 2;
+            let mut others: Vec<String> = fresh.iter().flat_map(|w| pieces(w.text().get(self.to()))).collect();
+            self.rng.shuffle(&mut others);
+            for piece in others {
+                if all.len() < count && !all.contains(&piece) && !answer::words(&piece).iter().any(|w| used.contains(w))
+                {
+                    all.push(piece);
+                }
+            }
+            self.rng.shuffle(&mut all);
+            out.push(Task::Build { line, pieces: all });
+        }
+        out
+    }
+
+    /// Something of another kind than there is too much of: a new or a known word once more in another way, or a
+    /// sentence.
+    fn other(
+        &mut self,
+        many: Way,
+        stop: &Stop,
+        at: usize,
+        stage: usize,
+        fresh: &[&'static Word],
+        there: &[Task],
+    ) -> Option<Task> {
+        let (met, pool) = (self.met(at, stage), self.beside(at, stage));
+        let mut words = fresh.to_vec();
+        self.rng.shuffle(&mut words);
+        words.truncate(3);
+        let mut known: Vec<_> = met.iter().copied().filter(|w| !fresh.contains(w)).collect();
+        self.rng.shuffle(&mut known);
+        let before: Vec<_> = pool.iter().copied().filter(|w| !fresh.contains(w)).collect();
+        // Something known is ready at any time.
+        words.splice(0..0, known.into_iter().take(12));
+        let is_new = |t: &Task| there.iter().all(|o| o.keys() != t.keys());
+        if many != Way::Odd {
+            for word in &words {
+                if let Some(task) = self.odd_one(word, &before).filter(is_new) {
+                    return Some(task);
+                }
+            }
+        }
+        if many != Way::Pick {
+            let word = *words.first()?;
+            return Some(self.hear(word, at, true));
+        }
+        let mut lines = self.rested(stop);
+        lines.retain(|l| stop.ready(l) <= stage && pieces(l.text().get(self.to())).len() >= 2);
+        lines.into_iter().map(|l| self.build(l)).find(is_new)
+    }
+
+    /// Each new word twice: found by its meaning, and then by its spelling or in some other way, so that it is not all
+    /// the same.
+    fn catch(&mut self, stop: &Stop, stage: usize, fresh: &[&'static Word], at: usize) -> (Vec<Task>, Vec<Task>) {
+        const OTHERS: usize = 3;
+        let (first, mut rest) = self.twice(fresh, at);
+        let pool = self.beside(at, stage);
+        let mut others = 0;
+        let lines: Vec<&'static Line> = stop.lines.iter().copied().filter(|l| stop.ready(l) <= stage).collect();
+        // Every second of the new words, from the first on, so that something else is ready soon.
+        for word in fresh.iter().copied().step_by(2) {
+            if others == OTHERS.min(fresh.len() / 2) {
+                break;
+            }
+            let Some(task) = rest.iter_mut().find(|t| t.keys().contains(&word.id)) else { continue };
+            let with = lines.iter().copied().filter(|l| l.uses.contains(&word.id));
+            let with: Vec<_> = with.filter(|l| pieces(l.text().get(self.to())).len() >= 2).collect();
+            let other = match word.drawn {
+                true => Some(self.find(word, at)),
+                false => {
+                    let at = fresh.iter().position(|w| w.id == word.id).unwrap_or(0);
+                    let before: Vec<_> = pool.iter().copied().filter(|w| !fresh[at..].contains(w)).collect();
+                    self.odd_one(word, &before)
+                }
+            };
+            let other = other.or_else(|| self.rng.pick(&with).copied().map(|l| self.build(l)));
+            if let Some(other) = other {
+                (*task, others) = (other, others + 1);
+            }
+        }
+        (first, rest)
+    }
+
+    fn lookout(&mut self, fresh: &[&'static Word], at: usize) -> (Vec<Task>, Vec<Task>) {
         let drawn: Vec<_> = fresh.iter().copied().filter(|w| w.drawn).collect();
         // Once for each new word, then things met before, here or in other places.
         let words = fresh.iter().map(|w| if w.drawn { self.find(w, at) } else { self.pick(w, at, true) }).collect();
@@ -425,49 +586,148 @@ impl Maker<'_> {
         for word in old {
             finds.push(self.find(word, at));
         }
-        weave(words, finds, fresh)
+        (words, finds)
     }
 
-    fn odd(&mut self, fresh: &[&'static Word], at: usize, stage: usize) -> Vec<Task> {
-        let words: Vec<Task> = fresh.iter().map(|word| self.pick(word, at, true)).collect();
-        let mut tasks: Vec<Task> = Vec::new();
-        let mut pool: Vec<&'static Word> = self.stops[..=at].iter().flat_map(|s| s.words.iter().copied()).collect();
-        pool.retain(|w| self.has_met(w, at, stage));
+    /// A word that comes again, in the game of the stage where it can be asked that way.
+    fn again(&mut self, word: &'static Word, game: Game, at: usize, stage: usize, there: &[Task]) -> Task {
+        let hears = self.hears(word);
+        let own = match game {
+            Game::Lookout if hears && word.drawn => Some(self.find(word, at)),
+            Game::Odd if hears => {
+                let pool = self.beside(at, stage);
+                self.odd_one(word, &pool)
+            }
+            Game::Causeway if !hears => self.line_with(word).map(|line| self.build(line)),
+            Game::Counter if hears && word.drawn => {
+                let mut orders: Vec<&'static Order> =
+                    self.stops[..=at].iter().flat_map(|s| s.units.iter()).flat_map(|u| &u.orders).collect();
+                let is_there =
+                    |o: &Order| there.iter().any(|t| matches!(t, Task::Serve { order, .. } if order.id == o.id));
+                orders.retain(|o| o.items.iter().any(|i| i.word == word.id) && !is_there(o));
+                self.rng.pick(&orders).copied().map(|o| self.serve(o, at))
+            }
+            _ => None,
+        };
+        let is_new = |t: &Task| {
+            there.iter().all(|o| o.sentence(self.to()).is_none() || o.sentence(self.to()) != t.sentence(self.to()))
+        };
+        match own {
+            Some(task) if is_new(&task) => task,
+            _ => self.pick(word, at, hears),
+        }
+    }
+
+    /// One more task of the game of a stage, with this word in it if there is one.
+    fn more(&mut self, word: &'static Word, game: Game, at: usize, stage: usize, there: &[Task]) -> Option<Task> {
+        let task = match game {
+            Game::Causeway => self.line_with(word).map(|line| self.build(line)),
+            Game::Odd => {
+                let (mut known, pool) = (self.met(at, stage), self.beside(at, stage));
+                self.rng.shuffle(&mut known);
+                known.into_iter().filter(|w| self.journey.knows(&w.id)).find_map(|w| self.odd_one(w, &pool))
+            }
+            Game::Counter => {
+                let orders: Vec<&'static Order> =
+                    self.stops[..=at].iter().flat_map(|s| s.units.iter()).flat_map(|u| &u.orders).collect();
+                self.rng.pick(&orders).copied().map(|o| self.serve(o, at))
+            }
+            _ => None,
+        };
+        let said = |t: &Task| t.sentence(self.to());
+        let is_new = |t: &Task| {
+            let same = |o: &Task| match (o, t) {
+                (Task::Serve { order: a, .. }, Task::Serve { order: b, .. }) => a.id == b.id,
+                _ => said(t).is_some() && said(o) == said(t),
+            };
+            !there.iter().any(same)
+        };
+        task.filter(is_new)
+    }
+
+    /// Everything that has come up by the end of a stage.
+    fn met(&self, at: usize, stage: usize) -> Vec<&'static Word> {
+        let all = self.stops[..=at].iter().flat_map(|s| s.words.iter().copied());
+        all.filter(|w| self.has_met(w, at, stage)).collect()
+    }
+
+    /// What may lie beside a word that is asked for. Between the two kinds of Portuguese the words that are the same are
+    /// no news, but everybody understands them.
+    fn beside(&self, at: usize, stage: usize) -> Vec<&'static Word> {
+        let mut out = self.met(at, stage);
+        if self.direction.is_contrast() {
+            let new = |w: &Word| self.stops.iter().any(|s| s.words.iter().any(|n| n.id == w.id));
+            let all = self.stops[..=at].iter().flat_map(|s| s.units.iter()).flat_map(|u| &u.words);
+            out.extend(all.filter(|w| !new(w)));
+        }
+        out
+    }
+
+    /// A word among three that belong together and that it does not belong to.
+    fn odd_one(&mut self, word: &'static Word, pool: &[&'static Word]) -> Option<Task> {
+        let own = word.group.as_deref()?;
         let mut groups: Vec<&str> = Vec::new();
-        for group in pool.iter().rev().filter_map(|w| w.group.as_deref()) {
-            if !groups.contains(&group) {
+        for group in pool.iter().filter_map(|w| w.group.as_deref()) {
+            if group != own && !are_kin(group, own) && !groups.contains(&group) {
                 groups.push(group);
             }
         }
-        let whole = |g: &&str| pool.iter().filter(|w| w.group.as_deref() == Some(*g)).count() >= 3;
-        let groups: Vec<&str> = groups.into_iter().filter(whole).take(8).collect();
-        for group in groups {
-            let of = |inside: bool| -> Vec<&'static Word> {
-                pool.iter()
-                    .copied()
-                    .filter(|w| match w.group.as_deref() {
-                        Some(g) if inside => g == group,
-                        Some(g) => g != group && !are_kin(g, group),
-                        None => false,
-                    })
-                    .collect()
-            };
-            let (mut same, mut other) = (of(true), of(false));
-            self.rng.shuffle(&mut same);
-            // Four things to handle are better than four words, where there are enough of them.
-            let things = |all: &[&Word]| all.iter().filter(|w| w.drawn).count();
-            if things(&same) >= 3 && things(&other) > 0 && self.rng.below(4) > 0 {
-                same.retain(|w| w.drawn);
-                other.retain(|w| w.drawn);
+        let of = |g: &str| pool.iter().copied().filter(|w| w.group.as_deref() == Some(g)).collect::<Vec<_>>();
+        groups.retain(|g| of(g).len() >= 3);
+        // Four things to handle are better than four words, where there are enough of them.
+        let things: Vec<&str> =
+            groups.iter().copied().filter(|g| of(g).iter().filter(|w| w.drawn).count() >= 3).collect();
+        let shown = word.drawn && !things.is_empty() && self.rng.below(4) > 0;
+        let group = *self.rng.pick(if shown { &things } else { &groups })?;
+        let mut options = of(group);
+        options.retain(|w| w.drawn || !shown);
+        self.rng.shuffle(&mut options);
+        options.truncate(3);
+        let right = self.rng.below(4);
+        options.insert(right, word);
+        Some(Task::Odd { options, right })
+    }
+
+    fn odd(&mut self, fresh: &[&'static Word], at: usize, stage: usize) -> (Vec<Task>, Vec<Task>) {
+        let mut words: Vec<Task> = fresh.iter().map(|word| self.pick(word, at, true)).collect();
+        let (met, pool) = (self.met(at, stage), self.beside(at, stage));
+        let most = ODD.max(fresh.len());
+        let mut tasks: Vec<Task> = Vec::new();
+        // One with what is known and the first new words, so that the game begins soon.
+        let is_later = |w: &Word| fresh.iter().skip(2).any(|f| f.id == w.id);
+        let soon: Vec<_> = pool.iter().copied().filter(|w| !is_later(w)).collect();
+        let mut turn: Vec<&'static Word> = fresh.iter().copied().take(2).collect();
+        let mut others: Vec<&'static Word> =
+            met.iter().copied().filter(|w| !is_later(w)).filter(|w| !turn.contains(w)).collect();
+        self.rng.shuffle(&mut others);
+        turn.extend(others);
+        let early = turn.into_iter().find_map(|w| self.odd_one(w, &soon));
+        tasks.extend(early);
+        // Then the new words, and what was met before.
+        let mut new = fresh.to_vec();
+        self.rng.shuffle(&mut new);
+        let mut known: Vec<_> = met.iter().copied().filter(|w| !fresh.contains(w)).collect();
+        self.rng.shuffle(&mut known);
+        for word in new.into_iter().chain(known) {
+            if tasks.len() >= most {
+                break;
             }
-            same.truncate(3);
-            let Some(odd) = self.rng.pick(&other).copied() else { continue };
-            let mut options = same;
-            let right = self.rng.below(4);
-            options.insert(right, odd);
-            tasks.push(Task::Odd { options, right });
+            let there = |t: &Task| t.keys().contains(&word.id);
+            if !tasks.iter().any(there) {
+                tasks.extend(self.odd_one(word, &pool));
+            }
         }
-        weave(words, tasks, fresh)
+        // Too few of them: some of the new words are shown and then found by the crab at once.
+        for (i, word) in fresh.iter().enumerate() {
+            if tasks.len() + words.iter().filter(|t| kind(t) == Way::Odd).count() * 2 > words.len() {
+                break;
+            }
+            let before: Vec<_> = pool.iter().copied().filter(|w| !fresh[i..].contains(w)).collect();
+            if let Some(task) = self.odd_one(word, &before) {
+                words[i] = task;
+            }
+        }
+        (words, tasks)
     }
 
     /// Whether a word has come up by the end of `stage` at stop `at`.
@@ -477,7 +737,7 @@ impl Maker<'_> {
         new || self.journey.knows(&word.id) || self.stops[..at].iter().any(|s| s.words.iter().any(|w| w.id == word.id))
     }
 
-    fn causeway(&mut self, stop: &Stop, stage: usize, fresh: &[&'static Word], n: usize) -> Vec<Task> {
+    fn causeway(&mut self, stop: &Stop, stage: usize, fresh: &[&'static Word], n: usize) -> (Vec<Task>, Vec<Task>) {
         let at = self.stops.iter().position(|s| s.id == stop.id).unwrap_or(0);
         let words: Vec<Task> = fresh.iter().map(|word| self.pick(word, at, true)).collect();
         let mut lines = stop.lines.clone();
@@ -489,17 +749,27 @@ impl Maker<'_> {
             l.uses.iter().filter(|id| new(id)).count()
         };
         let today = |l: &Line| l.uses.iter().any(|u| fresh.iter().any(|w| w.id == **u));
-        lines.sort_by_key(|l| (unmet(l), self.times(l), !today(l)));
+        // A grammar point that nobody has practised yet does not wait for luck.
+        let practised = |l: &Line| l.point.as_ref().is_none_or(|p| self.journey.knows(&format!("#{p}")));
+        lines.sort_by_key(|l| (unmet(l), self.times(l), practised(l), !today(l)));
         lines.truncate(n);
+        // One that needs no more than the first two new words, so that the game begins soon.
+        let soon = |l: &Line| !l.uses.iter().any(|u| fresh.iter().skip(2).any(|w| w.id == *u));
+        if !fresh.is_empty() && !lines.iter().any(|l| unmet(l) == 0 && soon(l)) {
+            let here = stop.lines.iter().copied().filter(|l| unmet(l) == 0 && soon(l));
+            let before = self.stops[..at].iter().rev().flat_map(|s| s.lines.iter().copied());
+            let long = |l: &&Line| pieces(l.text().get(self.to())).len() >= 2;
+            lines.extend(here.chain(before).find(long));
+        }
         lines.sort_by_key(|l| pieces(l.text().get(self.to())).len());
         let mut builds: Vec<Task> = Vec::new();
         for line in lines {
             builds.push(self.build(line));
         }
-        weave(words, builds, fresh)
+        (words, builds)
     }
 
-    fn counter(&mut self, stop: &Stop, fresh: &[&'static Word], at: usize) -> Vec<Task> {
+    fn counter(&mut self, stop: &Stop, fresh: &[&'static Word], at: usize) -> (Vec<Task>, Vec<Task>) {
         let words: Vec<Task> = fresh.iter().map(|word| self.pick(word, at, true)).collect();
         let mut tasks: Vec<Task> = Vec::new();
         let mut orders: Vec<&'static Order> = stop.units.iter().flat_map(|u| &u.orders).collect();
@@ -507,25 +777,36 @@ impl Maker<'_> {
             let mut earlier: Vec<_> =
                 self.stops[..first].iter().flat_map(|s| s.units.iter()).flat_map(|u| &u.orders).collect();
             self.rng.shuffle(&mut earlier);
-            orders.extend(earlier.into_iter().take(3));
+            let more = (fresh.len() + 1).saturating_sub(orders.len()).max(3);
+            self.rng.shuffle(&mut orders);
+            orders.truncate(ORDERS);
+            orders.extend(earlier.into_iter().take(more.min((ORDERS + 1).saturating_sub(orders.len()))));
         }
         orders.sort_by_key(|o| o.items.iter().map(|i| u32::from(i.count)).sum::<u32>());
-        let things: Vec<&'static Word> = self.course.words().filter(|w| w.drawn).collect();
+        // The first counter has no earlier orders, so somebody asks for the same once more.
+        let missing = fresh.len().saturating_sub(orders.len());
+        orders.extend_from_within(..missing.min(orders.len()));
         for order in orders {
-            let mut shelf: Vec<&'static Word> =
-                order.items.iter().filter_map(|i| things.iter().copied().find(|w| w.id == i.word)).collect();
-            let group = shelf.first().and_then(|w| w.group.as_deref());
-            let known = |w: &&&'static Word| {
-                self.stops[..=at].iter().any(|s| s.units.iter().any(|u| u.words.iter().any(|x| x.id == w.id)))
-            };
-            let mut others: Vec<_> = things.iter().filter(known).copied().filter(|w| !shelf.contains(w)).collect();
-            self.rng.shuffle(&mut others);
-            others.sort_by_key(|w| w.group.as_deref() != group);
-            shelf.extend(others.into_iter().take(6usize.saturating_sub(shelf.len())));
-            self.rng.shuffle(&mut shelf);
-            tasks.push(Task::Serve { order, shelf });
+            tasks.push(self.serve(order, at));
         }
-        weave(words, tasks, fresh)
+        (words, tasks)
+    }
+
+    /// An order with what is asked for on the shelf, among things that are like it.
+    fn serve(&mut self, order: &'static Order, at: usize) -> Task {
+        let things: Vec<&'static Word> = self.course.words().filter(|w| w.drawn).collect();
+        let mut shelf: Vec<&'static Word> =
+            order.items.iter().filter_map(|i| things.iter().copied().find(|w| w.id == i.word)).collect();
+        let group = shelf.first().and_then(|w| w.group.as_deref());
+        let known = |w: &&&'static Word| {
+            self.stops[..=at].iter().any(|s| s.units.iter().any(|u| u.words.iter().any(|x| x.id == w.id)))
+        };
+        let mut others: Vec<_> = things.iter().filter(known).copied().filter(|w| !shelf.contains(w)).collect();
+        self.rng.shuffle(&mut others);
+        others.sort_by_key(|w| w.group.as_deref() != group);
+        shelf.extend(others.into_iter().take(6usize.saturating_sub(shelf.len())));
+        self.rng.shuffle(&mut shelf);
+        Task::Serve { order, shelf }
     }
 
     /// How often a line came today.
@@ -593,8 +874,7 @@ impl Maker<'_> {
         tasks.extend(notices);
         tasks.truncate(10);
         if let Some(order) = stop.units.iter().find_map(|u| u.orders.last()) {
-            let serve = self.counter(stop, &[], at).into_iter();
-            tasks.extend(serve.filter(|t| matches!(t, Task::Serve { order: o, .. } if o.id == order.id)));
+            tasks.push(self.serve(order, at));
         }
         let long: Vec<_> = lines.iter().copied().filter(|l| pieces(l.text().get(self.to())).len() >= 3).collect();
         // Half of them were practised today, as far as any were, and half are new, so that a test is neither a
@@ -773,7 +1053,7 @@ impl Maker<'_> {
 
 /// Groups that overlap: an apple is food too, so it is never the odd one among food. So do groups with a word that
 /// means something else as well, in any language: an orange is a colour, and `língua` is also the tongue.
-const KIN: [&[&str]; 42] = [
+const KIN: [&[&str]; 43] = [
     &["animal", "food"],
     &["clothes", "face"],
     &["door", "state"],
@@ -802,7 +1082,8 @@ const KIN: [&[&str]; 42] = [
     &["number", "amount", "how-many", "money", "details", "all"],
     &["papers", "form", "details", "writing", "school-thing", "post", "media", "talk", "talking", "language"],
     &["looks", "character", "feeling", "state", "size-heat", "how", "colour", "face", "body", "illness"],
-    &["greeting", "polite", "talking", "contact", "party"],
+    &["greeting", "talking", "contact", "party"],
+    &["polite", "talking", "contact", "party"],
     &["free-time-verb", "activity", "sport", "music", "movement", "way", "morning-routine", "happen", "travel-place"],
     &["talking", "writing", "contact", "mind", "feel", "paying", "activity", "happen", "shopping", "trip", "movement"],
     &["weather", "sky", "land", "season", "shore", "animal", "lamp-room"],
@@ -862,38 +1143,6 @@ pub fn what_next(stops: &[Stop], journey: &Journey, now: Now, last: Option<Game>
 pub fn offers_repeat(stops: &[Stop], journey: &Journey, now: Now) -> bool {
     let after = if journey.repeats.are_hard(now) { 1 } else { 2 };
     journey.repeats.stages >= after && count_due(stops, journey, now) >= REVIEW
-}
-
-/// Puts single words between the main tasks of a game, starting with a word, so that a round has
-/// one rhythm from start to end. The words keep their order, and a main task waits until all that is new in it has
-/// had its turn.
-fn weave(words: Vec<Task>, main: Vec<Task>, fresh: &[&Word]) -> Vec<Task> {
-    let (n, m) = (words.len(), main.len());
-    let mut out = Vec::with_capacity(n + m);
-    let (mut words, mut main) = (words.into_iter().zip(fresh), main);
-    let mut unmet: BTreeSet<&str> = fresh.iter().map(|w| w.id.as_str()).collect();
-    for i in 0..n + m {
-        // Word k of n goes to its even share of the round.
-        let share = (i * n).div_ceil(n + m) < ((i + 1) * n).div_ceil(n + m) || (i == 0 && n > 0);
-        let ready = main.iter().position(|t| !holds(t, &unmet));
-        let word = if share || ready.is_none() { words.next() } else { None };
-        if let Some((task, word)) = word {
-            unmet.remove(word.id.as_str());
-            out.push(task);
-        } else if !main.is_empty() {
-            out.push(main.remove(ready.unwrap_or(0)));
-        } else {
-            out.extend(words.next().map(|w| w.0));
-        }
-    }
-    out
-}
-
-/// Whether a task needs one of these words, or shows it as a choice that has to be understood.
-fn holds(task: &Task, words: &BTreeSet<&str>) -> bool {
-    let shown = if let Task::Odd { options, .. } = task { options.as_slice() } else { &[] };
-    task.keys().iter().any(|k| words.contains(k.trim_end_matches('!')))
-        || shown.iter().any(|w| words.contains(w.id.as_str()))
 }
 
 /// Words that are about to be forgotten.

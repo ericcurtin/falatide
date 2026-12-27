@@ -74,16 +74,20 @@ pub fn all_stops(direction: Direction) -> &'static [Stop] {
 
 impl Stop {
     pub fn games(&self) -> [Game; STAGES] {
-        let drawn = self.words.iter().filter(|w| w.drawn).count();
+        let things = |words: &[&Word]| words.iter().filter(|w| w.drawn).count() >= 4;
         let orders = self.units.iter().any(|u| !u.orders.is_empty());
+        // In the first places there are no things of other places to look for, only those that came already.
+        let soon = &self.words[..self.words.len() * 2 / PARTS];
+        let finds = things(if orders { &self.words } else { soon });
         [
             Game::Catch,
-            if drawn >= 4 { Game::Lookout } else { Game::Odd },
+            if finds { Game::Lookout } else { Game::Odd },
             Game::Causeway,
-            match (orders, drawn >= 4) {
+            match (orders, finds) {
                 (true, _) => Game::Counter,
                 // Not the same game twice in one place.
                 (false, true) => Game::Odd,
+                (false, false) if things(&self.words) => Game::Lookout,
                 (false, false) => Game::Catch,
             },
             Game::Talk,

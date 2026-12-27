@@ -11,6 +11,7 @@ pub mod forms;
 pub mod fsrs;
 mod kept;
 pub mod lang;
+pub mod mix;
 pub mod path;
 pub mod plan;
 pub mod play;

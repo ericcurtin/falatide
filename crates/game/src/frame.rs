@@ -36,6 +36,7 @@ use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
     Direction, Lang, card,
     content::{Hint, Line, Who, Word, a1, blank, interface},
+    mix::is_spelling,
     path::{self, STAGES, all_stops, stops},
     play::{Answer, Ask, Feel, Mark, Moment, Note, Outcome, Play, Slip},
     progress::{Journey, Save},
@@ -79,7 +80,8 @@ pub enum Exercise {
 impl Exercise {
     fn of(task: &Task, water: bool) -> Self {
         match task {
-            Task::Pick { .. } if water => Exercise::Catch,
+            // Beside the water a word is found by its meaning on bottles, and by its spelling on boards.
+            Task::Pick { .. } if water && !is_spelling(task) => Exercise::Catch,
             Task::Pick { .. } => Exercise::Take,
             Task::Find { .. } => Exercise::Lookout,
             Task::Serve { .. } => Exercise::Counter,
