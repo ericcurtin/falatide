@@ -169,7 +169,7 @@ impl Maker<'_> {
             Game::Catch => self.catch(&fresh, at),
             Game::Lookout => self.lookout(&fresh, at),
             Game::Odd => self.odd(&fresh, at, stage),
-            Game::Causeway => self.causeway(stop, &fresh, 9),
+            Game::Causeway => self.causeway(stop, stage, &fresh, 9),
             Game::Counter => self.counter(stop, &fresh, at),
             Game::Echo => self.echo(stop),
             Game::Letter => self.letter(stop),
@@ -193,7 +193,9 @@ impl Maker<'_> {
             }
         }
         if stage < 4 && tasks.len() < 10 {
-            let mut more = self.causeway(stop, &[], 10 - tasks.len());
+            let mut more = self.causeway(stop, stage, &[], 10 - tasks.len());
+            // Nothing asks for a word that nobody has shown.
+            more.retain(|t| !matches!(t, Task::Build { line, .. } if stop.ready(line) > stage));
             more.retain(|t| tasks.iter().all(|o| o.keys() != t.keys()));
             tasks.extend(more);
         }
@@ -459,7 +461,7 @@ impl Maker<'_> {
         new || self.journey.knows(&word.id) || self.stops[..at].iter().any(|s| s.words.iter().any(|w| w.id == word.id))
     }
 
-    fn causeway(&mut self, stop: &Stop, fresh: &[&'static Word], n: usize) -> Vec<Task> {
+    fn causeway(&mut self, stop: &Stop, stage: usize, fresh: &[&'static Word], n: usize) -> Vec<Task> {
         let at = self.stops.iter().position(|s| s.id == stop.id).unwrap_or(0);
         let words: Vec<Task> = fresh.iter().map(|word| self.pick(word, at, true)).collect();
         let mut lines = stop.lines.clone();
@@ -467,7 +469,7 @@ impl Maker<'_> {
         lines.retain(|l| pieces(l.text().get(self.to())).len() >= 2);
         // Lines without unmet words first, then those with today's words; short before long.
         let unmet = |l: &Line| {
-            let new = |id: &String| stop.words.iter().any(|w| w.id == *id && !self.has_met(w, at, 2));
+            let new = |id: &String| stop.words.iter().any(|w| w.id == *id && !self.has_met(w, at, stage));
             l.uses.iter().filter(|id| new(id)).count()
         };
         let today = |l: &Line| l.uses.iter().any(|u| fresh.iter().any(|w| w.id == **u));
@@ -827,8 +829,6 @@ pub fn what_next(stops: &[Stop], journey: &Journey, now: Now, last: Option<Game>
     }
 }
 
-/// Puts single words between the main tasks of a game, starting with a word, so that a round has
-/// one rhythm from start to end. The words keep their order, and a main task waits until all that is new in it has
 /// Whether old words are offered beside the next stage: after two stages without them, and to those who forget a lot
 /// after each.
 pub fn offers_repeat(stops: &[Stop], journey: &Journey, now: Now) -> bool {
@@ -836,6 +836,8 @@ pub fn offers_repeat(stops: &[Stop], journey: &Journey, now: Now) -> bool {
     journey.repeats.stages >= after && count_due(stops, journey, now) >= REVIEW
 }
 
+/// Puts single words between the main tasks of a game, starting with a word, so that a round has
+/// one rhythm from start to end. The words keep their order, and a main task waits until all that is new in it has
 /// had its turn.
 fn weave(words: Vec<Task>, main: Vec<Task>, fresh: &[&Word]) -> Vec<Task> {
     let (n, m) = (words.len(), main.len());
@@ -990,10 +992,26 @@ pub fn grade(right: bool, note: bool, quick: bool, seen: u32) -> Grade {
     }
 }
 
+/// Whether a sentence to lay needs its label: the prompt leaves open who is meant, and the language learned has another
+/// word for each. Of `obrigado` and `obrigada` both have to be there.
+fn settles(hint: Hint, pieces: &[String], direction: Direction) -> bool {
+    let one_you = |l: Lang| matches!(l, Lang::En | Lang::Br);
+    let (from, to) = (direction.from(), direction.to());
+    match hint {
+        Hint::Friend | Hint::Polite => one_you(from) && !one_you(to),
+        Hint::Group => from == Lang::En,
+        Hint::Woman | Hint::Man => {
+            let other = |p: &String| p.strip_suffix('o').is_some_and(|p| pieces.contains(&format!("{p}a")));
+            pieces.iter().any(other)
+        }
+    }
+}
+
 /// The label that settles a prompt, if it needs one.
-pub fn hint(task: &Task) -> Option<Hint> {
+pub fn hint(task: &Task, direction: Direction) -> Option<Hint> {
     match task {
-        Task::Build { line, .. } | Task::Say { line } => line.hint,
+        Task::Build { line, pieces } => line.hint.filter(|h| settles(*h, pieces, direction)),
+        Task::Say { line } => line.hint,
         Task::Write { word } | Task::Pick { word, cue: Cue::Read(_), .. } => word.hint,
         _ => None,
     }

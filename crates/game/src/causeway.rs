@@ -10,7 +10,7 @@ use crate::{
     book::Book,
     camera::{Eye, Gaze, Shot, on_screen},
     faults::Covers,
-    frame::{Asked, Came, Exercise, Give, Helped, OfTask, Only, Running, Scene, Speak, Step, paper_button, tr},
+    frame::{Asked, Came, Exercise, Give, Helped, OfTask, Only, Running, Scene, Speak, Step, paper_button, tr, whom},
     hands::Press,
     insets::Insets,
     paint::{Colour, Paints},
@@ -567,6 +567,7 @@ fn taps(
     mut commands: Commands,
     mut way: ResMut<Way>,
     mut running: ResMut<Running>,
+    book: Res<Book>,
     keys: Res<ButtonInput<KeyCode>>,
     pressed: Query<(&Word, &Tap)>,
     cross: Query<&Tap, With<Cross>>,
@@ -604,12 +605,12 @@ fn taps(
     let last = running.play.as_ref().and_then(|p| p.laid().last().copied());
     let by_key = by_key.or(keys.just_pressed(KeyCode::Backspace).then_some(last).flatten());
     let hit = pressed.iter().find(|p| p.1.hit).map(|p| p.0.0).or(by_key);
-    let read = running.question.as_ref().filter(|q| q.second_try).and_then(|q| q.read.clone());
+    let read = running.question.as_ref().filter(|q| q.second_try).and_then(|q| Some((q.read.clone()?, whom(&book, q))));
     if let (Some(n), Some(play)) = (hit, running.play.as_mut()) {
         turn(play, &mut way, n, &mut effects);
         // What was wrong has been read, and now the sentence is wanted again.
-        if let (Some(text), false) = (read, std::mem::replace(&mut way.again, true)) {
-            commands.trigger(Speak { text, ..default() });
+        if let (Some((text, meaning)), false) = (read, std::mem::replace(&mut way.again, true)) {
+            commands.trigger(Speak { text, meaning, ..default() });
         }
     }
 }

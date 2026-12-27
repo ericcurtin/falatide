@@ -427,7 +427,7 @@ impl Play {
                 task,
                 hear,
                 read,
-                hint: hint(task),
+                hint: hint(task, self.direction),
                 seconds: self.limit(task),
                 note: self.note.as_ref(),
                 second_try: self.second_try,

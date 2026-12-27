@@ -2,7 +2,7 @@
 //! The rules of each exercise, as `docs/rules.md` tells them.
 
 use falatide_core::{
-    content::{a1, interface, Kind, Line, Skill, Word},
+    content::{a1, interface, Hint, Kind, Line, Skill, Word},
     fsrs::Grade,
     path::{stops, Game, CHECKPOINT, PASS, STAGES},
     play::{endings, Answer, End, Mark, Moment, Note, Outcome, Play, Said, Slip},
@@ -750,5 +750,45 @@ fn an_open_round_is_kept_and_a_broken_one_costs_only_itself() {
         assert!(text.contains(from), "{from}");
         let back: Save = serde_json::from_str(&text.replace(from, to)).unwrap();
         assert_eq!((back.round, back.xp), (None, 77));
+    }
+}
+
+#[test]
+fn a_sentence_says_whom_it_is_for_where_it_matters() {
+    let hint = |from, to, id: &str| {
+        let direction = Direction::new(from, to).unwrap();
+        let task = Task::Build { line: line(id), pieces: pieces(line(id).text().get(to)) };
+        falatide_core::round::hint(&task, direction)
+    };
+    let friend = a1().lines().find(|l| l.hint == Some(Hint::Friend)).unwrap();
+    assert_eq!(hint(Lang::En, Lang::Pt, &friend.id), Some(Hint::Friend));
+    assert_eq!(hint(Lang::Br, Lang::Es, &friend.id), Some(Hint::Friend));
+    assert_eq!(hint(Lang::En, Lang::Br, &friend.id), None, "one word for both");
+    assert_eq!(hint(Lang::Es, Lang::En, &friend.id), None);
+    assert_eq!(hint(Lang::Es, Lang::Pt, &friend.id), None, "the prompt says it");
+    let man = a1().lines().find(|l| l.hint == Some(Hint::Man)).unwrap();
+    assert_eq!(hint(Lang::En, Lang::Es, &man.id), None, "there is no other ending to take");
+}
+
+#[test]
+fn no_sentence_comes_before_the_card_of_its_word() {
+    for direction in Direction::all() {
+        let all = stops(a1(), direction);
+        for (at, seed) in (0..all.len()).flat_map(|at| (0..6).map(move |s| (at, s))) {
+            let mut journey = Journey::default();
+            for stage in 0..4 {
+                let mut maker =
+                    Maker { course: a1(), stops: &all, direction, journey: &journey, now: NOW, rng: Rng::new(seed) };
+                let round = maker.stage(at, stage);
+                let key = format!("{} {} {}", direction.key(), all[at].id, stage + 1);
+                for task in &round.tasks {
+                    if let Task::Build { line, .. } = task {
+                        assert!(all[at].ready(line) <= stage, "{key}: {}", line.id);
+                    }
+                }
+                println!("LONG {key}: {}", round.tasks.len());
+                all[at].new_words(stage).iter().for_each(|w| journey.learn(&w.id, Grade::Good, NOW));
+            }
+        }
     }
 }

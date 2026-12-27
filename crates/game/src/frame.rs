@@ -35,7 +35,7 @@ use crate::{
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
     Direction, Lang,
-    content::{Line, Who, Word, a1, blank, interface},
+    content::{Hint, Line, Who, Word, a1, blank, interface},
     path::{self, STAGES, stops},
     play::{Answer, Ask, Feel, Mark, Moment, Note, Outcome, Play, Slip},
     progress::{Journey, Save},
@@ -170,6 +170,8 @@ pub struct Question {
     /// A clip to play, and a text to show.
     pub hear: Option<String>,
     pub read: Option<String>,
+    /// Whom a sentence is for, where that settles what is right.
+    pub hint: Option<Hint>,
     /// Seconds until the time is up.
     pub seconds: Option<f32>,
     pub second_try: bool,
@@ -343,6 +345,7 @@ impl Running {
                     task: ask.task.clone(),
                     hear: ask.hear,
                     read: ask.read,
+                    hint: ask.hint,
                     seconds: ask.seconds.map(|s| s as f32),
                     second_try: ask.second_try,
                 });
@@ -738,15 +741,15 @@ fn longest_lines(game: path::Game, book: &Book) -> Option<Vec<Task>> {
     })
 }
 
-fn enter(
-    mut commands: Commands,
-    (fonts, pictures, book): (Res<Fonts>, Res<Pictures>, Res<Book>),
 /// How bright the lamps burn by day. Whoever has asked old words back sees them lit for the rest of that day. In the light
 /// of the sun they need more than in the evening.
 pub fn lamps(book: &Book) -> f32 {
     if book.save.journey().is_some_and(|j| j.repeats.are_done(now())) { 2.5 } else { 0.0 }
 }
 
+fn enter(
+    mut commands: Commands,
+    (fonts, pictures, book): (Res<Fonts>, Res<Pictures>, Res<Book>),
     here: Res<Here>,
     trip: Res<Trip>,
     mut colour: ResMut<Colour>,
@@ -1267,6 +1270,12 @@ fn promise(commands: &mut Commands, fonts: &Fonts, book: &Book, stop: &path::Sto
     });
 }
 
+/// Whom the sentence to lay is for, if that has to be known.
+pub fn whom(book: &Book, question: &Question) -> String {
+    let hint = question.hint.filter(|_| matches!(question.task, Task::Build { .. }));
+    hint.map_or(String::new(), |h| tr(book, &format!("hint.{h:?}").to_lowercase()).into())
+}
+
 /// Says or shows what is asked.
 fn ask(
     commands: &mut Commands,
@@ -1280,7 +1289,7 @@ fn ask(
     if let Some(id) = q.hear.clone() {
         say.write(Say { lang: book.to(), id, slow: book.save.settings.slow });
     } else if let Some(text) = q.read.clone() {
-        commands.trigger(Speak { text, ..default() });
+        commands.trigger(Speak { text, meaning: whom(book, q), ..default() });
     } else if let Task::Odd { .. } = q.task {
         commands.trigger(Speak { text: tr(book, "how.odd").into(), small: true, ..default() });
     }
