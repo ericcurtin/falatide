@@ -124,6 +124,7 @@ of = ["cobbles", "pots"]
 centre = [-0.59, 0.88, -4.12]
 radius = 4.24
 far = 18.79
+card_wide = { at = [-1.2, 1.1, -4.5], away = 4.60, yaw = 0.24, pitch = 0.20 }
 
 [piece.10]
 of = ["house-roofs"]
@@ -172,6 +173,7 @@ far = 9.86
 lives = "the panes glow"
 look_tall = { at = [-4.9, 2.9, -6.0], away = 11.73, yaw = 0.26, pitch = 0.09 }
 wide = { yaw = 0.00, pitch = 0.00, away = 1.03, aim = [-0.54, -0.02, 0.14] }
+card_wide = { at = [-4.9, 2.87, -6.01], away = 9.90, yaw = 0.00, pitch = 0.10 }
 
 [piece.16]
 of = ["shop", "shop-upper", "shop-roof"]

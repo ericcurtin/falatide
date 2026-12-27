@@ -65,6 +65,7 @@ of = ["classroom"]
 centre = [-0.51, 1.26, -4.15]
 radius = 2.92
 far = 3.82
+card_wide = { at = [-0.95, 1.87, -2.97], away = 5.70, yaw = 0.60, pitch = 0.03 }
 
 [piece.4]
 of = ["classroom-floor"]
@@ -72,6 +73,7 @@ centre = [-0.68, 0.63, -2.07]
 radius = 2.01
 far = 2.93
 wide = { yaw = 0.00, pitch = 0.00, away = 1.00, aim = [0.22, 0.0, 0.0] }
+card_tall = { at = [-0.95, 0.63, -2.47], away = 6.70, yaw = 0.60, pitch = 0.65 }
 
 [piece.5]
 of = ["blackboard"]
@@ -88,6 +90,7 @@ radius = 7.21
 far = 7.51
 look_tall = { at = [-0.3, 1.3, -0.3], away = 6.73, yaw = 0.51, pitch = 0.17 }
 look_wide = { at = [1.1, 0.5, 2.0], away = 4.04, yaw = 0.02, pitch = 0.30 }
+card_tall = { at = [1.35, 0.5, 2.7], away = 5.50, yaw = 0.45, pitch = 0.65 }
 
 [piece.7]
 of = ["bookshelf", "paper-birds", "map"]
@@ -96,6 +99,7 @@ radius = 2.80
 far = 3.33
 tall = { yaw = -0.15, pitch = 0.10, away = 1.05, aim = [-0.06, -0.01, 0.04] }
 look_wide = { at = [-0.9, 1.58, -2.93], away = 6.89, yaw = 0.00, pitch = 0.32 }
+card_tall = { at = [-1.9, 1.2, -3.9], away = 7.00, yaw = 0.30, pitch = 0.50 }
 
 [piece.8]
 of = ["street"]
@@ -111,6 +115,7 @@ centre = [-1.32, 1.09, -2.31]
 radius = 1.39
 far = 1.70
 wide = { yaw = -0.15, pitch = 0.10, away = 1.08, aim = [-0.01, 0.01, -0.06] }
+card_tall = { at = [-0.95, 0.92, -2.44], away = 5.30, yaw = 0.45, pitch = 0.65 }
 
 [piece.10]
 of = ["lamp"]
@@ -133,6 +138,7 @@ of = ["cobbles"]
 centre = [0.43, 0.5, -1.13]
 radius = 3.60
 far = 18.25
+card_tall = { at = [5.5, 0.8, 0.0], away = 9.00, yaw = -0.50, pitch = 0.35 }
 
 [piece.13]
 of = ["coral-house"]
@@ -162,6 +168,8 @@ begins = ["sign-1", "sign-2", "flag"]
 lives = "they swing in the wind"
 look_tall = { at = [1.1, 2.4, -1.6], away = 6.96, yaw = 0.00, pitch = 0.18 }
 look_wide = { at = [-0.1, 3.41, -1.68], away = 6.40, yaw = 0.00, pitch = 0.10 }
+card_tall = { at = [1.5, 2.3, -1.75], away = 4.00, yaw = -0.10, pitch = 0.08 }
+card_wide = { at = [1.8, 2.3, -1.8], away = 3.60, yaw = 0.00, pitch = 0.05 }
 
 [piece.16]
 of = ["school", "bell-tower", "bell"]
@@ -198,6 +206,8 @@ radius = 1.81
 far = 2.33
 look_tall = { at = [1.8, 3.3, -8.4], away = 13.77, yaw = -0.11, pitch = 0.05 }
 look_wide = { at = [1.8, 3.3, -8.4], away = 13.67, yaw = -0.05, pitch = 0.02 }
+card_tall = { at = [1.77, 3.23, -8.43], away = 9.60, yaw = 0.00, pitch = 0.03 }
+card_wide = { at = [1.77, 3.1, -8.43], away = 7.50, yaw = 0.00, pitch = 0.03 }
 
 [piece.20]
 of = ["far-left"]
@@ -244,3 +254,4 @@ begins = ["gull-1", "gull-2"]
 lives = "the gulls circle"
 look_tall = { at = [0.0, 2.45, -0.3], away = 11.80, yaw = 0.00, pitch = 0.15 }
 look_wide = { at = [0.3, 2.15, -0.3], away = 11.00, yaw = 0.03, pitch = 0.14 }
+card_tall = { at = [0.33, 5.12, -6.44], away = 13.80, yaw = 0.00, pitch = 0.03 }

@@ -95,6 +95,7 @@ of = ["meadow"]
 centre = [-0.56, 0.93, -3.14]
 radius = 3.37
 far = 17.65
+card_wide = { at = [-0.11, 0.63, -6.11], away = 16.00, yaw = -0.30, pitch = 0.38 }
 
 [piece.4]
 of = ["stage"]
@@ -110,12 +111,14 @@ far = 1.76
 lives = "the pane glows"
 tall = { yaw = 0.00, pitch = 0.10, away = 1.05, aim = [-0.03, 0.27, -0.1] }
 wide = { yaw = 0.00, pitch = 0.10, away = 1.04, aim = [0.01, 0.0, -0.05] }
+card_wide = { at = [-2.43, 2.16, -5.16], away = 7.20, yaw = 0.00, pitch = 0.18 }
 
 [piece.6]
 of = ["sheep"]
 centre = [-0.61, 1.9, -4.71]
 radius = 3.02
 far = 3.43
+card_tall = { at = [-1.55, 1.89, -4.44], away = 9.00, yaw = 0.30, pitch = 0.38 }
 
 [piece.7]
 of = ["mountain"]
@@ -123,6 +126,8 @@ centre = [-1.78, 4.02, -10.05]
 radius = 3.11
 far = 6.49
 wide = { yaw = -0.15, pitch = 0.00, away = 1.05, aim = [0.06, -0.03, 0.14] }
+card_tall = { at = [-2.3, 5.6, -11.2], away = 16.00, yaw = 0.00, pitch = 0.03 }
+card_wide = { at = [-2.3, 5.6, -11.2], away = 16.00, yaw = 0.00, pitch = 0.10 }
 
 [piece.8]
 of = ["sea"]
@@ -138,6 +143,7 @@ centre = [1.06, 0.58, -1.8]
 radius = 1.70
 far = 2.14
 tall = { yaw = -0.15, pitch = 0.00, away = 1.10, aim = [-0.01, 0.04, -0.04] }
+card_tall = { at = [0.96, 0.62, -1.95], away = 8.00, yaw = 0.30, pitch = 0.65 }
 
 [piece.10]
 of = ["poles"]
@@ -160,6 +166,7 @@ radius = 4.56
 far = 6.62
 tall = { yaw = 0.00, pitch = 0.00, away = 1.01, aim = [0.0, 0.2, -0.17] }
 wide = { yaw = 0.00, pitch = -0.10, away = 1.01, aim = [0.0, 0.03, 0.03] }
+card_tall = { at = [3.4, 1.4, -4.2], away = 6.50, yaw = 0.10, pitch = 0.30 }
 
 [piece.13]
 of = ["cloud"]
@@ -250,6 +257,7 @@ begins = ["paper-1", "paper-2", "paper-3"]
 lives = "they carry lights and rock"
 look_tall = { at = [1.4, 0.1, 4.3], away = 3.12, yaw = 1.31, pitch = 0.66 }
 look_wide = { at = [0.66, 0.67, 4.24], away = 5.35, yaw = 0.00, pitch = 0.20 }
+card_wide = { at = [1.9, 0.2, 4.4], away = 3.60, yaw = 0.10, pitch = 0.45 }
 
 [piece.23]
 of = ["lanterns-1"]

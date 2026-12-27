@@ -152,6 +152,7 @@ far = 12.57
 lives = "the panes glow"
 look_tall = { at = [1.4, 2.6, -9.4], away = 19.51, yaw = 0.06, pitch = 0.09 }
 wide = { yaw = -0.15, pitch = 0.10, away = 1.01, aim = [0.16, 0.03, 0.14] }
+card_wide = { at = [0.34, 2.23, -9.08], away = 15.20, yaw = 0.30, pitch = 0.03 }
 
 [piece.15]
 of = ["fountain", "spray"]
@@ -162,6 +163,7 @@ begins = ["spray"]
 lives = "the water runs"
 tall = { yaw = 0.00, pitch = 0.10, away = 0.99, aim = [-0.02, -0.19, 0.21] }
 wide = { yaw = 0.15, pitch = 0.00, away = 0.97, aim = [0.25, 0.02, -0.16] }
+card_wide = { at = [-0.12, 1.24, -2.62], away = 4.20, yaw = 0.55, pitch = 0.27 }
 
 [piece.16]
 of = ["bus"]
@@ -189,6 +191,7 @@ far = 7.64
 lives = "the glass glows"
 look_tall = { at = [-2.0, 2.3, -0.4], away = 5.24, yaw = 0.01, pitch = 0.31 }
 look_wide = { at = [0.0, 1.7, -1.6], away = 6.89, yaw = -0.20, pitch = 0.04 }
+card_wide = { at = [2.35, 2.2, -0.5], away = 4.20, yaw = 0.10, pitch = 0.10 }
 
 [piece.19]
 of = ["coral-house", "coffee"]
@@ -206,6 +209,7 @@ radius = 5.19
 far = 7.91
 tall = { yaw = -0.30, pitch = 0.00, away = 1.14, aim = [-0.02, 0.06, -0.04] }
 wide = { yaw = -0.30, pitch = -0.10, away = 1.13, aim = [-0.01, 0.09, 0.0] }
+card_tall = { at = [5.4, 1.5, -7.0], away = 12.40, yaw = -0.30, pitch = 0.10 }
 
 [piece.21]
 of = ["hill"]
@@ -230,6 +234,7 @@ begins = ["arrows"]
 lives = "the arrows sway"
 look_wide = { at = [-0.95, 2.1, -1.6], away = 3.20, yaw = 0.50, pitch = 0.25 }
 look_tall = { at = [-0.95, 1.9, -1.6], away = 3.00, yaw = 0.90, pitch = 0.25 }
+card_tall = { at = [-0.99, 1.95, -1.51], away = 3.00, yaw = 0.60, pitch = 0.50 }
 
 [piece.24]
 of = ["sky", "gull"]

@@ -9,6 +9,7 @@
 # tall, wide: how the camera of the round of this stage is moved on an upright and on a wide screen, so that the piece is in the
 # picture while words and faces keep their place: added to yaw, pitch and the point looked at, and times the distance.
 # look_tall, look_wide: a camera of its own for 1.5 seconds, where no round can show the piece.
+# card_tall, card_wide: how the piece is seen beside the card with the result, where neither its look nor the ordinary view shows it well.
 
 [piece.1]
 of = ["pool"]
@@ -135,6 +136,7 @@ far = 1.46
 begins = ["laundry"]
 lives = "flaps in the wind"
 look_wide = { at = [2.0, 2.2, -3.0], away = 7.00, yaw = 0.00, pitch = 0.30 }
+card_wide = { at = [0.15, 3.4, -6.6], away = 3.60, yaw = -0.10, pitch = 0.05 }
 
 [piece.16]
 of = ["tram", "rails"]
@@ -192,6 +194,7 @@ radius = 14.63
 far = 18.47
 look_tall = { at = [-4.0, 2.2, -3.0], away = 7.00, yaw = 0.30, pitch = 0.30 }
 wide = { yaw = -0.50, pitch = 0.10, away = 1.03, aim = [0.33, 0.01, 0.59] }
+card_wide = { at = [-1.98, 1.0, -6.69], away = 16.00, yaw = -0.15, pitch = 0.38 }
 
 [piece.22]
 of = ["sea", "sail"]
@@ -212,6 +215,7 @@ far = 4.42
 lives = "only its colours; its light stays out"
 tall = { yaw = 0.10, pitch = 0.00, away = 1.00, aim = [0.02, 0.23, -0.08] }
 look_wide = { at = [-1.58, 3.33, -13.34], away = 16.00, yaw = 0.15, pitch = 0.10 }
+card_tall = { at = [-1.0, 4.2, -12.9], away = 10.00, yaw = 0.05, pitch = 0.16 }
 
 [piece.24]
 of = ["sky"]

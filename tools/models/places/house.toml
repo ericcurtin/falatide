@@ -57,6 +57,8 @@ of = ["stairs"]
 centre = [0.32, 1.19, -2.22]
 radius = 1.10
 far = 1.60
+card_tall = { at = [0.38, 1.23, -2.33], away = 5.20, yaw = -0.60, pitch = 0.27 }
+card_wide = { at = [0.38, 1.23, -2.33], away = 4.00, yaw = -0.75, pitch = 0.10 }
 
 [piece.5]
 of = ["kitchen-room", "kitchen"]
@@ -207,6 +209,7 @@ lives = "they sway"
 look_tall = { at = [-1.6, 0.35, -0.2], away = 3.20, yaw = -0.10, pitch = 0.20 }
 look_wide = { at = [-1.6, 0.35, -0.2], away = 2.80, yaw = -0.10, pitch = 0.20 }
 wide = { yaw = 0.00, pitch = 0.10, away = 1.01, aim = [-0.24, 0.01, 0.04] }
+card_wide = { at = [-1.75, 0.2, -0.25], away = 2.20, yaw = -0.30, pitch = 0.35 }
 
 [piece.23]
 of = ["garden"]

@@ -34,7 +34,14 @@ pub struct Piece {
     pub leans: [Lean; 2],
     /// A look of its own, where no round can show it.
     pub looks: [Option<Shot>; 2],
+    /// How it is seen beside the cards, where neither that look nor the ordinary view shows it well.
+    pub cards: [Option<Shot>; 2],
 }
+
+/// The card with the result at its highest, with a long title, new words and the score: how wide and how high, and how
+/// far from the lower edge of an upright screen, in points.
+#[cfg(test)]
+const CARD: [f32; 3] = [345.0, 420.0, 24.0];
 
 /// The shapes of a phone and of a window. Others see a little more at the sides.
 const SHAPES: [f32; 2] = [0.46, 1.6];
@@ -59,15 +66,19 @@ impl Piece {
         /// Metres from the eye to a face.
         const CLOSE: f32 = 2.3;
         std::array::from_fn(|i| {
-            let own = self.looks[i];
+            let own = self.cards[i].or(self.looks[i]);
             if own.is_none() && self.is_only_sky() {
                 return cards::inside(place, from[i], i);
             }
             let at = own.map_or(self.centre, |l| l.at);
             let line = at - own.unwrap_or(from[i]).eye();
-            let [aside_by, down_by, back] = turns[i];
+            // A view that was made for the cards needs no change, for nobody either.
+            let ([aside_by, down_by, back], farther, heads) = match self.cards[i] {
+                Some(_) => ([0.0, 0.0, 1.0], 1.0, &[][..]),
+                None => (turns[i], BACK[i], heads),
+            };
             let deep =
-                back * own.map_or((self.radius * 4.0).clamp(NEAR, FAR[i]).min(line.length()), |l| l.away * BACK[i]);
+                back * own.map_or((self.radius * 4.0).clamp(NEAR, FAR[i]).min(line.length()), |l| l.away * farther);
             let up = (crate::camera::angle(SHAPES[i]) / 2.0).tan();
             let put = |spot: Vec2, deep: f32, more: f32, flat: f32| {
                 // How far the spot is from the middle, as angles.
@@ -399,16 +410,52 @@ mod tests {
                     let turns = [0, 1].map(|w| crate::cards::turn("harbour", n + 1, w));
                     let heads = [here.stand(false, Who::Lia).translation + Vec3::Y * tall(Who::Lia)];
                     let shot = p.beside("harbour", all, spots, turns, &heads)[i];
-                    let at = shot.sees(p.looks[i].map_or(p.centre, |l| l.at), shape).unwrap_or(Vec2::MAX);
+                    let at = p.cards[i].or(p.looks[i]).map_or(p.centre, |l| l.at);
+                    let at = shot.sees(at, shape).unwrap_or(Vec2::MAX);
                     assert!(at.abs().max_element() < 0.85, "{from} {} {i}: {at}", n + 1);
                     // It is where nothing lies over it: above the card, or left of it.
-                    let free = spots != AFTER || if i == 0 { at.y > 0.1 } else { at.x < 0.05 };
+                    let free = spots != AFTER || is_free(at, i);
                     assert!(free, "{from} {} {i}: {at}", n + 1);
                     let eye = shot.eye();
                     assert!(eye.y > 0.4 && eye.z < 11.5, "{from} {} {i}: {eye}", n + 1);
                 }
             }
         }
+    }
+
+    /// Whether a spot is above the card with the result on a phone, or left of it in a window of 1280 by 800.
+    fn is_free(at: Vec2, wide: usize) -> bool {
+        let [across, high, below] = CARD;
+        if wide == 0 {
+            at.y > 2.0 * (high + below) / 845.0 - 1.0 + 0.05
+        } else {
+            at.x < 0.9 - 2.0 * across / 1280.0 - 0.05
+        }
+    }
+
+    /// After every stage of every place the piece is where the card leaves room, whoever stands there.
+    #[test]
+    fn the_card_hides_no_piece() {
+        let mut bad = Vec::new();
+        for place in PLACES {
+            let here = Here::at(place);
+            let people = [here.stand(false, Who::Lia).translation, here.stand(true, Who::Lia).translation];
+            let heads = people.map(|p| p + Vec3::Y * tall(Who::Lia));
+            for (n, p) in of(place).iter().enumerate().filter(|p| !p.1.is_only_sky()) {
+                let turns = [0, 1].map(|w| cards::turn(place, n + 1, w));
+                for heads in [&heads[..0], &heads[..1], &heads[..]] {
+                    let all = p.beside(place, here.shot("end"), AFTER, turns, heads);
+                    for (i, shot) in all.iter().enumerate() {
+                        let at = p.cards[i].or(p.looks[i]).map_or(p.centre, |l| l.at);
+                        let at = shot.sees(at, SHAPES[i]).unwrap_or(Vec2::MAX);
+                        if at.abs().max_element() > 0.95 || !is_free(at, i) {
+                            bad.push(format!("{place} {} {i}: {at:.2}", n + 1));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{} of them\n{}", bad.len(), bad.join("\n"));
     }
 
     /// No camera of a piece looks past the end of the ground or the water: neither after a stage nor on the way page, nor

@@ -65,9 +65,10 @@ fn piece(out: &mut String, p: &toml::Value) {
         })
     };
     let (leans, looks) = (["tall", "wide"].map(lean).join(", "), ["look_tall", "look_wide"].map(look).join(", "));
+    let cards = ["card_tall", "card_wide"].map(look).join(", ");
     let _ = writeln!(
         out,
-        "    Piece {{ centre: {centre}, radius: {radius:?}, far: {far:?}, sky: {sky}, begins: &{begins:?}, leans: [{leans}], looks: [{looks}] }},"
+        "    Piece {{ centre: {centre}, radius: {radius:?}, far: {far:?}, sky: {sky}, begins: &{begins:?}, leans: [{leans}], looks: [{looks}], cards: [{cards}] }},"
     );
 }
 

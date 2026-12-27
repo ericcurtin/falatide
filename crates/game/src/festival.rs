@@ -14,7 +14,7 @@ use crate::{
     person::{Mood, Person, tall},
     pictures::Signs,
     pieces,
-    stage::Here,
+    stage::{Here, PLACES, chapter},
     ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, RUST, SEA, label, paper},
     voice::Effect,
     warm::Paper,
@@ -22,9 +22,9 @@ use crate::{
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
     content::a1,
-    path::CHECKPOINT,
+    path::{CHECKPOINT, STAGES, stops},
     play::{End, Exam, HOPELESS},
-    progress::Record,
+    progress::{Points, Record, Report, Tally},
     rng::Rng,
 };
 
@@ -111,6 +111,27 @@ fn signs(p: &mut ChildSpawnerCommands, all: &[f32], new: Option<usize>) {
     });
 }
 
+/// The stage that wins a piece where nothing was given: its unit, and its number in it from 0.
+fn stage_of(place: &str, piece: usize) -> (&'static str, usize) {
+    let own: Vec<_> = a1().units.iter().filter(|u| PLACES[chapter(&u.id)] == place).collect();
+    let n = piece.saturating_sub(1);
+    (own.get(n / STAGES).map_or("u01", |u| u.id.as_str()), n % STAGES)
+}
+
+/// How a round may have ended, to look at its card.
+fn example() -> End {
+    let tally = Tally { right: 15, wrong: 1, ..default() };
+    let report = Report {
+        points: Points::of(&tally, true),
+        quests: vec![],
+        records: vec![],
+        new_day: false,
+        streak: 1,
+        level_up: None,
+    };
+    End { report, tally, percent: None, passed: true, listened: true, missed: vec![], exam: None }
+}
+
 fn festival(
     mut commands: Commands,
     fonts: Res<Fonts>,
@@ -132,6 +153,7 @@ fn festival(
     let firsts = play.as_ref().map_or(vec![], |p| p.results().to_vec());
     let at = play.as_ref().and_then(|p| p.round().at);
     let known = firsts.iter().filter(|r| r.credit == Some(2)).count();
+    let mut counted = (known, firsts.len());
     let is_won = |book: &Book, id| book.save.journey().is_some_and(|j| j.passed.contains_key(id));
     let was_won = at.is_some_and(|(id, _)| is_won(&book, id));
     let is_done = |book: &Book, (id, stage)| book.save.journey().is_some_and(|j| j.finished(id, stage));
@@ -142,6 +164,17 @@ fn festival(
         book.save.round = None;
         book.keep();
     }
+    // On the command line: `--page result --life 0.5` is the result of the twelfth piece, on a card as after its stage.
+    let sample = (args.page.as_deref() == Some("result")).then(|| {
+        let n = (args.life.unwrap_or(0.0) * pieces::MOST as f32).round().max(1.0) as usize;
+        let (unit, stage) = stage_of(here.place, n);
+        let stop = stops(a1(), book.direction()).into_iter().find(|s| s.id == unit);
+        running.met = stop.map_or(vec![], |s| s.new_words(stage).to_vec());
+        counted = (15, 16);
+        (n, unit, stage)
+    });
+    let at = at.or(sample.map(|(_, unit, stage)| (unit, stage)));
+    let end = end.or_else(|| sample.map(|_| example()));
     // Who failed a test of what was never taught learns it now.
     let failed = at.filter(|_| end.as_ref().is_some_and(|e| !e.passed));
     running.then = failed.and_then(|(id, _)| {
@@ -151,7 +184,8 @@ fn festival(
     // A unit is won once. On the command line its end can be looked at without playing.
     let won = at.filter(|(id, _)| !was_won && is_won(&book, id)).map(|a| a.0);
     let won = won.or_else(|| (args.page.as_deref() == Some("end")).then(|| args.unit.as_deref().unwrap_or("u01")));
-    let shown = args.life.is_some_and(|l| l >= 1.0) && args.page.as_deref() != Some("result");
+    let won = won.or(sample.filter(|s| s.2 == CHECKPOINT).map(|s| s.1));
+    let shown = args.life.is_some_and(|l| l >= 1.0) && sample.is_none();
     let party = match () {
         // Nobody celebrates a test that has to be played again.
         () if end.as_ref().is_some_and(|e| !e.passed) => Party::None,
@@ -181,9 +215,7 @@ fn festival(
         colour.shine(running.before, pieces::bits(&new));
         piece = new.last().and_then(|n| pieces::of(here.place).get(n - 1).map(|p| (*n, p)));
     }
-    // On the command line: `--page result --life 0.5` is the result of the twelfth piece.
-    if args.page.as_deref() == Some("result") {
-        let n = (args.life.unwrap_or(0.0) * pieces::MOST as f32).round().max(1.0) as usize;
+    if let Some((n, ..)) = sample {
         piece = pieces::of(here.place).get(n - 1).map(|p| (n, p));
     }
     // First the new piece shines, and nothing lies over it.
@@ -257,7 +289,9 @@ fn festival(
                 p.spawn(label(title, &fonts.bold, 25.0, INK));
                 let shares = pieces::Plan::of(&book.save, here.place).shares();
                 if let Some((n, _)) = piece {
-                    if let Some(line) = pieces::told(here.place, n, shares[n - 1], book.from()) {
+                    if let Some(line) =
+                        pieces::told(here.place, n, if sample.is_some() { 1.0 } else { shares[n - 1] }, book.from())
+                    {
                         let row = Node { align_items: AlignItems::Center, column_gap: px(10), ..default() };
                         p.spawn((row, Pickable::IGNORE)).with_children(|p| {
                             sheets.show(here.place, n, false, 60.0).into_iter().for_each(|sign| _ = p.spawn(sign));
@@ -278,10 +312,10 @@ fn festival(
                 if let Some(end) = &end {
                     let score = match end.percent {
                         Some(n) => format!("{n} %"),
-                        None => format!("{known} / {}", firsts.len()),
+                        None => format!("{} / {}", counted.0, counted.1),
                     };
                     // A talk has no tasks to count.
-                    if end.percent.is_some() || !firsts.is_empty() {
+                    if end.percent.is_some() || counted.1 > 0 {
                         p.spawn(label(score, &fonts.bold, 34.0, if end.passed { SEA } else { RUST }));
                     }
                     exam.into_iter().for_each(|e| skills(p, &fonts, &book, e));
@@ -291,7 +325,7 @@ fn festival(
                     p.spawn((label(told(&book, end), &fonts.bold, 18.0, INK), TextLayout::justify(Justify::Center)));
                 }
                 // A low window has no room for it, so it is asked on the title page only.
-                if voices.asks(&book) && high {
+                if voices.asks(&book) && high && sample.is_none() {
                     download::row(p, On::Festival);
                 } else {
                     big_button(p, &fonts, tr(&book, "go-on"), 1.7 + later);
