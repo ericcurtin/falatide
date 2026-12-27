@@ -1027,7 +1027,8 @@ fn dots(
     let (gap, widest, size) = room_for(count, low);
     if (node.column_gap, node.max_width) != (px(gap), px(widest)) {
         (node.column_gap, node.max_width) = (px(gap), px(widest));
-        (node.row_gap, node.flex_wrap) = (px(3), if low { FlexWrap::Wrap } else { FlexWrap::NoWrap });
+        (node.row_gap, node.flex_wrap) =
+            (px(3), if low && count > IN_A_ROW { FlexWrap::Wrap } else { FlexWrap::NoWrap });
     }
     for (d, mut node, mut c, mut edge) in &mut all {
         // The first tries come first in both. What came back has only been done or not.
