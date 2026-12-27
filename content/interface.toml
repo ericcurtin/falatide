@@ -4,7 +4,7 @@
 [text]
 "speak" = { en = "I speak", pt = "Eu falo", br = "Eu falo", es = "Hablo" }
 "learn" = { en = "I want to learn", pt = "Quero aprender", br = "Quero aprender", es = "Quiero aprender" }
-"first.title" = { en = "The tide took every word in town.", pt = "A maré levou todas as palavras da vila.", br = "A maré levou todas as palavras da cidade.", es = "La marea se llevó todas las palabras del pueblo." }
+"first.title" = { en = "The tide took every word in town.", pt = "A maré levou as palavras da vila.", br = "A maré levou as palavras da cidade.", es = "La marea se llevó todas las palabras del pueblo." }
 "first.text" = { en = "You wash up on the beach. Learn a word and the town gets it back.", pt = "Dás à costa na praia. Aprende uma palavra e a vila recupera-a.", br = "O mar deixa você na praia. Aprenda uma palavra e ela volta para a cidade.", es = "El mar te deja en la playa. Aprende una palabra y el pueblo la recupera." }
 "first.go" = { en = "Go ashore", pt = "Ir para terra", br = "Pisar em terra", es = "Pisar tierra" }
 "tab.town" = { en = "Town", pt = "Vila", br = "Cidade", es = "Pueblo" }
@@ -27,8 +27,8 @@
 "game.checkpoint" = { en = "Harbour test", pt = "Prova do porto", br = "Prova do porto", es = "Prueba del puerto" }
 "game.tide" = { en = "High tide", pt = "Maré cheia", br = "Maré cheia", es = "Marea alta" }
 "game.exam" = { en = "Mock exam", pt = "Exame de treino", br = "Simulado", es = "Examen de prueba" }
-"how.catch" = { en = "Listen to the word. Tap its bottle before it drifts away.", pt = "Ouve a palavra. Toca na garrafa certa antes que se afaste.", br = "Ouça a palavra. Toque na garrafa certa antes que ela vá embora.", es = "Escucha la palabra. Toca su botella antes de que se aleje." }
-"how.catch.read" = { en = "Read the word. Tap its bottle before it drifts away.", pt = "Lê a palavra. Toca na garrafa certa antes que se afaste.", br = "Leia a palavra. Toque na garrafa certa antes que ela vá embora.", es = "Lee la palabra. Toca su botella antes de que se aleje." }
+"how.catch" = { en = "Listen to the word. Tap its bottle before it drifts away.", pt = "Ouve a palavra. Toca na garrafa certa antes que se afaste.", br = "Ouça a palavra. Toque na garrafa certa antes que suma.", es = "Escucha la palabra. Toca su botella antes de que se aleje." }
+"how.catch.read" = { en = "Read the word. Tap its bottle before it drifts away.", pt = "Lê a palavra. Toca na garrafa certa antes que se afaste.", br = "Leia a palavra. Toque na garrafa certa antes que suma.", es = "Lee la palabra. Toca su botella antes de que se aleje." }
 "how.take" = { en = "Tap what you hear or read.", pt = "Toca no que ouves ou lês.", br = "Toque no que você ouve ou lê.", es = "Toca lo que oyes o lees." }
 "how.lookout" = { en = "Find what you hear.", pt = "Encontra o que ouves.", br = "Encontre o que você ouve.", es = "Encuentra lo que oyes." }
 "how.lookout.read" = { en = "Find what it says.", pt = "Encontra o que está escrito.", br = "Encontre o que está escrito.", es = "Encuentra lo que pone." }
@@ -84,8 +84,8 @@
 "hint.friend" = { en = "to a friend", pt = "entre amigos", br = "entre amigos", es = "entre amigos" }
 "hint.polite" = { en = "politely, to a stranger", pt = "com cortesia, a quem não conheces", br = "com educação, para quem você não conhece", es = "con cortesía, a alguien que no conoces" }
 "hint.group" = { en = "to a group", pt = "a um grupo", br = "para um grupo", es = "a un grupo" }
-"hint.woman" = { en = "by, to or about a woman", pt = "por, para ou sobre uma mulher", br = "dito por, para ou sobre uma mulher", es = "de, a o sobre una mujer" }
-"hint.man" = { en = "by, to or about a man", pt = "por, para ou sobre um homem", br = "dito por, para ou sobre um homem", es = "de, a o sobre un hombre" }
+"hint.woman" = { en = "by, to or about a woman", pt = "dito por, para ou sobre uma mulher", br = "dito por, para ou sobre uma mulher", es = "de, a o sobre una mujer" }
+"hint.man" = { en = "by, to or about a man", pt = "dito por, para ou sobre um homem", br = "dito por, para ou sobre um homem", es = "de, a o sobre un hombre" }
 "done" = { en = "Round done", pt = "Ronda feita", br = "Rodada concluída", es = "Ronda terminada" }
 "done.pass" = { en = "{place} is open!", pt = "Novo lugar aberto: {place}!", br = "Lugar novo aberto: {place}!", es = "¡Nuevo lugar abierto: {place}!" }
 "done.fail" = { en = "{n}%. You need 75. The words you missed come back soon.", pt = "{n}%. Precisas de 75. As palavras em que falhaste voltam em breve.", br = "{n}%. Você precisa de 75. As palavras que você errou voltam logo.", es = "{n} %. Necesitas 75. Las palabras falladas volverán pronto." }
@@ -171,7 +171,7 @@
 "plan.need" = { en = "{level} takes about {n} hours in all.", pt = "O {level} pede cerca de {n} horas no total.", br = "O {level} pede cerca de {n} horas no total.", es = "El {level} pide unas {n} horas en total." }
 "plan.when" = { en = "At this pace: about {n} months.", pt = "A este ritmo: cerca de {n} meses.", br = "Nesse ritmo: cerca de {n} meses.", es = "A este ritmo: unos {n} meses." }
 "plan.soon" = { en = "At this pace: in less than a month.", pt = "A este ritmo: em menos de um mês.", br = "Nesse ritmo: em menos de um mês.", es = "A este ritmo: en menos de un mes." }
-"plan.real" = { en = "Your last two weeks: {n} minutes a day.", pt = "As tuas duas últimas semanas: {n} minutos por dia.", br = "Suas duas últimas semanas: {n} minutos por dia.", es = "Tus dos últimas semanas: {n} minutos al día." }
+"plan.real" = { en = "Minutes a day in the last two weeks: {n}.", pt = "Minutos por dia nas últimas duas semanas: {n}.", br = "Minutos por dia nas últimas duas semanas: {n}.", es = "Minutos al día en las dos últimas semanas: {n}." }
 "plan.truth" = { en = "B2 usually takes several hundred hours. In one year that means about one and a half to two hours on most days, and part of it must be talking with people. This game now covers A1. A forecast is not a promise.", pt = "O B2 costuma pedir várias centenas de horas. Num ano, são cerca de hora e meia a duas horas na maioria dos dias, e parte desse tempo tem de ser a falar com pessoas. Por agora, o jogo cobre o A1. Uma previsão não é uma promessa.", br = "O B2 costuma pedir várias centenas de horas. Em um ano, são cerca de uma hora e meia a duas horas na maioria dos dias, e parte desse tempo precisa ser de conversa com pessoas. Por enquanto, o jogo cobre o A1. Uma previsão não é uma promessa.", es = "El B2 suele pedir varios cientos de horas. En un año son entre hora y media y dos horas casi todos los días, y parte de ese tiempo tiene que ser hablando con gente. Por ahora el juego cubre el A1. Una previsión no es una promesa." }
 "settings" = { en = "Settings", pt = "Definições", br = "Configurações", es = "Ajustes" }
 "set.look" = { en = "Colours", pt = "Cores", br = "Cores", es = "Colores" }
