@@ -13,7 +13,7 @@
 
 [flowers]
 back = 0.3
-moves = "wind"
+moves = "leans"
 
 [piece.1]
 of = ["pool"]

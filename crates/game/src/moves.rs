@@ -72,7 +72,7 @@ fn now_and_then(since: f32, every: f32, begins: f32, comes: f32, stays: f32) -> 
 
 /// How far a bird is bent down to the ground: two quick pecks, and then it only stands there.
 pub fn pecks(since: f32) -> f32 {
-    0.6 * now_and_then(since, 9.0, 2.0, 0.22, 0.05).max(now_and_then(since, 9.0, 2.75, 0.22, 0.05))
+    0.6 * now_and_then(since, 6.5, 2.0, 0.22, 0.05).max(now_and_then(since, 6.5, 2.75, 0.22, 0.05))
 }
 
 /// How far a head that grazes is lifted: it looks round for a while and goes on eating.
@@ -82,7 +82,7 @@ pub fn looks_up(since: f32) -> f32 {
 
 /// How much something that sleeps grows with its breath.
 pub fn breath(since: f32) -> f32 {
-    0.022 * (0.5 - 0.5 * (since * TAU / 4.2).cos())
+    0.085 * (0.5 - 0.5 * (since * TAU / 4.2).cos())
 }
 
 /// Seconds that something on rails needs for the whole way, and waits at each end.
@@ -158,7 +158,7 @@ mod tests {
     #[test]
     fn what_is_alive_begins_at_rest_and_never_jumps() {
         for (name, of, most) in
-            [("a bird", pecks as fn(f32) -> f32, 0.6), ("a sheep", looks_up, 0.75), ("a cat", breath, 0.022)]
+            [("a bird", pecks as fn(f32) -> f32, 0.6), ("a sheep", looks_up, 0.75), ("a cat", breath, 0.085)]
         {
             let all: Vec<f32> = (0..6000).map(|i| of(i as f32 / 60.0)).collect();
             assert_eq!(all[0], 0.0, "{name}");

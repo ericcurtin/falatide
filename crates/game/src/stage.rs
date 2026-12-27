@@ -86,6 +86,8 @@ pub enum Sways {
     Rounds(Oval),
     /// Leans to one side and the other, where it lies.
     Rocks(Rocking),
+    /// Stands in the wind and leans to both sides: turn, pace.
+    Leans(f32, f32),
     /// Breathes in its sleep.
     Breathes,
     /// A bird that pecks now and then, or a head in the grass that looks up, and how it is turned from +Z.
@@ -556,6 +558,7 @@ fn habit(place: &str, name: &str) -> (Option<f32>, Option<Sways>) {
             "turn" => Some(Sways::Turn(0.08)),
             // A cloth that is held on one side.
             "cloth" => Some(Sways::Wind(0.035, 1.3)),
+            "leans" => Some(Sways::Leans(0.11, 1.5)),
             "breathes" => Some(Sways::Breathes),
             "pecks" => Some(Sways::Pecks(turned(place))),
             "looks-up" => Some(Sways::LooksUp(turned(place))),
@@ -978,9 +981,14 @@ fn sway(
                 let now = rocking.of(&rest.0, begins.map_or(t, |b| b.since), much);
                 (place.translation, place.rotation) = (now.translation, now.rotation);
             }
+            Sways::Leans(turn, pace) => {
+                let gust = (t * pace + own).sin() + (t * pace * 2.3 + own).sin() * 0.35;
+                place.rotation = rest.0.rotation * Quat::from_rotation_z(gust * turn * much);
+            }
             Sways::Breathes => {
                 let since = begins.map_or(t, |b| b.since);
-                place.scale = rest.0.scale * Vec3::new(1.0, 1.0 + moves::breath(since) * much, 1.0);
+                let more = moves::breath(since) * much;
+                place.scale = rest.0.scale * Vec3::new(1.0 + more * 0.25, 1.0 + more, 1.0 + more * 0.25);
             }
             Sways::Pecks(turn) | Sways::LooksUp(turn) => {
                 let since = begins.map_or(t, |b| b.since);

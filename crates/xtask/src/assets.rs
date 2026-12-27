@@ -147,7 +147,7 @@ pub fn files(dir: &Path) -> Result<Vec<String>> {
 }
 
 /// Sounds that the game does without, so that nobody would notice at once when they are missing.
-const SOUNDS: [&str; 5] = ["fountain", "school-bell", "till", "tower-bell", "tram-bell"];
+const SOUNDS: [&str; 6] = ["fountain", "gramophone", "school-bell", "till", "tower-bell", "tram-bell"];
 
 /// Refuses a package without one of these sounds, or in which a place has a light map but no signs of its pieces.
 fn whole(names: Vec<String>) -> Result<Vec<String>> {
