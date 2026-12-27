@@ -852,10 +852,29 @@ pub fn spring(t: f32) -> f32 {
     if t >= 1.0 { 1.0 } else { 1.0 - (-6.5 * t).exp() * (t * 11.0).cos() * (1.0 - t) }
 }
 
-fn sway(time: Res<Time>, here: Res<Here>, mut all: Query<(&Sways, &Rest, &mut Transform, Option<&Begins>)>) {
+/// So much lower the gulls are on the title page, where the first line is written in the sky.
+const BELOW_THE_LINE: f32 = 1.25;
+
+fn sway(
+    time: Res<Time>,
+    here: Res<Here>,
+    scene: Option<Res<State<Scene>>>,
+    mut low: bevy::prelude::Local<Option<f32>>,
+    mut all: Query<(Option<&Name>, &Sways, &Rest, &mut Transform, Option<&Begins>)>,
+) {
     let t = time.elapsed_secs();
-    for (s, rest, mut place, begins) in &mut all {
+    // On the way into the game they rise.
+    let title = scene.is_some_and(|s| matches!(s.get(), Scene::Loading | Scene::Arrival));
+    let want = if title { BELOW_THE_LINE } else { 0.0 };
+    let now = low.unwrap_or(want);
+    let now = now + (want - now) * (time.delta_secs() * 1.2).min(1.0);
+    *low = Some(now);
+    for (name, s, rest, mut place, begins) in &mut all {
         let much = begins.map_or(1.0, |b| b.grown);
+        let low = if name.is_some_and(|n| n.starts_with("gull-")) { Vec3::NEG_Y * now } else { Vec3::ZERO };
+        if low != Vec3::ZERO && much <= 0.0 {
+            place.translation = rest.0.translation + low;
+        }
         if much <= 0.0 {
             continue;
         }
@@ -886,7 +905,7 @@ fn sway(time: Res<Time>, here: Res<Here>, mut all: Query<(&Sways, &Rest, &mut Tr
             Sways::Rounds(oval) => {
                 let (way, turn) = oval.at(begins.map_or(t, |b| b.since));
                 let rocks = Quat::from_rotation_z((t * 0.9 + own).sin() * 0.04 * much);
-                place.translation = rest.0.translation + way + Vec3::Y * (t * 0.9 + own).sin() * 0.05 * much;
+                place.translation = rest.0.translation + low + way + Vec3::Y * (t * 0.9 + own).sin() * 0.05 * much;
                 place.rotation = turn * rest.0.rotation * rocks;
             }
             Sways::Glides(wide, seconds) => {
