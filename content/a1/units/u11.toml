@@ -6,7 +6,7 @@ goal = { en = "Describe a home and say where things are.", pt = "Descrever uma c
 story = { en = "The doors open into the right rooms again. The fridge is back in the kitchen.", pt = "As portas voltam a dar para a divisão certa. O frigorífico regressou à cozinha.", br = "As portas voltam a dar para o cômodo certo. A geladeira voltou para a cozinha.", es = "Las puertas vuelven a dar a la habitación correcta. La nevera ha vuelto a la cocina." }
 can_do = ["S3", "L2"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
-about = { there-is = ["bed", "chair"], be-where = ["kitchen", "bathroom"], place-words = ["on", "under", "behind"] }
+about = { there-is = ["bed", "chair"], be-where = ["kitchen", "bathroom"], place-words = ["on", "under"] }
 
 words = [
   { id = "house", kind = "noun", group = "home", drawn = true, en = "house|home", pt = "a casa", br = "a casa", es = "la casa" },

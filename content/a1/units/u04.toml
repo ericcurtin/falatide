@@ -6,7 +6,7 @@ goal = { en = "Order breakfast politely, for yourself and for others.", pt = "Pe
 story = { en = "The coffee machine hisses again, and orders at the counter come out right.", pt = "A máquina de café volta a trabalhar, e os pedidos ao balcão saem certos.", br = "A máquina de café volta a funcionar, e os pedidos no balcão saem certos.", es = "La cafetera vuelve a sonar y los pedidos de la barra salen bien." }
 can_do = ["I3", "I4", "L3"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
-about = { would-like = ["sandwich", "ham", "to-want"], noun-gender = ["sandwich", "ham", "hot", "cold"], plurals = ["spoon"] }
+about = { would-like = ["sandwich", "ham", "to-want"], noun-gender = ["sandwich", "ham", "hot", "cold"], plurals = ["coffee", "bread"] }
 
 words = [
   { id = "coffee", kind = "noun", group = "drink", drawn = true, en = "coffee", pt = "o café", br = "o café", es = "el café" },

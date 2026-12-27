@@ -6,7 +6,7 @@ goal = { en = "Talk about the weather and write a postcard.", pt = "Falar do tem
 story = { en = "The weather board on the quay works again. It says sun; Teo is already wet.", pt = "O quadro do tempo no cais voltou a funcionar. Diz que há sol; o Teo já está molhado.", br = "O quadro do tempo no cais voltou a funcionar. Diz que vai fazer sol; o Teo já está molhado.", es = "El tablón del tiempo del muelle vuelve a funcionar. Dice que hace sol; Teo ya está mojado." }
 can_do = ["L1", "L4", "W2"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
-about = { weather = ["sun", "wind"], doing-now = ["to-rain"], seasons-in = ["spring", "winter"] }
+about = { weather = ["sun", "wind", "weather"], doing-now = ["to-rain"], seasons-in = ["spring", "winter"] }
 
 words = [
   { id = "sun", kind = "noun", group = "weather", drawn = true, en = "sun", pt = "o sol", br = "o sol", es = "el sol" },

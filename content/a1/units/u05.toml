@@ -6,7 +6,7 @@ goal = { en = "Say what you like, ask what others like, and read a menu.", pt = 
 story = { en = "The terrace opens its parasols, and the menu has words on it again.", pt = "A esplanada abre os guarda-sóis, e a ementa volta a ter palavras.", br = "A varanda abre os guarda-sóis, e o cardápio volta a ter palavras.", es = "La terraza abre sus sombrillas y el menú vuelve a tener palabras." }
 can_do = ["I7", "R3"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
-about = { like = ["to-like"], very-much = ["good", "bad", "very"], have-hunger = ["hungry", "thirsty"] }
+about = { like = ["to-like", "fish"], very-much = ["good", "bad", "very"], have-hunger = ["hungry", "thirsty"] }
 
 words = [
   { id = "to-like", kind = "verb", en = "to like", pt = "gostar|gostar de", br = "gostar|gostar de", es = "gustar" },
@@ -30,15 +30,15 @@ words = [
   { id = "lemon", kind = "noun", group = "fruit", drawn = true, en = "lemon", pt = "o limão", br = "o limão", es = "el limón" },
   { id = "chocolate", kind = "noun", group = "food", drawn = true, en = "chocolate", pt = "o chocolate", br = "o chocolate", es = "el chocolate" },
   { id = "ice-cream", kind = "noun", group = "food", drawn = true, en = "ice cream|ice-cream", pt = "o gelado", br = "o sorvete", es = "el helado" },
+  { id = "good", kind = "adjective", en = "good", pt = "bom|boa", br = "bom|boa", es = "bueno|buena" },
+  { id = "bad", kind = "adjective", en = "bad", pt = "mau|má", br = "ruim|mau|má", es = "malo|mala" },
+  { id = "very", kind = "little", en = "very", pt = "muito", br = "muito", es = "muy" },
   { id = "wine", kind = "noun", group = "drink", drawn = true, en = "wine", pt = "o vinho", br = "o vinho", es = "el vino" },
   { id = "beer", kind = "noun", group = "drink", drawn = true, en = "beer", pt = "a cerveja", br = "a cerveja", es = "la cerveza" },
   { id = "lunch", kind = "noun", group = "meal", en = "lunch", pt = "o almoço", br = "o almoço", es = "el almuerzo|la comida" },
   { id = "dinner", kind = "noun", group = "meal", en = "dinner|supper", pt = "o jantar", br = "o jantar", es = "la cena" },
   { id = "restaurant", kind = "noun", group = "meal", en = "restaurant", pt = "o restaurante", br = "o restaurante", es = "el restaurante" },
   { id = "menu", kind = "noun", group = "meal", drawn = true, en = "menu", pt = "a ementa|o menu|a carta", br = "o cardápio|o menu", es = "el menú|la carta" },
-  { id = "good", kind = "adjective", en = "good", pt = "bom|boa", br = "bom|boa", es = "bueno|buena" },
-  { id = "bad", kind = "adjective", en = "bad", pt = "mau|má", br = "ruim|mau|má", es = "malo|mala" },
-  { id = "very", kind = "little", en = "very", pt = "muito", br = "muito", es = "muy" },
   { id = "hungry", kind = "phrase", en = "hungry", pt = "com fome|ter fome|estar com fome|faminto|faminta|esfomeado|esfomeada", br = "com fome|faminto|faminta|estar com fome", es = "con hambre|hambriento|hambrienta|tener hambre" },
   { id = "thirsty", kind = "phrase", en = "thirsty", pt = "com sede|ter sede|estar com sede|sedento|sedenta", br = "com sede|sedento|sedenta|estar com sede", es = "con sed|sediento|sedienta|tener sed" },
 ]

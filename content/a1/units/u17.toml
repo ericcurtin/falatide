@@ -6,7 +6,7 @@ goal = { en = "Say what you do, ask about other people's jobs and talk about sch
 story = { en = "The school bell rings, and the letters climb back onto the blackboard.", pt = "A campainha da escola toca, e as letras voltam ao quadro.", br = "O sinal da escola toca, e as letras voltam ao quadro.", es = "Suena el timbre de la escuela y las letras vuelven a la pizarra." }
 can_do = ["S1", "I2", "S5"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
-about = { jobs = ["teacher", "student"], job-forms = ["police-officer", "engineer", "artist", "boss"], do-make = ["to-do"] }
+about = { jobs = ["teacher", "student", "office"], job-forms = ["police-officer", "engineer", "artist", "boss"], do-make = ["to-do"] }
 
 words = [
   { id = "job", kind = "noun", en = "job|work", pt = "o trabalho|o emprego|a profissão", br = "o trabalho|o emprego|a profissão", es = "el trabajo|el empleo|la profesión" },
@@ -15,7 +15,7 @@ words = [
   { id = "nurse", kind = "noun", group = "job", en = "nurse", pt = "o enfermeiro|a enfermeira", br = "o enfermeiro|a enfermeira", es = "el enfermero|la enfermera" },
   { id = "student", kind = "noun", group = "job", en = "student|pupil", pt = "o estudante|a estudante|o aluno|a aluna", br = "o estudante|a estudante|o aluno|a aluna", es = "el estudiante|la estudiante|el alumno|la alumna" },
   { id = "cook", kind = "noun", group = "job", en = "cook|chef", pt = "o cozinheiro|a cozinheira|o chefe de cozinha", br = "o cozinheiro|a cozinheira|o chefe de cozinha", es = "el cocinero|la cocinera" },
-  { id = "shop-assistant", kind = "noun", group = "job", en = "shop assistant|sales assistant|salesperson", pt = "o vendedor|a vendedora|o empregado de loja|a empregada de loja", br = "o vendedor|a vendedora|o atendente|a atendente", es = "el dependiente|la dependienta|el vendedor|la vendedora" },
+  { id = "office", kind = "noun", group = "workplace", en = "office", pt = "o escritório", br = "o escritório", es = "la oficina|el despacho" },
   { id = "farmer", kind = "noun", group = "job", en = "farmer", pt = "o agricultor|a agricultora|o lavrador|a lavradora", br = "o agricultor|a agricultora|o fazendeiro|a fazendeira", es = "el agricultor|la agricultora|el granjero|la granjera" },
   { id = "police-officer", kind = "noun", group = "job", en = "police officer|policeman|policewoman", pt = "o polícia|a polícia|o agente da polícia|a agente da polícia", br = "o policial|a policial", es = "el policía|la policía|el agente de policía|la agente de policía" },
   { id = "engineer", kind = "noun", group = "job", en = "engineer", pt = "o engenheiro|a engenheira", br = "o engenheiro|a engenheira", es = "el ingeniero|la ingeniera" },
@@ -23,7 +23,7 @@ words = [
   { id = "musician", kind = "noun", group = "job", en = "musician", pt = "o músico|a música", br = "o músico|a música", es = "el músico|la música" },
   { id = "boss", kind = "noun", en = "boss", pt = "o chefe|a chefe|o patrão|a patroa", br = "o chefe|a chefe|o patrão|a patroa", es = "el jefe|la jefa" },
   { id = "colleague", kind = "noun", en = "colleague|co-worker|coworker", pt = "o colega|a colega", br = "o colega|a colega", es = "el compañero|la compañera|el colega|la colega" },
-  { id = "office", kind = "noun", group = "workplace", en = "office", pt = "o escritório", br = "o escritório", es = "la oficina|el despacho" },
+  { id = "shop-assistant", kind = "noun", group = "job", en = "shop assistant|sales assistant|salesperson", pt = "o vendedor|a vendedora|o empregado de loja|a empregada de loja", br = "o vendedor|a vendedora|o atendente|a atendente", es = "el dependiente|la dependienta|el vendedor|la vendedora" },
   { id = "school", kind = "noun", group = "workplace", drawn = true, en = "school", pt = "a escola", br = "a escola", es = "la escuela|el colegio" },
   { id = "company", kind = "noun", group = "workplace", en = "company|firm", pt = "a empresa|a companhia", br = "a empresa|a companhia", es = "la empresa|la compañía" },
   { id = "factory", kind = "noun", group = "workplace", drawn = true, en = "factory", pt = "a fábrica", br = "a fábrica", es = "la fábrica" },

@@ -6,7 +6,7 @@ goal = { en = "Tell what you do on a normal day, and how often.", pt = "Contar o
 story = { en = "The shutters open one after another, and the street smells of soap and bread.", pt = "As janelas abrem-se uma a uma, e a rua cheira a sabonete e a pão.", br = "As janelas se abrem uma a uma, e a rua cheira a sabonete e pão.", es = "Las ventanas se abren una tras otra y la calle huele a jabón y a pan." }
 can_do = ["S4", "W3"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
-about = { reflexive = ["to-get-up", "to-wash"], how-often = ["always", "never"], day-order = ["before", "after"] }
+about = { reflexive = ["to-get-up", "to-get-dressed"], how-often = ["always", "never"], day-order = ["before", "after"] }
 
 words = [
   { id = "to-wake-up", kind = "verb", group = "morning-routine", en = "to wake up|to wake", pt = "acordar|despertar", br = "acordar|despertar", es = "despertarse|despertar" },
@@ -24,14 +24,14 @@ words = [
   { id = "to-sleep", kind = "verb", en = "to sleep", pt = "dormir", br = "dormir", es = "dormir" },
   { id = "to-go-to-bed", kind = "verb", en = "to go to bed", pt = "deitar-se|ir para a cama", br = "ir para a cama|se deitar|deitar|deitar-se|ir dormir", es = "acostarse|irse a la cama|ir a la cama" },
   { id = "to-rest", kind = "verb", en = "to rest", pt = "descansar", br = "descansar", es = "descansar" },
-  { id = "to-listen", kind = "verb", en = "to listen|to listen to", pt = "ouvir|escutar", br = "ouvir|escutar", es = "escuchar" },
-  { id = "to-watch", kind = "verb", en = "to watch", pt = "ver|assistir a|observar", br = "ver|assistir|assistir a|observar", es = "ver|mirar|observar" },
   { id = "to-return", kind = "verb", en = "to return|to go back|to come back|to get back", pt = "voltar|regressar", br = "voltar|retornar|regressar", es = "volver|regresar" },
   { id = "every-day", kind = "phrase", group = "how-often", en = "every day", pt = "todos os dias", br = "todos os dias|todo dia", es = "todos los días|cada día" },
   { id = "always", kind = "little", group = "how-often", en = "always", pt = "sempre", br = "sempre", es = "siempre" },
   { id = "usually", kind = "little", group = "how-often", en = "usually|normally", pt = "normalmente|geralmente|habitualmente", br = "normalmente|geralmente|habitualmente", es = "normalmente|generalmente|habitualmente" },
   { id = "sometimes", kind = "little", group = "how-often", en = "sometimes", pt = "às vezes|por vezes|de vez em quando", br = "às vezes|de vez em quando", es = "a veces|de vez en cuando" },
   { id = "never", kind = "little", group = "how-often", en = "never", pt = "nunca", br = "nunca", es = "nunca|jamás" },
+  { id = "to-listen", kind = "verb", en = "to listen|to listen to", pt = "ouvir|escutar", br = "ouvir|escutar", es = "escuchar" },
+  { id = "to-watch", kind = "verb", en = "to watch", pt = "ver|assistir a|observar", br = "ver|assistir|assistir a|observar", es = "ver|mirar|observar" },
   { id = "before", kind = "little", en = "before", pt = "antes de|antes", br = "antes de|antes", es = "antes de|antes" },
   { id = "after", kind = "little", en = "after", pt = "depois de|depois|após", br = "depois de|depois|após", es = "después de|después|tras" },
   { id = "then", kind = "little", en = "then|afterwards|after that", pt = "depois|a seguir|então", br = "depois|em seguida|então", es = "luego|después|entonces" },

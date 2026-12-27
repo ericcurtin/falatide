@@ -6,7 +6,7 @@ goal = { en = "Say where things are, what you want to do and what you prefer.", 
 story = { en = "The island is back on the map, and the sheep are back on the island.", pt = "A ilha volta a estar no mapa, e as ovelhas voltam a estar na ilha.", br = "A ilha está de volta ao mapa, e as ovelhas estão de volta à ilha.", es = "La isla vuelve a estar en el mapa, y las ovejas vuelven a estar en la isla." }
 can_do = ["S3", "R4", "W2"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
-about = { want-to = ["to-visit", "to-stay"], be-located = ["village", "north", "south"], each-every = ["tree", "star"] }
+about = { want-to = ["to-visit", "to-stay", "to-prefer"], be-located = ["village", "north", "south"], each-every = ["tree", "star"] }
 
 words = [
   { id = "hotel", kind = "noun", group = "trip", drawn = true, en = "hotel", pt = "o hotel", br = "o hotel", es = "el hotel" },
@@ -29,13 +29,13 @@ words = [
   { id = "to-visit", kind = "verb", group = "trip", en = "to visit", pt = "visitar", br = "visitar", es = "visitar" },
   { id = "to-stay", kind = "verb", group = "trip", en = "to stay", pt = "ficar", br = "ficar", es = "quedarse|alojarse" },
   { id = "to-book", kind = "verb", group = "trip", en = "to book|to reserve", pt = "reservar|marcar", br = "reservar", es = "reservar" },
+  { id = "to-prefer", kind = "verb", en = "to prefer", pt = "preferir", br = "preferir", es = "preferir" },
   { id = "camera", kind = "noun", group = "trip", drawn = true, en = "camera", pt = "a máquina fotográfica|a câmara|a câmara fotográfica", br = "a câmera|a máquina fotográfica|a câmera fotográfica", es = "la cámara|la cámara de fotos|la cámara fotográfica" },
   { id = "world", kind = "noun", group = "sky", en = "world", pt = "o mundo", br = "o mundo", es = "el mundo" },
   { id = "place", kind = "noun", group = "map", en = "place", pt = "o lugar|o sítio|o local", br = "o lugar|o local", es = "el lugar|el sitio" },
   { id = "village", kind = "noun", group = "map", drawn = true, en = "village", pt = "a aldeia", br = "o vilarejo|a vila|o povoado|a aldeia", es = "el pueblo|la aldea|el pueblecito" },
   { id = "north", kind = "noun", group = "map", en = "north|the north", pt = "o norte", br = "o norte", es = "el norte" },
   { id = "south", kind = "noun", group = "map", en = "south|the south", pt = "o sul", br = "o sul", es = "el sur" },
-  { id = "to-prefer", kind = "verb", en = "to prefer", pt = "preferir", br = "preferir", es = "preferir" },
   { id = "path", kind = "noun", group = "map", drawn = true, en = "path|footpath|trail", pt = "o caminho|o trilho", br = "o caminho|a trilha", es = "el camino|el sendero" },
   { id = "stone", kind = "noun", group = "land", drawn = true, en = "stone|rock", pt = "a pedra", br = "a pedra", es = "la piedra" },
   { id = "to-climb", kind = "verb", en = "to climb|to go up", pt = "subir|escalar|trepar", br = "subir|escalar", es = "subir|escalar|trepar" },

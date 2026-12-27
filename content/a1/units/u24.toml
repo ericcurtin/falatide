@@ -6,7 +6,7 @@ goal = { en = "Talk about plans, write a warm letter and say a few words to ever
 story = { en = "Every word is back in Falatide, and the whole town is on the beach with a lantern.", pt = "Todas as palavras voltaram a Falatide, e a vila inteira está na praia com uma lanterna.", br = "Todas as palavras voltaram a Falatide, e a cidade inteira está na praia com uma lanterna.", es = "Todas las palabras han vuelto a Falatide, y el pueblo entero está en la playa con un farolillo." }
 can_do = ["W2", "S5", "S1", "R2", "L4"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
-about = { plans = ["next-year", "plan"], everyone-verb = ["everyone", "nobody"], letter-phrases = ["to-hope", "to-miss"] }
+about = { plans = ["next-year", "plan", "dream"], everyone-verb = ["everyone", "nobody", "everything", "nothing"], letter-phrases = ["to-hope", "to-miss"] }
 
 words = [
   { id = "festival", kind = "noun", group = "party", en = "festival", pt = "o festival|a festa", br = "o festival|a festa", es = "el festival|la fiesta" },
@@ -19,11 +19,11 @@ words = [
   { id = "future", kind = "noun", group = "time", en = "future", pt = "o futuro", br = "o futuro", es = "el futuro" },
   { id = "plan", kind = "noun", en = "plan", pt = "o plano", br = "o plano", es = "el plan" },
   { id = "next-year", kind = "phrase", group = "time", en = "next year", pt = "no próximo ano|o próximo ano|para o ano|no ano que vem|o ano que vem", br = "no ano que vem|ano que vem|o ano que vem|no próximo ano|o próximo ano|próximo ano", es = "el año que viene|el próximo año|el año próximo" },
-  { id = "to-hope", kind = "verb", group = "feel", en = "to hope", pt = "esperar|ter esperança", br = "esperar|ter esperança", es = "esperar|tener esperanza" },
-  { id = "to-miss", kind = "verb", group = "feel", en = "to miss", pt = "ter saudades|ter saudades de|ter saudade|sentir a falta|sentir falta|sentir a falta de", br = "sentir saudade|sentir saudades|ter saudade|ter saudades|estar com saudade|estar com saudades|sentir falta", es = "echar de menos|extrañar|añorar" },
   { id = "dream", kind = "noun", en = "dream", pt = "o sonho", br = "o sonho", es = "el sueño" },
+  { id = "stage", kind = "noun", group = "party", drawn = true, en = "stage", pt = "o palco", br = "o palco", es = "el escenario" },
   { id = "firework", kind = "noun", group = "party", drawn = true, en = "fireworks|firework", pt = "o fogo de artifício|os foguetes", br = "os fogos de artifício|o fogo de artifício|os fogos", es = "los fuegos artificiales" },
   { id = "band", kind = "noun", group = "party", drawn = true, en = "band", pt = "a banda", br = "a banda", es = "la banda|el grupo" },
+  { id = "lantern", kind = "noun", group = "party", drawn = true, en = "lantern", pt = "a lanterna|o lampião", br = "a lanterna|o lampião", es = "el farolillo|el farol|la linterna" },
   { id = "candle", kind = "noun", group = "party", drawn = true, en = "candle", pt = "a vela", br = "a vela", es = "la vela" },
   { id = "everyone", kind = "little", group = "all", en = "everyone|everybody", pt = "toda a gente|todos", br = "todo mundo|todos|todo o mundo", es = "todo el mundo|todos" },
   { id = "nobody", kind = "little", group = "all", en = "nobody|no one", pt = "ninguém", br = "ninguém", es = "nadie" },
@@ -35,8 +35,8 @@ words = [
   { id = "easy", kind = "adjective", group = "how", en = "easy", pt = "fácil", br = "fácil", es = "fácil" },
   { id = "difficult", kind = "adjective", group = "how", en = "difficult|hard", pt = "difícil", br = "difícil", es = "difícil" },
   { id = "ready", kind = "adjective", group = "how", en = "ready", pt = "pronto|pronta", br = "pronto|pronta", es = "listo|lista|preparado|preparada" },
-  { id = "stage", kind = "noun", group = "party", drawn = true, en = "stage", pt = "o palco", br = "o palco", es = "el escenario" },
-  { id = "lantern", kind = "noun", group = "party", drawn = true, en = "lantern", pt = "a lanterna|o lampião", br = "a lanterna|o lampião", es = "el farolillo|el farol|la linterna" },
+  { id = "to-hope", kind = "verb", group = "feel", en = "to hope", pt = "esperar|ter esperança", br = "esperar|ter esperança", es = "esperar|tener esperanza" },
+  { id = "to-miss", kind = "verb", group = "feel", en = "to miss", pt = "ter saudades|ter saudades de|ter saudade|sentir a falta|sentir falta|sentir a falta de", br = "sentir saudade|sentir saudades|ter saudade|ter saudades|estar com saudade|estar com saudades|sentir falta", es = "echar de menos|extrañar|añorar" },
   { id = "to-thank", kind = "verb", group = "feel", en = "to thank", pt = "agradecer", br = "agradecer", es = "dar las gracias|agradecer" },
   { id = "home", kind = "little", en = "home|at home", pt = "em casa|casa|para casa|a casa|o lar", br = "em casa|casa|para casa|a casa|o lar", es = "en casa|casa|a casa|el hogar" },
 ]

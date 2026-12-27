@@ -6,7 +6,7 @@ goal = { en = "Describe people and say how they are.", pt = "Descrever pessoas e
 story = { en = "Rosa's guests recognise each other again. Lanterns light up her garden.", pt = "Os convidados da Rosa voltam a reconhecer-se. As lanternas iluminam o jardim.", br = "Os convidados da Rosa voltam a se reconhecer. As lanternas iluminam o jardim.", es = "Los invitados de Rosa vuelven a reconocerse. Los farolillos iluminan el jardín." }
 can_do = ["S2", "W3", "L1"]
 # The words each grammar card is about. It comes in the stage that brings the last of them.
-about = { describe-people = ["hair", "eye", "beard"], be-states = ["quiet"], compare = ["tall"] }
+about = { describe-people = ["hair", "eye", "beard"], be-states = ["sad", "strong", "quiet"], compare = ["tall"] }
 
 words = [
   { id = "tall", kind = "adjective", group = "looks", en = "tall", pt = "alto|alta", br = "alto|alta", es = "alto|alta" },
