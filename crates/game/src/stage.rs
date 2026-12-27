@@ -603,7 +603,7 @@ fn travel(
     meshes: Res<Assets<GltfMesh>>,
     old: Query<Entity, With<Local>>,
     (mut cast, people): (ResMut<Cast>, Query<&Person>),
-    (things, shaders, shadow): (Res<Things>, Res<Shaders>, Res<Shadow>),
+    (things, shaders, shadow, mut shapes): (Res<Things>, Res<Shaders>, Res<Shadow>, ResMut<Assets<Mesh>>),
 ) {
     if trip.leg == Leg::Stay {
         return;
@@ -636,7 +636,7 @@ fn travel(
             if new {
                 *here = Here::at(if trip.stand_in { "harbour" } else { trip.to });
                 (here.place, here.behind, here.alone) = (trip.to, trip.behind, trip.alone);
-                build(&mut commands, &mut here, &models, &paints, &gltfs, &nodes, &meshes, &shadow);
+                build(&mut commands, &mut here, &models, &paints, &gltfs, &nodes, &meshes, (&shadow, &mut shapes));
                 cast.stand(&server, trip.to);
                 trip.alone.into_iter().for_each(|who| cast.ask(who, None));
                 (trip.leg, trip.t) = (Leg::Settle, 0.0);
@@ -679,10 +679,12 @@ fn build(
     gltfs: &Assets<Gltf>,
     nodes: &Assets<GltfNode>,
     meshes: &Assets<GltfMesh>,
-    shadow: &Shadow,
+    (shadow, shapes): (&Shadow, &mut Assets<Mesh>),
 ) {
     let (Some(place), Some(parts)) = (gltfs.get(&models.place), gltfs.get(&models.parts)) else { return };
     let numbered = !pieces::of(here.shown).is_empty();
+    // Shades of what stands still, all on one sheet.
+    let mut still = Vec::new();
     let mut put = |name: &str, node: &GltfNode, kind: Kind| {
         // Things that only serve as patterns are taken from the file when they are needed.
         if kind == Kind::Thing && ["bottle", "crate", "shell"].iter().any(|n| name.starts_with(n)) {
@@ -697,6 +699,8 @@ fn build(
         ));
         let (back, sways) = habit(here.shown, name);
         let begins = Begins::find(here.shown, name, node.transform);
+        // A boat may be taken away for a while.
+        let stays = begins.is_none() && numbered && name != "boat";
         if let Some(begins) = begins {
             let sways = match name {
                 "tram" => Some(Sways::Rides),
@@ -729,7 +733,11 @@ fn build(
             && !(name == "boat" && here.has_water())
             && let Some((_, wide, deep, below)) = SHADED.iter().find(|s| name.starts_with(s.0))
         {
-            e.with_child(shadow.at(*wide, *deep, -below));
+            if stays {
+                still.push(node.transform.mul_transform(Shadow::spot(*wide, *deep, -below)));
+            } else {
+                e.with_child(shadow.at(*wide, *deep, -below));
+            }
         }
     };
     let mut marks = Vec::new();
@@ -747,7 +755,24 @@ fn build(
             None => {}
         }
     }
-    marks.into_iter().for_each(|(name, n)| here.read(&name, n));
+    for (name, n) in marks {
+        // Where several things are one mesh, the model tells the place and the size of each shade.
+        if name.starts_with("shade-") {
+            still.push(n.transform.mul_transform(Shadow::spot(1.0, 1.0, 0.0)));
+        } else {
+            here.read(&name, n);
+        }
+    }
+    if !still.is_empty() {
+        let (sheet, middle) = sheet(&still);
+        commands.spawn((
+            Local,
+            Name::new("shades"),
+            Mesh3d(shapes.add(sheet)),
+            MeshMaterial3d(shadow.1.clone()),
+            Transform::from_translation(middle),
+        ));
+    }
 }
 
 /// The soft shadow under something of a width and depth, a child of what stands there.
@@ -770,12 +795,28 @@ impl Shadow {
 
     /// The same above or below the feet.
     pub fn at(&self, wide: f32, deep: f32, up: f32) -> impl Bundle + use<> {
-        (
-            Mesh3d(self.0.clone()),
-            MeshMaterial3d(self.1.clone()),
-            Transform::from_xyz(wide * 0.08, up + 0.012, -deep * 0.07).with_scale(Vec3::new(wide, 1.0, deep)),
-        )
+        (Mesh3d(self.0.clone()), MeshMaterial3d(self.1.clone()), Self::spot(wide, deep, up))
     }
+
+    fn spot(wide: f32, deep: f32, up: f32) -> Transform {
+        Transform::from_xyz(wide * 0.08, up + 0.012, -deep * 0.07).with_scale(Vec3::new(wide, 1.0, deep))
+    }
+}
+
+/// One mesh for many shades, and where its middle is: what can be seen through is sorted by that.
+fn sheet(all: &[Transform]) -> (Mesh, Vec3) {
+    let middle = all.iter().map(|t| t.translation).sum::<Vec3>() / all.len().max(1) as f32;
+    let one = Plane3d::default().mesh().size(1.0, 1.0).build();
+    let mut whole: Option<Mesh> = None;
+    for t in all {
+        let piece = one.clone().transformed_by(t.with_translation(t.translation - middle));
+        match &mut whole {
+            None => whole = Some(piece),
+            // They are all of the same kind.
+            Some(w) => _ = w.merge(&piece),
+        }
+    }
+    (whole.unwrap_or(one), middle)
 }
 
 /// The meshes of a node and of everything below it.
@@ -973,6 +1014,25 @@ pub fn person_files(who: Who, place: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sheet_has_every_shade_where_it_was() {
+        let all = [Vec3::new(-1.5, 0.7, -2.5), Vec3::new(2.0, 3.9, -4.0)].map(|at| {
+            Transform::from_translation(at)
+                .with_rotation(Quat::from_rotation_y(0.7))
+                .mul_transform(Shadow::spot(0.62, 0.42, 0.0))
+        });
+        let (mesh, middle) = sheet(&all);
+        let Some(bevy::mesh::VertexAttributeValues::Float32x3(at)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
+            panic!("no corners");
+        };
+        assert_eq!((at.len(), mesh.indices().unwrap().len()), (8, 12));
+        for (n, t) in all.iter().enumerate() {
+            let own = at[n * 4..][..4].iter().map(|p| Vec3::from(*p) + middle);
+            let far = own.clone().map(|p| t.to_matrix().inverse().transform_point3(p)).map(|p| p.abs());
+            assert!(far.into_iter().all(|p| (p - Vec3::new(0.5, 0.0, 0.5)).length() < 1e-4), "{n}");
+        }
+    }
     use crate::frame::{Running, may_begin};
 
     #[test]
