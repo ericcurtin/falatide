@@ -457,7 +457,8 @@ fn told(book: &Book, end: &End) -> String {
         // It says itself what it was. The first evening has enough that is new.
         let key = format!("quest.{:?}", quest.kind).to_lowercase();
         format!("{}: {}", tr(book, "points.quest"), tr(book, &key).replace("{n}", &quest.goal.to_string()))
-    } else if end.tally.wrong == 0 {
+    } else if end.report.points.clean > 0 {
+        // Not at the second try either, or the number beside it says something else.
         tr(book, "points.clean").into()
     } else {
         return points;
@@ -562,6 +563,20 @@ mod tests {
         assert_eq!((end.tally.right, end.tally.half, end.tally.wrong), (8, 2, 2));
         assert!(told(&book, &end).starts_with(&format!("+{} XP", end.report.points.total())));
         assert_eq!(result(&book, &end, false), None);
+    }
+
+    #[test]
+    fn no_mistakes_means_none_at_the_first_try_either() {
+        let mut book = book();
+        let mut end = played(&mut book);
+        end.report.records.clear();
+        end.report.quests.clear();
+        let clean = tr(&book, "points.clean");
+        for (half, praised) in [(1, false), (0, true)] {
+            end.tally = Tally { right: 11, half, ..default() };
+            end.report.points = Points::of(&end.tally, false);
+            assert_eq!(told(&book, &end).contains(clean), praised);
+        }
     }
 
     #[test]
