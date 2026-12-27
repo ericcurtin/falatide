@@ -73,6 +73,7 @@ use bevy::{
     gilrs::GilrsPlugin,
     gizmos_render::GizmoRenderPlugin,
     light::cluster::GlobalClusterSettings,
+    log::{DEFAULT_FILTER, LogPlugin},
     pbr::PbrPlugin,
     post_process::PostProcessPlugin,
     prelude::*,
@@ -176,6 +177,8 @@ pub fn run() -> AppExit {
                 .disable::<AntiAliasPlugin>()
                 .disable::<GilrsPlugin>()
                 .set(if phone { threads::few() } else { TaskPoolPlugin::default() })
+                // On an iPhone the window library warns of every single picture, and nothing is wrong.
+                .set(LogPlugin { filter: format!("{DEFAULT_FILTER}winit::platform_impl::ios=error"), ..default() })
                 .set(WindowPlugin { primary_window: Some(window), ..default() })
                 .set(PbrPlugin { use_gpu_instance_buffer_builder: false, ..default() })
                 .set(RenderPlugin { render_creation: RenderCreation::Automatic(Box::new(card)), ..default() }),
