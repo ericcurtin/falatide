@@ -4,7 +4,7 @@
 
 use crate::{
     args::Args,
-    arrival::Asking,
+    arrival::{Asking, in_two},
     book::{Book, now},
     camera::Gaze,
     cards,
@@ -60,6 +60,8 @@ enum Choice {
     Play(Goal),
     /// Out of the question before a test.
     Back,
+    /// What comes after the course.
+    Plan,
     Locked,
 }
 
@@ -399,7 +401,18 @@ fn fill(
             // After the exam nothing has to be done any more.
             let (over, free) = (journey.exam.is_some() && exam == Exam::Open, goal == Goal::Exam);
             if over && free {
-                note(p, &fonts, &free_now(&book), first + 0.2);
+                // Beside the open unit there is no room for all of it in one line.
+                let free = tr(&book, "way.free");
+                note(p, &fonts, &if low { in_two(free) } else { free.into() }, first + 0.2);
+                // The plan of a contrast course says nothing about later.
+                if !book.direction().is_contrast() {
+                    p.spawn((button(PAPER, first + 0.3, 48.0), Choice::Plan)).with_child(label(
+                        tr(&book, "way.then"),
+                        &fonts.bold,
+                        15.0,
+                        INK,
+                    ));
+                }
             } else {
                 let on = matches!(goal, Goal::Stage(..)) && moves_on(&book, here.place);
                 let place = format!("place.{}", goal.place(&book));
@@ -418,12 +431,6 @@ fn fill(
             }
         });
     });
-}
-
-/// What is said when nothing has to be done any more. The plan of a contrast course says nothing about later.
-fn free_now(book: &Book) -> String {
-    let free = tr(book, "way.free");
-    if book.direction().is_contrast() { free.into() } else { format!("{free} {}", tr(book, "way.then")) }
 }
 
 /// How wide what stands beside the open unit may be on a phone held sideways.
@@ -735,6 +742,7 @@ fn choose(
     args: Res<Args>,
     time: Res<Time>,
     mut page: ResMut<Page>,
+    (mut asking, mut next): (ResMut<Asking>, ResMut<NextState<Scene>>),
     mut effects: MessageWriter<Effect>,
     mut waited: Local<f32>,
 ) {
@@ -768,6 +776,10 @@ fn choose(
         Choice::Play(goal) if page.asks != Some(goal) && asks_first(&book, goal) => page.asks = Some(goal),
         Choice::Play(goal) => commands.trigger(Begin(goal)),
         Choice::Back => page.asks = None,
+        Choice::Plan => {
+            *asking = Asking::Plan;
+            next.set(Scene::Arrival);
+        }
         Choice::Locked => {}
     }
 }
@@ -986,15 +998,19 @@ mod tests {
     }
 
     #[test]
-    fn who_is_free_is_sent_to_the_plan() {
-        for direction in Direction::all() {
-            let mut book = Book::open(&Args { auto: true, ..default() });
-            (book.save.settings.from, book.save.settings.to) = (direction.from(), direction.to());
-            let text = |key| falatide_core::content::interface(key, direction.from()).unwrap();
-            let line = free_now(&book);
-            assert!(line.starts_with(text("way.free")));
-            assert_eq!(line.ends_with(text("way.then")), !direction.is_contrast(), "{line}");
-        }
+    fn the_plan_opens_from_the_way() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::state::app::StatesPlugin)).insert_state(Scene::Way);
+        app.insert_resource(Book::open(&Args { auto: true, ..default() })).init_resource::<Args>();
+        app.init_resource::<ButtonInput<KeyCode>>().init_resource::<Page>().init_resource::<Asking>();
+        app.add_message::<Effect>().add_systems(Update, choose);
+        let mut tap = Tap::default();
+        tap.press();
+        app.world_mut().spawn((tap, Choice::Plan));
+        app.update();
+        app.update();
+        assert_eq!(*app.world().resource::<Asking>(), Asking::Plan);
+        assert_eq!(*app.world().resource::<State<Scene>>().get(), Scene::Arrival);
     }
 
     #[test]

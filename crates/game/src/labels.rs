@@ -32,16 +32,20 @@ pub fn is_low(screen: Vec2) -> bool {
     screen.y < 560.0 && screen.x > screen.y * 1.2
 }
 
+/// The left edge of the controls on a wide screen.
+pub const LEFT: f32 = 24.0;
+
 /// How far from the left edge the controls are on a wide screen. On an upright one they are in the middle.
 pub fn aside(screen: Vec2) -> Option<f32> {
-    (screen.x > screen.y * 1.2).then_some(24.0)
+    (screen.x > screen.y * 1.2).then_some(LEFT)
 }
 
 /// The buttons at the bottom of a round, which stay free.
 pub fn buttons(screen: Vec2, below: f32) -> Rect {
     if let Some(left) = aside(screen) {
         // As wide as the row of dots.
-        return Rect::new(left, screen.y - below - 122.0, left + 290.0, screen.y - below);
+        let right = if is_low(screen) { crate::frame::LOW_END } else { left + 290.0 };
+        return Rect::new(left, screen.y - below - 122.0, right, screen.y - below);
     }
     let half = Vec2::new(104.0, 61.0);
     Rect::from_center_half_size(Vec2::new(screen.x / 2.0, screen.y - below - 61.0), half)

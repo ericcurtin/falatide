@@ -819,6 +819,16 @@ struct Dot(usize);
 /// Free at both ends of the row of dots.
 const SIDE: f32 = 12.0;
 
+/// How wide their row is on a phone held sideways, and how many of them stand in one there.
+const LOW_ROW: f32 = 175.5;
+const IN_A_ROW: usize = 14;
+/// The arrow that leads out, and the gap after it.
+const ARROW: f32 = 36.0;
+const AFTER: f32 = 6.0;
+
+/// Where what lies at the bottom of a phone held sideways ends, seen from the left.
+pub const LOW_END: f32 = labels::LEFT + ARROW + AFTER + LOW_ROW + 0.5;
+
 /// Holds the dots.
 #[derive(Component)]
 struct Row;
@@ -848,7 +858,8 @@ fn aside(windows: Query<&Window, With<PrimaryWindow>>, ui: Res<UiScale>, mut all
 /// Dots and buttons at the bottom, so that nothing covers the place.
 fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &Running) {
     let count = running.play.as_ref().map_or(0, |p| p.progress().1);
-    let (gap, widest, size) = room_for(count);
+    // Held sideways they are laid anew at once.
+    let (gap, widest, size) = room_for(count, false);
     let whole = Node {
         width: percent(100),
         height: percent(100),
@@ -863,11 +874,11 @@ fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &
                 return;
             }
             let round = Node {
-                width: px(36),
-                height: px(36),
+                width: px(ARROW),
+                height: px(ARROW),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(px(18)),
+                border_radius: BorderRadius::all(px(ARROW / 2.0)),
                 ..default()
             };
             p.spawn((Out, Tap::default(), Moves::up(0.2), ui::unseen(), paper_button(PAPER), round))
@@ -877,7 +888,7 @@ fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &
             // As high as the row, and the arrow reaches over it.
             height: px(if count > 0 { 26 } else { 0 }),
             margin: UiRect::bottom(px(if count > 0 { 12 } else { 0 })),
-            column_gap: px(6),
+            column_gap: px(AFTER),
             align_items: AlignItems::Center,
             ..default()
         };
@@ -966,7 +977,16 @@ fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &
 }
 
 /// The gap between so many dots, how wide their row may be, and how large each of them is. The exam has thirty.
-fn room_for(count: usize) -> (f32, f32, f32) {
+/// On a phone held sideways they stand in two rows if there are many, so that words have the room beside them.
+fn room_for(count: usize, low: bool) -> (f32, f32, f32) {
+    if low {
+        let row = if count > IN_A_ROW { count.div_ceil(2) } else { count };
+        let gap = if row > IN_A_ROW { 2.0 } else { 3.0 };
+        let all = LOW_ROW - 2.0 * SIDE - gap * row.saturating_sub(1) as f32;
+        let size = (all / row.max(1) as f32).min(10.0);
+        // No wider than these need, so that both rows have as many, and a little more, or the last one might not fit.
+        return (gap, row as f32 * (size + gap) - gap + 2.0 * SIDE + 0.5, size);
+    }
     let (gap, widest) = match count {
         0..=14 => (6.0, 290.0),
         15..=22 => (4.0, 330.0),
@@ -990,6 +1010,7 @@ fn dot(i: usize, size: f32) -> impl Bundle {
 fn dots(
     mut commands: Commands,
     running: Res<Running>,
+    (windows, ui): (Query<&Window, With<PrimaryWindow>>, Res<UiScale>),
     mut rows: Query<(Entity, &mut Node), With<Row>>,
     mut all: Query<(&Dot, &mut Node, &mut BackgroundColor, &mut BorderColor), Without<Row>>,
 ) {
@@ -1002,9 +1023,11 @@ fn dots(
         node.display = display;
     }
     // What was missed comes again, so there are more and more.
-    let (gap, widest, size) = room_for(count);
-    if node.column_gap != px(gap) {
+    let low = windows.single().is_ok_and(|w| labels::is_low(w.size() / ui.0));
+    let (gap, widest, size) = room_for(count, low);
+    if (node.column_gap, node.max_width) != (px(gap), px(widest)) {
         (node.column_gap, node.max_width) = (px(gap), px(widest));
+        (node.row_gap, node.flex_wrap) = (px(3), if low { FlexWrap::Wrap } else { FlexWrap::NoWrap });
     }
     for (d, mut node, mut c, mut edge) in &mut all {
         // The first tries come first in both. What came back has only been done or not.
@@ -1559,6 +1582,29 @@ fn part(p: &mut ChildSpawnerCommands, fonts: &Fonts, part: &card::Part) {
     });
 }
 
+/// How many parts of a card stand in its left half, below the title, so that both halves are about as high.
+fn half_of(title: &str, parts: &[card::Part]) -> usize {
+    // A letter is about half as wide as it is high, and a half has room for so much.
+    const WIDE: f32 = 286.0;
+    let high = |letters: usize, size: f32| (letters as f32 * size * 0.52 / WIDE).ceil() * size * 1.2;
+    let count = |text: &card::Pieces| text.iter().map(|t| t.0.chars().count()).sum::<usize>();
+    let all: Vec<f32> = parts
+        .iter()
+        .map(|p| match p {
+            card::Part::Rule(text) => high(count(text), 19.0),
+            card::Part::More(text) => high(count(text), 15.0),
+            card::Part::Example { text, meaning } => {
+                high(count(text), 17.0) + high(meaning.chars().count(), 15.0) + 13.0
+            }
+        })
+        .map(|h| h + 6.0)
+        .collect();
+    let head = 24.0 + high(title.chars().count(), 21.0);
+    let higher = |n: &usize| (head + all[..*n].iter().sum::<f32>()).max(all[*n..].iter().sum());
+    // The rule stays with its title.
+    (1..=parts.len()).min_by(|a, b| higher(a).total_cmp(&higher(b))).unwrap_or(parts.len())
+}
+
 /// A page about how the language works. False if there is none for this player.
 fn tip(
     commands: &mut Commands,
@@ -1619,9 +1665,8 @@ fn tip(
                     ..default()
                 };
                 let parts = note.parts();
-                // A phone held sideways shows the examples beside the rule.
-                let example = |p: &card::Part| matches!(p, card::Part::Example { .. });
-                let first = parts.iter().position(example).filter(|_| low).unwrap_or(parts.len());
+                // A phone held sideways has two halves for them.
+                let first = if low { half_of(&note.title, &parts) } else { parts.len() };
                 p.spawn((of_a_kind(low), Pickable::IGNORE)).with_children(|p| {
                     p.spawn(label(tr(book, "tip"), &fonts.bold, 15.0, SEA));
                     let title = label(joined(&note.title), &fonts.bold, if short { 21.0 } else { 25.0 }, INK);
@@ -1942,13 +1987,27 @@ mod tests {
     #[test]
     fn dots_are_round_and_all_of_them_have_room() {
         for count in 1..=40 {
-            let (gap, widest, size) = room_for(count);
-            let row = count as f32 * (size + gap) - gap + 2.0 * SIDE;
-            assert!(row <= widest + 0.01, "{count}: {row} of {widest}");
-            // A ring keeps its hole.
-            assert!(size >= 5.5, "{count}: {size}");
+            for low in [false, true] {
+                let (gap, widest, size) = room_for(count, low);
+                let in_a_row = if low && count > IN_A_ROW { count.div_ceil(2) } else { count };
+                let row = in_a_row as f32 * (size + gap) - gap + 2.0 * SIDE;
+                assert!(row <= widest + 0.01, "{count}: {row} of {widest}");
+                // A ring keeps its hole.
+                assert!(size >= 5.5, "{count}: {size}");
+            }
         }
-        assert_eq!([14, 23, 34].map(|n| room_for(n).2.round()), [12.0, 10.0, 7.0]);
+        assert_eq!([14, 23, 34].map(|n| room_for(n, false).2.round()), [12.0, 10.0, 7.0]);
+    }
+
+    #[test]
+    fn a_card_held_sideways_has_no_empty_half() {
+        for direction in falatide_core::Direction::all() {
+            for note in a1().units.iter().flat_map(|u| u.about.keys()).filter_map(|id| a1().note(id, direction)) {
+                let parts = note.parts();
+                let left = half_of(&note.title, &parts);
+                assert!(left >= 1 && (left < parts.len() || parts.len() == 1), "{}: {left}", note.title);
+            }
+        }
     }
 
     #[test]

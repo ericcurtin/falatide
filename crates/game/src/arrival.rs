@@ -175,6 +175,8 @@ fn arrival(
     *asking = match (args.from, args.to) {
         _ if args.page.as_deref() == Some("settings") => Asking::Settings,
         _ if args.page.as_deref() == Some("plan") => Asking::Plan,
+        // From the way to it.
+        _ if *asking == Asking::Plan => Asking::Plan,
         _ if book.save.started || args.auto => Asking::Nothing,
         (Some(_), Some(_)) => Asking::Nothing,
         (Some(_), None) => Asking::Learns,
@@ -214,7 +216,8 @@ fn arrival(
             margin: UiRect::new(px(44), px(0), px(0), px(40)),
             ..part.clone()
         };
-        let low = Some(Node { margin: UiRect::new(px(24), px(0), px(0), px(12)), ..wide.clone() });
+        // It stays at the bottom, also where a large card hides the title.
+        let low = Some(Node { margin: UiRect::new(px(24), px(0), auto(), px(12)), ..wide.clone() });
         p.spawn((Panel, tall.clone(), Fits { tall, wide, low }, Pickable::IGNORE));
     });
 }
@@ -350,7 +353,7 @@ fn story(book: &Book, place: &str, chosen: bool) -> String {
 
 /// Breaks a line that is too long for a phone near its middle, or where a sentence ends, so that no word stands alone.
 /// One that has its break already stays as it is.
-fn in_two(text: &str) -> String {
+pub fn in_two(text: &str) -> String {
     let all: Vec<char> = text.chars().collect();
     let cost = |i: &usize| {
         let ends = ".!?,:".contains(all[i - 1]);
@@ -427,8 +430,9 @@ fn fill(
                         close(p, &fonts, tr(&book, "close"), late(2), low);
                     });
                 }),
-                Asking::Plan => beside(p, low, |p| {
-                    p.spawn((Moves::up(wait), card(18.0, low))).with_children(|p| plan_page(p, &fonts, &book));
+                // Held sideways a phone shows what is chosen and what that means side by side.
+                Asking::Plan => beside(p, false, |p| {
+                    p.spawn((Moves::up(wait), card(18.0, low))).with_children(|p| plan_page(p, &fonts, &book, low));
                     under(p, |p| close(p, &fonts, tr(&book, "close"), late(1), low));
                 }),
                 Asking::Voices => {
@@ -488,8 +492,9 @@ fn card(above: f32, low: bool) -> impl Bundle {
         ui::unseen(),
         paper_button(PAPER),
         Node {
-            width: px(if low && above > 10.0 { 400 } else { 330 }),
-            flex_direction: FlexDirection::Column,
+            width: px(if low && above > 10.0 { 640 } else { 330 }),
+            flex_direction: if low && above > 10.0 { FlexDirection::Row } else { FlexDirection::Column },
+            column_gap: px(28),
             padding: UiRect::axes(px(22), px(if low { above.min(12.0) } else { above })),
             row_gap: px(if above <= 10.0 {
                 0
@@ -511,22 +516,31 @@ enum Told {
     Need,
 }
 
-fn plan_page(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book) {
-    p.spawn(label(tr(book, "plan"), &fonts.bold, 25.0, INK));
+fn plan_page(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, low: bool) {
+    let part = Node { flex_direction: FlexDirection::Column, row_gap: px(if low { 5 } else { 8 }), ..default() };
+    let half = |grow| Node { flex_basis: if low { px(0) } else { Val::Auto }, flex_grow: grow, ..part.clone() };
     if book.direction().is_contrast() {
-        p.spawn(label(tr(book, "plan.contrast"), &fonts.text, 17.0, INK));
+        p.spawn(half(1.0)).with_children(|p| {
+            p.spawn(label(tr(book, "plan"), &fonts.bold, 25.0, INK));
+            p.spawn(label(tr(book, "plan.contrast"), &fonts.text, 17.0, INK));
+        });
         return;
     }
-    p.spawn(label(tr(book, "plan.goal"), &fonts.text, 15.0, QUIET));
-    let levels = [Level::A1, Level::A2, Level::B1, Level::B2];
-    chips(p, fonts, levels.map(|l| (format!("{l:?}"), Choice::Goal(l))));
-    p.spawn(label(tr(book, "plan.minutes"), &fonts.text, 15.0, QUIET));
-    chips(p, fonts, [10, 20, 45, 90].map(|n| (n.to_string(), Choice::Minutes(n))));
-    p.spawn((Told::When, label("", &fonts.bold, 18.0, INK)));
-    p.spawn((Told::Need, label("", &fonts.text, 15.0, INK)));
-    // After the exam it says how to go on. That is not small print.
-    let (last, colour) = if has_passed(book) { ("plan.after", INK) } else { ("plan.truth", QUIET) };
-    p.spawn(label(tr(book, last), &fonts.text, 15.0, colour));
+    p.spawn(half(1.1)).with_children(|p| {
+        p.spawn(label(tr(book, "plan"), &fonts.bold, 25.0, INK));
+        p.spawn(label(tr(book, "plan.goal"), &fonts.text, 15.0, QUIET));
+        let levels = [Level::A1, Level::A2, Level::B1, Level::B2];
+        chips(p, fonts, levels.map(|l| (format!("{l:?}"), Choice::Goal(l))));
+        p.spawn(label(tr(book, "plan.minutes"), &fonts.text, 15.0, QUIET));
+        chips(p, fonts, [10, 20, 45, 90].map(|n| (n.to_string(), Choice::Minutes(n))));
+    });
+    p.spawn(half(1.0)).with_children(|p| {
+        p.spawn((Told::When, label("", &fonts.bold, 18.0, INK)));
+        p.spawn((Told::Need, label("", &fonts.text, 15.0, INK)));
+        // After the exam it says how to go on. That is not small print.
+        let (last, colour) = if has_passed(book) { ("plan.after", INK) } else { ("plan.truth", QUIET) };
+        p.spawn(label(tr(book, last), &fonts.text, 15.0, colour));
+    });
 }
 
 /// One of four, side by side.
@@ -795,7 +809,7 @@ mod tests {
         let mut app = App::new();
         app.insert_resource(book).insert_resource(Fonts { bold: default(), text: default() });
         app.add_systems(Startup, |mut commands: Commands, fonts: Res<Fonts>, book: Res<Book>| {
-            commands.spawn(Node::default()).with_children(|p| plan_page(p, &fonts, &book));
+            commands.spawn(Node::default()).with_children(|p| plan_page(p, &fonts, &book, false));
         });
         app.add_systems(Update, forecast);
         app.update();

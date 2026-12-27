@@ -11,7 +11,9 @@ use crate::{
     camera::{Eye, Gaze, Shot, on_screen},
     faults::Covers,
     focus::Item,
-    frame::{Asked, Came, Exercise, Give, Helped, OfTask, Only, Running, Scene, Speak, Step, paper_button, tr, whom},
+    frame::{
+        Asked, Came, Exercise, Give, Helped, LOW_END, OfTask, Only, Running, Scene, Speak, Step, paper_button, tr, whom,
+    },
     hands::Press,
     insets::Insets,
     labels,
@@ -32,6 +34,7 @@ use bevy::{
     window::PrimaryWindow,
 };
 use falatide_core::{
+    content::Who,
     play::{Answer, Mark, Note, Play},
     round::{Task, pieces},
 };
@@ -210,10 +213,21 @@ fn rows(widths: &[f32], most: impl Fn(usize) -> f32) -> (Vec<(usize, f32)>, usiz
     (out, lines.len())
 }
 
+/// The same for a phone held sideways, where a row has to hold more of them.
+fn edge(low: bool) -> f32 {
+    if low { 20.0 } else { EDGE }
+}
+
+/// What the button that says it is done takes from the right side, with some room beside it.
+const DONE: f32 = 126.0;
+
 /// Where the way begins and where the raft ends, from the top, and how wide both may be.
 #[derive(Clone, Copy, Debug)]
 struct Room {
     screen: Vec2,
+    /// The middle of all rows, across, and how wide a row may be at most.
+    middle: f32,
+    side: f32,
     top: f32,
     bottom: f32,
     letters: f32,
@@ -236,7 +250,7 @@ impl Room {
         };
         let top = shot.sees(at, shape).map_or(0.5, |s| (1.0 - s.y) / 2.0) * screen.y;
         let bottom = match letters {
-            _ if labels::is_low(screen) => 10.0,
+            _ if labels::is_low(screen) => 5.0,
             // The buttons are in the corners of a wide screen, and the raft has the middle for itself.
             _ if shape > 1.2 && here.has_water() => 52.0,
             // Where the letters are smallest the last row may come close to the button.
@@ -244,10 +258,17 @@ impl Room {
             _ => 134.0,
         };
         let bottom = screen.y - below - bottom;
-        let mut room = Room { screen, top, bottom, letters, close, wide: screen.x - 18.0, way: Vec2::ZERO };
+        // On a phone held sideways the rows lie beside the dots. On a table the button that says it is done is higher.
+        let low = labels::is_low(screen);
+        let (left, right) = match low {
+            true => (LOW_END + 8.0, screen.x - if here.has_water() { DONE } else { 14.0 }),
+            false => (9.0, screen.x - 9.0),
+        };
+        let (middle, wide) = ((left + right) / 2.0, right - left);
+        let mut room = Room { screen, middle, side: wide, top, bottom, letters, close, wide, way: Vec2::ZERO };
         // The way lies between the post of the jetty and the boat, and the raft beside the boat. On a table
         // both have as much room.
-        let table = here.slot(3).x - here.slot(0).x + 0.40;
+        let table = here.slot(3).x - here.slot(0).x + if labels::is_low(screen) { 0.70 } else { 0.40 };
         let (way, raft) = if here.has_water() && labels::is_low(screen) {
             (OPEN, OPEN)
         } else if here.has_water() {
@@ -255,20 +276,37 @@ impl Room {
         } else {
             (table, table)
         };
-        let units = |y: f32, metres: f32| metres / room.ground(shot, Vec2::new(screen.x / 2.0, y), at.y).1.x;
+        let units = |y: f32, metres: f32| metres / room.ground(shot, Vec2::new(middle, y), at.y).1.x;
         let first = units(top, way);
         let grows = (units(top + 100.0, way) - first) / 100.0;
         let raft = units((top + bottom) / 2.0, raft);
         (room.way, room.wide) = (Vec2::new(first, grows), room.wide.min(raft));
-        if labels::is_low(screen) {
-            // Between the buttons in the corners.
-            room.wide = room.wide.min(screen.x - 320.0);
+        if low {
+            // No further to the side than the dots ask for.
+            room.middle = middle.min((left + room.wide / 2.0).max(screen.x / 2.0));
+            room.side = (room.middle - left).min(right - room.middle) * 2.0;
+            // On a table the row behind may be as wide as the one in front.
+            room.way.x = if here.has_water() { room.way.x } else { room.way.x.max(room.wide) };
         }
         room
     }
 
     fn rows(&self) -> usize {
         ((self.bottom - self.top) / self.row()) as usize
+    }
+
+    /// Whether these pieces and the sentence that is made of some of them have room at the same time.
+    fn holds(&self, sentence: &[f32], widths: &[f32]) -> bool {
+        rows(widths, |_| self.wide).1 + rows(sentence, |r| self.free(r)).1 <= self.rows()
+    }
+
+    /// On a phone held sideways a long sentence has room only if its rows are close: how close, if they have to be.
+    fn closer(&self, mut order: Vec<usize>, widths: &[f32]) -> Option<f32> {
+        // Those that mislead may be laid too.
+        let others: Vec<usize> = (0..widths.len()).filter(|n| !order.contains(n)).collect();
+        order.extend(others);
+        let most = self.most(&order, widths);
+        (most > self.rows()).then(|| ((self.bottom - self.top) / self.row() / most as f32).clamp(0.66, 1.0))
     }
 
     /// The most rows that there are at a time while these pieces are laid one after the other, and the others close up.
@@ -290,7 +328,8 @@ impl Room {
 
     /// Free water for a row of the way.
     fn free(&self, row: usize) -> f32 {
-        (self.way.x + self.way.y * row as f32 * self.row()).min(self.screen.x - 18.0)
+        let most = if labels::is_low(self.screen) { self.side } else { self.screen.x - 18.0 };
+        (self.way.x + self.way.y * row as f32 * self.row()).min(most)
     }
 
     fn rect(&self, middle: Vec2, wide: f32) -> Rect {
@@ -303,7 +342,7 @@ impl Room {
         let first = self.bottom - (count as f32 - 0.5) * self.row();
         at.iter()
             .zip(widths)
-            .map(|((r, x), w)| self.rect(Vec2::new(self.screen.x / 2.0 + x, first + *r as f32 * self.row()), *w))
+            .map(|((r, x), w)| self.rect(Vec2::new(self.middle + x, first + *r as f32 * self.row()), *w))
             .collect()
     }
 
@@ -313,7 +352,7 @@ impl Room {
         let first = self.top + self.row() / 2.0;
         at.iter()
             .zip(widths)
-            .map(|((r, x), w)| self.rect(Vec2::new(self.screen.x / 2.0 + x, first + *r as f32 * self.row()), *w))
+            .map(|((r, x), w)| self.rect(Vec2::new(self.middle + x, first + *r as f32 * self.row()), *w))
             .collect()
     }
 
@@ -354,7 +393,8 @@ fn asked(
     bells.iter_mut().for_each(|mut b| *b = Visibility::Hidden);
     // Whoever came over the way before goes back, or they would stand on the next words.
     people.iter_mut().for_each(|mut p| p.led = None);
-    let low = windows.single().is_ok_and(|w| labels::is_low(w.size() / ui.0));
+    let screen = windows.single().map_or(Vec2::new(390.0, 845.0), |w| w.size() / ui.0);
+    let low = labels::is_low(screen);
     gaze.want = if here.has_water() && low {
         // The boat makes room, and the way lies where it was.
         boats
@@ -372,9 +412,8 @@ fn asked(
         let flat = running.shape < 0.52 && here.steepest().is_some();
         let most = if flat { UNDER_A_ROOF } else { f32::MAX };
         let shot = table::flatter(&here, &running.roles.all(), running.shape, &all, Vec2::new(0.30, 0.12), most);
-        if running.shape > 1.2 { [near(&here, &running, shot[1], low); 2] } else { shot }
+        if running.shape > 1.2 { [near(&here, &running.roles.all(), screen, shot[1]); 2] } else { shot }
     };
-    let screen = windows.single().map_or(Vec2::new(390.0, 845.0), |w| w.size() / ui.0);
     if running.shape <= 1.2 && screen.y < 760.0 && !here.has_water() {
         gaze.want = [higher(&here, &running, gaze.want[0], screen); 2];
     }
@@ -433,7 +472,8 @@ fn asked(
             paper_button(SUN),
             Node {
                 height: px(56),
-                margin: UiRect::new(px(0), px(14), px(0), px(44)),
+                // On a low table the words need all of the row, so it is above them.
+                margin: UiRect::new(px(0), px(14), px(0), px(if low && !here.has_water() { 140 } else { 44 })),
                 padding: UiRect::horizontal(px(20)),
                 align_items: AlignItems::Center,
                 border_radius: BorderRadius::all(px(28)),
@@ -445,18 +485,23 @@ fn asked(
 }
 
 /// On a wide screen there is no room to waste: the table reaches down to the buttons and the heads up to the edge.
-fn near(here: &Here, running: &Running, shot: Shot, low: bool) -> Shot {
+fn near(here: &Here, people: &[(bool, Who)], screen: Vec2, shot: Shot) -> Shot {
+    let (shape, low) = (screen.x / screen.y, labels::is_low(screen));
     const PART: Rect = Rect { min: Vec2::new(-0.92, -0.66), max: Vec2::new(0.92, 0.74) };
     let mut all: Vec<Vec3> = [0, 3].map(|i| here.slot(i)).into();
     all.extend([4, 7].map(|i| here.slot(i) + Vec3::Z * 0.16));
-    for (second, who) in running.roles.all() {
-        let head = here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
+    for (second, who) in people {
+        let head = here.stand(*second, *who).translation + Vec3::Y * (tall(*who) + 0.03);
         all.extend([head - Vec3::X * 0.30, head + Vec3::X * 0.30]);
     }
     let pitch = here.steepest().unwrap_or(0.74);
     // Held sideways a phone needs every bit of it.
     const ALL: Rect = Rect { min: Vec2::new(-0.92, -0.86), max: Vec2::new(0.92, 0.98) };
-    Shot { pitch, ..shot }.fit_in(&all, running.shape, if low { ALL } else { PART })
+    let shot = Shot { pitch, ..shot }.fit_in(&all, shape, if low { ALL } else { PART });
+    // There the middle of the table is where the words have their room, beside the dots.
+    let room = Room::new(here, &shot, screen, 0.0, (LETTERS[0], 1.0));
+    let unit = room.ground(&shot, Vec2::new(screen.x / 2.0, room.bottom), here.slot(0).y).1.x;
+    Shot { at: shot.at - Vec3::X * (room.middle - screen.x / 2.0) * unit, ..shot }
 }
 
 /// On a short phone the heads go up as far as a bubble allows, so that the words have more of the screen.
@@ -519,15 +564,15 @@ fn measure(
         return;
     }
     way.words.clone_from(&widths);
-    let widths: Vec<f32> = widths.iter().map(|w| (w + EDGE).max(54.0)).collect();
+    let low = labels::is_low(w.size() / ui.0);
+    let widths: Vec<f32> = widths.iter().map(|w| (w + edge(low)).max(54.0)).collect();
     let mut room =
         Room::new(&here, &shot, w.size() / ui.0, insets.bottom / w.scale_factor() / ui.0, (way.letters, way.close));
-    let count = rows(&widths, |_| room.wide).1;
-    // The rows of the sentence as it should be, for some of the pieces are not part of it.
-    let own = rows(&sentence(&running, &book, &widths), |r| room.free(r)).1;
-    if count + own > room.rows() && size + 1 < LETTERS.len() {
+    // The sentence as it should be, for some of the pieces are not part of it.
+    way.tight = !room.holds(&sentence(&running, &book, &widths), &widths);
+    if way.tight && size + 1 < LETTERS.len() {
         if LETTERS[size + 1] < 18.0 && running.shape > 1.2 {
-            warn!("small letters: {} rows and {own} in {}", count, room.rows());
+            warn!("small letters: {} pieces in {} rows", widths.len(), room.rows());
         }
         way.letters = LETTERS[size + 1];
         for c in all.iter().flat_map(|a| a.1) {
@@ -537,15 +582,8 @@ fn measure(
         }
         return;
     }
-    way.tight = count + own > room.rows();
-    let most = right_order(&running, &book).map_or(0, |mut all| {
-        // Those that mislead may be laid too.
-        all.extend((0..widths.len()).filter(|n| !all.contains(n)).collect::<Vec<_>>());
-        room.most(&all, &widths)
-    });
-    if most > room.rows() {
-        // On a phone held sideways a long sentence has room only if its rows are close.
-        way.close = ((room.bottom - room.top) / room.row() / most as f32).clamp(0.7, 1.0);
+    if let Some(close) = right_order(&running, &book).and_then(|all| room.closer(all, &widths)) {
+        way.close = close;
         room =
             Room::new(&here, &shot, w.size() / ui.0, insets.bottom / w.scale_factor() / ui.0, (way.letters, way.close));
     }
@@ -580,14 +618,20 @@ fn raft(commands: &mut Commands, toys: &Toys, room: &Room, shot: &Shot, home: &[
     let at = |x: f32, y: f32| room.ground(shot, Vec2::new(x, y), crate::stage::RAFT).0;
     let (behind, front) = (at(all.min.x, all.min.y), at(all.min.x, all.max.y));
     // As wide as the row in front needs, so that nothing hangs over its edge.
-    let half = at(all.max.x, all.min.y).x.max(at(all.max.x, all.max.y).x).max(-behind.x);
+    let right = at(all.max.x, all.min.y).x.max(at(all.max.x, all.max.y).x);
+    let (middle, half) = if labels::is_low(room.screen) {
+        let left = behind.x.min(front.x);
+        ((left + right) / 2.0, (right - left) / 2.0)
+    } else {
+        (0.0, right.max(-behind.x))
+    };
     let deep = front.z - behind.z;
     let count = (deep / 0.24).round().max(2.0);
     for i in 0..count as usize {
         for side in 0..2 {
             let own = ((i * 2 + side) as f32 * 2.3).sin();
             let place = Vec3::new(
-                (side as f32 - 0.5) * half + own * 0.02,
+                middle + (side as f32 - 0.5) * half + own * 0.02,
                 HIGH + own * 0.004,
                 behind.z + (i as f32 + 0.5) / count * deep,
             );
@@ -600,7 +644,7 @@ fn raft(commands: &mut Commands, toys: &Toys, room: &Room, shot: &Shot, home: &[
         }
     }
     // At its side, where nobody stands before the words.
-    Vec3::new(half * 0.60, crate::stage::RAFT, behind.z * 0.6 + front.z * 0.4)
+    Vec3::new(middle + half * 0.60, crate::stage::RAFT, behind.z * 0.6 + front.z * 0.4)
 }
 
 /// Where the cloth lies, and how large it is: below all pieces, but not over the sides of the table.
@@ -1161,6 +1205,8 @@ mod tests {
         let shot = Shot::new(Vec3::new(0.0, 0.37, 1.0), 5.7, 0.0, 0.42);
         let room = Room {
             screen: SCREEN,
+            middle: SCREEN.x / 2.0,
+            side: 372.0,
             top: 400.0,
             bottom: 740.0,
             letters: 21.0,
@@ -1252,6 +1298,59 @@ mod tests {
         for f in all.chunks(3) {
             let [a, b, c] = [f[0], f[1], f[2]].map(|i| Vec3::from(at[i]));
             assert!((b - a).cross(c - a).y > 0.0);
+        }
+    }
+
+    /// The view of a table without a roof, on a phone held sideways.
+    fn table_shot(here: &Here, screen: Vec2) -> Shot {
+        let all: Vec<Vec3> = (0..8).map(|i| here.slot(i)).collect();
+        let people = [(false, Who::Bruno), (true, Who::Marta)];
+        let shot = table::flatter(here, &people, screen.x / screen.y, &all, Vec2::new(0.30, 0.12), f32::MAX);
+        near(here, &people, screen, shot[1])
+    }
+
+    /// Rows of words never come under the dots, the button for help or the one that says it is done, whatever is laid.
+    #[test]
+    fn words_are_free_on_a_phone_held_sideways() {
+        use falatide_core::Lang;
+        // 640x360 and 800x360, in units of the interface, and an iPhone with its bar at the bottom.
+        for (screen, below) in [(693.0, 0.0), (867.0, 0.0), (844.0, 21.0)] {
+            let screen = Vec2::new(screen, 390.0);
+            for here in [Here::at("harbour"), Here::at("market")] {
+                let shot = if here.has_water() { FLAT } else { table_shot(&here, screen) };
+                for (line, lang) in a1().lines().flat_map(|l| Lang::ALL.map(|lang| (l, lang))) {
+                    let own = pieces(line.text().get(lang));
+                    if own.len() < 2 {
+                        continue;
+                    }
+                    let widths = |size: f32| -> Vec<f32> {
+                        let wide = |n: usize| (n as f32 * size * 0.56 + edge(true)).max(54.0);
+                        own.iter().map(|p| wide(p.chars().count())).chain([wide(6); 3]).collect()
+                    };
+                    let made = |size, close| Room::new(&here, &shot, screen, below, (size, close));
+                    let holds = |size: &f32| made(*size, 1.0).holds(&widths(*size)[..own.len()], &widths(*size));
+                    let fits = LETTERS.into_iter().find(holds);
+                    let (size, tight) = (fits.unwrap_or(LETTERS[3]), fits.is_none());
+                    let close = made(size, 1.0).closer((0..own.len()).collect(), &widths(size));
+                    let room = made(size, close.unwrap_or(1.0));
+                    let all = widths(room.letters);
+                    let home = room.homes(&all);
+                    let fault = (0..=all.len()).find_map(|k| {
+                        let way = room.way(&all[..k]);
+                        let left = if tight { room.homes(&all[k..]) } else { home[k..].to_vec() };
+                        let rects: Vec<Rect> = way.into_iter().chain(left).collect();
+                        let out = |r: &Rect| {
+                            r.min.x < LOW_END
+                                || r.max.x > screen.x - if here.has_water() { DONE - 10.0 } else { 9.0 }
+                                || r.max.y > screen.y - below
+                        };
+                        let over =
+                            |i: usize| rects[..i].iter().any(|o| o.intersect(rects[i]).size().min_element() > 4.0);
+                        (0..rects.len()).find(|i| out(&rects[*i]) || over(*i)).map(|i| (k, rects[i]))
+                    });
+                    assert_eq!(fault, None, "{screen} {below} {}: {} {lang:?}", here.place, line.id);
+                }
+            }
         }
     }
 
