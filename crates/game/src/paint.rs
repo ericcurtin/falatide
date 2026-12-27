@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The materials of the world, and the colour that comes back to it.
 
-use crate::{args::Args, book::Book, frame::life, small, stage::Here};
+use crate::{
+    args::Args,
+    book::Book,
+    frame::{painted, together},
+    pieces::{self, MOST, Piece},
+    small,
+    stage::Here,
+};
 use bevy::{
     asset::{RenderAssetUsages, embedded_asset},
     image::ImageLoaderSettings,
@@ -11,10 +18,13 @@ use bevy::{
 };
 use falatide_core::Direction;
 
+/// One for each piece of a place, and first the one for what has no number.
+pub const WAVES: usize = MOST + 1;
+
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
 pub struct Paint {
     #[uniform(0)]
-    pub wave: Vec4,
+    pub waves: [Vec4; WAVES],
     #[uniform(0)]
     pub look: Vec4,
     #[uniform(0)]
@@ -24,6 +34,14 @@ pub struct Paint {
     pub light: Option<Handle<Image>>,
     #[texture(3)]
     pub lamps: Option<Handle<Image>>,
+}
+
+impl Paint {
+    /// Nothing has its colour.
+    pub fn grey() -> Self {
+        let look = Vec4::new(-1.0, 0.0, 0.0, 0.0);
+        Self { waves: [Vec4::ZERO; WAVES], look, piece: Vec4::ZERO, light: None, lamps: None }
+    }
 }
 
 impl Material for Paint {
@@ -41,7 +59,7 @@ impl Material for Paint {
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
 pub struct Water {
     #[uniform(0)]
-    pub wave: Vec4,
+    pub waves: [Vec4; WAVES],
     #[uniform(0)]
     pub look: Vec4,
     #[uniform(0)]
@@ -124,11 +142,13 @@ impl Material for Shade {
 /// this module moves it. So no scene can lend colour, and nobody has to take it back.
 #[derive(Resource, Clone, Debug)]
 pub struct Colour {
-    /// Where it spreads from.
-    from: Vec3,
-    /// Metres it has come, and where it is heading.
-    now: f32,
-    want: f32,
+    /// The pieces of the place, if its surfaces have numbers.
+    pieces: &'static [Piece],
+    /// Where each wave spreads from: first the one for what has no number.
+    from: [Vec3; WAVES],
+    /// Metres each has come, and where it is heading.
+    now: [f32; WAVES],
+    want: [f32; WAVES],
     /// Lamps, 0 to 1.
     pub lamps: f32,
     pub lamps_want: f32,
@@ -140,15 +160,18 @@ pub struct Colour {
     /// The place that is seen, in the languages that are learned.
     of: Option<(Direction, &'static str)>,
     /// How far the colour was seen in each place, so that nothing is less when somebody comes back.
-    seen: Vec<((Direction, &'static str), f32)>,
+    seen: Vec<((Direction, &'static str), [f32; WAVES])>,
     /// The opening at the very first start: the town before the tide.
     before_the_tide: bool,
-    /// What shines: how far out it begins, and for how long already.
-    shine: Option<(f32, f32)>,
+    /// What shines: how far out it begins or the numbers of its pieces, and for how long already.
+    shine: Option<(f32, [usize; 2], f32)>,
 }
 
 /// Far enough to reach everything.
 pub const ALL: f32 = 26.0;
+
+/// Metres of a piece that the first right answer paints at least.
+const FIRST: f32 = 0.3;
 
 /// Seconds for which a new piece shines.
 const SHINES: f32 = 1.8;
@@ -156,9 +179,10 @@ const SHINES: f32 = 1.8;
 impl Default for Colour {
     fn default() -> Self {
         Self {
-            from: Vec3::new(0.0, 0.0, 1.2),
-            now: -1.0,
-            want: -1.0,
+            pieces: &[],
+            from: [Vec3::ZERO; WAVES],
+            now: [-1.0; WAVES],
+            want: [-1.0; WAVES],
             lamps: 0.0,
             lamps_want: 0.0,
             dusk: 0.0,
@@ -185,9 +209,28 @@ impl Colour {
         if share >= 1.0 { ALL } else { share * (ALL * 0.62 + 1.0) - 1.0 }
     }
 
-    /// What was painted beyond a share shines once.
-    pub fn shine(&mut self, share: f32) {
-        self.shine = Some((Self::reach(share), 0.0));
+    /// The same for one piece. The first right answer is seen, and only a whole piece has its last corner.
+    pub fn reach_of(p: &Piece, share: f32) -> f32 {
+        match share {
+            _ if share <= 0.0 => -1.0,
+            _ if share >= 1.0 => p.far + 1.0,
+            _ => FIRST + share * p.radius,
+        }
+    }
+
+    /// How far a wave goes when all of it is won.
+    fn full(&self, wave: usize) -> f32 {
+        if wave == 0 { ALL } else { self.pieces.get(wave - 1).map_or(0.0, |p| p.far + 1.0) }
+    }
+
+    /// Whether all of a piece has been seen to come.
+    pub fn whole(&self, piece: usize) -> bool {
+        self.now[piece] >= self.full(piece) - 0.25
+    }
+
+    /// The new pieces shine once, by their numbers. In a place without numbers it is all that is beyond a share.
+    pub fn shine(&mut self, share: f32, new: [usize; 2]) {
+        self.shine = Some((Self::reach(share), if self.pieces.is_empty() { [0; 2] } else { new }, 0.0));
     }
 
     /// At the very first start the town is whole until the tide comes. Nothing has been won then.
@@ -202,62 +245,104 @@ impl Colour {
 
     /// What [`Colour::share`] says when all of this has come.
     #[cfg(test)]
-    pub fn shown_for(share: f32) -> f32 {
-        Self::part(Self::reach(share))
+    pub fn shown_for(&self, share: f32) -> f32 {
+        if self.pieces.is_empty() { Self::part(Self::reach(share)) } else { share }
     }
 
     /// The tide takes a share of the way. True once it has all that it can take.
     pub fn ebb(&mut self, share: f32) -> bool {
-        self.now += (self.want - self.now) * share;
-        if self.now - self.want < 0.05 {
+        let mut left = 0.0_f32;
+        for (now, want) in self.now.iter_mut().zip(self.want) {
+            *now += (want - *now) * share;
+            left = left.max(*now - want);
+        }
+        if left < 0.05 {
             (self.now, self.before_the_tide) = (self.want, false);
         }
         !self.before_the_tide
     }
 
-    /// The place that is seen has this share, from this point on.
-    fn hold(&mut self, of: (Direction, &'static str), from: Vec3, share: f32) {
-        (self.from, self.want) = (from, Self::reach(share));
+    /// The place that is seen has these shares, one for each stage, and what has no number spreads from the heart.
+    fn hold(&mut self, of: (Direction, &'static str), heart: Vec3, all: f32, shares: &[f32]) {
+        self.pieces = pieces::of(of.1);
+        (self.from[0], self.want[0]) = (heart, Self::reach(all));
+        for (n, p) in self.pieces.iter().enumerate() {
+            let share = shares.get(n).copied().unwrap_or(0.0);
+            (self.from[n + 1], self.want[n + 1]) = (p.centre, Self::reach_of(p, share));
+        }
         if self.of != Some(of) {
             self.of = Some(of);
             let seen = self.seen.iter().find(|s| s.0 == of).map_or(self.want, |s| s.1);
-            self.now = seen.min(self.want);
+            self.now = std::array::from_fn(|i| seen[i].min(self.want[i]));
         }
+    }
+
+    /// All of these shares at once.
+    #[cfg(test)]
+    pub fn hold_for_test(&mut self, place: &'static str, shares: &[f32]) {
+        self.hold((Direction::DEFAULT, place), Vec3::ZERO, 0.0, shares);
+        self.now = self.want;
     }
 
     /// One picture later.
     fn step(&mut self, dt: f32) {
-        if self.before_the_tide {
-            self.now = self.now.max(if self.now > self.want { self.now } else { ALL });
-        } else {
-            let left = (self.want - self.now).max(0.0);
-            self.now += left.min(dt * (1.2 + left * 1.1));
+        for i in 0..WAVES {
+            let (now, want) = (self.now[i], self.want[i]);
+            self.now[i] = if self.before_the_tide {
+                if now > want { now } else { self.full(i) }
+            } else {
+                let left = (want - now).max(0.0);
+                now + left.min(dt * (1.2 + left * 1.1))
+            };
         }
         if let Some(of) = self.of.filter(|_| !self.before_the_tide) {
             match self.seen.iter_mut().find(|s| s.0 == of) {
-                Some(s) => s.1 = s.1.max(self.now),
+                Some(s) => s.1 = std::array::from_fn(|i| s.1[i].max(self.now[i])),
                 None => self.seen.push((of, self.now)),
             }
         }
-        if let Some((_, t)) = &mut self.shine {
+        if let Some((_, _, t)) = &mut self.shine {
             *t += dt;
         }
-        self.shine = self.shine.filter(|s| s.1 < SHINES);
+        self.shine = self.shine.filter(|s| s.2 < SHINES);
     }
 
-    /// From where on something shines, and how much.
-    fn piece(&self) -> Vec2 {
-        self.shine.map_or(Vec2::ZERO, |(from, t)| Vec2::new(from, (t / SHINES * std::f32::consts::PI).sin().max(0.0)))
+    /// From where on something shines, how much, and the numbers of its pieces.
+    fn piece(&self) -> Vec4 {
+        self.shine.map_or(Vec4::ZERO, |(from, [a, b], t)| {
+            Vec4::new(from, (t / SHINES * std::f32::consts::PI).sin().max(0.0), a as f32, b as f32)
+        })
+    }
+
+    /// The share of each wave, first that of what has no number.
+    pub fn shares(&self) -> [f32; WAVES] {
+        self.parts(&self.now)
     }
 
     /// 0 while all is grey, 1 when everything is back.
     pub fn share(&self) -> f32 {
-        Self::part(self.now)
+        self.mean(&self.now)
     }
 
     /// The share that it is on its way to.
     pub fn heading(&self) -> f32 {
-        Self::part(self.want)
+        self.mean(&self.want)
+    }
+
+    fn parts(&self, metres: &[f32; WAVES]) -> [f32; WAVES] {
+        std::array::from_fn(|i| match i.checked_sub(1).map(|n| self.pieces.get(n)) {
+            None => Self::part(metres[0]),
+            Some(p) => p.map_or(0.0, |p| ((metres[i] - FIRST) / p.radius).clamp(0.0, 1.0)),
+        })
+    }
+
+    fn mean(&self, metres: &[f32; WAVES]) -> f32 {
+        let all = self.parts(metres);
+        if self.pieces.is_empty() { all[0] } else { all[1..].iter().sum::<f32>() / self.pieces.len() as f32 }
+    }
+
+    fn sky(&self) -> f32 {
+        if self.pieces.is_empty() { self.share() } else { self.shares()[MOST] }
     }
 
     fn part(metres: f32) -> f32 {
@@ -311,6 +396,7 @@ impl Plugin for PaintPlugin {
                 MaterialPlugin::<Glass>::default(),
                 MaterialPlugin::<Shade>::default(),
             ))
+            .add_plugins(pieces::PiecesPlugin)
             .add_systems(PostUpdate, (hold, spread).chain());
     }
 }
@@ -323,13 +409,16 @@ pub fn make(
     glasses: &mut Assets<Glass>,
     place: &str,
 ) -> Paints {
-    let flat = |look| Paint { wave: Vec4::ZERO, look, piece: Vec4::ZERO, light: None, lamps: None };
     let map = |name| light_map(server, place, name);
     Paints {
-        place: paints.add(Paint { light: map("light"), lamps: map("lamps"), ..flat(Vec4::new(-1.0, 0.0, 0.0, 0.0)) }),
-        things: paints.add(flat(Vec4::new(-1.0, 0.0, 0.0, 0.0))),
-        alive: paints.add(flat(Vec4::new(1.0, 0.0, 0.0, 0.0))),
-        water: waters.add(Water { wave: Vec4::ZERO, look: Vec4::new(-1.0, 0.0, 0.0, 0.0), rings: [Vec4::ZERO; 4] }),
+        place: paints.add(Paint { light: map("light"), lamps: map("lamps"), ..Paint::grey() }),
+        things: paints.add(Paint::grey()),
+        alive: paints.add(Paint { look: Vec4::X, ..Paint::grey() }),
+        water: waters.add(Water {
+            waves: [Vec4::ZERO; WAVES],
+            look: Vec4::new(-1.0, 0.0, 0.0, 0.0),
+            rings: [Vec4::ZERO; 4],
+        }),
         sky: skies.add(Sky { look: Vec4::ZERO }),
         glass: glasses.add(Glass { look: Vec4::ZERO }),
     }
@@ -375,19 +464,23 @@ fn hold(book: Option<Res<Book>>, here: Option<Res<Here>>, args: Option<Res<Args>
     }
     // Pictures of a place can be asked for on the command line.
     let least = args.and_then(|a| a.life).unwrap_or(0.0);
-    let share = life(&book.save, here.place).max(least);
-    colour.bypass_change_detection().hold(of, here.heart(), share);
+    let mut shares = painted(&book.save, here.place);
+    let all = together(&shares).max(least);
+    shares.resize(pieces::of(here.place).len(), 0.0);
+    let count = shares.len() as f32;
+    shares.iter_mut().enumerate().for_each(|(n, s)| *s = s.max((least * count - n as f32).clamp(0.0, 1.0)));
+    colour.bypass_change_detection().hold(of, here.heart(), all, &shares);
 }
 
 /// Lets the colour run towards where it is heading and tells the materials, only while it moves.
-fn spread(
+pub fn spread(
     time: Res<Time>,
     all: Option<Res<Paints>>,
     mut colour: ResMut<Colour>,
     mut paints: ResMut<Assets<Paint>>,
     mut waters: ResMut<Assets<Water>>,
     mut skies: ResMut<Assets<Sky>>,
-    mut told: Local<Option<[f32; 8]>>,
+    mut told: Local<Option<([f32; WAVES], [f32; 9])>>,
 ) {
     let Some(all) = all else { return };
     let dt = time.delta_secs();
@@ -405,27 +498,30 @@ fn spread(
         }
     }
     let piece = c.piece();
-    let news = [c.now, c.lamps, c.dusk, piece.x, piece.y, c.from.x, c.from.y, c.from.z];
-    let moved = told.is_none_or(|t| t.iter().zip(news).any(|(a, b)| (a - b).abs() > 0.002));
+    let heart = c.from[0];
+    let rest = [c.lamps, c.dusk, piece.x, piece.y, piece.z, piece.w, heart.x, heart.y, heart.z];
+    let differ = |a: &[f32], b: &[f32]| a.iter().zip(b).any(|(a, b)| (a - b).abs() > 0.002);
+    let moved = told.is_none_or(|t| differ(&t.0, &c.now) || differ(&t.1, &rest));
+    let waves = std::array::from_fn(|i| c.from[i].extend(c.now[i]));
     if (moved || rings)
         && let Some(mut w) = waters.get_mut(&all.water)
     {
-        (w.wave, w.rings) = (c.from.extend(c.now), c.rings);
+        (w.waves, w.rings) = (waves, c.rings);
         (w.look.y, w.look.z) = (c.lamps, c.dusk);
     }
     if !moved {
         return;
     }
-    *told = Some(news);
+    *told = Some((c.now, rest));
     for (h, lamps) in [(&all.place, c.lamps), (&all.things, c.lamps), (&all.alive, c.lamps)] {
         if let Some(mut p) = paints.get_mut(h) {
-            p.wave = c.from.extend(c.now);
+            p.waves = waves;
             (p.look.y, p.look.z) = (lamps, c.dusk);
-            p.piece = piece.extend(0.0).extend(0.0);
+            p.piece = piece;
         }
     }
     if let Some(mut s) = skies.get_mut(&all.sky) {
-        s.look = Vec4::new(c.share(), c.dusk, 0.0, 0.0);
+        s.look = Vec4::new(c.sky(), c.dusk, 0.0, 0.0);
     }
 }
 
@@ -439,7 +535,7 @@ mod tests {
         (0..5).for_each(|i| c.ring(Vec3::new(i as f32, 0.0, 0.0), 1.0));
         assert_eq!(c.rings.map(|r| r.x), [4.0, 1.0, 2.0, 3.0]);
         assert_eq!(c.share(), 0.0);
-        c.now = ALL;
+        c.now[0] = ALL;
         assert_eq!(c.share(), 1.0);
     }
 }

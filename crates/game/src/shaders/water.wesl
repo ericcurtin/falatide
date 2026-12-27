@@ -3,7 +3,8 @@
 import bevy_pbr::render::{forward_io::{VertexOutput, FragmentOutput}, mesh_view_bindings::{globals, view}};
 
 struct Water {
-    wave: vec4<f32>,
+    // As in the paint of the place: one wave for each piece.
+    waves: array<vec4<f32>, 25>,
     // Colour for all of it or below 0 for the wave, lamps, dusk, unused.
     look: vec4<f32>,
     // Rings of touch: place on the water and age.
@@ -56,7 +57,12 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     let away = 1.0 - max(dot(n, eye), 0.0);
     let bend = away * away * away * away * 0.75 + 0.03;
 
-    let behind = water.wave.w - distance(in.world_position.xyz, water.wave.xyz) + sin(a) * 0.12;
+    var number = 0.0;
+@if(VERTEX_UVS_A) {
+    number = clamp(floor(0.75 - in.uv.x * 0.5), 0.0, 24.0);
+}
+    let wave = water.waves[u32(number)];
+    let behind = wave.w - distance(in.world_position.xyz, wave.xyz) + sin(a) * 0.12;
     let own_life = water.look.x >= 0.0;
     let life = select(smoothstep(0.0, 0.45, behind), water.look.x, own_life);
     let edge = select(smoothstep(-0.10, 0.03, behind) * smoothstep(0.16, 0.03, behind), 0.0, own_life);

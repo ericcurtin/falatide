@@ -4,11 +4,11 @@
 import bevy_pbr::render::{forward_io::{VertexOutput, FragmentOutput}, mesh_view_bindings::view};
 
 struct Paint {
-    // Where the colour spreads from, and how far it has come.
-    wave: vec4<f32>,
+    // Where the colour of each piece spreads from, and how far it has come. The first is for what has no number.
+    waves: array<vec4<f32>, 25>,
     // Colour for the whole thing (below 0: ask the wave), lamps, dusk, glow of attention.
     look: vec4<f32>,
-    // The piece that was won last: from how far out, and how much it shines.
+    // What was won last: from how far out, how much it shines, and the numbers of its pieces.
     piece: vec4<f32>,
 }
 
@@ -40,8 +40,11 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
 }
     var kind = 0.0;
     var glow = 0.0;
+    // The number of the piece hides in the kind of surface. 0 is no piece.
+    var number = 0.0;
 @if(VERTEX_UVS_A) {
-    kind = in.uv.x;
+    number = clamp(floor(0.75 - in.uv.x * 0.5), 0.0, 24.0);
+    kind = in.uv.x + 2.0 * number;
     glow = in.uv.y;
 }
     let n = normalize(in.world_normal);
@@ -50,8 +53,9 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
 
     // The colour comes back in a wave with a wavering, glowing edge.
     let ripple = sin(p.x * 3.1 + p.y * 2.3) * 0.16 + sin(p.z * 4.3 - p.x * 1.7) * 0.12;
-    let away = distance(p, paint.wave.xyz) - ripple;
-    let behind = paint.wave.w - away;
+    let wave = paint.waves[u32(number)];
+    let away = distance(p, wave.xyz) - ripple;
+    let behind = wave.w - away;
     let own_life = paint.look.x >= 0.0;
     let life = select(smoothstep(0.0, 0.45, behind), paint.look.x, own_life);
     let edge = select(smoothstep(-0.10, 0.03, behind) * smoothstep(0.30, 0.03, behind), 0.0, own_life);
@@ -89,10 +93,13 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     let rim = (1.0 - nv) * (1.0 - nv) * (1.0 - nv);
     out_colour += (tight * tight * shine * 0.9 + sharp * sharp * 0.05) * SUNLIGHT * open * mix(0.4, 1.0, life) * (1.0 - 0.8 * dusk);
     out_colour += rim * SKY * day * (0.10 + 0.55 * shine) * open;
-    out_colour += (own * 0.4 + vec3(1.0, 0.70, 0.34)) * glow * paint.look.y * (0.6 + 1.6 * dusk);
+    // The panes of a house that is won glow by day too, and those of the others stay dark.
+    let lit = select(paint.look.y, max(paint.look.y, 0.35) * life, number > 0.0);
+    out_colour += (own * 0.4 + vec3(1.0, 0.70, 0.34)) * glow * lit * (0.6 + 1.6 * dusk);
     out_colour += edge * vec3(1.0, 0.62, 0.22) * 0.55 + edge * own * 0.5;
-    let fresh = smoothstep(-0.1, 0.4, away - paint.piece.x) * life * paint.piece.y;
-    out_colour += select(fresh, 0.0, own_life) * (own * 0.45 + vec3(1.0, 0.72, 0.34) * 0.14);
+    let beyond = select(smoothstep(-0.1, 0.4, away - paint.piece.x), 0.0, own_life || paint.piece.z > 0.0);
+    let new_piece = number > 0.0 && number >= paint.piece.z && number <= paint.piece.w;
+    out_colour += select(beyond, 1.0, new_piece) * life * paint.piece.y * (own * 0.45 + vec3(1.0, 0.72, 0.34) * 0.14);
     out_colour += rim * paint.look.w * vec3(1.0, 0.78, 0.40) * 1.6;
 
     var out: FragmentOutput;

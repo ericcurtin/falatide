@@ -22,6 +22,7 @@ use crate::{
     paint::Colour,
     person::{Cast, Mood, Person, tall},
     pictures::{Picture, Pictures},
+    pieces,
     stage::{Built, Here, PLACES, Trip, chapter, host},
     things::{Flies, Things},
     touch::{Touchable, covers},
@@ -418,11 +419,20 @@ fn named(args: &Args, place: &str) -> Option<Goal> {
 /// How much of a place has its colour: the curve over all that its stages have painted, finished or not. It is all that
 /// the picture shows, everywhere, and it never falls: words may be forgotten, and what was painted stays.
 pub fn life(save: &Save, place: &str) -> f32 {
-    let Some(journey) = save.journey() else { return 0.0 };
+    let mine = painted(save, place);
+    if pieces::of(place).is_empty() { together(&mine) } else { mine.iter().sum::<f32>() / mine.len().max(1) as f32 }
+}
+
+/// How much of the piece of each stage of a place was painted, in the order of play.
+pub fn painted(save: &Save, place: &str) -> Vec<f32> {
+    let Some(journey) = save.journey() else { return vec![] };
     let all = stops(a1(), save.direction());
-    let mine: Vec<f32> =
-        all.iter().filter(|s| PLACES[chapter(s.id)] == place).flat_map(|s| s.pieces(journey)).collect();
-    outwards(won(mine.iter().sum(), mine.len()))
+    all.iter().filter(|s| PLACES[chapter(s.id)] == place).flat_map(|s| s.pieces(journey)).collect()
+}
+
+/// How far the one colour of a place without numbers goes for all of its pieces.
+pub fn together(pieces: &[f32]) -> f32 {
+    outwards(won(pieces.iter().sum(), pieces.len()))
 }
 
 /// How much of the picture has its colour. The first stage gives a piece that everybody sees, the later ones less each,

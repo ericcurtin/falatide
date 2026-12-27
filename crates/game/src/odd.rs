@@ -8,7 +8,6 @@ use crate::{
     camera::Gaze,
     frame::{Asked, Came, Exercise, Give, Helped, OfTask, Running, Step, hop},
     hands,
-    paint::{Paint, Paints},
     person::Person,
     stage::{Here, Nipper, Rest, Sways},
     table::{self, Prop},
@@ -50,7 +49,6 @@ impl Plugin for OddPlugin {
             .add_observer(came)
             .add_observer(helped)
             .add_systems(Update, (crab, by_itself).run_if(in_state(Exercise::Odd)))
-            .add_systems(PostUpdate, paint)
             .add_systems(OnExit(Exercise::Odd), go_home);
     }
 }
@@ -143,29 +141,6 @@ fn asked(
         }
     }
     running.comes = COMES + options.len() as f32 * EACH + 0.35;
-}
-
-/// The crab of the harbour is painted in the first stage, before she ever comes to the table. There she stands where
-/// the harbour can still be grey, and keeps her colour all the same.
-fn paint(
-    paints: Option<Res<Paints>>,
-    came: Query<Entity, Added<Away>>,
-    mut left: RemovedComponents<Away>,
-    children: Query<&Children>,
-    mut all: Query<&mut MeshMaterial3d<Paint>>,
-) {
-    let Some(paints) = paints else { return };
-    let mut change = |crab: Entity, from: &Handle<Paint>, to: &Handle<Paint>| {
-        for e in children.iter_descendants(crab) {
-            if let Ok(mut m) = all.get_mut(e)
-                && m.0 == *from
-            {
-                m.0 = to.clone();
-            }
-        }
-    };
-    came.iter().for_each(|crab| change(crab, &paints.things, &paints.alive));
-    left.read().for_each(|crab| change(crab, &paints.alive, &paints.things));
 }
 
 /// She hurries from place to place, and waits in front.
@@ -289,35 +264,5 @@ fn by_itself(
     let n = if running.errs() { (right + 1) % options.len() } else { right };
     if let Some((thing, _, at)) = things.iter().find(|t| t.1.0 == n) {
         hands::take(&mut commands, &args, Touched { n, thing, at: at.translation() });
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_crab_keeps_her_colour_at_the_table() {
-        let mut app = App::new();
-        app.add_plugins(AssetPlugin::default()).init_asset::<Paint>().add_systems(PostUpdate, paint);
-        let handle = |app: &mut App| app.world_mut().resource_mut::<Assets<Paint>>().reserve_handle();
-        let (things, alive, place) = (handle(&mut app), handle(&mut app), handle(&mut app));
-        app.insert_resource(Paints {
-            place,
-            things: things.clone(),
-            alive: alive.clone(),
-            water: Handle::default(),
-            sky: Handle::default(),
-            glass: Handle::default(),
-        });
-        let crab = app.world_mut().spawn(Transform::default()).id();
-        let claw = app.world_mut().spawn((MeshMaterial3d(things.clone()), ChildOf(crab))).id();
-        let colour = |app: &App| app.world().get::<MeshMaterial3d<Paint>>(claw).unwrap().0.clone();
-        app.world_mut().entity_mut(crab).insert(Away { home: Transform::default(), guest: false });
-        app.update();
-        assert_eq!(colour(&app), alive);
-        app.world_mut().entity_mut(crab).remove::<Away>();
-        app.update();
-        assert_eq!(colour(&app), things, "at home she is a piece of the harbour again");
     }
 }

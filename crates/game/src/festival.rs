@@ -11,6 +11,7 @@ use crate::{
     frame::{Goal, Only, Running, Scene, big_button, life, tr},
     paint::{Colour, Paints},
     person::{Mood, Person},
+    pieces,
     stage::Here,
     ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, RUST, SEA, label, paper},
     voice::Effect,
@@ -131,7 +132,12 @@ fn festival(
         effects.write(Effect::Bloom);
     }
     if !was_done {
-        colour.shine(running.before);
+        // Who passes a test wins the whole unit.
+        let new = at.map_or([0; 2], |(id, stage)| {
+            let first = if won.is_some() { 0 } else { stage };
+            [first, stage].map(|s| pieces::number(id, s))
+        });
+        colour.shine(running.before, new);
     }
     // First the new piece shines, and nothing lies over it.
     let later = if party == Party::Stage { 1.1 } else { 0.0 };

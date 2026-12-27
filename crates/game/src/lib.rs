@@ -38,6 +38,7 @@ mod passes;
 mod person;
 mod photo;
 mod pictures;
+mod pieces;
 mod shows;
 mod small;
 mod sound;

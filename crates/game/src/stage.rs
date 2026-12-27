@@ -9,6 +9,7 @@ use crate::{
     frame::Scene,
     paint::{self, Colour, Glass, Paint, Paints, Shade, Sky, Water},
     person::{Cast, Person, tall},
+    pieces::Begins,
     table::{NUNO, STEEP},
     things::Things,
     warm::{Calm, Shaders},
@@ -654,7 +655,12 @@ fn build(
             Visibility::default(),
         ));
         let (back, sways) = habit(here.shown, name);
-        if kind == Kind::Thing {
+        let begins = Begins::find(here.shown, name, node.transform);
+        if let Some(begins) = begins {
+            // It is there from the start, grey and still.
+            e.insert(begins);
+            sways.map(|s| e.insert(s));
+        } else if kind == Kind::Thing {
             back.map(|at| e.insert(Returns { at, grown: 0.0 }));
             sways.map(|s| e.insert(s));
         }
@@ -788,21 +794,25 @@ pub fn spring(t: f32) -> f32 {
     if t >= 1.0 { 1.0 } else { 1.0 - (-6.5 * t).exp() * (t * 11.0).cos() * (1.0 - t) }
 }
 
-fn sway(time: Res<Time>, mut all: Query<(&Sways, &Rest, &mut Transform)>) {
+fn sway(time: Res<Time>, mut all: Query<(&Sways, &Rest, &mut Transform, Option<&Begins>)>) {
     let t = time.elapsed_secs();
-    for (s, rest, mut place) in &mut all {
+    for (s, rest, mut place, begins) in &mut all {
+        let much = begins.map_or(1.0, |b| b.grown);
+        if much <= 0.0 {
+            continue;
+        }
         // Neighbours do not move together.
         let own = rest.0.translation.x * 2.1 + rest.0.translation.z;
         match *s {
             Sways::Float(up, turn, pace) => {
-                place.translation.y = rest.0.translation.y + (t * pace + own).sin() * up;
+                place.translation.y = rest.0.translation.y + (t * pace + own).sin() * up * much;
                 place.rotation = rest.0.rotation
-                    * Quat::from_rotation_z((t * pace * 0.83 + own).sin() * turn)
-                    * Quat::from_rotation_x((t * pace * 0.61 + own * 1.7).cos() * turn * 0.6);
+                    * Quat::from_rotation_z((t * pace * 0.83 + own).sin() * turn * much)
+                    * Quat::from_rotation_x((t * pace * 0.61 + own * 1.7).cos() * turn * 0.6 * much);
             }
             Sways::Wind(turn, pace) => {
                 let gust = (t * pace + own).sin() + (t * pace * 2.3 + own).sin() * 0.35;
-                place.rotation = rest.0.rotation * Quat::from_rotation_x(gust * turn);
+                place.rotation = rest.0.rotation * Quat::from_rotation_x(gust * turn * much);
             }
             Sways::Turn(pace) => place.rotation = rest.0.rotation * Quat::from_rotation_z(-t * pace * PI * 2.0),
         }

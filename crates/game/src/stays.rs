@@ -44,6 +44,7 @@ struct Player {
     skill: usize,
     /// The least that each place may show.
     seen: HashMap<&'static str, f32>,
+    pieces: HashMap<&'static str, [f32; paint::WAVES]>,
     pictures: usize,
     /// Where the game was in the last pictures, to be told when something is wrong.
     what: String,
@@ -91,7 +92,16 @@ impl Player {
         let dir = std::env::temp_dir().join(format!("falatide-stays-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let app = game(&dir);
-        Player { app, dir, dice: Rng::new(5), skill, seen: HashMap::new(), pictures: 0, what: String::new() }
+        Player {
+            app,
+            dir,
+            dice: Rng::new(5),
+            skill,
+            seen: HashMap::new(),
+            pieces: HashMap::new(),
+            pictures: 0,
+            what: String::new(),
+        }
     }
 
     fn get<R: Resource>(&self) -> &R {
@@ -127,6 +137,12 @@ impl Player {
             self.what
         );
         self.seen.insert(place, share);
+        // Nor does any single piece.
+        let pieces = self.get::<Colour>().shares();
+        let old = self.pieces.insert(place, pieces).unwrap_or_default();
+        for (n, (old, new)) in old.iter().zip(pieces).enumerate() {
+            assert!(new >= old - 1e-5, "picture {}: piece {n} of {place} falls from {old} to {new}", self.pictures);
+        }
         // A stage is played where its piece is.
         let at = self.get::<Running>().play.as_ref().and_then(|p| p.round().at);
         if let (Scene::Round, false, Some((id, _))) = (scene, self.get::<Trip>().busy(), at) {
@@ -134,7 +150,10 @@ impl Player {
         }
         // Nothing is lent: no more than what is won.
         let most = life(self.save(), place);
-        assert!(share <= Colour::shown_for(most) + 1e-4, "{place} shows {share} and has won {most}, {scene:?}");
+        assert!(
+            share <= self.get::<Colour>().shown_for(most) + 1e-4,
+            "{place} shows {share} and has won {most}, {scene:?}"
+        );
     }
 
     fn press(&mut self, key: KeyCode) {
@@ -421,9 +440,7 @@ fn an_old_save_shows_what_it_always_showed() {
     let mut save: Save = serde_json::from_str(old).unwrap();
     assert!(save.journey().unwrap().parts.is_empty());
     let third = life(&save, "harbour");
-    // The curve of the version before.
-    let seen = 0.125 + 0.875 * (2.0f32 / 23.0).powf(0.75);
-    assert!(third > 0.20 && seen > 0.155, "{third}");
+    assert_eq!(third, 3.0 / 24.0);
     Store::at(&dir).save(&mut save).unwrap();
     let mut p = Player {
         app: game(&dir),
@@ -431,11 +448,14 @@ fn an_old_save_shows_what_it_always_showed() {
         dice: Rng::new(1),
         skill: 100,
         seen: HashMap::new(),
+        pieces: HashMap::new(),
         pictures: 0,
         what: String::new(),
     };
     p.rest(30);
-    assert!((p.seen["harbour"] - Colour::shown_for(third)).abs() < 1e-3, "{:?}", p.seen);
+    assert!((p.seen["harbour"] - p.get::<Colour>().shown_for(third)).abs() < 1e-3, "{:?}", p.seen);
+    // Each stage that was done has all of its piece.
+    assert_eq!(p.pieces["harbour"][1..6], [1.0, 1.0, 1.0, 0.0, 0.0]);
     assert_eq!((p.save().xp, p.on()), (300, Goal::Stage("u01", 3)));
     let _ = now();
 }
