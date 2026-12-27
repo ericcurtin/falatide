@@ -530,6 +530,30 @@ fn an_evening_does_not_repeat_itself() {
 }
 
 #[test]
+fn high_tide_shows_only_what_was_taught() {
+    for direction in Direction::all().filter(|d| !d.is_contrast()) {
+        let all = stops(a1(), direction);
+        let mut journey = Journey::default();
+        all[..4].iter().flat_map(|s| &s.words).for_each(|w| journey.learn(&w.id, Grade::Good, NOW));
+        let now = Now { secs: NOW.secs + 9 * 86_400, day: NOW.day + 9 };
+        let taught = |w: &Word| all[..4].iter().any(|s| s.units.iter().any(|u| u.words.iter().any(|x| x.id == w.id)));
+        for seed in 0..20 {
+            let mut maker = Maker { course: a1(), stops: &all, direction, journey: &journey, now, rng: Rng::new(seed) };
+            for task in maker.high_tide().tasks {
+                let shown = match &task {
+                    Task::Pick { options, .. } => options.clone(),
+                    Task::Find { among, .. } => among.clone(),
+                    _ => vec![],
+                };
+                for word in shown {
+                    assert!(taught(word), "{} {}", direction.key(), word.id);
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn the_exam_needs_every_skill() {
     let (save, end) = test_of(0, true, |_, _| false);
     let exam = end.exam.unwrap();

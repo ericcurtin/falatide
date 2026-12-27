@@ -236,7 +236,9 @@ impl Maker<'_> {
 
     /// Items whose time has come, the most faded first, topped up with the weakest known ones.
     pub fn high_tide(&mut self) -> Round {
-        let at = self.stops.len() - 1;
+        // As far as the player has come: what is not taught yet is no choice either.
+        let met = |s: &Stop| s.words.iter().any(|w| self.journey.knows(&w.id));
+        let at = self.stops.iter().rposition(met).unwrap_or(0);
         let mut words = self.due(at, usize::MAX);
         words.retain(|w| self.journey.is_fading(&w.id, self.now));
         words.truncate(REVIEW);
