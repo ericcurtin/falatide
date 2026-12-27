@@ -385,7 +385,7 @@ line = { en = "The grass is green again.", pt = "A relva está verde outra vez."
 
 [house.24]
 name = { en = "the lanterns", pt = "as lanternas", br = "as lanternas", es = "los farolillos" }
-line = { en = "The lanterns glow. The house is whole.", pt = "Lanternas acesas! A casa está completa.", br = "Lanternas acesas! A casa está completa.", es = "Brillan los farolillos. ¡Casa completa!" }
+line = { en = "The lanterns glow. The house is whole.", pt = "Lanternas acesas! A casa está completa.", br = "Lanternas acesas! A casa está completa.", es = "Brillan los farolillos. ¡Ya está todo!" }
 
 [station.1]
 name = { en = "the ticket desk", pt = "o balcão dos bilhetes", br = "o balcão das passagens", es = "el mostrador" }
@@ -577,7 +577,7 @@ line = { en = "A bicycle waits at the yellow house.", pt = "Há uma bicicleta ju
 
 [school.24]
 name = { en = "the sky and the drum", pt = "o céu e o tambor", br = "o céu e o tambor", es = "el cielo y el tambor" }
-line = { en = "Here is the drum! The street is whole.", pt = "Aí está o tambor! A rua está completa.", br = "Olha o tambor! A rua está completa.", es = "¡Aquí está el tambor! Calle completa." }
+line = { en = "Here is the drum! The street is whole.", pt = "Aí está o tambor! A rua está completa.", br = "Olha o tambor! A rua está completa.", es = "¡Aquí está el tambor! Ya está todo." }
 
 [townhall.1]
 name = { en = "the counter", pt = "o balcão", br = "o balcão", es = "el mostrador" }
