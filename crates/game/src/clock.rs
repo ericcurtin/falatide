@@ -8,6 +8,8 @@ use crate::{
     paint::Colour,
     stage::Built,
     voice::{Effect, Say},
+    warm::Lifted,
+    watch::{self, Watch},
 };
 use bevy::{
     prelude::*,
@@ -27,7 +29,13 @@ pub struct ClockPlugin;
 
 impl Plugin for ClockPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Times>().add_systems(Last, (measure, shots, film.run_if(resource_exists::<Built>), listen));
+        app.add_systems(Last, (shots, film.run_if(resource_exists::<Built>), listen));
+        if app.world().get_resource::<Args>().is_some_and(|a| a.pace) {
+            app.init_resource::<Times>().init_resource::<Moments>().add_systems(Last, (measure, moments));
+            watch::begin(app);
+            #[cfg(target_os = "android")]
+            crate::heat::begin();
+        }
     }
 }
 
@@ -38,16 +46,49 @@ fn sum_up(all: &mut [f32]) -> (f32, f32, f32, usize) {
     (at(0.5), at(0.99), at(1.0), all.iter().filter(|t| **t > 33.4).count())
 }
 
+/// Every picture of two moments in which much is made ready: the start until the mist is gone, and the evening.
+#[derive(Resource, Default)]
+struct Moments {
+    start: Vec<(f32, f32)>,
+    evening: Vec<(f32, f32)>,
+    told: [bool; 2],
+}
+
+fn moments(time: Res<Time<Real>>, scene: Res<State<Scene>>, lifted: Option<Res<Lifted>>, mut all: ResMut<Moments>) {
+    let (at, ms) = (time.elapsed_secs(), time.delta_secs() * 1000.0);
+    // Android cuts long lines.
+    let tell = |name: &str, all: &[(f32, f32)]| {
+        for some in all.chunks(60) {
+            let some: Vec<_> = some.iter().map(|(ms, at)| format!("{ms:.1}@{at:.2}")).collect();
+            info!("pictures {name}: {}", some.join(" "));
+        }
+    };
+    if !all.told[0] {
+        // Before the title there is nothing to see but the empty window.
+        if *scene.get() != Scene::Loading {
+            all.start.push((ms, at));
+        }
+        if lifted.is_some() {
+            tell("start", &all.start);
+            all.told[0] = true;
+        }
+    }
+    if *scene.get() == Scene::Festival && !all.told[1] {
+        all.evening.push((ms, at));
+        if all.evening.iter().map(|p| p.0).sum::<f32>() > 4000.0 {
+            tell("evening", &all.evening);
+            all.told[1] = true;
+        }
+    }
+}
+
 fn measure(
-    args: Res<Args>,
+    watch: Res<Watch>,
     time: Res<Time<Real>>,
     scene: Res<State<Scene>>,
     sharp: Res<Sharp>,
     mut times: ResMut<Times>,
 ) {
-    if !args.pace {
-        return;
-    }
     let ms = time.delta_secs() * 1000.0;
     let s = *scene.get();
     if times.scene != Some(s) || times.since > 20.0 {
@@ -58,13 +99,18 @@ fn measure(
                 "pace {old:?}: {count} frames, half in {half:.1} ms, slowest 1% {slow:.1} ms, longest {long:.1} ms, {late} over 33.4 ms, share of pixels {:.2}",
                 sharp.share
             );
+            info!("average {old:?}: {}", watch.average().tell());
         }
         *times = Times { scene: Some(s), ..default() };
     }
     times.since += time.delta_secs();
     times.all.push(ms);
-    if ms > 33.4 {
+    if ms > watch::LATE {
         info!("late {s:?}: {ms:.1} ms at {:.2} s", time.elapsed_secs());
+    }
+    // The engine tells the time of a picture later than it was, so these are pictures of their own.
+    for (at, p) in watch.late() {
+        info!("why, at {at:.2} s: {}", p.tell());
     }
 }
 
@@ -153,6 +199,23 @@ fn film(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use bevy::{app::MainScheduleOrder, state::app::StatesPlugin};
+
+    #[test]
+    fn nobody_looks_at_the_watch_without_being_asked() {
+        let order = |pace: bool| {
+            let mut app = App::new();
+            app.add_plugins(StatesPlugin).insert_resource(Args { pace, ..default() }).add_plugins(ClockPlugin);
+            assert_eq!(app.world().contains_resource::<Watch>(), pace);
+            app.world().resource::<MainScheduleOrder>().labels.len()
+        };
+        let mut plain = App::new();
+        plain.add_plugins(StatesPlugin);
+        let plain = plain.world().resource::<MainScheduleOrder>().labels.len();
+        assert_eq!((order(false), order(true)), (plain, plain + 6));
+    }
+
     #[test]
     fn late_frames_are_counted() {
         let mut all = vec![16.0; 99];

@@ -60,7 +60,8 @@ struct Done {
 pub struct Shaders(Arc<[AtomicUsize; 2]>);
 
 impl Shaders {
-    fn now(&self) -> (usize, usize) {
+    /// All of them, and those that are not ready.
+    pub fn now(&self) -> (usize, usize) {
         (self.0[0].load(Relaxed), self.0[1].load(Relaxed))
     }
 

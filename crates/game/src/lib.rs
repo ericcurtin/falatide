@@ -20,6 +20,7 @@ mod faults;
 mod festival;
 mod frame;
 mod hands;
+mod heat;
 mod insets;
 mod keyboard;
 mod labels;
@@ -47,6 +48,7 @@ mod touch;
 mod ui;
 mod voice;
 mod warm;
+mod watch;
 mod way;
 
 use bevy::{
