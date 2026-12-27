@@ -273,7 +273,8 @@ impl Colour {
     /// The place that is seen has these shares, one for each stage, and what has no number spreads from the heart.
     fn hold(&mut self, of: (Direction, &'static str), heart: Vec3, all: f32, shares: &[f32]) {
         self.pieces = pieces::of(of.1);
-        (self.from[0], self.want[0]) = (heart, Self::reach(all));
+        let first = if self.pieces.is_empty() || all >= 1.0 { Self::reach(all) } else { all * ALL * 0.62 - 1.0 };
+        (self.from[0], self.want[0]) = (heart, first);
         for (n, p) in self.pieces.iter().enumerate() {
             let share = shares.get(n).copied().unwrap_or(0.0);
             (self.from[n + 1], self.want[n + 1]) = (p.centre, Self::reach_of(p, share));
@@ -342,6 +343,7 @@ impl Colour {
     }
 
     /// The share of each wave, first that of what has no number.
+    #[cfg(test)]
     pub fn shares(&self) -> [f32; WAVES] {
         self.parts(&self.now)
     }
@@ -359,6 +361,7 @@ impl Colour {
     fn parts(&self, metres: &[f32; WAVES]) -> [f32; WAVES] {
         std::array::from_fn(|i| match i.checked_sub(1).map(|n| self.pieces.get(n)) {
             None => Self::part(metres[0]),
+            Some(Some(p)) if p.sky => Self::part(metres[0]),
             Some(p) => p.map_or(0.0, |p| ((metres[i] - FIRST) / p.radius).clamp(0.0, 1.0)),
         })
     }
@@ -368,8 +371,9 @@ impl Colour {
         if self.pieces.is_empty() { all[0] } else { all[1..].iter().sum::<f32>() / self.pieces.len() as f32 }
     }
 
+    /// The sky has no surface with a number, only a share.
     fn sky(&self) -> f32 {
-        self.pieces.iter().position(|p| p.sky).map_or(self.share(), |n| self.shares()[n + 1])
+        Self::part(self.now[0])
     }
 
     fn part(metres: f32) -> f32 {
@@ -494,8 +498,15 @@ fn hold(book: Option<Res<Book>>, here: Option<Res<Here>>, args: Option<Res<Args>
     let least = args.and_then(|a| a.life).unwrap_or(0.0);
     let stages = painted(&book.save, here.place);
     let all = together(&stages).max(least);
-    let mut shares = pieces::shares(&stages);
-    shares.iter_mut().enumerate().for_each(|(n, s)| *s = s.max((least * MOST as f32 - n as f32).clamp(0.0, 1.0)));
+    let plan = pieces::Plan::of(&book.save, here.place);
+    let raise = |mut all: Vec<f32>| {
+        all.iter_mut().enumerate().for_each(|(n, s)| *s = s.max((least * MOST as f32 - n as f32).clamp(0.0, 1.0)));
+        all
+    };
+    // In a place with pieces nothing is without a number, and the first wave is the sky's.
+    let sky = pieces::of(here.place).iter().position(|p| p.sky).map(|n| raise(plan.shares())[n]);
+    let shares = raise(plan.of_things());
+    let all = sky.unwrap_or(all);
     colour.bypass_change_detection().hold(of, here.heart(), all, &shares);
 }
 

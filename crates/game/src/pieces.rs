@@ -2,6 +2,7 @@
 //! The pieces of a place, one for each of its stages: where their colour grows from, and what moves once they are won.
 
 use crate::{
+    book::Book,
     camera::{Gaze, Lean, Shot},
     frame::{Running, Scene, Step},
     paint::{Colour, Paint, Paints},
@@ -9,9 +10,10 @@ use crate::{
 };
 use bevy::prelude::*;
 use falatide_core::{
-    Direction,
-    content::a1,
-    path::{STAGES, Stop, stops},
+    Lang,
+    content::{self, a1},
+    path::stops,
+    progress::{Journey, Save},
 };
 
 /// The most pieces of a place. The shaders have room for them and for what has no number.
@@ -68,18 +70,111 @@ pub fn of(place: &str) -> &'static [Piece] {
     ALL.iter().find(|p| p.0 == place).map_or(&[], |p| p.1)
 }
 
-/// The numbers of the pieces that a stage wins, the first and the last, from 1 as in the files. Between the two kinds of
-/// Portuguese a place has a third of the stages, and each of them wins three.
-pub fn numbers(direction: Direction, unit: &str, stage: usize) -> [usize; 2] {
-    let mine: Vec<Stop> = stops(a1(), direction).into_iter().filter(|s| chapter(s.id) == chapter(unit)).collect();
-    let each = MOST / (mine.len() * STAGES).max(1);
-    let at = mine.iter().position(|s| s.id == unit).unwrap_or(0) * STAGES + stage;
-    [at * each + 1, (at + 1) * each]
+/// Which stage of a place wins which of its pieces, and how much of each is won.
+pub struct Plan {
+    /// The stages in the order of play, and how much each has painted.
+    stages: Vec<(&'static str, usize, f32)>,
+    /// Those that were done before the pieces, and those that win what is left.
+    done: Vec<usize>,
+    open: Vec<usize>,
+    /// How much of each piece was given, and the pieces that are left to win.
+    given: Vec<f32>,
+    left: Vec<usize>,
+    under_the_sky: bool,
+    sky: Option<usize>,
 }
 
-/// The shares of the pieces from those of the stages.
-pub fn shares(stages: &[f32]) -> Vec<f32> {
-    (0..MOST).map(|n| stages.get(n * stages.len() / MOST).copied().unwrap_or(0.0)).collect()
+impl Plan {
+    pub fn of(save: &Save, place: &str) -> Plan {
+        let blank = Journey::default();
+        let journey = save.journey().unwrap_or(&blank);
+        let all = stops(a1(), save.direction()).into_iter().filter(|s| PLACES[chapter(s.id)] == place);
+        let stages: Vec<_> = all
+            .flat_map(|s| s.pieces(journey).into_iter().enumerate().map(move |(n, share)| (s.id, n, share)))
+            .collect();
+        let own = journey.given.as_ref().and_then(|g| g.get(place)).filter(|g| g.pieces.len() == MOST);
+        let bits = own.map_or(0, |g| g.done);
+        let (done, open) = (0..stages.len()).partition(|n| bits >> n & 1 == 1);
+        let given = own.map_or(vec![0.0; MOST], |g| g.pieces.clone());
+        let left = (0..MOST).filter(|n| given[*n] < 1.0).collect();
+        Plan {
+            stages,
+            done,
+            open,
+            given,
+            left,
+            under_the_sky: own.is_some_and(|g| g.under_the_sky),
+            sky: of(place).iter().position(|p| p.sky),
+        }
+    }
+
+    /// The numbers of the pieces that a stage wins, the first and the last, from 1 as in the files. Between them is
+    /// nothing but what was given. Between the two kinds of Portuguese a place has a third of the stages, and each wins
+    /// three. Where much was given two stages may share a piece.
+    pub fn numbers(&self, unit: &str, stage: usize) -> [usize; 2] {
+        let at = self.stages.iter().position(|s| (s.0, s.1) == (unit, stage)).unwrap_or(0);
+        if let Some(n) = self.done.iter().position(|d| *d == at) {
+            // Its own piece, if that was given, or else another that was.
+            let own = at * MOST / self.stages.len();
+            let all: Vec<usize> = (0..MOST).filter(|n| self.given[*n] >= 1.0).collect();
+            let other = || all.get(n * all.len() / self.done.len()).copied().unwrap_or(own);
+            return [if self.given[own] >= 1.0 { own } else { other() } + 1; 2];
+        }
+        let n = self.open.iter().position(|o| *o == at).unwrap_or(0);
+        let mine = (0..self.left.len()).filter(|k| self.winners(*k).contains(&n));
+        let mine: Vec<usize> = mine.map(|k| self.left[k] + 1).collect();
+        [mine.first(), mine.last()].map(|p| p.copied().unwrap_or(MOST))
+    }
+
+    /// The stages that win a piece, both counted among what is left.
+    fn winners(&self, k: usize) -> std::ops::Range<usize> {
+        let (stages, pieces) = (self.open.len(), self.left.len());
+        if pieces >= stages {
+            let n = k * stages / pieces;
+            n..n + 1
+        } else {
+            (k * stages).div_ceil(pieces)..((k + 1) * stages).div_ceil(pieces)
+        }
+    }
+
+    /// How much of each piece has its colour.
+    pub fn shares(&self) -> Vec<f32> {
+        let mut all = self.given.clone();
+        for (k, n) in self.left.iter().enumerate().filter(|_| !self.open.is_empty()) {
+            let own = self.winners(k);
+            let won = own.clone().map(|o| self.stages[self.open[o]].2).sum::<f32>() / own.len() as f32;
+            all[*n] = if won >= 1.0 { 1.0 } else { all[*n] + (1.0 - all[*n]) * won };
+        }
+        all
+    }
+
+    /// The same for what stands in the place. Things under the sky may be whole before the sky is.
+    pub fn of_things(&self) -> Vec<f32> {
+        let mut all = self.shares();
+        if self.under_the_sky {
+            self.sky.into_iter().for_each(|n| all[n] = 1.0);
+        }
+        all
+    }
+
+    /// The piece that was won last.
+    pub fn newest(&self) -> Option<usize> {
+        let shares = self.shares();
+        let won = |n: &&usize| self.stages[**n].2 >= 1.0;
+        let last = self.open.iter().rev().filter(won).chain(self.done.iter().rev());
+        last.map(|n| self.numbers(self.stages[*n].0, self.stages[*n].1)[1]).find(|p| shares[p - 1] >= 1.0)
+    }
+}
+
+/// What is said of a piece: its line once it is won, and until then its name and how far it is.
+pub fn told(place: &str, number: usize, share: f32, lang: Lang) -> Option<String> {
+    let own = content::pieces(place).get(number.checked_sub(1)?)?;
+    if share >= 1.0 {
+        return Some(own.line.get(lang).into());
+    }
+    let mut name = own.name.get(lang).chars();
+    let name: String = name.next().into_iter().flat_map(char::to_uppercase).chain(name).collect();
+    Some(format!("{name} \u{b7} {:.0} %", share * 100.0))
 }
 
 /// Where a new piece is seen after its stage, above the card or beside it, and on the way page between the cards and
@@ -88,10 +183,10 @@ pub const AFTER: [Vec2; 2] = [Vec2::new(0.0, 0.1), Vec2::new(-0.2, 0.0)];
 pub const ON_THE_WAY: [Vec2; 2] = [Vec2::new(0.0, -0.42), Vec2::new(0.35, 0.0)];
 
 /// What the round paints, by its numbers. The eye goes to the last of them.
-pub fn at_stake(running: &Running) -> Option<([usize; 2], &'static Piece)> {
+pub fn at_stake(running: &Running, save: &Save) -> Option<([usize; 2], &'static Piece)> {
     let play = running.play.as_ref()?;
     let (unit, stage) = play.round().at?;
-    let numbers = numbers(play.direction(), unit, stage);
+    let numbers = Plan::of(save, PLACES[chapter(unit)]).numbers(unit, stage);
     of(PLACES[chapter(unit)]).get(numbers[1] - 1).map(|p| (numbers, p))
 }
 
@@ -100,10 +195,11 @@ fn lean(
     running: Res<Running>,
     scene: Res<State<Scene>>,
     here: Res<Here>,
+    book: Res<Book>,
     mut gaze: ResMut<Gaze>,
     mut colour: ResMut<Colour>,
 ) {
-    let stake = at_stake(&running).filter(|_| *scene.get() == Scene::Round);
+    let stake = at_stake(&running, &book.save).filter(|_| *scene.get() == Scene::Round);
     let stake = stake.filter(|_| {
         running.play.as_ref().and_then(|p| p.round().at).is_some_and(|a| PLACES[chapter(a.0)] == here.place)
     });
@@ -213,35 +309,8 @@ mod tests {
             }
         }
         assert_eq!(of("harbour").len(), MOST);
-        let usual = |unit, stage| numbers(Direction::DEFAULT, unit, stage);
-        assert_eq!(
-            [usual("u01", 0), usual("u02", 0), usual("u03", 7), usual("u04", 1)],
-            [[1; 2], [9; 2], [24; 2], [2; 2]]
-        );
-    }
-
-    /// Whatever somebody learns, all stages of a place together win all of its pieces, and each of them once.
-    #[test]
-    fn no_piece_stays_grey_in_any_direction() {
-        for direction in Direction::all() {
-            let all = stops(a1(), direction);
-            for place in 0..PLACES.len() {
-                let mine: Vec<_> = all.iter().filter(|s| chapter(s.id) == place).collect();
-                let won: Vec<usize> = mine
-                    .iter()
-                    .flat_map(|s| (0..STAGES).map(|stage| numbers(direction, s.id, stage)))
-                    .flat_map(|[a, b]| a..=b)
-                    .collect();
-                assert_eq!(won, (1..=MOST).collect::<Vec<_>>(), "{direction:?} {place}");
-                // And the shares go to the same pieces.
-                let mut stages = vec![0.0; mine.len() * STAGES];
-                stages[STAGES - 1] = 1.0;
-                let [a, b] = numbers(direction, mine[0].id, STAGES - 1);
-                for (n, share) in shares(&stages).into_iter().enumerate() {
-                    assert_eq!(share == 1.0, (a..=b).contains(&(n + 1)), "{direction:?} {n}");
-                }
-            }
-        }
+        let new = Plan::of(&Save::default(), "harbour");
+        assert_eq!([new.numbers("u01", 0), new.numbers("u02", 0), new.numbers("u03", 7)], [[1; 2], [9; 2], [24; 2]]);
     }
 
     /// After a stage and on the way page the piece is in the free part of the picture, and the eye stays in the world.

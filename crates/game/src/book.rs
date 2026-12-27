@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The player's progress. It is written beside the game, so no frame waits for the disk.
 
-use crate::args::Args;
+use crate::{args::Args, given};
 use bevy::{prelude::*, tasks::IoTaskPool};
 use falatide_core::{
     Direction, Lang,
@@ -68,6 +68,7 @@ impl Book {
             None => Store::memory(),
         };
         let mut save = store.load();
+        given::settle(&mut save);
         if let Some(from) = args.from {
             speaks(&mut save.settings, from);
         }

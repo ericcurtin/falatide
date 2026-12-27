@@ -32,7 +32,7 @@ use crate::{
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
-    Lang,
+    Direction, Lang,
     content::{Line, Who, Word, a1, blank, interface},
     path::{self, STAGES, stops},
     play::{Answer, Ask, Feel, Mark, Moment, Note, Outcome, Play, Slip},
@@ -424,14 +424,20 @@ fn named(args: &Args, place: &str) -> Option<Goal> {
 /// How much of a place has its colour: the curve over all that its stages have painted, finished or not. It is all that
 /// the picture shows, everywhere, and it never falls: words may be forgotten, and what was painted stays.
 pub fn life(save: &Save, place: &str) -> f32 {
-    let mine = painted(save, place);
-    if pieces::of(place).is_empty() { together(&mine) } else { mine.iter().sum::<f32>() / mine.len().max(1) as f32 }
+    if pieces::of(place).is_empty() {
+        return together(&painted(save, place));
+    }
+    let shares = pieces::Plan::of(save, place).shares();
+    shares.iter().sum::<f32>() / shares.len() as f32
 }
 
-/// How much of the piece of each stage of a place was painted, in the order of play.
+/// How much each stage of a place has painted, in the order of play.
 pub fn painted(save: &Save, place: &str) -> Vec<f32> {
-    let Some(journey) = save.journey() else { return vec![] };
-    let all = stops(a1(), save.direction());
+    save.journey().map_or(vec![], |j| painted_by(j, save.direction(), place))
+}
+
+pub fn painted_by(journey: &Journey, direction: Direction, place: &str) -> Vec<f32> {
+    let all = stops(a1(), direction);
     all.iter().filter(|s| PLACES[chapter(s.id)] == place).flat_map(|s| s.pieces(journey)).collect()
 }
 
@@ -1050,7 +1056,7 @@ fn looks(r: &mut Running, book: &Book, place: &str, wide: bool) -> Option<Shot> 
         return None;
     }
     let (unit, stage) = r.play.as_ref()?.round().at?;
-    let shot = pieces::at_stake(r).filter(|_| PLACES[chapter(unit)] == place)?.1.looks[usize::from(wide)]?;
+    let shot = pieces::at_stake(r, &book.save).filter(|_| PLACES[chapter(unit)] == place)?.1.looks[usize::from(wide)]?;
     let share = book.save.journey()?.painted(unit, stage);
     r.looked = share >= HALF;
     (HALF..0.85).contains(&share).then_some(shot)

@@ -87,6 +87,18 @@ pub enum Level {
     B2,
 }
 
+/// What a place had won while its colour was still one circle, before it came back in pieces. It keeps all of that.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Given {
+    /// How much of each piece had its colour, 0 to 1.
+    pub pieces: Vec<f32>,
+    /// What belongs to the piece of the sky is whole, though the sky is not.
+    pub under_the_sky: bool,
+    /// The stages of the place that were done then, as bits in the order of play. The others win what is left.
+    pub done: u32,
+}
+
 /// Progress in one direction.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -97,6 +109,8 @@ pub struct Journey {
     pub stages: BTreeMap<String, u32>,
     /// How much of its piece of the place each stage of a unit has painted, 0 to 1. It only grows.
     pub parts: BTreeMap<String, Vec<f32>>,
+    /// By place. Nothing at all in a save from before the pieces, until the game has looked at it.
+    pub given: Option<BTreeMap<String, Given>>,
     /// Best checkpoint result in percent, for passed checkpoints.
     pub passed: BTreeMap<String, u8>,
     /// Endings seen, as `unit-step`.
@@ -109,6 +123,11 @@ pub struct Journey {
 }
 
 impl Journey {
+    /// One that begins today, in pieces. The default is what an old save holds.
+    pub fn begun() -> Self {
+        Journey { given: Some(BTreeMap::new()), ..Journey::default() }
+    }
+
     pub fn learn(&mut self, key: &str, grade: Grade, now: Now) {
         let next = |m: &Memory| {
             let days = m.interval(WANTED);
@@ -460,7 +479,7 @@ impl Save {
     }
 
     pub fn journey_of(&mut self, direction: Direction) -> &mut Journey {
-        self.journeys.entry(direction.key()).or_default()
+        self.journeys.entry(direction.key()).or_insert_with(Journey::begun)
     }
 
     pub fn today(&self, now: Now) -> Day {

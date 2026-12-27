@@ -8,7 +8,7 @@ use crate::{
     camera::Gaze,
     download::{self, On},
     finale,
-    frame::{Goal, Only, Running, Scene, big_button, life, painted, tr},
+    frame::{Goal, Only, Running, Scene, big_button, life, tr},
     paint::{Colour, Paints},
     person::{Mood, Person},
     pictures::Signs,
@@ -20,7 +20,7 @@ use crate::{
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
-    content::{self, a1},
+    content::a1,
     path::CHECKPOINT,
     play::{End, Exam, HOPELESS},
     progress::Record,
@@ -172,10 +172,12 @@ fn festival(
     let mut piece = None;
     if !was_done && party != Party::None {
         // Who passes a test wins the whole unit.
-        let direction = book.direction();
+        let plan = pieces::Plan::of(&book.save, here.place);
         let new = at.map_or([0; 2], |(id, stage)| {
             let first = if won.is_some() { 0 } else { stage };
-            [pieces::numbers(direction, id, first)[0], pieces::numbers(direction, id, stage)[1]]
+            let all = (first..=stage).map(|s| plan.numbers(id, s));
+            let last = plan.numbers(id, stage)[1];
+            [all.map(|n| n[0]).filter(|n| *n <= last).min().unwrap_or(last), last]
         });
         colour.shine(running.before, new);
         piece = pieces::of(here.place).get(new[1].wrapping_sub(1)).map(|p| (new[1], p));
@@ -242,13 +244,12 @@ fn festival(
                 let exam = end.as_ref().and_then(|e| e.exam.as_ref());
                 let title = if exam.is_some() { tr(&book, "game.exam") } else { unit.title.get(book.from()) };
                 p.spawn(label(title, &fonts.bold, 25.0, INK));
-                let shares = pieces::shares(&painted(&book.save, here.place));
+                let shares = pieces::Plan::of(&book.save, here.place).shares();
                 if let Some((n, _)) = piece {
-                    if let Some(own) = content::pieces(here.place).get(n - 1) {
+                    if let Some(line) = pieces::told(here.place, n, shares[n - 1], book.from()) {
                         let row = Node { align_items: AlignItems::Center, column_gap: px(10), ..default() };
                         p.spawn((row, Pickable::IGNORE)).with_children(|p| {
                             sheets.show(here.place, n, false, 60.0).into_iter().for_each(|sign| _ = p.spawn(sign));
-                            let line = own.line.get(book.from());
                             p.spawn((label(line, &fonts.bold, 18.0, SEA), Node { max_width: px(226), ..default() }));
                         });
                     }

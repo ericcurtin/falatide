@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# FINAL 27 Dec 05:19
+# FINAL 27 Dec 06:44
 # Parts of the square that come back with the colour or move, by node name.
 # back: share of colour at which it returns, or left out if it is always there. moves: float, wind, turn or none.
 
@@ -8,7 +8,7 @@ moves = "float"
 
 [arrows]
 back = 0.2
-moves = "none"
+moves = "wind"
 
 [spray]
 back = 0.35
@@ -47,177 +47,193 @@ moves = "wind"
 
 [piece.1]
 of = ["front_table", "bell"]
-centre = [-0.46, 1.22, 0.82]
-radius = 1.04
-far = 8.47
+centre = [-0.53, 1.22, 0.91]
+radius = 1.01
+far = 8.55
 
 [piece.2]
 of = ["quay"]
-centre = [-0.05, 0.47, 2.24]
-radius = 1.75
-far = 8.11
+centre = [-0.27, 0.46, 2.15]
+radius = 1.90
+far = 8.33
+tall = { yaw = 0.00, pitch = 0.00, away = 1.18, aim = [0.0, -0.18, 0.09] }
 look_wide = { at = [-0.2, 0.5, 2.1], away = 3.58, yaw = -0.36, pitch = 0.43 }
 
 [piece.3]
 of = ["paving"]
-centre = [0.97, 0.5, 0.2]
-radius = 2.41
-far = 4.49
+centre = [-0.45, 0.51, -0.11]
+radius = 2.24
+far = 4.51
+tall = { yaw = -0.15, pitch = 0.00, away = 1.07, aim = [-0.02, -0.17, 0.08] }
 
 [piece.4]
 of = ["kiosk", "kiosk-goods"]
-centre = [-1.55, 1.49, -0.76]
-radius = 1.13
-far = 1.84
-tall = { yaw = 0.30, pitch = -0.10, away = 1.13, aim = [-0.38, 0.23, -0.01] }
+centre = [-1.81, 1.49, -0.61]
+radius = 1.18
+far = 1.77
+tall = { yaw = 0.15, pitch = 0.00, away = 1.08, aim = [-0.09, 0.03, -0.01] }
 
 [piece.5]
 of = ["orange-trees"]
-centre = [2.47, 1.52, -2.03]
-radius = 5.53
-far = 6.23
-tall = { yaw = -0.15, pitch = 0.00, away = 1.07, aim = [0.09, -0.04, -0.2] }
-wide = { yaw = 0.00, pitch = 0.00, away = 1.07, aim = [-0.42, -0.03, -0.26] }
+centre = [2.32, 1.44, -5.01]
+radius = 4.36
+far = 6.56
+tall = { yaw = -0.15, pitch = 0.00, away = 1.08, aim = [0.12, -0.02, 0.03] }
 
 [piece.6]
 of = ["station"]
-centre = [0.47, 2.31, -6.59]
-radius = 2.77
-far = 4.16
-tall = { yaw = 0.15, pitch = 0.00, away = 1.09, aim = [-0.16, -0.05, -0.23] }
-wide = { yaw = 0.00, pitch = 0.10, away = 1.07, aim = [0.01, -0.04, -0.21] }
+centre = [0.26, 2.39, -6.59]
+radius = 2.54
+far = 4.05
+tall = { yaw = 0.00, pitch = 0.10, away = 1.00, aim = [-0.01, 0.02, 0.07] }
+wide = { yaw = 0.00, pitch = 0.00, away = 1.00, aim = [0.0, 0.16, -0.01] }
 
 [piece.7]
 of = ["hall-roof"]
-centre = [1.17, 3.51, -7.1]
-radius = 3.29
-far = 3.88
-tall = { yaw = 0.15, pitch = 0.10, away = 1.09, aim = [-0.17, -0.04, -0.15] }
+centre = [1.08, 3.51, -7.09]
+radius = 3.19
+far = 3.79
+tall = { yaw = 0.00, pitch = 0.10, away = 0.99, aim = [-0.01, 0.32, 0.08] }
 
 [piece.8]
 of = ["sea"]
 centre = [-0.39, 0.0, 3.75]
 radius = 2.35
 far = 61.26
+look_tall = { at = [0.0, 2.2, -0.3], away = 11.80, yaw = 0.00, pitch = 0.16 }
+look_wide = { at = [0.3, 1.95, -0.3], away = 10.80, yaw = 0.03, pitch = 0.14 }
 
 [piece.9]
 of = ["station-doors"]
-centre = [0.17, 1.47, -6.56]
-radius = 1.98
-far = 2.62
+centre = [0.0, 1.52, -6.57]
+radius = 1.83
+far = 2.48
 lives = "the panes glow"
-wide = { yaw = 0.15, pitch = -0.10, away = 1.03, aim = [0.05, 0.05, -0.06] }
+wide = { yaw = 0.30, pitch = 0.00, away = 1.13, aim = [0.0, 0.06, -0.04] }
 
 [piece.10]
 of = ["clock", "gable", "flag"]
 centre = [0.0, 3.79, -6.49]
-radius = 2.77
+radius = 1.35
 far = 3.35
 begins = ["clock-hand", "flag", "flag-2"]
 lives = "clock-hand turns once a minute, in sixty steps; the flags wave"
+look_tall = { at = [0.0, 3.8, -6.5], away = 11.18, yaw = 0.03, pitch = 0.01 }
+look_wide = { at = [0.0, 3.8, -6.5], away = 11.21, yaw = 0.10, pitch = -0.02 }
 
 [piece.11]
 of = ["bunting"]
-centre = [0.37, 2.48, 0.35]
-radius = 4.97
-far = 5.61
+centre = [-0.27, 2.53, 0.59]
+radius = 5.28
+far = 5.75
 begins = ["bunting", "bunting-2"]
 lives = "it waves in the wind"
+tall = { yaw = -0.15, pitch = 0.00, away = 1.07, aim = [0.0, 0.03, -0.01] }
 
 [piece.12]
 of = ["paving-far", "pigeons"]
-centre = [0.91, 0.51, -2.92]
-radius = 3.72
-far = 13.54
+centre = [0.95, 0.52, -2.26]
+radius = 4.43
+far = 13.90
+tall = { yaw = -0.15, pitch = 0.00, away = 1.07, aim = [0.0, 0.03, -0.01] }
 
 [piece.13]
 of = ["bus-stop"]
-centre = [1.69, 2.07, 1.52]
-radius = 0.88
-far = 1.59
-tall = { yaw = 0.00, pitch = 0.00, away = 1.07, aim = [0.12, -0.04, -0.22] }
+centre = [1.71, 2.19, 1.52]
+radius = 1.33
+far = 1.70
+look_tall = { at = [1.72, 1.77, 1.48], away = 3.14, yaw = -0.15, pitch = 0.20 }
+wide = { yaw = 0.45, pitch = 0.00, away = 1.05, aim = [0.47, -0.02, -0.36] }
 
 [piece.14]
 of = ["far-houses"]
-centre = [4.06, 2.77, -9.95]
-radius = 7.65
-far = 12.37
+centre = [4.35, 2.63, -9.97]
+radius = 4.88
+far = 12.63
 lives = "the panes glow"
+look_tall = { at = [1.4, 2.6, -9.4], away = 19.23, yaw = 0.16, pitch = 0.04 }
+wide = { yaw = -0.15, pitch = 0.10, away = 1.01, aim = [0.16, 0.03, 0.14] }
 
 [piece.15]
 of = ["fountain", "spray"]
-centre = [-0.13, 1.22, -2.6]
-radius = 0.98
-far = 1.30
+centre = [-0.14, 0.84, -2.46]
+radius = 1.12
+far = 1.54
 begins = ["spray"]
 lives = "the water runs"
-tall = { yaw = 0.00, pitch = 0.10, away = 1.04, aim = [-0.21, 0.01, -0.2] }
-wide = { yaw = -0.15, pitch = 0.00, away = 1.01, aim = [-0.04, -0.17, 0.16] }
+tall = { yaw = 0.00, pitch = 0.10, away = 0.99, aim = [-0.02, -0.19, 0.21] }
+wide = { yaw = 0.15, pitch = 0.00, away = 0.96, aim = [0.53, 0.02, -0.18] }
 
 [piece.16]
 of = ["bus"]
-centre = [1.88, 1.15, 4.38]
-radius = 1.72
-far = 2.59
+centre = [2.19, 0.93, 4.18]
+radius = 1.49
+far = 2.30
 begins = ["bus"]
 lives = "it rocks, its bell rings"
+look_tall = { at = [2.2, 0.9, 3.5], away = 7.34, yaw = 0.05, pitch = 0.48 }
+look_wide = { at = [2.23, 0.84, 3.52], away = 4.46, yaw = 0.00, pitch = 0.10 }
 
 [piece.17]
 of = ["canopy", "luggage"]
 centre = [0.89, 2.46, -5.97]
-radius = 2.96
+radius = 2.99
 far = 7.02
-wide = { yaw = 0.15, pitch = -0.10, away = 1.15, aim = [-0.24, 0.11, -0.04] }
+tall = { yaw = -0.15, pitch = 0.10, away = 1.08, aim = [-0.01, 0.01, -0.05] }
+wide = { yaw = 0.15, pitch = -0.10, away = 1.04, aim = [-0.02, 0.04, 0.03] }
 
 [piece.18]
 of = ["lamp"]
-centre = [-2.03, 2.15, 1.22]
-radius = 7.23
-far = 7.58
+centre = [-2.04, 2.39, 1.25]
+radius = 5.83
+far = 7.67
 lives = "the glass glows"
-tall = { yaw = 0.00, pitch = 0.00, away = 1.17, aim = [0.0, -0.14, -0.88] }
+look_tall = { at = [-2.0, 2.3, -0.4], away = 5.24, yaw = 0.01, pitch = 0.31 }
+tall = { yaw = 0.00, pitch = 0.00, away = 1.19, aim = [0.0, -0.17, -1.1] }
+look_wide = { at = [0.0, 1.7, -1.6], away = 6.89, yaw = -0.20, pitch = 0.04 }
 
 [piece.19]
 of = ["coral-house", "coffee"]
-centre = [-4.5, 2.07, -4.41]
-radius = 5.61
-far = 6.03
+centre = [-3.91, 2.14, -4.65]
+radius = 3.98
+far = 6.32
 lives = "the panes glow"
-tall = { yaw = 0.30, pitch = -0.10, away = 1.13, aim = [-0.38, 0.23, -0.01] }
-look_wide = { at = [-4.7, 2.0, -4.5], away = 10.22, yaw = 0.34, pitch = 0.00 }
+tall = { yaw = 0.30, pitch = 0.00, away = 1.13, aim = [-0.03, 0.31, -0.16] }
+wide = { yaw = 0.00, pitch = -0.10, away = 1.10, aim = [-0.45, 0.03, 0.03] }
 
 [piece.20]
 of = ["train", "letter-box", "bicycle", "benches"]
-centre = [5.21, 1.05, -6.28]
-radius = 7.53
-far = 7.64
-look_tall = { at = [5.2, 1.6, -6.8], away = 16.50, yaw = -0.05, pitch = 0.11 }
-wide = { yaw = -0.15, pitch = -0.10, away = 1.11, aim = [-0.1, 0.06, 0.06] }
+centre = [4.63, 0.99, -6.6]
+radius = 5.22
+far = 7.89
+tall = { yaw = -0.30, pitch = 0.00, away = 1.14, aim = [-0.02, 0.06, -0.04] }
+wide = { yaw = -0.30, pitch = -0.10, away = 1.13, aim = [-0.01, 0.09, 0.0] }
 
 [piece.21]
 of = ["hill"]
-centre = [7.43, 1.07, -10.66]
-radius = 6.53
-far = 24.04
-tall = { yaw = -0.45, pitch = 0.10, away = 1.09, aim = [-0.11, -0.07, -0.18] }
-wide = { yaw = -0.30, pitch = 0.00, away = 1.10, aim = [0.38, -0.04, -0.01] }
+centre = [4.93, 1.11, -10.58]
+radius = 8.90
+far = 21.63
+look_tall = { at = [1.2, 1.1, -11.0], away = 21.28, yaw = 0.06, pitch = 0.15 }
 
 [piece.22]
 of = ["kiosk-roof", "postcards"]
-centre = [-1.72, 2.65, -0.68]
-radius = 1.47
-far = 2.26
+centre = [-1.62, 2.63, -0.68]
+radius = 1.49
+far = 2.21
 look_tall = { at = [-1.9, 1.9, -0.2], away = 5.00, yaw = 0.35, pitch = 0.10 }
-wide = { yaw = 0.30, pitch = 0.00, away = 1.12, aim = [-0.38, -0.02, -0.2] }
+tall = { yaw = 0.45, pitch = 0.10, away = 1.06, aim = [-0.02, -0.02, 0.15] }
+wide = { yaw = 0.00, pitch = 0.00, away = 1.00, aim = [-0.19, 0.0, 0.0] }
 
 [piece.23]
 of = ["signpost", "arrows"]
-centre = [-0.97, 1.9, -1.51]
-radius = 0.80
-far = 1.43
+centre = [-0.96, 1.94, -1.48]
+radius = 1.35
+far = 1.46
 begins = ["arrows"]
 lives = "the arrows sway"
-look_tall = { at = [-0.95, 1.7, -1.6], away = 4.20, yaw = 0.10, pitch = 0.08 }
+look_tall = { at = [-0.95, 2.1, -1.6], away = 3.60, yaw = -0.45, pitch = 0.30 }
+look_wide = { at = [-0.95, 2.1, -1.6], away = 3.20, yaw = 0.50, pitch = 0.25 }
 
 [piece.24]
 of = ["sky", "gull"]
@@ -225,3 +241,5 @@ centre = [-0.76, 5.64, -5.46]
 radius = 2.62
 far = 2.89
 begins = ["gull-1", "gull-2"]
+look_tall = { at = [0.0, 2.2, -0.3], away = 11.80, yaw = 0.00, pitch = 0.16 }
+look_wide = { at = [0.3, 1.95, -0.3], away = 10.80, yaw = 0.03, pitch = 0.14 }

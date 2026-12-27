@@ -8,7 +8,7 @@ use crate::{
     book::{Book, now},
     camera::Gaze,
     finale::{Enough, Resting},
-    frame::{Begin, GoOn, Goal, Only, Running, Scene, painted, paper_button, tr},
+    frame::{Begin, GoOn, Goal, Only, Running, Scene, paper_button, tr},
     leave::leave,
     paint::Colour,
     pictures::{self, Picture, Pictures, Signs},
@@ -19,7 +19,7 @@ use crate::{
 };
 use bevy::{input::keyboard::Key, prelude::*};
 use falatide_core::{
-    content::{self, a1},
+    content::a1,
     path::{CHECKPOINT, Game, STAGES, Stop, open_stops, stops},
     progress::Journey,
     round::{EXAM_LONG, Next, can_examine, count_due, what_next},
@@ -246,8 +246,8 @@ fn way(
     mut colour: ResMut<Colour>,
 ) {
     // The newest piece is seen between the cards and the button, or beside them.
-    let won = pieces::shares(&painted(&book.save, here.place)).iter().rposition(|s| *s >= 1.0);
-    let piece = won.and_then(|n| pieces::of(here.place).get(n));
+    let won = pieces::Plan::of(&book.save, here.place).newest();
+    let piece = won.and_then(|n| pieces::of(here.place).get(n - 1));
     let title = here.shot("title");
     gaze.want = piece.map_or(title, |p| p.seen(title, pieces::ON_THE_WAY, 1.4));
     (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
@@ -477,6 +477,8 @@ fn stop(
         card.insert((Choice::Stop(at), Tap::default()));
     }
     let games = stop.games();
+    let plan = pieces::Plan::of(&book.save, PLACES[chapter(stop.id)]);
+    let shares = plan.shares();
     card.with_children(|p| {
         p.spawn((
             Node { align_items: AlignItems::Center, justify_content: JustifyContent::SpaceBetween, ..default() },
@@ -501,9 +503,9 @@ fn stop(
         let place = PLACES[chapter(stop.id)];
         let last = (0..STAGES).rev().find(|s| stands(all, at, *s, journey) == Stage::Done);
         let last = last.filter(|_| !pieces::of(place).is_empty());
-        let last = last.map(|s| pieces::numbers(book.direction(), stop.id, s)[1]);
-        if let Some(piece) = last.and_then(|n| content::pieces(place).get(n - 1)) {
-            p.spawn(label(piece.line.get(book.from()), &fonts.bold, 15.0, SEA));
+        let last = last.map(|s| plan.numbers(stop.id, s)[1]);
+        if let Some(line) = last.and_then(|n| pieces::told(place, n, shares[n - 1], book.from())) {
+            p.spawn(label(line, &fonts.bold, 15.0, SEA));
         } else if let [unit] = stop.units.as_slice() {
             p.spawn(label(unit.goal.get(book.from()), &fonts.text, 15.0, QUIET));
         }
@@ -543,9 +545,9 @@ fn stop(
                 .with_children(|p| {
                     let what = pictures::of(game, by_the_water(here));
                     let place = PLACES[chapter(stop.id)];
-                    let piece = pieces::numbers(book.direction(), stop.id, s)[1];
+                    let piece = plan.numbers(stop.id, s)[1];
                     // What the stage wins, in its colours once it is won, and small what is played for it.
-                    let sign = signs.show(place, piece, state != Stage::Done && here != goal, 54.0);
+                    let sign = signs.show(place, piece, shares[piece - 1] < 1.0 && here != goal, 54.0);
                     let mut e = match sign {
                         Some(sign) => {
                             let corner = Node {
