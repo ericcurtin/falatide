@@ -74,8 +74,8 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     let behind = wave.w - distance(in.world_position.xyz, wave.xyz) + sin(a) * 0.12;
     let own_life = water.look.x >= 0.0;
     let kept = smoothstep(0.0, 0.45, water.circle.w - distance(in.world_position.xyz, water.circle.xyz) + sin(a) * 0.12);
-    let life = select(max(smoothstep(0.0, 0.45, behind), kept), water.look.x, own_life);
-    let edge = select(smoothstep(-0.10, 0.03, behind) * smoothstep(0.16, 0.03, behind) * (1.0 - kept), 0.0, own_life);
+    let life = select(max(smoothstep(0.0, 0.2, behind), kept), water.look.x, own_life);
+    let edge = select(smoothstep(-0.02, 0.008, behind) * smoothstep(0.045, 0.008, behind) * (1.0 - kept), 0.0, own_life);
 
     let shallow = mix(vec3(0.40, 0.43, 0.46), vec3(0.075, 0.56, 0.52), life);
     let deep = mix(vec3(0.20, 0.23, 0.27), vec3(0.010, 0.165, 0.245), life);
@@ -99,7 +99,8 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     colour += s4 * s4 * s4 * vec3(2.6, 2.1, 1.5) * mix(0.35, 1.0, life) * (1.0 - 0.8 * dusk) * open;
     foam += smoothstep(0.62, 0.92, near + sin(a * 1.7 + near * 9.0 - t) * 0.10 + sin(d) * 0.05);
     colour = mix(colour, vec3(0.92, 0.95, 0.94) * mix(1.0, 0.42, dusk), clamp(foam, 0.0, 0.9));
-    colour += edge * vec3(1.0, 0.66, 0.26) * 0.75;
+    // A thin line of warm light. Added to grey water it would be the colour of sand.
+    colour = mix(colour, vec3(1.6, 0.6, 0.08), edge * 0.9);
     let coming = select(0.0, water.next.y * (1.0 - life), is_one_of(number, water.next.x));
     colour += coming * vec3(0.17, 0.13, 0.06) * (0.6 + 1.2 * smoothstep(0.2, 1.0, sin(b) * sin(d)));
 

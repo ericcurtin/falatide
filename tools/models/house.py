@@ -449,16 +449,17 @@ def sides(g):
 # ---- what comes back ---------------------------------------------------------------------------
 
 def lanterns():
-    """Paper lanterns from the corners of the house to a pole on each side."""
+    """Paper lanterns on a line between two poles, three on each side: in the middle people stand and speak."""
     g = Geo("lamp-lanterns", 41)
     colors = (CORAL, SUNNY, SEA, mix(PLUM, CHALK, 0.2), SUNNY, CORAL, SEA)
     a, b = np.array([-2.66, -0.95, 3.0]), np.array([2.66, -0.95, 3.05])
-    line = [a + (b - a) * t - np.array([0, 0, 0.42 * 4 * t * (1 - t)]) for t in np.linspace(0, 1, 23)]
+    line = [a + (b - a) * t - np.array([0, 0, 0.3 * 4 * t * (1 - t)]) for t in np.linspace(0, 1, 23)]
+    hang = lambda x: a + (b - a) * (x + 2.66) / 5.32 - np.array([0, 0, 0.3 * 4 * (x + 2.66) / 5.32 * (2.66 - x) / 5.32])
     g.tube([tuple(p) for p in line], 0.008, IRON, n=4, caps=False)
     for s, p in ((-1, a), (1, b)):
         g.tube([(p[0], p[1], 0), (p[0], p[1], p[2] + 0.05)], 0.032, r.PALEWOOD, n=8, kind=WOOD, relief="woodz")
-    for i in range(7):
-        p = line[2 + 3 * i]
+    for i, x in enumerate((-2.2, -1.74, -1.28, 1.28, 1.74, 2.2)):
+        p = hang(x)
         with g.at(p[0], p[1], p[2] - 0.21, rz=i * 0.7):
             c = lin(colors[i]) if isinstance(colors[i], str) else colors[i]
             g.lathe([(0.05, -0.15), (0.105, -0.12), (0.145, -0.05), (0.15, 0.0), (0.145, 0.05), (0.105, 0.12), (0.05, 0.15)], mix(c, CHALK, 0.12), n=14, caps=False, glow=0.24)

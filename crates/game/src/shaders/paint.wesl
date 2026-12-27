@@ -70,7 +70,7 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     let soft = clamp(wave.w * 0.3, 0.09, 0.45);
     let kept = smoothstep(0.0, 0.45, paint.circle.w - distance(p, paint.circle.xyz) + ripple);
     let life = select(max(smoothstep(0.0, soft, behind), kept), paint.look.x, own_life);
-    let edge = select(smoothstep(-0.10, 0.03, behind) * smoothstep(max(soft * 0.66, 0.05), 0.03, behind) * (1.0 - kept), 0.0, own_life);
+    let edge = select(smoothstep(-0.035, 0.01, behind) * smoothstep(clamp(soft * 0.3, 0.04, 0.08), 0.01, behind) * (1.0 - kept), 0.0, own_life);
     let tone = dot(own, vec3(0.3, 0.6, 0.1));
     let colour = mix(CLAY * (0.72 + 0.5 * tone), own, life);
 
@@ -108,7 +108,7 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     // The panes of a house that is won glow by day too, and those of the others stay dark.
     let lit = select(paint.look.y, max(paint.look.y, 0.35) * life, number > 0.0);
     out_colour += (own * 0.4 + vec3(1.0, 0.70, 0.34)) * glow * lit * (0.6 + 1.6 * dusk);
-    out_colour += edge * vec3(1.0, 0.62, 0.22) * 0.55 + edge * own * 0.5;
+    out_colour = mix(out_colour, vec3(1.3, 0.62, 0.14) + own * 0.2, edge * 0.85);
     let beyond = select(smoothstep(-0.1, 0.4, away - paint.piece.x), 0.0, own_life || paint.piece.z > 0.0);
     let new_piece = is_one_of(number, paint.piece.z);
     out_colour += select(beyond, 1.0, new_piece) * life * paint.piece.y * (own * 0.45 + vec3(1.0, 0.72, 0.34) * 0.14);

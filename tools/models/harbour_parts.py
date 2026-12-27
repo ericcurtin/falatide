@@ -530,34 +530,63 @@ WAVER = (-4.62, 0.62)
 
 
 def waver():
-    """Somebody on the beach, in a sun hat and a striped dress, and the arm that waves, which turns at the shoulder."""
+    """Somebody on the beach, in a sun hat, a striped dress and sandals, and the arm that waves, which turns at the shoulder."""
     x, y = WAVER
     z = h.beach_height(x, y)
-    skin, dress = lin("#B9764C"), mix(SEA, DEEP, 0.1)
+    skin, dress, hair = lin("#B9764C"), mix(SEA, DEEP, 0.1), "#5A3422"
+    turn = 0.48
     g = Geo("waver", 37)
-    with g.at(x, y, z, rz=0.25):
+    with g.at(x, y, z, rz=turn):
         for s in (-1, 1):
-            g.tube([(s * 0.075, 0, -0.03), (s * 0.075, 0, 0.42)], [0.042, 0.05], skin, n=7, caps=False)
-        g.lathe([(0.25, 0.38), (0.21, 0.55), (0.165, 0.76), (0.175, 0.92), (0.12, 1.02), (0.06, 1.05)], [dress, CHALK, dress, CHALK, dress], n=14, caps=False)
-        g.tube([(0.15, 0, 0.97), (0.25, -0.02, 0.78), (0.2, -0.12, 0.64)], [0.045, 0.04, 0.032], skin, n=7)
-        with g.at(0, 0, 1.24):
-            g.blob((0.185, 0.17, 0.195), skin, rings=7, n=14, rough=0)
+            g.tube([(s * 0.078, 0, 0.04), (s * 0.078, 0, 0.42)], [0.04, 0.052], skin, n=7, caps=False)
+            with g.at(s * 0.082, -0.035, 0.03, rz=s * 0.18):
+                g.blob((0.056, 0.1, 0.018), CORAL, rings=3, n=10, rough=0)
+                g.blob((0.045, 0.088, 0.044), skin, rings=4, n=9, rough=0, flat=-0.1)
+                g.tube([(-0.05, -0.02, 0.012), (0, -0.026, 0.05), (0.05, -0.02, 0.012)], 0.012, CORAL, n=4, caps=False)
+        g.lathe([(0.26, 0.38), (0.215, 0.55), (0.165, 0.74), (0.17, 0.88), (0.115, 0.97), (0.055, 1.0)], [dress, CHALK, dress, CHALK, dress], n=14, caps=False)
+        g.tube([(0, 0, 0.96), (0, 0, 1.08)], 0.05, skin, n=8, caps=False)
+        g.tube([(0.14, 0, 0.93), (0.27, -0.01, 0.77), (0.19, -0.13, 0.66)], [0.045, 0.042, 0.033], skin, n=7)
+        with g.at(0.165, -0.155, 0.655):
+            g.blob((0.045, 0.036, 0.034), skin, rings=4, n=8, rough=0)
+            g.tube([(0.01, -0.02, 0.02), (0.0, -0.045, 0.045)], [0.015, 0.011], skin, n=5)
+        with g.at(0, 0, 1.27):
+            g.blob((0.232, 0.212, 0.228), skin, rings=8, n=16, rough=0)
             for s in (-1, 1):
-                with g.at(s * 0.068, -0.157, 0.015):
-                    g.blob((0.02, 0.012, 0.026), NAVY, rings=3, n=7, rough=0, kind=GLAZE)
-            g.tube([(0.055 * math.sin(a), -0.163 + 0.012 * abs(a), -0.055 - 0.022 * math.cos(a)) for a in np.linspace(-1.1, 1.1, 6)], 0.007, mix(CORAL, NAVY, 0.3), n=4, caps=False)
-            with g.at(0, 0.055, -0.01):
-                g.blob((0.195, 0.16, 0.2), "#5A3422", rings=6, n=12, rough=0.05)
-        with g.at(0, 0.01, 1.36, rx=-0.12):
-            g.lathe([(0.31, -0.015), (0.33, 0.0), (0.31, 0.012), (0.175, 0.03), (0.165, 0.06)], SUNNY, n=18, caps=False)
-            g.lathe([(0.17, 0.025), (0.166, 0.07)], CORAL, n=18, caps=False)
-            g.lathe([(0.166, 0.07), (0.14, 0.14), (0, 0.16)], SUNNY, n=18, caps=False)
-        shoulder = tuple(g.m @ kit.Vector((-0.15, 0, 0.97)))
+                with g.at(s * 0.228, 0.01, -0.02):
+                    g.blob((0.022, 0.034, 0.042), skin, rings=3, n=7, rough=0)
+                # White, iris, pupil and a light in it.
+                for size, deep, up, c, n, rings in ((0.048, -0.186, 0, CHALK, 12, 6), (0.041, -0.1985, -0.002, "#7A4526", 11, 5), (0.027, -0.2055, -0.002, NAVY, 9, 4), (0.009, -0.215, 0.014, CHALK, 6, 3)):
+                    with g.at(s * 0.084 + (0.006 if size < 0.01 else 0), deep, 0.012 + up, rz=s * 0.3):
+                        g.blob((size, 0.013, size * 1.18), c, rings=rings, n=n, rough=0, kind=GLAZE)
+                g.tube([(s * 0.13, -0.18, 0.085), (s * 0.088, -0.199, 0.099), (s * 0.045, -0.208, 0.09)], [0.006, 0.01, 0.007], hair, n=4)
+                with g.at(s * 0.142, -0.158, -0.062, rz=s * 0.65):
+                    g.blob((0.034, 0.008, 0.024), mix(skin, CORAL, 0.35), rings=4, n=9, rough=0)
+            with g.at(0, -0.214, -0.035):
+                g.blob((0.022, 0.02, 0.019), mix(skin, CORAL, 0.16), rings=3, n=7, rough=0)
+            # A mouth that laughs, with a row of teeth.
+            smile = lambda t, wide, high: (wide * math.cos(t), -0.196 + 0.05 * (math.cos(t) * wide / 0.07) ** 2 * 0.3, -0.078 - high * math.sin(t))
+            for wide, high, out, c in ((0.07, 0.056, 0.004, "#8C2F2C"), (0.06, 0.018, 0.007, CHALK)):
+                rim = [smile(t, wide, high) for t in np.linspace(0, math.pi, 9)]
+                v = [(a, b - out, c_) for a, b, c_ in rim] + [(0, -0.198 - out, -0.078 - high * 0.4)]
+                g.add(v, [[k, (k + 1) % 9, 9] for k in range(9)], c, face=(0, -1, 0), relief="smooth", kind=GLAZE)
+            with g.at(0, 0.06, -0.01):
+                g.blob((0.243, 0.186, 0.232), hair, rings=6, n=13, rough=0.05)
+            for s in (-1, 1):
+                g.tube([(s * 0.215, 0.0, 0.02), (s * 0.245, -0.01, -0.12), (s * 0.215, -0.02, -0.235)], [0.045, 0.05, 0.014], hair, n=6)
+        with g.at(0, 0.012, 1.395, rx=-0.13):
+            g.lathe([(0.35, -0.02), (0.372, 0.0), (0.35, 0.013), (0.22, 0.03), (0.21, 0.06)], SUNNY, n=18, caps=False)
+            g.lathe([(0.215, 0.025), (0.21, 0.075)], CORAL, n=18, caps=False)
+            g.lathe([(0.21, 0.075), (0.175, 0.15), (0, 0.175)], SUNNY, n=18, caps=False)
+        shoulder = tuple(g.m @ kit.Vector((-0.14, 0, 0.93)))
     a = Geo("waver-arm", 38)
-    with a.at(x, y, z, rz=0.25):
-        a.tube([(-0.14, 0, 0.965), (-0.28, -0.03, 1.12), (-0.3, -0.05, 1.33)], [0.046, 0.04, 0.034], skin, n=7)
-        with a.at(-0.302, -0.055, 1.4):
-            a.blob((0.055, 0.025, 0.065), skin, rings=5, n=9, rough=0)
+    with a.at(x, y, z, rz=turn):
+        a.tube([(-0.13, 0, 0.925), (-0.31, -0.04, 1.03), (-0.4, -0.07, 1.24)], [0.047, 0.043, 0.034], skin, n=7)
+        with a.at(-0.408, -0.075, 1.31, ry=-0.1):
+            a.blob((0.052, 0.026, 0.056), skin, rings=4, n=9, rough=0)
+            for k, (lean, long) in enumerate(((-0.36, 0.07), (-0.12, 0.085), (0.12, 0.083), (0.36, 0.068))):
+                foot = (0.05 * math.sin(lean * 1.9), 0, 0.034)
+                a.tube([foot, (foot[0] + long * math.sin(lean), -0.006, foot[2] + long * math.cos(lean))], [0.0155, 0.0125], skin, n=5)
+            a.tube([(0.034, -0.004, -0.02), (0.082, -0.014, 0.018)], [0.017, 0.013], skin, n=5)
     return [("waver", Mesh(g, hand=0, pivot=(x, y, z), rays=16), None), ("waver-arm", Mesh(a, hand=0, pivot=shoulder, rays=0), "waver")]
 
 

@@ -137,7 +137,7 @@ SIGNS = {
         [m("right-side", (4, 6.8), (2.1, 4.3), yaw=-0.35, pitch=0.12)],
         [m("flowers", (-2.55, -1.7), yaw=0.1, pitch=0.1)],
         [("block", "grass", 0, 0.30, 0.78, 0.42, 0.2), ("oval", "meadow", 0.2, 0.42, 0.44, 0.20), m("fence", (2.6, 5.5), yaw=0.25, pitch=0.1, size=0.9, at=(0, -0.12))],
-        [m("lamp-lanterns", (-1.95, -0.98), z=(1.9, 3.3), yaw=0, pitch=0, size=1.04, at=(0, -0.32)), m("lamp-lanterns", (0.55, 1.75), z=(1.9, 3.3), yaw=0, pitch=0, at=(0, 0.32))],
+        [m("lamp-lanterns", (-1.95, -1.08), z=(1.9, 3.3), yaw=0, pitch=0, size=0.86, at=(0, -0.36)), m("lamp-lanterns", (1.08, 1.95), z=(1.9, 3.3), yaw=0, pitch=0, size=0.86, at=(0, 0.38))],
     ],
     "station": [
         [m("front_table", yaw=0.35, pitch=0.25)],

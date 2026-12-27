@@ -227,5 +227,6 @@ radius = 3.09
 far = 3.75
 begins = ["lamp-lanterns"]
 lives = "they glow"
-look_tall = { at = [0.0, 2.5, 1.0], away = 10.58, yaw = 0.47, pitch = 0.13 }
+look_tall = { at = [-1.5, 2.3, 0.95], away = 6.00, yaw = -0.25, pitch = 0.04 }
+card_tall = { at = [-1.3, 2.4, 0.95], away = 6.60, yaw = -0.25, pitch = 0.04 }
 look_wide = { at = [0.28, 1.66, 0.86], away = 6.23, yaw = 0.30, pitch = 0.02 }

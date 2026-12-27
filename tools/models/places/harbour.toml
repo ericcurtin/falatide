@@ -18,6 +18,7 @@ radius = 2.68
 # As far as the water before the jetty, which belongs to it in the game.
 far = 60.2
 lives = "rings and light on the water, as now"
+card_tall = { at = [-0.1, 0.55, -0.2], away = 6.00, yaw = 0.00, pitch = 0.36 }
 
 [piece.2]
 of = ["crab", "quay", "moorings"]
@@ -34,7 +35,7 @@ radius = 1.51
 far = 2.73
 lives = "the panes glow"
 wide = { yaw = -0.30, pitch = 0.00, away = 1.07, aim = [0.3, 0.03, 0.22] }
-look_tall = { at = [-2.2, 1.5, -2.9], away = 5.20, yaw = 0.00, pitch = 0.12 }
+look_tall = { at = [-2.1, 1.5, -2.9], away = 4.60, yaw = -0.55, pitch = 0.12 }
 
 [piece.4]
 of = ["red-hut"]
