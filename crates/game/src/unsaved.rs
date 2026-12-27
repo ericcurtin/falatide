@@ -47,7 +47,7 @@ fn tell(mut commands: Commands, book: Res<Book>, fonts: Res<Fonts>, mut told: Lo
     commands.spawn((Unsaved(0.0), Free, top, GlobalZIndex(40), Pickable::IGNORE)).with_children(|p| {
         let falls = Moves { from: Vec2::new(0.0, -26.0), ..Moves::up(0.1) };
         p.spawn((falls, ui::unseen(), paper(PAPER), card)).with_child((
-            label(tr(&book, "save.failed"), &fonts.bold, 17.0, INK),
+            label(tr(&book, "save.failed"), &fonts.bold, 18.0, INK),
             TextLayout::justify(Justify::Center),
         ));
     });

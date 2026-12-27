@@ -8,8 +8,39 @@ use std::{
     sync::OnceLock,
 };
 
+/// Who asked for the course, and how often. To go through it takes longer than anything a picture should do, so in debug
+/// builds the game looks after itself. In others nothing is counted.
+pub mod asked {
+    use std::{cell::Cell, panic::Location, sync::Mutex};
+
+    type Last = Option<&'static Location<'static>>;
+    static ALL: Mutex<(usize, Last)> = Mutex::new((0, None));
+    thread_local!(static HERE: Cell<(usize, Last)> = const { Cell::new((0, None)) });
+
+    pub(crate) fn note(who: &'static Location<'static>) {
+        if cfg!(debug_assertions) {
+            if let Ok(mut all) = ALL.lock() {
+                *all = (all.0 + 1, Some(who));
+            }
+            HERE.with(|h| h.set((h.get().0 + 1, Some(who))));
+        }
+    }
+
+    /// How often anybody has asked, and who was the last.
+    pub fn count() -> (usize, Last) {
+        ALL.lock().map_or((0, None), |a| *a)
+    }
+
+    /// The same for this thread alone, for tests that run beside others.
+    pub fn count_here() -> (usize, Last) {
+        HERE.with(Cell::get)
+    }
+}
+
 /// The A1 course.
+#[track_caller]
 pub fn a1() -> &'static Course {
+    asked::note(std::panic::Location::caller());
     static COURSE: OnceLock<Course> = OnceLock::new();
     COURSE.get_or_init(|| {
         postcard::from_bytes(include_bytes!(concat!(env!("OUT_DIR"), "/a1.bin"))).expect("packed by the build")

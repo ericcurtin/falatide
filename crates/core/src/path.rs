@@ -2,7 +2,7 @@
 //! The way through the course in one direction.
 
 use crate::{
-    content::{a1, is_new, Course, Line, Unit, Word},
+    content::{a1, asked, is_new, Course, Line, Unit, Word},
     progress::Journey,
     Direction,
 };
@@ -64,7 +64,9 @@ pub fn stops(course: &'static Course, direction: Direction) -> Vec<Stop> {
 }
 
 /// The stops of the course, made once for each direction. Every page and every round asks for them.
+#[track_caller]
 pub fn all_stops(direction: Direction) -> &'static [Stop] {
+    asked::note(std::panic::Location::caller());
     static ALL: OnceLock<Vec<(Direction, Vec<Stop>)>> = OnceLock::new();
     let all = ALL.get_or_init(|| Direction::all().map(|d| (d, stops(a1(), d))).collect());
     all.iter().find(|a| a.0 == direction).map_or(&[], |a| &a.1)

@@ -13,6 +13,7 @@ use crate::{
     finale::FinalePlugin,
     frame::{Begin, Exercise, FramePlugin, Give, Goal, Running, Scene, Step, life},
     insets::Insets,
+    letters::{self, Row},
     paint::{self, Colour},
     person::Cast,
     stage::{self, Built, Here, PLACES, Trip, chapter},
@@ -23,10 +24,17 @@ use crate::{
     way::{WayPlugin, opens_in},
 };
 use bevy::{
-    gltf::Gltf, input::keyboard::Key, prelude::*, state::app::StatesPlugin, time::TimeUpdateStrategy, ui::UiScale,
+    ecs::schedule::{ScheduleLabel, SingleThreadedExecutor},
+    gltf::Gltf,
+    input::keyboard::Key,
+    prelude::*,
+    state::app::StatesPlugin,
+    time::TimeUpdateStrategy,
+    ui::UiScale,
     window::PrimaryWindow,
 };
 use falatide_core::{
+    content::asked,
     path::CHECKPOINT,
     play::{Answer, Moment, Play, Said},
     progress::Save,
@@ -51,6 +59,9 @@ struct Player {
     looking: bool,
     /// Where the game was in the last pictures, to be told when something is wrong.
     what: String,
+    /// Pictures in a row that go through the course.
+    row: Row,
+    asked: usize,
 }
 
 fn game(dir: &std::path::Path) -> App {
@@ -88,6 +99,18 @@ fn game(dir: &std::path::Path) -> App {
     app.insert_resource(Built);
     app.insert_resource(Ready);
     app.insert_resource(Lifted);
+    // One thread, so that it can be counted who asks for the course.
+    for label in [
+        First.intern(),
+        PreUpdate.intern(),
+        StateTransition.intern(),
+        Update.intern(),
+        PostUpdate.intern(),
+        Last.intern(),
+    ] {
+        app.edit_schedule(label, |s| _ = s.set_executor(SingleThreadedExecutor::new()));
+    }
+    app.add_systems(Last, letters::sizes);
     app
 }
 
@@ -107,6 +130,8 @@ impl Player {
             looks: 0,
             looking: false,
             what: String::new(),
+            row: Row::default(),
+            asked: 0,
         }
     }
 
@@ -124,8 +149,17 @@ impl Player {
 
     /// One picture, and a strict look at it.
     fn picture(&mut self) {
+        let before = asked::count_here().0;
         self.app.update();
         self.pictures += 1;
+        // The test asks as well, between two pictures.
+        let (after, who) = asked::count_here();
+        self.asked += after - before;
+        assert!(
+            !self.row.is_too_long(self.asked, 8),
+            "the course is searched in every picture: {who:?}, {}",
+            self.what
+        );
         self.app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
         self.app.world_mut().resource_mut::<ButtonInput<Key>>().reset_all();
         let (place, scene) = (self.get::<Here>().place, self.scene());
@@ -513,6 +547,8 @@ fn an_old_save_shows_what_it_always_showed() {
         looks: 0,
         looking: false,
         what: String::new(),
+        row: Row::default(),
+        asked: 0,
     };
     p.rest(30);
     assert!((p.seen["harbour"] - p.get::<Colour>().shown_for(third)).abs() < 1e-3, "{:?}", p.seen);

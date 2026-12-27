@@ -24,15 +24,17 @@ use bevy::{
     window::PrimaryWindow,
 };
 use falatide_core::content::{Who, a1};
-use std::{collections::HashMap, f32::consts::PI};
+use std::{collections::HashMap, f32::consts::PI, sync::OnceLock};
 
 /// One for every three units, in the order of the course.
 pub const PLACES: [&str; 8] = ["harbour", "cafe", "market", "house", "station", "school", "townhall", "island"];
 
 /// The place where a unit happens, by its number in [`PLACES`].
 pub fn chapter(unit: &str) -> usize {
-    let n = a1().units.iter().position(|u| u.id == unit).unwrap_or(0);
-    (n / 3).min(PLACES.len() - 1)
+    // Asked in every picture, so the course is not searched for it.
+    static ALL: OnceLock<HashMap<&str, usize>> = OnceLock::new();
+    let all = ALL.get_or_init(|| a1().units.iter().enumerate().map(|(n, u)| (u.id.as_str(), n)).collect());
+    (all.get(unit).copied().unwrap_or(0) / 3).min(PLACES.len() - 1)
 }
 
 /// Who is at home in a place. Lia comes along to all of them.

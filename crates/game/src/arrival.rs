@@ -15,7 +15,7 @@ use crate::{
     stage::{Here, PLACES},
     ui::{self, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label},
     voice::Effect,
-    warm::Ready,
+    warm::{NAME, Ready},
     way,
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
@@ -193,7 +193,7 @@ fn arrival(
         };
         let wide = Node { align_items: AlignItems::Start, margin: UiRect::new(px(44), px(0), px(34), px(0)), ..title };
         p.spawn((Title, tall.clone(), Fits { tall, wide, low: None }, Pickable::IGNORE)).with_children(|p| {
-            p.spawn((Moves::up(0.3), ui::unseen(), label("Falatide", &fonts.bold, 58.0, INK)));
+            p.spawn((Moves::up(0.3), ui::unseen(), label("Falatide", &fonts.bold, NAME, INK)));
             let lines = TextLayout::justify(if wide_now { Justify::Left } else { Justify::Center });
             let slogan = label("", &fonts.text, 19.0, INK);
             let plate =
@@ -219,8 +219,17 @@ fn arrival(
 }
 
 /// Asks for the rest of the voices when it is time, and goes on when they are there or the player wants them later.
-fn voices(book: Res<Book>, args: Res<Args>, all: Res<download::Voices>, mut asking: ResMut<Asking>) {
-    let ask = !args.auto && all.asks(&book);
+fn voices(
+    book: Res<Book>,
+    args: Res<Args>,
+    all: Res<download::Voices>,
+    mut asking: ResMut<Asking>,
+    mut due: Local<Option<bool>>,
+) {
+    if book.is_changed() || due.is_none() {
+        *due = Some(download::is_due(&book));
+    }
+    let ask = !args.auto && *due == Some(true) && all.may_ask(&book);
     match *asking {
         Asking::Nothing if ask => *asking = Asking::Voices,
         Asking::Voices if !ask => *asking = Asking::Nothing,

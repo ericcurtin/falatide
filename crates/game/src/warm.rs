@@ -27,16 +27,18 @@ use std::{
     },
 };
 
+/// The name of the game on its first page. It is drawn while the mist is still there.
+pub const NAME: f32 = 58.0;
 /// Every size of letters in the game, bold and plain. A new size is a new texture, so there are few.
 pub const BOLD: [f32; 5] = [34.0, 25.0, 21.0, 18.0, 15.0];
 pub const PLAIN: [f32; 3] = [19.0, 17.0, 15.0];
-const LETTERS: &str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\
+const LETTERS: &str = "abcdefghijklm nopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\
     \u{e1}\u{e0}\u{e2}\u{e3}\u{e7}\u{e9}\u{ea}\u{ed}\u{f3}\u{f4}\u{f5}\u{fa}\u{fc}\u{f1}\u{c1}\u{c0}\u{c9}\u{ca}\u{cd}\u{d3}\u{da}\u{d1}\
     .,:;!?\u{bf}\u{a1}'\u{2019}\"\u{ab}\u{bb}()-+/%\u{b7}\u{203a}\u{20ac}\u{2026}\
     \u{201c}\u{201d}=\u{2013}\u{ba}\u{aa}@";
-/// Letters for one picture. Each picture with new letters sends their whole texture to the card again, so they come in
-/// few portions.
-const FEW: usize = 128;
+/// Letters for one picture. Each picture with new letters sends their whole texture to the card again, but to draw all of
+/// a size at once takes longer than a picture has. The mist waits for other things much longer.
+const FEW: usize = 40;
 /// Pictures in which the small things stay before the eye. Shaders are prepared beside the game and need a while.
 const STAY: u32 = 90;
 
@@ -48,7 +50,7 @@ pub struct Paper(pub [Handle<Mesh>; 4]);
 struct Small;
 
 #[derive(Component)]
-struct Letters;
+pub struct Letters;
 
 #[derive(Resource, Default)]
 struct Done {
@@ -379,7 +381,7 @@ mod tests {
             let text: String = all.iter().filter(|(_, s, _)| s == size).map(|(t, ..)| t.as_str()).collect();
             assert!(LETTERS.chars().all(|c| text.contains(c)), "{size}");
         }
-        assert!(all.len() < 12, "{} pictures", all.len());
+        assert!(all.len() <= 24, "{} pictures", all.len());
     }
 
     #[test]

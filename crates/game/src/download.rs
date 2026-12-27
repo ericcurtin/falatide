@@ -86,7 +86,12 @@ impl Voices {
 
     /// Whether the player should be asked now, between two rounds.
     pub fn asks(&self, book: &Book) -> bool {
-        !matches!(self.view(book.to()), View::Nothing | View::Done) && due(book, inside(book.to()))
+        self.may_ask(book) && is_due(book)
+    }
+
+    /// Whether there is something to ask for. Cheap, unlike [`is_due`].
+    pub fn may_ask(&self, book: &Book) -> bool {
+        !matches!(self.view(book.to()), View::Nothing | View::Done)
     }
 
     fn view(&self, lang: Lang) -> View {
@@ -256,8 +261,12 @@ fn follow(mut voices: ResMut<Voices>) {
 /// The last unit that the player has come to.
 fn unit(book: &Book) -> usize {
     let blank = Default::default();
-    // The title page asks in every picture.
     reached(a1(), all_stops(book.direction()), book.save.journey().unwrap_or(&blank))
+}
+
+/// Whether it is time to ask for the rest. That goes through the course and only changes with the save.
+pub fn is_due(book: &Book) -> bool {
+    due(book, inside(book.to()))
 }
 
 /// Whether it is time to ask for the rest, when the first units are `inside` the program: once when the last of them

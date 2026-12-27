@@ -32,6 +32,7 @@ mod keyboard;
 mod labels;
 mod leave;
 mod letter;
+mod letters;
 mod lookout;
 mod manner;
 mod moves;
@@ -182,7 +183,7 @@ pub fn run() -> AppExit {
             ui::UiPlugin,
             download::DownloadPlugin,
             clock::ClockPlugin,
-            tally::TallyPlugin,
+            (tally::TallyPlugin, letters::LettersPlugin),
             warm::WarmPlugin,
             threads::ThreadsPlugin,
         ))
