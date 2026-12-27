@@ -179,7 +179,7 @@ fn ask(mut news: MessageReader<Say>, line: Res<Line>, book: Res<Book>) {
     let send = line.send.clone();
     AsyncComputeTaskPool::get()
         .spawn(async move {
-            if let Some(samples) = voice::pack(s.lang).and_then(|v| v.clip(&s.id, s.slow)) {
+            if let Some(samples) = voice::pack(s.lang).and_then(|v| v.best(&s.id, s.slow)) {
                 let _ = send.send(Clip { loud: loudness(&samples), source: wav(&samples, RATE, 1) });
             }
         })

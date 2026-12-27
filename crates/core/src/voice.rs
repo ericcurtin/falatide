@@ -138,6 +138,12 @@ impl Voices {
         self.clips.contains_key(id)
     }
 
+    /// What is played when somebody asks for a clip. Where nobody has read it slowly yet, the usual reading is better than
+    /// silence.
+    pub fn best(&self, id: &str, slow: bool) -> Option<Vec<i16>> {
+        self.clip(id, slow).or_else(|| self.clip(id, false))
+    }
+
     /// The clip as 24 kHz mono, or `None` when there is none or it is damaged.
     pub fn clip(&self, id: &str, slow: bool) -> Option<Vec<i16>> {
         let clip = if slow { self.clips.get(format!("{id}~").as_str()) } else { self.clips.get(id) }?;
@@ -192,8 +198,8 @@ mod tests {
     fn tiny_pack() -> Vec<u8> {
         let tone: Vec<u8> = TONE.iter().flat_map(|p| [&(p.len() as u16).to_le_bytes()[..], p].concat()).collect();
         let mut out = MAGIC.to_vec();
-        out.extend(2u32.to_le_bytes());
-        for (key, samples) in [("tone", 2_880u32), ("tone~", 1_000)] {
+        out.extend(3u32.to_le_bytes());
+        for (key, samples) in [("tone", 2_880u32), ("tone~", 1_000), ("fast", 2_880)] {
             out.push(key.len() as u8);
             out.extend(key.as_bytes());
             out.extend([0, tone.len() as u32, samples].map(u32::to_le_bytes).concat());
@@ -214,6 +220,15 @@ mod tests {
         assert!((38..=42).contains(&rises), "{rises} waves in 80 ms of 500 Hz");
         assert!(middle.iter().any(|s| *s > 12_000));
         assert!(voices.has("tone") && !voices.has("bell") && voices.clip("bell", false).is_none());
+    }
+
+    #[test]
+    fn what_nobody_has_read_slowly_is_heard_as_usual() {
+        let voices = Voices::open(tiny_pack()).unwrap();
+        assert_eq!(voices.best("tone", true), voices.clip("tone", true));
+        assert_eq!(voices.clip("fast", true), None);
+        assert_eq!(voices.best("fast", true), voices.clip("fast", false));
+        assert!(voices.best("fast", true).is_some() && voices.best("bell", true).is_none());
     }
 
     /// Everything of the first units is there, before the edge and at it, and nothing of the others.
