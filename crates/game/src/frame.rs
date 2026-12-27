@@ -28,7 +28,7 @@ use crate::{
     things::{Flies, Things},
     touch::{Touchable, covers},
     ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label, paper},
-    voice::{self, Effect, Say},
+    voice::{self, Effect, Say, Unheard},
     warm::{Lifted, STUCK, Shaders},
     way,
 };
@@ -377,7 +377,7 @@ impl Plugin for FramePlugin {
             .add_systems(OnExit(Scene::Round), leave)
             .add_systems(
                 Update,
-                ((listen, run, level).chain().run_if(in_state(Scene::Round)), (bubble, dots, aside).chain()),
+                ((unheard, listen, run, level).chain().run_if(in_state(Scene::Round)), (bubble, dots, aside).chain()),
             );
         for s in [Scene::Arrival, Scene::Way, Scene::Round, Scene::Festival] {
             app.add_systems(OnExit(s), move |mut commands: Commands, all: Query<(Entity, &Only)>| {
@@ -1334,6 +1334,35 @@ fn ask(
         commands.trigger(Speak { text: tr(book, "how.odd").into(), small: true, ..default() });
     }
     speaks(people, here, r.roles, Mood::Calm);
+}
+
+/// What was to be heard and cannot be played after all is read, and the time for the answer begins again.
+fn unheard(
+    mut commands: Commands,
+    mut news: MessageReader<Unheard>,
+    mut running: ResMut<Running>,
+    book: Res<Book>,
+    here: Res<Here>,
+    mut say: MessageWriter<Say>,
+    mut people: Query<&mut Person>,
+) {
+    for Unheard(id) in news.read() {
+        let r = &mut *running;
+        let (Some(play), Some(q), Step::Coming | Step::Open) = (&mut r.play, &mut r.question, r.step) else { continue };
+        if q.hear.as_ref() != Some(id) {
+            continue;
+        }
+        play.silent = true;
+        // A line to repeat is there to be read already.
+        let Moment::Task(Ask { hear: None, read, seconds, .. }) = play.now() else { continue };
+        (q.hear, q.read, q.seconds) = (None, read, seconds.map(|s| s as f32));
+        if r.step == Step::Open {
+            r.t = 0.0;
+        }
+        if r.said && !r.own_ask {
+            ask(&mut commands, r, &book, &here, &mut say, &mut people);
+        }
+    }
 }
 
 /// One speaks to the player, and the other one looks at who speaks.

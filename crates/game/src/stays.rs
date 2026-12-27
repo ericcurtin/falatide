@@ -18,7 +18,7 @@ use crate::{
     stage::{self, Built, Here, PLACES, Trip, chapter},
     things::Things,
     ui::Fonts,
-    voice::{Effect, Say},
+    voice::{Effect, Say, Unheard},
     warm::{Lifted, Paper, Ready, Shaders},
     way::{WayPlugin, opens_in},
 };
@@ -77,6 +77,7 @@ fn game(dir: &std::path::Path) -> App {
         .init_resource::<download::Voices>()
         .add_message::<Effect>()
         .add_message::<Say>()
+        .add_message::<Unheard>()
         .insert_resource(Cast::of_nobody())
         .insert_resource(Paper(std::array::from_fn(|_| default())))
         .insert_resource(Fonts { bold: default(), text: default() });
@@ -397,6 +398,36 @@ fn over_a_whole_place_no_picture_has_less_colour_than_the_one_before() {
     let after = p.save().journey().unwrap();
     assert_eq!((&after.stages, &after.parts), (&before.stages, &before.parts));
     println!("{} pictures", p.pictures);
+}
+
+/// The file with the voices is gone in the middle of a question: it is read, and can be answered.
+#[test]
+fn what_cannot_be_played_is_read() {
+    let mut p = Player::new("unheard", 100);
+    p.rest(40);
+    p.on();
+    let mut read = 0;
+    for _ in 0..12 {
+        let q = p.get::<Running>().question.clone();
+        let heard = q.as_ref().filter(|q| q.read.is_none()).and_then(|q| q.hear.clone());
+        if let (Some(id), Step::Open) = (heard, p.get::<Running>().step) {
+            p.app.world_mut().write_message(Unheard("another".into()));
+            p.picture();
+            assert_eq!(p.get::<Running>().question.as_ref().unwrap().hear.as_ref(), Some(&id));
+            p.app.world_mut().write_message(Unheard(id));
+            p.picture();
+            let r = p.get::<Running>();
+            let q = r.question.as_ref().unwrap();
+            assert!(q.hear.is_none() && q.read.as_ref().is_some_and(|t| !t.is_empty()), "{q:?}");
+            assert!(r.t < 0.6, "the time begins again");
+            read += 1;
+        }
+        if p.round(1) {
+            break;
+        }
+    }
+    // Without voices in the program everything is read from the start.
+    assert!(read > 0 || !falatide_core::voice::pack(falatide_core::Lang::Pt).is_some_and(|v| v.has("hello")));
 }
 
 /// The rest of the voices is offered after the result has been read, and not on it. The way comes after the answer.

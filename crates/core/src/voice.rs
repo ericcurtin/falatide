@@ -4,16 +4,20 @@
 //! A pack is `FALAVOX1`, a u32 clip count, one index entry per clip, then the data. An entry is a u8 key
 //! length, the key (`ID`, or `ID~` for the slow reading), u32 offset into the data, u32 length, u32 samples
 //! and u16 pre-skip, both at 24 kHz. A clip is Opus packets, each led by its u16 length. Numbers are little-endian.
+//!
+//! Of a pack that is a file only the index is in memory, and each clip is read when somebody asks for it.
 
 use crate::Lang;
 use ropus::{Channels, DecodeMode, Decoder};
 use std::{
     borrow::Cow,
     collections::HashMap,
+    fs::File,
+    io::{self, BufReader, ErrorKind, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering::Relaxed},
-        Arc, OnceLock, PoisonError, RwLock,
+        Arc, Mutex, OnceLock, PoisonError, RwLock,
     },
 };
 
@@ -34,13 +38,21 @@ pub struct Remote {
 }
 
 pub struct Voices {
-    pack: Cow<'static, [u8]>,
+    pack: Pack,
     clips: HashMap<Box<str>, Clip>,
+    /// The file could not be read any more.
+    lost: AtomicBool,
+}
+
+enum Pack {
+    Memory(Cow<'static, [u8]>),
+    /// It stays open: whoever deletes it or puts a new one in its place does not disturb a clip.
+    File(Mutex<File>),
 }
 
 struct Clip {
     /// Place in the pack.
-    start: usize,
+    start: u64,
     length: usize,
     samples: usize,
     skip: usize,
@@ -81,15 +93,30 @@ pub fn inside(lang: Lang) -> Option<usize> {
     remote(lang).and(units_inside(lang))
 }
 
-/// The voice of a language, or `None` when there is none.
+/// The voice of a language, or `None` when there is none. After a file is lost, it is what the program has.
 pub fn pack(lang: Lang) -> Option<Arc<Voices>> {
+    let is_lost = |found: &Option<Arc<Voices>>| found.as_ref().is_some_and(|v| v.is_lost());
     if let Some(found) = &PACKS.read().unwrap_or_else(PoisonError::into_inner)[lang as usize] {
-        return found.clone();
+        if !is_lost(found) {
+            return found.clone();
+        }
     }
-    let read = || Voices::open(std::fs::read(beside(lang)?).ok()?);
+    let read = || Voices::at(beside(lang)?).ok();
     let found = embedded(lang).and_then(Voices::open).or_else(read).map(Arc::new);
+    let mut all = PACKS.write().unwrap_or_else(PoisonError::into_inner);
+    let place = &mut all[lang as usize];
+    if place.as_ref().is_some_and(is_lost) {
+        *place = None;
+        TAKEN[lang as usize].store(false, Relaxed);
+    }
     // A download may have been faster.
-    PACKS.write().unwrap_or_else(PoisonError::into_inner)[lang as usize].get_or_insert(found).clone()
+    place.get_or_insert(found).clone()
+}
+
+/// What is played when somebody asks for a clip, at 24 kHz. It may read a file, so no picture should wait for it.
+pub fn sound(lang: Lang, id: &str, slow: bool) -> Option<Vec<i16>> {
+    let voices = pack(lang)?;
+    voices.best(id, slow).or_else(|| pack(lang).filter(|_| voices.is_lost())?.best(id, slow))
 }
 
 /// Whether all voices of a language are here, from the start or since a download.
@@ -97,36 +124,78 @@ pub fn is_whole(lang: Lang) -> bool {
     inside(lang).is_none() || TAKEN[lang as usize].load(Relaxed)
 }
 
-/// Uses a downloaded pack from now on. A damaged one is refused.
-pub fn take_over(lang: Lang, pack: Vec<u8>) -> bool {
-    let Some(new) = Voices::open(pack) else { return false };
+/// Uses a downloaded pack from now on. A damaged one is refused, as in [`Voices::at`].
+pub fn take_over(lang: Lang, file: &Path) -> io::Result<()> {
+    let new = Voices::at(file)?;
     PACKS.write().unwrap_or_else(PoisonError::into_inner)[lang as usize] = Some(Some(Arc::new(new)));
     TAKEN[lang as usize].store(true, Relaxed);
-    true
+    Ok(())
+}
+
+/// Reads the index of a pack with so many bytes.
+fn index(mut from: impl Read, size: u64) -> io::Result<HashMap<Box<str>, Clip>> {
+    let damaged = || io::Error::from(ErrorKind::InvalidData);
+    if take(&mut from)? != *MAGIC {
+        return Err(damaged());
+    }
+    let count = u32::from_le_bytes(take(&mut from)?);
+    let mut clips = HashMap::new();
+    // Until the end of the index is known, places count from there.
+    let mut end = 12;
+    for _ in 0..count {
+        let [length] = take(&mut from)?;
+        let mut key = vec![0; length.into()];
+        from.read_exact(&mut key)?;
+        let key = String::from_utf8(key).map_err(|_| damaged())?;
+        let [start, length, samples] = [take(&mut from)?, take(&mut from)?, take(&mut from)?].map(u32::from_le_bytes);
+        let skip = u16::from_le_bytes(take(&mut from)?).into();
+        end += 1 + key.len() as u64 + 14;
+        clips
+            .insert(key.into(), Clip { start: start.into(), length: length as usize, samples: samples as usize, skip });
+    }
+    for clip in clips.values_mut() {
+        clip.start += end;
+        if clip.start + clip.length as u64 > size {
+            return Err(damaged());
+        }
+    }
+    Ok(clips)
 }
 
 impl Voices {
     pub fn open(pack: impl Into<Cow<'static, [u8]>>) -> Option<Voices> {
         let pack = pack.into();
-        let mut rest = pack.strip_prefix(MAGIC)?;
-        let count = u32::from_le_bytes(take(&mut rest)?);
-        let mut clips = HashMap::new();
-        for _ in 0..count {
-            let [length] = take(&mut rest)?;
-            let (key, after) = rest.split_at_checked(length.into())?;
-            rest = after;
-            let [start, length, samples] = [take(&mut rest)?, take(&mut rest)?, take(&mut rest)?]
-                .map(|bytes| usize::try_from(u32::from_le_bytes(bytes)).unwrap_or(usize::MAX));
-            let skip = u16::from_le_bytes(take(&mut rest)?).into();
-            clips.insert(std::str::from_utf8(key).ok()?.into(), Clip { start, length, samples, skip });
+        let clips = index(&*pack, pack.len() as u64).ok()?;
+        Some(Voices { pack: Pack::Memory(pack), clips, lost: false.into() })
+    }
+
+    /// The pack in a file. For one that is damaged the error is `InvalidData` or `UnexpectedEof`.
+    pub fn at(file: &Path) -> io::Result<Voices> {
+        let file = File::open(file)?;
+        let clips = index(BufReader::new(&file), file.metadata()?.len())?;
+        Ok(Voices { pack: Pack::File(file.into()), clips, lost: false.into() })
+    }
+
+    fn is_lost(&self) -> bool {
+        self.lost.load(Relaxed)
+    }
+
+    /// The packets of a clip.
+    fn read(&self, clip: &Clip) -> Option<Cow<'_, [u8]>> {
+        match &self.pack {
+            Pack::Memory(all) => all.get(clip.start as usize..)?.get(..clip.length).map(Cow::Borrowed),
+            Pack::File(file) => {
+                let mut bytes = vec![0; clip.length];
+                let mut file = file.lock().unwrap_or_else(PoisonError::into_inner);
+                match file.seek(SeekFrom::Start(clip.start)).and_then(|_| file.read_exact(&mut bytes)) {
+                    Ok(()) => Some(bytes.into()),
+                    Err(_) => {
+                        self.lost.store(true, Relaxed);
+                        None
+                    }
+                }
+            }
         }
-        // Until here places count from the end of the index.
-        let index = pack.len() - rest.len();
-        for clip in clips.values_mut() {
-            rest.get(clip.start..clip.start.checked_add(clip.length)?)?;
-            clip.start += index;
-        }
-        Some(Voices { pack, clips })
     }
 
     /// Every clip: its id, with `~` after it for the slow reading.
@@ -150,9 +219,10 @@ impl Voices {
         let mut decoder = Decoder::new(RATE, Channels::Mono).ok()?;
         let mut pcm = Vec::new();
         let mut frame = [0; LONGEST];
-        let mut rest = self.pack.get(clip.start..clip.start + clip.length)?;
+        let bytes = self.read(clip)?;
+        let mut rest = &*bytes;
         while !rest.is_empty() {
-            let length = u16::from_le_bytes(take(&mut rest)?);
+            let length = u16::from_le_bytes(take(&mut rest).ok()?);
             let (packet, after) = rest.split_at_checked(length.into())?;
             rest = after;
             // An empty packet would ask the decoder to guess what was lost.
@@ -167,10 +237,10 @@ impl Voices {
     }
 }
 
-fn take<const N: usize>(from: &mut &[u8]) -> Option<[u8; N]> {
-    let (head, rest) = from.split_first_chunk()?;
-    *from = rest;
-    Some(*head)
+fn take<const N: usize>(from: &mut impl Read) -> io::Result<[u8; N]> {
+    let mut bytes = [0; N];
+    from.read_exact(&mut bytes)?;
+    Ok(bytes)
 }
 
 #[cfg(test)]
@@ -310,13 +380,73 @@ mod tests {
 
     #[test]
     fn a_download_takes_over_at_once() {
-        let before = pack(Lang::Br);
-        assert!(!take_over(Lang::Br, b"FALAVOX1 but not really".to_vec()));
-        assert_eq!(pack(Lang::Br).is_some(), before.is_some());
-        assert!(take_over(Lang::Br, tiny_pack()));
-        assert!(pack(Lang::Br).unwrap().clip("tone", false).is_some());
-        if let Some(old) = embedded(Lang::Br) {
-            assert!(take_over(Lang::Br, old.to_vec()));
+        let dir = tempfile::tempdir().unwrap();
+        let file = |name: &str, bytes: &[u8]| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, bytes).unwrap();
+            path
+        };
+        let before = pack(Lang::Br).map(|v| v.clips.len());
+        let bad = take_over(Lang::Br, &file("bad", b"FALAVOX1 but not really")).unwrap_err();
+        assert_eq!(bad.kind(), ErrorKind::UnexpectedEof);
+        assert_eq!(take_over(Lang::Br, &dir.path().join("none")).unwrap_err().kind(), ErrorKind::NotFound);
+        assert_eq!(pack(Lang::Br).map(|v| v.clips.len()), before);
+
+        let good = file("good", &tiny_pack());
+        take_over(Lang::Br, &good).unwrap();
+        assert!(TAKEN[Lang::Br as usize].load(Relaxed));
+        let tone = sound(Lang::Br, "tone", false).unwrap();
+        // Others take over again and again while clips are read.
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| (0..50).for_each(|_| assert_eq!(sound(Lang::Br, "tone", false).unwrap(), tone)));
+            }
+            (0..50).for_each(|_| take_over(Lang::Br, &good).unwrap());
+        });
+
+        // Somebody cuts the file: silence, and from then on what the program has.
+        File::options().write(true).open(&good).unwrap().set_len(100).unwrap();
+        assert_eq!(sound(Lang::Br, "tone", false), None);
+        assert_eq!(pack(Lang::Br).map(|v| v.clips.len()), before);
+        assert!(!TAKEN[Lang::Br as usize].load(Relaxed));
+    }
+
+    #[test]
+    fn a_file_sounds_like_the_pack_in_memory() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("pack");
+        let real = Lang::ALL.into_iter().filter_map(embedded).map(<[u8]>::to_vec);
+        for pack in real.chain([tiny_pack()]) {
+            std::fs::write(&path, &pack).unwrap();
+            let (file, memory) = (Voices::at(&path).unwrap(), Voices::open(pack).unwrap());
+            // Whoever has it open can go on after it is deleted.
+            std::fs::remove_file(&path).unwrap();
+            assert_eq!(file.clips.len(), memory.clips.len());
+            for (key, clip) in &memory.clips {
+                assert_eq!(file.read(&file.clips[key]), memory.read(clip), "{key}");
+            }
+            for key in memory.keys().take(20) {
+                assert_eq!(file.clip(key, false), memory.clip(key, false), "{key}");
+            }
+            assert!(!file.is_lost());
+        }
+    }
+
+    #[test]
+    fn a_damaged_file_never_panics() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, pack) = (dir.path().join("pack"), tiny_pack());
+        for n in 0..pack.len() {
+            std::fs::write(&path, &pack[..n]).unwrap();
+            let kind = Voices::at(&path).err().unwrap().kind();
+            assert!(matches!(kind, ErrorKind::InvalidData | ErrorKind::UnexpectedEof), "cut at {n}: {kind}");
+        }
+        for n in 0..pack.len() {
+            std::fs::write(&path, &pack).unwrap();
+            let voices = Voices::at(&path).unwrap();
+            File::options().write(true).open(&path).unwrap().set_len(n as u64).unwrap();
+            assert_eq!(voices.best("tone", true), None, "cut at {n} while it is open");
+            assert!(voices.is_lost());
         }
     }
 }

@@ -83,11 +83,15 @@ struct Clip {
     loud: Vec<f32>,
 }
 
+/// A clip that could not be played, because its file is gone or damaged. What it says has to be read.
+#[derive(Message, Clone, Debug)]
+pub struct Unheard(pub String);
+
 /// Clips are decoded beside the game, because a frame has no time for it.
 #[derive(Resource)]
 struct Line {
-    send: Sender<Clip>,
-    get: Mutex<Receiver<Clip>>,
+    send: Sender<Result<Clip, Unheard>>,
+    get: Mutex<Receiver<Result<Clip, Unheard>>>,
 }
 
 /// What is said, to say it again.
@@ -119,6 +123,7 @@ impl Plugin for VoicePlugin {
         app.insert_resource(Line { send, get: Mutex::new(get) })
             .init_resource::<Speech>()
             .add_message::<Say>()
+            .add_message::<Unheard>()
             .add_message::<Effect>()
             .add_systems(Startup, prepare)
             .add_systems(Update, (ask, (again, play).chain(), effects, unpack.run_if(resource_exists::<Packed>)));
@@ -198,9 +203,8 @@ fn ask(mut news: MessageReader<Say>, line: Res<Line>, book: Res<Book>) {
     let send = line.send.clone();
     AsyncComputeTaskPool::get()
         .spawn(async move {
-            if let Some(samples) = voice::pack(s.lang).and_then(|v| v.best(&s.id, s.slow)) {
-                let _ = send.send(Clip { loud: loudness(&samples), source: wav(&samples, RATE, 1) });
-            }
+            let samples = voice::sound(s.lang, &s.id, s.slow).ok_or(Unheard(s.id));
+            let _ = send.send(samples.map(|s| Clip { loud: loudness(&s), source: wav(&s, RATE, 1) }));
         })
         .detach();
 }
@@ -212,10 +216,13 @@ fn play(
     mut speech: ResMut<Speech>,
     sound: Res<Sound>,
     old: Query<Entity, With<Voice>>,
+    mut unheard: MessageWriter<Unheard>,
 ) {
     speech.since += time.delta_secs();
     let clip = line.get.lock().ok().and_then(|g| g.try_iter().last());
-    if let Some(c) = clip {
+    if let Some(Err(id)) = clip {
+        unheard.write(id);
+    } else if let Some(Ok(c)) = clip {
         old.iter().for_each(|e| commands.entity(e).despawn());
         *speech = Speech { loud: c.loud, since: 0.0 };
         if let Some(playing) = sound.play(c.source.decoder(), 1.0) {
@@ -424,13 +431,14 @@ mod tests {
             .insert_resource(Sound { mixer: Some(mixer), out: None })
             .init_resource::<Speech>()
             .add_message::<AppLifecycle>()
+            .add_message::<Unheard>()
             .add_systems(Update, (again, play).chain());
         // The numbers of the samples that come next, without the silence in front of a new sound.
         let mut hear = |n: usize| -> Vec<i16> {
             let all = std::iter::from_fn(|| heard.next()).take(RATE as usize).skip_while(|v| *v == 0.0);
             all.take(n).map(|v| (v * 32768.0).round() as i16).collect()
         };
-        send.send(clip()).unwrap();
+        assert!(send.send(Ok(clip())).is_ok());
         app.update();
         assert_eq!(hear(5000), word[..5000]);
         app.world_mut().resource_mut::<Speech>().since = 0.2;

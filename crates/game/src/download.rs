@@ -18,6 +18,7 @@ use falatide_core::{
 use falatide_fetch::{Download, Rules, State, Trouble, Wanted, begun};
 use std::{
     fs,
+    io::ErrorKind,
     path::PathBuf,
     sync::{
         Arc,
@@ -54,19 +55,19 @@ impl Voices {
         [Here::Unknown, Here::Reading, Here::No, Here::Yes][usize::from(self.here[lang as usize].load(Relaxed).min(3))]
     }
 
-    /// Reads a complete pack beside the game, because it takes longer than a frame.
+    /// Opens a complete pack beside the game, because it takes longer than a frame.
     fn read(&self, lang: Lang, from: &'static str) {
         let (here, path) = (self.here.clone(), place(lang, from));
         here[lang as usize].store(Here::Reading as u8, Relaxed);
         IoTaskPool::get()
             .spawn(async move {
-                let pack = fs::read(&path).ok();
-                let there = pack.is_some();
-                let found = if pack.is_some_and(|p| take_over(lang, p)) { Here::Yes } else { Here::No };
-                if there && found == Here::No {
+                let found = take_over(lang, &path);
+                if found.as_ref().is_err_and(|e| matches!(e.kind(), ErrorKind::InvalidData | ErrorKind::UnexpectedEof))
+                {
                     // It cannot be used, so it can be fetched again.
                     let _ = fs::remove_file(&path);
                 }
+                let found = if found.is_ok() { Here::Yes } else { Here::No };
                 here[lang as usize].store(found as u8, Relaxed);
             })
             .detach();

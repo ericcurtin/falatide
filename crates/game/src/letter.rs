@@ -96,7 +96,10 @@ impl Plugin for LetterPlugin {
             .add_observer(typed)
             .add_observer(came)
             .add_observer(helped)
-            .add_systems(Update, ((by_itself, choose).chain(), hold, unroll, ink).run_if(in_state(Exercise::Letter)))
+            .add_systems(
+                Update,
+                ((by_itself, choose).chain(), hold, unroll, unheard, ink).run_if(in_state(Exercise::Letter)),
+            )
             .add_systems(OnExit(Exercise::Letter), |mut sheet: ResMut<Sheet>, mut running: ResMut<Running>| {
                 (*sheet, running.own_help, running.own_ask) = (Sheet::default(), false, false);
             });
@@ -548,6 +551,17 @@ fn came(
         sheet.told = Some(right);
     }
     people.iter_mut().for_each(|mut p| p.look = None);
+}
+
+/// What cannot be played after all is read.
+fn unheard(running: Res<Running>, mut parts: Query<(&Told, &mut Node)>) {
+    let asked = running.question.as_ref();
+    if !asked.is_some_and(|q| q.hear.is_none() && matches!(&q.task, Task::Notice { notice, .. } if notice.heard)) {
+        return;
+    }
+    for (_, mut node) in parts.iter_mut().filter(|(t, n)| **t == Told::Heard && n.display == Display::None) {
+        node.display = Display::Flex;
+    }
 }
 
 /// How many letters of a text begin like this, whatever their case.
