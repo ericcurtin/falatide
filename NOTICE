@@ -22,10 +22,12 @@ Voices
       readers of LibriTTS-R by Yuma Koizumi and others (new speech         CC BY 4.0
       was made after them; the recordings are not in the packages)
       volunteers of the Open Home Foundation voice datasets                CC0-1.0
+    Kokoro-82M by hexgrad (English)                                        Apache-2.0
     Piper voices faber and cadu (Brazilian Portuguese), davefx (Spanish)   CC0-1.0
     Piper voice ljspeech (English)                                         public domain
   Which person of the game has which voice is in content/cast.toml.
   Models: https://huggingface.co/samuel-vitorino/sopro-v2-turbo
+          https://huggingface.co/hexgrad/Kokoro-82M
           https://huggingface.co/rhasspy/piper-voices
   Recordings: https://www.openslr.org/141/
               https://github.com/OHF-Voice/voice-datasets

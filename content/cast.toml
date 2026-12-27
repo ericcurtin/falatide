@@ -5,6 +5,13 @@
 [lia]
 sex = "female"
 
+[lia.en]
+voice = "Emma"
+sex = "female"
+source = "Kokoro-82M voice bf_emma by hexgrad, https://huggingface.co/hexgrad/Kokoro-82M"
+licence = "Apache-2.0"
+model = "Kokoro-82M, Apache-2.0"
+
 [lia.pt]
 voice = "Paola"
 sex = "female"
