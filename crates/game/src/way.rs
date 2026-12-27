@@ -743,13 +743,18 @@ fn go_on(
         return;
     }
     // The very first time leads straight into the water.
-    let new = book.save.journey().is_none_or(|j| j.stages.is_empty());
+    let new = is_beginner(&book);
     if scene == Scene::Arrival && new {
         let all = stops(a1(), book.direction());
         commands.trigger(Begin(self::next(&all, &Journey::default(), None, Exam::Closed)));
     } else {
         next.set(Scene::Way);
     }
+}
+
+/// Whether nothing was won yet. Who passed a test without playing any stage is no beginner.
+fn is_beginner(book: &Book) -> bool {
+    book.save.journey().is_none_or(|j| j.stages.is_empty() && j.passed.is_empty())
 }
 
 /// Escape, or Back on Android: out of a round to the way, from there to the title, and out of the game.
@@ -905,6 +910,14 @@ mod tests {
         assert!(asks_first(&book, Goal::Stage("u02", CHECKPOINT)));
         book.save.journey_of(direction).passed.insert("u02".into(), 80);
         assert!(!asks_first(&book, Goal::Stage("u02", CHECKPOINT)), "passed before");
+    }
+
+    #[test]
+    fn who_passed_a_test_is_no_beginner() {
+        let mut book = Book::open(&Args { auto: true, ..default() });
+        assert!(is_beginner(&book));
+        book.save.journey_mut().passed.insert("u01".into(), 80);
+        assert!(!is_beginner(&book));
     }
 
     #[test]
