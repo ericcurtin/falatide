@@ -40,7 +40,7 @@
 "how.echo" = { en = "Listen, then say it out loud.", pt = "Ouve e depois diz em voz alta.", br = "Ouça e depois fale em voz alta.", es = "Escucha y luego dilo en voz alta." }
 "how.letter" = { en = "Read, then write.", pt = "Lê e depois escreve.", br = "Leia e depois escreva.", es = "Lee y luego escribe." }
 "how.checkpoint" = { en = "A bit of everything. 75% opens the next place.", pt = "Um pouco de tudo. Com 75% abre-se o lugar seguinte.", br = "Um pouco de tudo. Com 75% o próximo lugar se abre.", es = "Un poco de todo. Con un 75 % se abre el siguiente lugar." }
-"how.silent" = { en = "No voices are playing. Read what they would say.", pt = "As vozes não se ouvem. Lê o que elas diriam.", br = "As vozes não estão tocando. Leia o que elas diriam.", es = "No suenan las voces. Lee lo que dirían." }
+"how.silent" = { en = "No voices are playing. Read what they would say.", pt = "Não se ouvem vozes. Lê o que elas diriam.", br = "Não há vozes agora. Leia o que elas diriam.", es = "Ahora no se oyen las voces. Lee lo que dirían." }
 "how.tide" = { en = "Words you have met before, from all over town.", pt = "Palavras que já conheces, de toda a vila.", br = "Palavras que você já conhece, de toda a cidade.", es = "Palabras que ya conoces, de todo el pueblo." }
 "tide.first" = { en = "These words would like to see you again.", pt = "Estas palavras gostavam de voltar a ver-te.", br = "Estas palavras gostariam de rever você.", es = "A estas palabras les gustaría volver a verte." }
 "back.1" = { en = "The sea has brought you back!", pt = "O mar trouxe-te de volta. Que bom!", br = "O mar trouxe você de volta. Oba!", es = "¡El mar te ha traído de vuelta!" }
@@ -71,7 +71,7 @@
 "hint.group" = { en = "to a group", pt = "a um grupo", br = "para um grupo", es = "a un grupo" }
 "hint.woman" = { en = "by, to or about a woman", pt = "de, para ou sobre uma mulher", br = "de, para ou sobre uma mulher", es = "de, a o sobre una mujer" }
 "hint.man" = { en = "by, to or about a man", pt = "de, para ou sobre um homem", br = "de, para ou sobre um homem", es = "de, a o sobre un hombre" }
-"done.fail" = { en = "That is all right. You need 75% to pass. The words you missed come back soon, and then you can try again.", pt = "Não faz mal. Precisas de 75% para passar. As palavras em que falhaste voltam em breve, e depois podes tentar outra vez.", br = "Não tem problema. Você precisa de 75% para passar. As palavras que você errou voltam logo, e depois você pode tentar de novo.", es = "No pasa nada. Necesitas un 75 % para aprobar. Las palabras falladas volverán pronto, y luego puedes intentarlo otra vez." }
+"done.fail" = { en = "Never mind. You need 75% to pass. The words you missed come back soon, and then you can try again.", pt = "Não faz mal. Precisas de 75% para passar. As palavras em que falhaste voltam em breve, e depois podes tentar outra vez.", br = "Não tem problema. Você precisa de 75% para passar. As palavras que você errou voltam logo, e depois você pode tentar de novo.", es = "No pasa nada. Necesitas un 75 % para aprobar. Las palabras que has fallado volverán pronto, y luego puedes intentarlo otra vez." }
 "unit.soon" = { en = "Soon you can:", pt = "Daqui a pouco já sabes:", br = "Daqui a pouco você já sabe:", es = "Dentro de poco sabrás:" }
 "unit.now" = { en = "Now you can:", pt = "Agora já sabes:", br = "Agora você já sabe:", es = "Ahora ya sabes:" }
 "unit.knew" = { en = "You knew this already:", pt = "Isto já sabias:", br = "Isso você já sabia:", es = "Esto ya lo sabías:" }
@@ -94,7 +94,7 @@
 "quest.reviewed" = { en = "Bring back {n} words", pt = "Recupera {n} palavras", br = "Recupere {n} palavras", es = "Recupera {n} palabras" }
 "quest.combo" = { en = "{n} right in a row", pt = "{n} certas seguidas", br = "{n} certas seguidas", es = "{n} aciertos seguidos" }
 "place.next" = { en = "Next place", pt = "Próximo lugar", br = "Próximo lugar", es = "Siguiente lugar" }
-"way.free" = { en = "Every place is yours. Play what you like.", pt = "Todos os lugares são teus. Joga o que quiseres.", br = "Todos os lugares são seus. Jogue o que quiser.", es = "Todos los lugares son tuyos. Juega a lo que quieras." }
+"way.free" = { en = "Every place is yours. Play what you like.", pt = "Todos os lugares são teus. Agora joga o que quiseres.", br = "Todos os lugares são seus. Agora jogue o que quiser.", es = "Todos los lugares son tuyos. Juega a lo que quieras." }
 "place.skip" = { en = "I know this already", pt = "Já sei isto", br = "Já sei isso", es = "Esto ya lo sé" }
 "stage" = { en = "Stage {n} of {all}", pt = "Etapa {n} de {all}", br = "Etapa {n} de {all}", es = "Etapa {n} de {all}" }
 "ending.great" = { en = "A lovely ending", pt = "Um belo final", br = "Um belo final", es = "Un final precioso" }
@@ -149,7 +149,7 @@
 "skill.interaction" = { en = "Sentences", pt = "Formar frases", br = "Formar frases", es = "Formar frases" }
 "skill.speaking" = { en = "Speaking", pt = "Falar", br = "Falar", es = "Hablar" }
 "skill.writing" = { en = "Writing", pt = "Escrever", br = "Escrever", es = "Escribir" }
-"exam.fail" = { en = "That is all right. You need 75%, and at least half in every skill. You can try again whenever you like.", pt = "Não faz mal. Precisas de 75% e de pelo menos metade em cada área. Podes tentar outra vez quando quiseres.", br = "Não tem problema. Você precisa de 75% e de pelo menos metade em cada área. Pode tentar de novo quando quiser.", es = "No pasa nada. Necesitas un 75 % y al menos la mitad en cada parte. Puedes intentarlo otra vez cuando quieras." }
+"exam.fail" = { en = "Never mind. You need 75%, and at least half in every skill. You can try again whenever you like.", pt = "Não faz mal. Precisas de 75% e de pelo menos metade em cada área. Tenta outra vez quando quiseres.", br = "Não tem problema. Você precisa de 75% e de pelo menos metade em cada área. Pode tentar de novo quando quiser.", es = "No pasa nada. Necesitas un 75 % y al menos la mitad en cada parte. Inténtalo otra vez cuando quieras." }
 "exam.weakest" = { en = "Practise most: {skill}", pt = "O que mais convém praticar: {skill}", br = "O que mais vale praticar: {skill}", es = "Lo que más conviene practicar: {skill}" }
 "exam.repeat" = { en = "Places to visit again: {places}", pt = "Lugares a visitar outra vez: {places}", br = "Lugares para visitar de novo: {places}", es = "Lugares que conviene volver a visitar: {places}" }
 "group.greeting" = { en = "greetings", pt = "cumprimentos", br = "cumprimentos", es = "saludos" }
