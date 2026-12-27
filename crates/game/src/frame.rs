@@ -744,7 +744,7 @@ fn longest_lines(game: path::Game, book: &Book) -> Option<Vec<Task>> {
 /// How bright the lamps burn by day. Whoever has asked old words back sees them lit for the rest of that day. In the light
 /// of the sun they need more than in the evening.
 pub fn lamps(book: &Book) -> f32 {
-    if book.save.journey().is_some_and(|j| j.repeats.are_done(now())) { 2.5 } else { 0.0 }
+    if book.save.journey().is_some_and(|j| j.repeats.are_done(now())) { 1.8 } else { 0.0 }
 }
 
 fn enter(
