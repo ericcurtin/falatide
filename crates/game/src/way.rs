@@ -252,7 +252,7 @@ fn way(
     let title = here.shot("title");
     let turns = [0, 1].map(|wide| cards::turn(here.place, won.unwrap_or(0), wide));
     // The cards lie over the heads.
-    gaze.want = piece.map_or(title, |p| p.beside(title, pieces::ON_THE_WAY, turns, &[]));
+    gaze.want = piece.map_or(title, |p| p.beside(here.place, title, pieces::ON_THE_WAY, turns, &[]));
     (colour.lamps_want, colour.dusk_want) = (0.0, 0.0);
     let all = stops(a1(), book.direction());
     let blank = Journey::default();

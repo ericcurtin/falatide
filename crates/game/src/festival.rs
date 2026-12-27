@@ -197,7 +197,7 @@ fn festival(
         let heads: Vec<Vec3> =
             people.iter().map(|p| here.stand(p.second, p.who).translation + Vec3::Y * tall(p.who)).collect();
         let spots = if won.is_some() { pieces::AT_THE_END } else { pieces::AFTER };
-        gaze.want = p.beside(here.shot("end"), spots, turns, &heads);
+        gaze.want = p.beside(here.place, here.shot("end"), spots, turns, &heads);
         // The whole place is seen at its very end only, and else the piece stays where it can be seen.
         if party == Party::Place {
             commands.insert_resource(Turns(later + 0.7));

@@ -14,6 +14,7 @@ use crate::{
     args::Args,
     book::{Book, now},
     camera::{Eye, Gaze, Shot},
+    cards,
     faults::Covers,
     finale::{self, Resting},
     how::{ShowHow, is_new},
@@ -1064,7 +1065,7 @@ fn looks(r: &mut Running, book: &Book, place: &str, wide: bool) -> Option<Shot> 
     let shot = pieces::at_stake(r, &book.save).filter(|_| PLACES[chapter(unit)] == place)?.1.looks[usize::from(wide)]?;
     let share = book.save.journey()?.painted(unit, stage);
     r.looked = share >= HALF;
-    (HALF..0.85).contains(&share).then_some(shot)
+    (HALF..0.85).contains(&share).then(|| cards::inside(place, shot, usize::from(wide)))
 }
 
 /// Whether the place can be seen, with nothing before it any more.

@@ -4,6 +4,7 @@
 use crate::{
     book::Book,
     camera::{Gaze, Lean, Shot},
+    cards,
     frame::{Running, Scene, Step},
     paint::{Colour, Paint, Paints},
     stage::{Here, PLACES, chapter},
@@ -42,7 +43,15 @@ impl Piece {
     /// The piece beside the cards, at a spot of the free part from -1 to 1. The eye comes nearer on the line on which it sees the piece in
     /// `from` or in its own look, or a little beside it, and turns away until the piece is at its spot. A head that would
     /// be cut off by the edge above comes into the picture.
-    pub fn beside(&self, from: [Shot; 2], spots: [Vec2; 2], turns: [[f32; 3]; 2], heads: &[Vec3]) -> [Shot; 2] {
+    /// Nor does the ground end in the picture.
+    pub fn beside(
+        &self,
+        place: &str,
+        from: [Shot; 2],
+        spots: [Vec2; 2],
+        turns: [[f32; 3]; 2],
+        heads: &[Vec3],
+    ) -> [Shot; 2] {
         /// The nearest and the farthest without a look, and how much farther than its own look.
         const NEAR: f32 = 5.0;
         const FAR: [f32; 2] = [7.5, 6.5];
@@ -52,7 +61,7 @@ impl Piece {
         std::array::from_fn(|i| {
             let own = self.looks[i];
             if own.is_none() && self.is_only_sky() {
-                return from[i];
+                return cards::inside(place, from[i], i);
             }
             let at = own.map_or(self.centre, |l| l.at);
             let line = at - own.unwrap_or(from[i]).eye();
@@ -60,11 +69,11 @@ impl Piece {
             let deep =
                 back * own.map_or((self.radius * 4.0).clamp(NEAR, FAR[i]).min(line.length()), |l| l.away * BACK[i]);
             let up = (crate::camera::angle(SHAPES[i]) / 2.0).tan();
-            let put = |spot: Vec2, deep: f32, more: f32| {
+            let put = |spot: Vec2, deep: f32, more: f32, flat: f32| {
                 // How far the spot is from the middle, as angles.
                 let (aside, above) = ((spot.x * up * SHAPES[i]).atan(), (spot.y * up).atan());
                 let yaw = f32::atan2(-line.x, -line.z) + aside + aside_by + more;
-                let pitch = (-line.y / line.length()).asin() + above + down_by;
+                let pitch = (-line.y / line.length()).asin() + above + down_by - flat;
                 Shot { yaw, pitch, ..from[i] }.put(at, spot, deep, SHAPES[i])
             };
             let cut = |shot: &Shot| {
@@ -84,9 +93,24 @@ impl Piece {
             };
             let tries = [(0.0, 1.0), (0.10, 1.0), (0.20, 1.0), (0.20, 1.12), (0.28, 1.12), (0.28, 1.25), (0.28, 1.4)];
             let around = [0.0, 0.3, -0.3, 0.5, -0.5, 0.7, -0.7];
-            let more = around.into_iter().find(|more| !covers(&put(spots[i], deep, *more))).unwrap_or(0.0);
-            let all = tries.map(|(low, far)| put(spots[i] - Vec2::Y * low, deep * far, more));
-            all.into_iter().find(|s| !cut(s) && !covers(s)).unwrap_or(all[0])
+            let more = around.into_iter().find(|more| !covers(&put(spots[i], deep, *more, 0.0))).unwrap_or(0.0);
+            let all = |[side, near, flat]: [f32; 3]| {
+                tries.map(|(low, far)| put(spots[i] - Vec2::Y * low, deep * far * near, more + side, flat))
+            };
+            // Nor may somebody be left without a head because the eye was moved.
+            let feet_only = |s: &Shot| {
+                heads.iter().any(|head| {
+                    let [top, feet] =
+                        [0.0, 1.1].map(|down| s.sees(*head - Vec3::Y * down, SHAPES[i]).unwrap_or(Vec2::MAX));
+                    top.y > 0.97 && feet.abs().max_element() < 1.0
+                })
+            };
+            let inside =
+                |w: [f32; 3], s: &Shot| cards::is_inside(place, w, s, i) && (w == cards::STILL || !feet_only(s));
+            let best = cards::ways().find_map(|w| all(w).into_iter().find(|s| !cut(s) && !covers(s) && inside(w, s)));
+            // A head may be cut before the world is.
+            let good = || cards::ways().map(|w| (w, all(w)[0])).find(|(w, s)| inside(*w, s)).map(|s| s.1);
+            best.or_else(good).unwrap_or(all(cards::STILL)[0])
         })
     }
 
@@ -374,7 +398,7 @@ mod tests {
                     let all = here.shot(from);
                     let turns = [0, 1].map(|w| crate::cards::turn("harbour", n + 1, w));
                     let heads = [here.stand(false, Who::Lia).translation + Vec3::Y * tall(Who::Lia)];
-                    let shot = p.beside(all, spots, turns, &heads)[i];
+                    let shot = p.beside("harbour", all, spots, turns, &heads)[i];
                     let at = shot.sees(p.looks[i].map_or(p.centre, |l| l.at), shape).unwrap_or(Vec2::MAX);
                     assert!(at.abs().max_element() < 0.85, "{from} {} {i}: {at}", n + 1);
                     // It is where nothing lies over it: above the card, or left of it.
@@ -385,6 +409,44 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// No camera of a piece looks past the end of the ground or the water: neither after a stage nor on the way page, nor
+    /// the look in the middle of a round, on any screen.
+    #[test]
+    fn the_world_does_not_end_in_the_picture() {
+        let mut bad = Vec::new();
+        for place in PLACES {
+            let here = Here::at(place);
+            let mut check = |name: String, shot: &Shot, wide: usize| {
+                if cards::shows_the_end(place, shot, wide) {
+                    bad.push(format!(
+                        "{place} {name} {wide}: eye {:.1} pitch {:.2} yaw {:.2}",
+                        shot.eye(),
+                        shot.pitch,
+                        shot.yaw
+                    ));
+                }
+            };
+            for name in ["title", "wide", "end"] {
+                here.shot(name).iter().enumerate().for_each(|(i, s)| check(name.into(), s, i));
+            }
+            let people = [here.stand(false, Who::Lia).translation, here.stand(true, Who::Lia).translation];
+            let heads = people.map(|p| p + Vec3::Y * tall(Who::Lia));
+            for (n, p) in of(place).iter().enumerate() {
+                let turns = [0, 1].map(|w| cards::turn(place, n + 1, w));
+                for (from, spots) in [("end", AFTER), ("end", AT_THE_END), ("title", ON_THE_WAY)] {
+                    for heads in [&heads[..0], &heads[..1], &heads[..]] {
+                        let all = p.beside(place, here.shot(from), spots, turns, heads);
+                        all.iter().enumerate().for_each(|(i, s)| check(format!("{from} {} {}", n + 1, spots[0]), s, i));
+                    }
+                }
+                for (i, look) in p.looks.iter().enumerate().filter_map(|(i, l)| Some((i, (*l)?))) {
+                    check(format!("look {}", n + 1), &cards::inside(place, look, i), i);
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{} of them\n{}", bad.len(), bad.join("\n"));
     }
 
     /// What moves is never less colourful than at home: not on its way, not turned, not where a scene takes it.
