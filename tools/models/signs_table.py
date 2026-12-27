@@ -227,7 +227,7 @@ SIGNS = {
         [("oval", "grass", -0.18, 0.62, 0.76, 0.60), ("oval", "meadow", 0.30, 0.72, 0.62, 0.52), m("flowers", (2.1, 2.9), (1.7, 2.3), yaw=0.1, pitch=0.1, size=0.74, at=(0, -0.10))],
         [m("stage", yaw=0.4, pitch=0.5)],
         [m("hut", yaw=0.3, pitch=0.12)],
-        [m("sheep", (-1.9, -0.9), (1.9, 3.1), yaw=0.5, pitch=0.12)],
+        [m("flock", (-1.9, -0.9), (1.9, 3.1), yaw=0.5, pitch=0.12)],
         [m("mountain", z=(0.9, 10), yaw=0.2, pitch=0.1)],
         WATER,
         [("block", "grass", 0, 0, 0.78, 0.72, 0.26), m("path", yaw=-0.2, pitch=1.2, size=1.05)],

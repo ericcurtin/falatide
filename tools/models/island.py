@@ -484,12 +484,14 @@ def fire():
 
 def parts():
     out = [("lens", lens(), None)] + fire()
-    for i, (x, y, turn, size) in enumerate(SHEEP):
-        out.append((f"sheep-{i + 1}", sheep(i + 1, x, y, land(x, y) - 0.02, turn, size, grazes=i in (1, 4)), None))
-    # One on the roof of the hut, one on the gallery of the lighthouse, one in the boat.
+    # Seven stand still, so they are one mesh: on the grass, one on the roof of the hut and one on the gallery of the
+    # lighthouse. The name is not theirs, or the flock would get a shade in its middle. The one in the boat is alone.
+    flock = [sheep(i + 1, x, y, land(x, y) - 0.02, turn, size, grazes=i in (1, 4)) for i, (x, y, turn, size) in enumerate(SHEEP)]
     hx, hy = -2.35, 4.75
-    out.append(("sheep-6", sheep(6, hx - 0.1, hy + 0.5, land(hx, hy) + 1.42, 0.6, 1.0), None))
-    out.append(("sheep-7", sheep(7, TOWER[0] - 0.47, TOWER[1] - 0.46, ROOM + 0.33, -0.6, 0.74), None))
+    flock.append(sheep(6, hx - 0.1, hy + 0.5, land(hx, hy) + 1.42, 0.6, 1.0))
+    flock.append(sheep(7, TOWER[0] - 0.47, TOWER[1] - 0.46, ROOM + 0.33, -0.6, 0.74))
+    out.append(("flock", Mesh.joined("flock", flock, flock[0].pivot), None))
+    out += [(f"shade-{i + 1}", kit.Shade(m.pivot, 0.62, 0.42), None) for i, m in enumerate(flock)]
     boat_at = (2.85, -1.05, land(2.85, -1.05) + 0.12)
     out.append(("boat", hp.boat(boat_at, 0.75, 0.62, (CHALK, SEA, CORAL, CORAL, CORAL, NAVY)), None))
     out.append(("sheep-8", sheep(8, boat_at[0] - 0.05, boat_at[1] + 0.05, boat_at[2] + 0.1, 0.9, 0.85, "#6A5648"), None))

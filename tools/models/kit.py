@@ -487,6 +487,13 @@ class Spot:
         self.pivot, self.turn, self.extras = np.array(point, float), turn, extras
 
 
+class Shade:
+    """An empty node at the feet of one of several things in one mesh: as wide and deep as its soft shade in the game."""
+
+    def __init__(self, point, wide, deep):
+        self.pivot, self.size = np.array(point, float), (wide, deep)
+
+
 class Mesh:
     """Finished numbers of a Geo: corners with smooth normals, triangles, paint."""
 
@@ -541,6 +548,21 @@ class Mesh:
 
     def tris(self):
         return sum(len(f) - 2 for f in self.faces)
+
+    @classmethod
+    def joined(cls, name, meshes, pivot):
+        """Several finished meshes as one, each with the paint and the light that it had alone."""
+        out = cls.__new__(cls)
+        out.name, out.pivot = name, np.array(pivot, float)
+        out.geo = Geo(name)
+        out.geo.relief = [r for m in meshes for r in m.geo.relief]
+        for k in ("v", "c", "ao", "kind", "glow", "corner", "fn"):
+            setattr(out, k, np.concatenate([getattr(m, k) for m in meshes]))
+        before = [sum(len(m.v) for m in meshes[:i]) for i in range(len(meshes))]
+        out.faces = [[i + n for i in f] for m, n in zip(meshes, before) for f in m.faces]
+        out.loop = np.concatenate([m.loop + n for m, n in zip(meshes, before)])
+        out.start = np.concatenate([[0], np.cumsum([len(f) for f in out.faces])])
+        return out
 
 
 def open_sky(mesh, rays, ground=None):
@@ -881,6 +903,8 @@ def write_glb(path, nodes):
             node["rotation"] = [0.0, round(math.sin(half), 6), 0.0, round(math.cos(half), 6)]
             if m.extras:
                 node["extras"] = m.extras
+        if isinstance(m, Shade):
+            node["scale"] = [m.size[0], 1.0, m.size[1]]
         if not isinstance(m, Mesh):
             continue
         tri, piece = [], []

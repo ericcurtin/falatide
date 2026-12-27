@@ -72,6 +72,7 @@ things are made looking along `+Z`, so turn them by half a circle after the turn
 | `spot-a`, `spot-b` | Where the one who speaks and a second person stand |
 | `slot-1` to `slot-8`, `tray` | Places on the table: 1 to 4 in the row behind, 5 to 8 before it, then the tray |
 | `find-1` to `find-10` | Where things hide in plain sight; the extra `size` says how large, in metres, they are shown |
+| `shade-1`, `shade-2` and so on | The feet of each of several things in one mesh, such as `flock`; the scale is how wide and deep its soft shade is |
 | `shot-wide`, `shot-talk`, `shot-table` | What a camera looks at, with the extras `away`, `yaw` and `pitch` (metres, radians). With `-wide` at the end for wide screens |
 
 While a place is made, every `find` that one of the two screens would not show whole is printed.

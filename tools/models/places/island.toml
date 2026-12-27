@@ -9,32 +9,8 @@ moves = "none"
 [cloud]
 moves = "float"
 
-[sheep-1]
+[flock]
 back = 0.08
-moves = "none"
-
-[sheep-2]
-back = 0.14
-moves = "none"
-
-[sheep-3]
-back = 0.2
-moves = "none"
-
-[sheep-4]
-back = 0.26
-moves = "none"
-
-[sheep-5]
-back = 0.32
-moves = "none"
-
-[sheep-6]
-back = 0.38
-moves = "none"
-
-[sheep-7]
-back = 0.44
 moves = "none"
 
 [sheep-8]
@@ -118,7 +94,7 @@ wide = { yaw = 0.00, pitch = 0.10, away = 1.04, aim = [0.01, 0.0, -0.05] }
 card_wide = { at = [-2.43, 2.16, -5.16], away = 7.20, yaw = 0.00, pitch = 0.18 }
 
 [piece.6]
-of = ["sheep"]
+of = ["flock"]
 centre = [-0.61, 1.9, -4.71]
 radius = 3.02
 far = 3.43
