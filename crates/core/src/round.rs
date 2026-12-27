@@ -143,8 +143,6 @@ const LINES: usize = 9;
 const ODD: usize = 9;
 /// Orders at the counter.
 const ORDERS: usize = 13;
-/// So many old words bring one more task of the game of the stage with them.
-const PAIRS: usize = 3;
 /// So many tasks of another kind are added at the most where one kind would come too often in a row.
 const MORE: usize = 4;
 /// A stage with fewer tasks gets more sentences.
@@ -230,20 +228,17 @@ impl Maker<'_> {
             let own = |t: &&Task| is_own(game, t);
             let mut room = first.iter().chain(&rest).filter(own).count() * 2;
             room = room.saturating_sub(first.len() + rest.len());
-            let mut pairs = PAIRS;
             for word in self.due(at, old) {
                 let task = self.again(word, game, at, stage, &rest);
                 if is_own(game, &task) {
                     room += 1;
                 } else if room > 0 {
                     room -= 1;
-                } else if pairs > 0 {
-                    // One more of its own game makes room for it.
-                    pairs -= 1;
+                } else {
+                    // One more of its own game makes room for it, or it would wait and there were more rounds of old
+                    // words.
                     let Some(more) = self.more(word, game, at, stage, &rest) else { continue };
                     rest.push(more);
-                } else {
-                    continue;
                 }
                 rest.push(task);
             }
