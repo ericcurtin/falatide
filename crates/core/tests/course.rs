@@ -2,8 +2,8 @@
 //! The course as a whole: size, coverage, and each language kept to itself.
 
 use falatide_core::{
-    content::{a1, interface, spoken, Skill, Text},
-    path::{stops, CHECKPOINT},
+    content::{a1, interface, pieces, spoken, Skill, Text},
+    path::{stops, CHECKPOINT, STAGES},
     progress::Now,
     rng::Rng,
     round::Maker,
@@ -72,6 +72,32 @@ fn every_can_do_is_taught_and_tested_as_the_table_says() {
     assert!(written == table, "docs/can-do.md is out of date: run the tests once with UPDATE_DOCS=1");
 }
 
+const PLACES: [&str; 8] = ["harbour", "cafe", "market", "house", "station", "school", "townhall", "island"];
+
+/// A place has three units of eight stages, and each stage wins one piece of it.
+#[test]
+fn every_stage_of_a_place_wins_a_piece_with_a_name_and_a_line() {
+    let source = include_str!("../../../content/a1/pieces.toml");
+    for heading in source.lines().filter_map(|l| l.strip_prefix('[')) {
+        let place = heading.split('.').next().unwrap();
+        assert!(PLACES.contains(&place), "there is no place {place}");
+        assert_eq!(pieces(place).len(), 3 * STAGES, "{place}");
+    }
+    for place in PLACES {
+        for lang in Lang::ALL {
+            let mut seen = BTreeSet::new();
+            for (i, piece) in pieces(place).iter().enumerate() {
+                let (name, line) = (piece.name.get(lang), piece.line.get(lang));
+                let at = format!("{} {place}.{}: {name}: {line}", lang.key(), i + 1);
+                assert!((3..=26).contains(&name.chars().count()) && !name.ends_with('.'), "{at}");
+                assert!((15..=42).contains(&line.chars().count()) && line.ends_with(['.', '!']), "{at}");
+                assert!(piece.name.all(lang).count() == 1 && piece.line.all(lang).count() == 1, "{at}: one text only");
+                assert!(seen.insert(name) && seen.insert(line), "{at} is there twice");
+            }
+        }
+    }
+}
+
 /// The texts of the course and the interface in one language, with a name to find them by: those
 /// shown and spoken, or with `all` every accepted answer too.
 fn texts(lang: Lang, all: bool) -> Vec<(String, String)> {
@@ -91,6 +117,9 @@ fn texts(lang: Lang, all: bool) -> Vec<(String, String)> {
         }
     }
     a1().can_do.iter().for_each(|c| add(&c.id, &c.text));
+    for (place, piece) in PLACES.iter().flat_map(|p| pieces(p).iter().map(move |piece| (p, piece))) {
+        [&piece.name, &piece.line].into_iter().for_each(|t| add(place, t));
+    }
     let source = include_str!("../../../content/interface.toml");
     for key in source.lines().filter_map(|l| l.strip_prefix('"')?.split('"').next()) {
         out.push((key.to_string(), interface(key, lang).unwrap().to_string()));

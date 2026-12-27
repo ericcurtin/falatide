@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: Apache-2.0
+# What each stage wins back, place by place in the order of play: 24 pieces, one for each stage.
+# name: on the way page. line: on the page with the result, at most about 40 letters, present tense. It stands alone,
+# is shown in the language of the player and never spoken.
+
+[harbour.1]
+name = { en = "the water at the quay", pt = "a água do cais", br = "a água do cais", es = "el agua del muelle" }
+line = { en = "The water sparkles at the quay.", pt = "A água brilha junto ao cais.", br = "A água brilha junto ao cais.", es = "El agua brilla junto al muelle." }
+
+[harbour.2]
+name = { en = "Nipper the crab", pt = "a Pinça", br = "a Pinça", es = "Pinza" }
+line = { en = "Nipper the crab is back.", pt = "A Pinça, o caranguejo, está de volta.", br = "A Pinça, o caranguejo, está de volta.", es = "Pinza, el cangrejo, está de vuelta." }
+
+[harbour.3]
+name = { en = "the bakery", pt = "a padaria", br = "a padaria", es = "la panadería" }
+line = { en = "The bakery is open again.", pt = "A padaria volta a abrir.", br = "A padaria está aberta de novo.", es = "La panadería vuelve a abrir." }
+
+[harbour.4]
+name = { en = "the red beach hut", pt = "a barraca vermelha", br = "a barraca vermelha", es = "la caseta roja" }
+line = { en = "The beach hut is bright red again.", pt = "A barraca volta a ser vermelha.", br = "A barraca volta a ser vermelha.", es = "La caseta vuelve a ser roja." }
+
+[harbour.5]
+name = { en = "the flowers", pt = "as flores", br = "as flores", es = "las flores" }
+line = { en = "The square is full of flowers.", pt = "A praça está cheia de flores.", br = "A praça está cheia de flores.", es = "La plaza está llena de flores." }
+
+[harbour.6]
+name = { en = "Marta's boat", pt = "o barco da Marta", br = "o barco da Marta", es = "el barco de Marta" }
+line = { en = "Marta's boat rocks on the water.", pt = "O barco da Marta balança na água.", br = "O barco da Marta balança na água.", es = "El barco de Marta se mece en el agua." }
+
+[harbour.7]
+name = { en = "the shop signs", pt = "os letreiros das lojas", br = "as placas das lojas", es = "los letreros" }
+line = { en = "The shop signs swing in the wind.", pt = "Os letreiros das lojas balançam ao vento.", br = "As placas das lojas balançam ao vento.", es = "Los letreros se mecen al viento." }
+
+[harbour.8]
+name = { en = "the beach", pt = "a praia", br = "a praia", es = "la playa" }
+line = { en = "Somebody waves from the beach.", pt = "Alguém acena da praia.", br = "Alguém acena da praia.", es = "Alguien saluda desde la playa." }
+
+[harbour.9]
+name = { en = "the hat shop", pt = "a loja de chapéus", br = "a loja de chapéus", es = "la sombrerería" }
+line = { en = "The hat shop lights up its window.", pt = "A loja de chapéus acende a montra.", br = "A loja de chapéus acende a vitrine.", es = "La sombrerería enciende su escaparate." }
+
+[harbour.10]
+name = { en = "the bakery's roof", pt = "o telhado da padaria", br = "o telhado da padaria", es = "el tejado" }
+line = { en = "The bakery roof has its colour back.", pt = "O telhado da padaria volta a ter cor.", br = "O telhado da padaria volta a ter cor.", es = "El tejado vuelve a tener color." }
+
+[harbour.11]
+name = { en = "the jetty", pt = "o pontão", br = "o píer", es = "el embarcadero" }
+line = { en = "You can walk on the jetty again.", pt = "Já podes andar no pontão.", br = "Você já pode andar no píer.", es = "Ya puedes pasear por el embarcadero." }
+
+[harbour.12]
+name = { en = "the little flags", pt = "as bandeirinhas", br = "as bandeirinhas", es = "los banderines" }
+line = { en = "Little flags flutter over the street.", pt = "As bandeirinhas dançam ao vento.", br = "As bandeirinhas balançam ao vento.", es = "Los banderines ondean al viento." }
+
+[harbour.13]
+name = { en = "the bakery's awning", pt = "o toldo da padaria", br = "o toldo da padaria", es = "el toldo" }
+line = { en = "The awning opens, the chimney smokes.", pt = "O toldo abre e a chaminé deita fumo.", br = "O toldo abre e a chaminé solta fumaça.", es = "El toldo se abre y la chimenea humea." }
+
+[harbour.14]
+name = { en = "the yellow house", pt = "a casa amarela", br = "a casa amarela", es = "la casa amarilla" }
+line = { en = "There is light in the yellow house.", pt = "Há luz na casa amarela.", br = "Tem luz na casa amarela.", es = "Hay luz en la casa amarilla." }
+
+[harbour.15]
+name = { en = "the washing", pt = "a roupa estendida", br = "a roupa no varal", es = "la ropa tendida" }
+line = { en = "The washing flaps over the street.", pt = "A roupa estendida dança ao vento.", br = "A roupa no varal balança ao vento.", es = "La ropa tendida baila al viento." }
+
+[harbour.16]
+name = { en = "the street lamps", pt = "os candeeiros da rua", br = "os postes de luz", es = "las farolas" }
+line = { en = "The street lamps are lit.", pt = "Os candeeiros da rua estão acesos.", br = "Os postes de luz estão acesos.", es = "Las farolas están encendidas." }
+
+[harbour.17]
+name = { en = "the tram", pt = "o elétrico", br = "o bonde", es = "el tranvía" }
+line = { en = "The tram runs again.", pt = "O elétrico volta a andar.", br = "O bonde volta a andar.", es = "El tranvía vuelve a circular." }
+
+[harbour.18]
+name = { en = "the white house", pt = "a casa branca", br = "a casa branca", es = "la casa blanca" }
+line = { en = "Music plays in the white house.", pt = "Ouve-se música na casa branca.", br = "Toca música na casa branca.", es = "Suena música en la casa blanca." }
+
+[harbour.19]
+name = { en = "the neighbours' houses", pt = "as casas dos vizinhos", br = "as casas dos vizinhos", es = "las casas de los vecinos" }
+line = { en = "The neighbours are home again.", pt = "Os vizinhos estão outra vez em casa.", br = "Os vizinhos estão em casa de novo.", es = "Los vecinos están otra vez en casa." }
+
+[harbour.20]
+name = { en = "the gulls", pt = "as gaivotas", br = "as gaivotas", es = "las gaviotas" }
+line = { en = "The gulls circle over the harbour.", pt = "As gaivotas voam sobre o porto.", br = "As gaivotas voam sobre o porto.", es = "Las gaviotas vuelan sobre el puerto." }
+
+[harbour.21]
+name = { en = "the hill", pt = "a colina", br = "o morro", es = "la colina" }
+line = { en = "Wind rustles the trees on the hill.", pt = "O vento sopra nas árvores da colina.", br = "O vento sopra nas árvores do morro.", es = "El viento sopla entre los árboles." }
+
+[harbour.22]
+name = { en = "the open sea", pt = "o mar aberto", br = "o mar aberto", es = "el mar abierto" }
+line = { en = "The boat sails out to sea.", pt = "O barco sai para o mar.", br = "O barco sai para o mar.", es = "El barco sale al mar." }
+
+[harbour.23]
+name = { en = "the lighthouse", pt = "o farol", br = "o farol", es = "el faro" }
+line = { en = "The lighthouse shines again.", pt = "O farol volta a brilhar.", br = "O farol volta a brilhar.", es = "El faro vuelve a brillar." }
+
+[harbour.24]
+name = { en = "the sky", pt = "o céu", br = "o céu", es = "el cielo" }
+line = { en = "Blue sky! The harbour is whole again.", pt = "Céu azul! O porto está completo.", br = "Céu azul! O porto está completo.", es = "¡Cielo azul! El puerto está completo." }

@@ -9,6 +9,7 @@ twelve directions come from one source. `cargo test -p falatide-core` names ever
 | `a1/units/uNN.toml` | One unit: words, lines, orders, notices, a talk and a letter |
 | `a1/tips/LANG.toml` | Grammar tips about LANG, written separately for speakers of each other language |
 | `a1/can-do.toml` | What a learner can do at A1 |
+| `a1/pieces.toml` | What each of the 24 stages of a place wins back: a name, and one line for the page with the result |
 
 ## Rules for every text
 

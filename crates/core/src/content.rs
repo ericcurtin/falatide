@@ -25,6 +25,16 @@ pub fn interface(key: &str, lang: Lang) -> Option<&'static str> {
     texts.text.get(key).map(|t| t.get(lang))
 }
 
+/// What the stages of a place win back, in the order of play, or nothing if that is not written yet. Places are named
+/// as in the interface: `harbour`, `cafe`.
+pub fn pieces(place: &str) -> &'static [Piece] {
+    static PIECES: OnceLock<BTreeMap<String, Vec<Piece>>> = OnceLock::new();
+    let all = PIECES.get_or_init(|| {
+        postcard::from_bytes(include_bytes!(concat!(env!("OUT_DIR"), "/pieces.bin"))).expect("packed by the build")
+    });
+    all.get(place).map_or(&[], Vec::as_slice)
+}
+
 /// Whether an entry is new to the player. Between the two kinds of Portuguese only what differs is.
 pub fn is_new(text: &Text, direction: Direction) -> bool {
     !direction.is_contrast() || !text.same_in(direction.from(), direction.to())

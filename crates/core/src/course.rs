@@ -284,6 +284,16 @@ pub struct CanDoFile {
     pub can_do: Vec<CanDo>,
 }
 
+/// What a stage wins back in its place for good.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Piece {
+    /// Short, as on the way page: "the tram".
+    pub name: Text,
+    /// What lives now, in one sentence: "The tram runs again."
+    pub line: Text,
+}
+
 /// The words of the interface, by key.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

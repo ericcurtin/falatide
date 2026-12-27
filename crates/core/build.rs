@@ -45,9 +45,20 @@ fn main() {
     let course = course::Course { units, tips, can_do };
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     fs::write(out.join("a1.bin"), postcard::to_stdvec(&course).unwrap()).unwrap();
+    let places: BTreeMap<String, BTreeMap<String, course::Piece>> = read(&level.join("pieces.toml"));
+    let pieces: BTreeMap<String, Vec<course::Piece>> =
+        places.into_iter().map(|(place, all)| (place.clone(), in_order(&place, all))).collect();
+    fs::write(out.join("pieces.bin"), postcard::to_stdvec(&pieces).unwrap()).unwrap();
     let interface: course::Interface = read(&content.join("interface.toml"));
     fs::write(out.join("interface.bin"), postcard::to_stdvec(&interface).unwrap()).unwrap();
     fs::write(out.join("voices.rs"), voices(&content, &course, &out)).unwrap();
+}
+
+/// The pieces of a place, which are numbered from 1.
+fn in_order(place: &str, mut pieces: BTreeMap<String, course::Piece>) -> Vec<course::Piece> {
+    let count = pieces.len();
+    let number = |n: usize| pieces.remove(&n.to_string()).unwrap_or_else(|| panic!("pieces.toml: no [{place}.{n}]"));
+    (1..=count).map(number).collect()
 }
 
 /// How many units phones have the voices of. Their packages have to stay small, and European Portuguese comes first:
