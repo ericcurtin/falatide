@@ -63,6 +63,8 @@ struct Way {
     walks: Option<f32>,
     /// When the first step is made: once the sentence was said, for the words must be free until then.
     from: Option<f32>,
+    /// From the quay past the words to the raft, or empty where they leave no room beside them.
+    path: Vec<Vec3>,
     step: usize,
     /// The right order is there, and for how long.
     shown: bool,
@@ -130,6 +132,8 @@ const CLOTH: f32 = 0.024;
 const READ: f32 = 1.1;
 /// How high the pieces fly as they come. Later on they fly higher or lower.
 const COMES: f32 = 0.14;
+/// Seconds until the stones beside the words are there.
+const RISES: f32 = 0.25;
 /// Seconds until the cloth lies on the table.
 const LAID: f32 = 0.30;
 /// Metres that the tide rises while time goes by.
@@ -158,7 +162,7 @@ fn leave(
     mut water: Query<(&Name, &Rest, &mut Transform)>,
     mut hidden: Query<(&Name, &mut Visibility), Or<(With<Bell>, With<Rest>)>>,
 ) {
-    let mine = |n: &Name| ["bell", "boat"].contains(&n.as_str());
+    let mine = |n: &Name| ["bell", "boat", "moorings"].contains(&n.as_str());
     hidden.iter_mut().filter(|h| mine(h.0)).for_each(|(_, mut h)| *h = Visibility::Inherited);
     *way = Way::default();
     people.iter_mut().for_each(|mut p| p.led = None);
@@ -353,7 +357,10 @@ fn asked(
     let low = windows.single().is_ok_and(|w| labels::is_low(w.size() / ui.0));
     gaze.want = if here.has_water() && low {
         // The boat makes room, and the way lies where it was.
-        boats.iter_mut().filter(|b| b.0.as_str() == "boat").for_each(|(_, mut b)| *b = Visibility::Hidden);
+        boats
+            .iter_mut()
+            .filter(|b| ["boat", "moorings"].contains(&b.0.as_str()))
+            .for_each(|(_, mut b)| *b = Visibility::Hidden);
         [FLAT; 2]
     } else if here.has_water() {
         SHOTS
@@ -367,6 +374,10 @@ fn asked(
         let shot = table::flatter(&here, &running.roles.all(), running.shape, &all, Vec2::new(0.30, 0.12), most);
         if running.shape > 1.2 { [near(&here, &running, shot[1], low); 2] } else { shot }
     };
+    let screen = windows.single().map_or(Vec2::new(390.0, 845.0), |w| w.size() / ui.0);
+    if running.shape <= 1.2 && screen.y < 760.0 && !here.has_water() {
+        gaze.want = [higher(&here, &running, gaze.want[0], screen); 2];
+    }
     let shot = gaze.want[usize::from(running.shape > 1.2)];
     let Some(all) = build(&running) else { return };
     let kind = if here.has_water() { "stone" } else { "plank" };
@@ -446,6 +457,24 @@ fn near(here: &Here, running: &Running, shot: Shot, low: bool) -> Shot {
     // Held sideways a phone needs every bit of it.
     const ALL: Rect = Rect { min: Vec2::new(-0.92, -0.86), max: Vec2::new(0.92, 0.98) };
     Shot { pitch, ..shot }.fit_in(&all, running.shape, if low { ALL } else { PART })
+}
+
+/// On a short phone the heads go up as far as a bubble allows, so that the words have more of the screen.
+fn higher(here: &Here, running: &Running, shot: Shot, screen: Vec2) -> Shot {
+    /// Two lines and their meaning.
+    const BUBBLE: f32 = 112.0;
+    let heads = running.roles.all().into_iter().filter_map(|(second, who)| {
+        let head = here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
+        shot.sees(head, running.shape).map(|s| (1.0 - s.y) / 2.0 * screen.y)
+    });
+    let free = heads.fold(f32::MAX, f32::min) - BUBBLE;
+    if !(0.0..screen.y).contains(&free) {
+        return shot;
+    }
+    // So much of the world as the screen has too much of it above the heads.
+    let down = shot.place(Vec2::Y * (1.0 - 2.0 * free / screen.y), shot.away, running.shape)
+        - shot.place(Vec2::Y, shot.away, running.shape);
+    Shot { at: shot.at + down, ..shot }
 }
 
 /// The piece that is won may move the eye, but rows of words stay level, and on a low screen nothing may move them.
@@ -912,12 +941,30 @@ fn shown_for(words: usize, water: bool) -> f32 {
 
 /// Seconds for each stone. A long way is walked faster.
 fn pace(count: usize) -> f32 {
-    (2.2 / count.max(1) as f32).clamp(0.18, 0.38)
+    (2.2 / count.max(1) as f32).clamp(0.18, 0.40)
 }
 
-/// From stone to stone, and each gives its note.
+/// Stones beside the words, one for each row, and the raft at the end. None where a row needs all the water.
+fn past(rows: &[(f32, f32)], raft: Vec3, most: f32) -> Vec<Vec3> {
+    /// From the last word to the middle of whoever passes.
+    const ASIDE: f32 = 0.30;
+    let lane = rows.iter().map(|r| r.0).fold(f32::MIN, f32::max) + ASIDE;
+    if rows.is_empty() || lane > most {
+        return vec![];
+    }
+    let mut out: Vec<Vec3> = rows.iter().map(|r| Vec3::new(lane, 0.0, r.1)).collect();
+    out.sort_by(|a, b| a.z.total_cmp(&b.z));
+    // One for each row is enough.
+    out.dedup_by(|a, b| (a.z - b.z).abs() < 0.08);
+    out.push(raft.with_x(raft.x.max(lane)));
+    out
+}
+
+/// From stone to stone beside the words, so that all of them can still be read, and each stone gives its note.
 fn walk(
+    mut commands: Commands,
     time: Res<Time>,
+    toys: Toys,
     mut way: ResMut<Way>,
     here: Res<Here>,
     mut running: ResMut<Running>,
@@ -934,29 +981,52 @@ fn walk(
     if !here.has_water() || running.step != Step::Told {
         return;
     }
+    let Some(mut who) = people.iter_mut().find(|p| p.second == second) else { return };
     let Some(from) = way.from else {
         let read = if book.save.settings.voices { READ } else { READ + way.laid.len() as f32 * 0.2 };
-        if t >= read && !speech.busy() {
-            way.from = Some(t);
-            let count = way.laid.len() + 2;
-            running.stays = running.stays.max(t + count as f32 * pace(count) + 0.9);
+        if t < read || speech.busy() {
+            return;
         }
+        way.from = Some(t);
+        let ends = |n: &usize| {
+            let s = stones.iter().find(|s| s.n == *n)?;
+            Some((s.to.x + s.size.x * STONE.x / 2.0, s.to.z))
+        };
+        let rows: Vec<(f32, f32)> = way.laid.iter().filter_map(ends).collect();
+        let low = way.shot.is_some_and(|s| s == FLAT);
+        let most = if low { FLAT.at.x + OPEN / 2.0 } else { WATER.x / 2.0 };
+        way.path = way.raft.map_or(vec![], |raft| past(&rows, raft, most));
+        // Only as far as all of them stays in the picture.
+        let whole = |p: &Vec3| {
+            let head = *p + Vec3::new(0.24, tall(who.who) - 0.3, 0.0);
+            way.shot.and_then(|s| s.sees(head, running.shape)).is_some_and(|s| s.x < 1.0)
+        };
+        let seen = way.path.iter().take_while(|p| whole(p)).count();
+        way.path.truncate(seen);
+        let count = way.path.len();
+        if count == 0 {
+            // Glad where they stand.
+            who.act = Some("cheer");
+            return;
+        }
+        // The raft is there already.
+        let stones = way.path.iter().filter(|p| p.y == 0.0);
+        for at in stones {
+            let to = Transform::from_translation(*at).with_scale(Vec3::new(0.55, 0.95, 0.70));
+            let below = to.with_translation(*at - Vec3::Y * 0.4);
+            toys.piece(&mut commands, "stone", below)
+                .insert((OfTask, Flies { long: 0.3, high: 0.03, ..Flies::new(below, to) }));
+        }
+        way.path.insert(0, here.stand(second, who.who).translation);
+        way.path[1..].iter_mut().filter(|p| p.y == 0.0).for_each(|p| p.y = TOP[0]);
+        running.stays = running.stays.max(t + RISES + count as f32 * pace(count) + 0.9);
         return;
     };
-    let Some(mut who) = people.iter_mut().find(|p| p.second == second) else { return };
-    // On the far edge of each, so that its word stays free.
-    let edge = |s: &Piece| Vec3::new(0.0, TOP[0], -0.30 * s.size.z * STONE.y);
-    let top = |n: usize| stones.iter().find(|s| s.n == n).map(|s| s.to + edge(s));
-    let mut path = vec![here.stand(second, who.who).translation];
-    path.extend(way.laid.iter().filter_map(|n| top(*n)));
-    // Over to the player at the end.
-    path.extend(way.raft);
-    let each = pace(path.len());
-    let along = (t - from) / each;
-    let last = path.len() - 1;
+    let Some(last) = way.path.len().checked_sub(1) else { return };
+    let along = ((t - from - RISES) / pace(last)).max(0.0);
     let i = (along as usize).min(last.saturating_sub(1));
     let k = (along - i as f32).clamp(0.0, 1.0);
-    let (from, to) = (path[i], path[(i + 1).min(last)]);
+    let (from, to) = (way.path[i], way.path[(i + 1).min(last)]);
     let far = (to - from).xz();
     let at = from.lerp(to, k * k * (3.0 - 2.0 * k)) + Vec3::Y * (k * PI).sin() * (0.10 + far.length() * 0.14);
     // Towards the next one, and at the end to the player.
@@ -1150,6 +1220,15 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn whoever_comes_passes_beside_the_words() {
+        let raft = Vec3::new(0.5, 0.17, 1.6);
+        let path = past(&[(0.2, 0.5), (0.45, 0.5), (0.3, 0.8)], raft, 0.86);
+        assert_eq!(path.len(), 3);
+        assert!(path.iter().all(|p| p.x >= 0.45 + 0.25) && path.windows(2).all(|p| p[0].z < p[1].z), "{path:?}");
+        assert!(past(&[(0.8, 0.5)], raft, 0.86).is_empty() && past(&[], raft, 0.86).is_empty());
     }
 
     #[test]

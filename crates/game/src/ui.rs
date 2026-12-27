@@ -67,13 +67,31 @@ fn touch(
     windows: Query<&Window, With<PrimaryWindow>>,
     mouse: Res<ButtonInput<MouseButton>>,
     touches: Res<Touches>,
-    mut all: Query<(&mut Tap, &ComputedNode, &UiGlobalTransform, &mut UiTransform, Option<&Moves>)>,
+    mut all: Query<(
+        Entity,
+        &mut Tap,
+        &ComputedNode,
+        &UiGlobalTransform,
+        &mut UiTransform,
+        Option<&Moves>,
+        &InheritedVisibility,
+    )>,
 ) {
     let Ok(w) = windows.single() else { return };
     let point = press(w, &mouse, &touches).map(|p| p * w.scale_factor());
-    for (mut tap, node, place, mut shape, moves) in &mut all {
-        let there = moves.is_none_or(|m| m.wait <= 0.0 && !m.leaving && m.t > 0.3);
-        tap.hit = there && point.is_some_and(|p| node.contains_point(*place, p));
+    let ready = |m: Option<&Moves>| m.is_none_or(|m| m.wait <= 0.0 && !m.leaving && m.t > 0.3);
+    // Who presses beside everything means the nearest small one.
+    let near = point.and_then(|p| {
+        let there = all.iter().filter(|t| ready(t.5) && t.6.get());
+        let own: Vec<(Entity, Rect)> = there
+            .map(|(e, _, node, place, ..)| {
+                (e, Rect::from_center_size(place.translation, place.transform_vector2(node.size()).abs()))
+            })
+            .collect();
+        nearest(&own, p, w.scale_factor())
+    });
+    for (e, mut tap, node, place, mut shape, moves, _) in &mut all {
+        tap.hit = ready(moves) && point.is_some_and(|p| node.contains_point(*place, p)) || near == Some(e);
         if tap.hit {
             tap.deep = 1.0;
         }
@@ -85,6 +103,24 @@ fn touch(
         }
     }
 }
+
+/// What is smaller than a fingertip can be pressed a little beside it too, up to the size of one. Neighbours share the
+/// gap between them, and what lies under the finger always comes first.
+fn nearest(all: &[(Entity, Rect)], p: Vec2, scale: f32) -> Option<Entity> {
+    if all.iter().any(|(_, r)| r.contains(p)) {
+        return None;
+    }
+    let beside = |r: &Rect| (r.min - p).max(p - r.max).max(Vec2::ZERO);
+    // Something that has shrunk to nothing is not there.
+    let small = all.iter().filter(|(_, r)| r.size().min_element() > 8.0 * scale);
+    small
+        .filter(|(_, r)| beside(r).cmple((Vec2::splat(FINGER * scale) - r.size()).max(Vec2::ZERO) / 2.0).all())
+        .min_by(|a, b| beside(&a.1).length().total_cmp(&beside(&b.1).length()))
+        .map(|t| t.0)
+}
+
+/// Points that a fingertip needs.
+pub const FINGER: f32 = 44.0;
 
 impl Tap {
     /// By a key.
@@ -216,6 +252,34 @@ pub fn paper(colour: Color) -> impl Bundle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_finger_beside_a_small_button_means_it() {
+        let mut world = World::new();
+        let mut at = |x: f32, y: f32, wide: f32, high: f32| {
+            (world.spawn_empty().id(), Rect::from_center_size(Vec2::new(x, y), Vec2::new(wide, high)))
+        };
+        // Two rows of stones, two narrow keys, and a large button.
+        let all = [
+            at(100.0, 100.0, 80.0, 30.0),
+            at(100.0, 136.0, 80.0, 30.0),
+            at(200.0, 300.0, 26.0, 48.0),
+            at(231.0, 300.0, 26.0, 48.0),
+            at(100.0, 400.0, 150.0, 56.0),
+        ];
+        let is = |x: f32, y: f32, n: Option<usize>| {
+            assert_eq!(nearest(&all, Vec2::new(x, y), 1.0), n.map(|n| all[n].0), "{x} {y}");
+        };
+        is(100.0, 100.0, None);
+        is(100.0, 117.0, Some(0));
+        is(100.0, 119.5, Some(1));
+        is(100.0, 79.0, Some(0));
+        is(100.0, 77.0, None);
+        is(214.0, 300.0, Some(2));
+        is(217.0, 300.0, Some(3));
+        is(190.0 - 11.0, 300.0, Some(2));
+        is(100.0, 369.0, None);
+    }
 
     /// So much is asked for letters of any size, and less only for very large ones.
     const LEAST: f32 = 4.5;

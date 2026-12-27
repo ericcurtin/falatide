@@ -213,8 +213,8 @@ fn panel(p: &mut Commands, wide: bool, inside: impl FnOnce(&mut ChildSpawnerComm
         flex_direction: FlexDirection::Column,
         align_items: AlignItems::Center,
         row_gap: px(12),
-        // Under the horn, which is at the side on a wide screen.
-        width: if wide { percent(58) } else { Val::Auto },
+        // On a wide screen at the side, off the cheek of whoever stands there.
+        width: if wide { percent(34) } else { Val::Auto },
         margin: UiRect::bottom(if wide { percent(18) } else { px(132) }),
         ..default()
     };

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Things in the world that can be touched, by finger, mouse or keys, and the names that hang on them.
 
-use crate::verdict::ByColour;
+use crate::verdict::{ByColour, Judged, REACH};
 use crate::{
     camera::{Eye, on_screen},
     frame::{OfTask, Running, Scene},
@@ -187,27 +187,33 @@ pub fn name(commands: &mut Commands, fonts: &Fonts, tag: Nametag, text: &str, ba
     e.id()
 }
 
+/// How much more room a name needs for the tick or the cross at its corner.
+fn reach(judged: Option<&Judged>) -> f32 {
+    if judged.is_some_and(|j| j.0.is_some()) { REACH } else { 0.0 }
+}
+
 /// Names follow their things. Neighbours in a row do not cover each other.
 fn hang(
     mut commands: Commands,
-    ui: Res<UiScale>,
+    (ui, insets): (Res<UiScale>, Res<Insets>),
     windows: Query<&Window, With<PrimaryWindow>>,
     eye: Query<(&Camera, &GlobalTransform), With<Eye>>,
     things: Query<&GlobalTransform>,
     flights: Query<&Flies>,
     people: Query<(&Person, &GlobalTransform)>,
-    mut tags: Query<(Entity, &Nametag, &ComputedNode, &mut UiTransform, &mut Visibility)>,
+    mut tags: Query<(Entity, &Nametag, &ComputedNode, &mut UiTransform, &mut Visibility, Option<&Judged>)>,
 ) {
     if tags.is_empty() {
         return;
     }
     let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
     let screen = w.size() / ui.0;
+    let keep = labels::buttons(screen, insets.bottom / w.scale_factor() / ui.0);
     // How large a thing will be once it is there.
     let scale = |e: Entity| flights.get(e).map_or(0.2, |f| f.to.scale.x.max(f.from.scale.x));
     let mut there: Vec<(Entity, Rect, Hangs)> = Vec::new();
     let mut own: Vec<(Entity, Rect)> = Vec::new();
-    for (e, tag, size, mut place, mut seen) in &mut tags {
+    for (e, tag, size, mut place, mut seen, judged) in &mut tags {
         let Ok(at) = things.get(tag.on) else {
             commands.entity(e).despawn();
             continue;
@@ -225,8 +231,15 @@ fn hang(
             Hangs::Corner => r.max - size / 2.0,
             Hangs::Below => Vec2::new(r.center().x, r.max.y + 1.0 + size.y / 2.0),
         };
+        // Its sign belongs to it, and needs its place too.
+        let sign = reach(judged);
+        let (middle, size) = (middle + Vec2::new(sign, -sign) / 2.0, size + sign);
         let edge = size / 2.0 + 6.0;
-        let middle = middle.clamp(edge, (screen - edge).max(edge));
+        let mut middle = middle.clamp(edge, (screen - edge).max(edge));
+        // A name below its thing stays off the buttons, and lies on the thing instead.
+        if tag.hangs == Hangs::Below && !Rect::from_center_size(middle, size).intersect(keep).is_empty() {
+            middle.y = middle.y.min(keep.min.y - 3.0 - size.y / 2.0);
+        }
         there.push((e, Rect::from_center_size(middle, size), tag.hangs));
         own.push((e, r));
         // Nothing is known about its size in the first frame, and what is still on its way has no name.
@@ -245,8 +258,8 @@ fn hang(
         .collect();
     off_faces(&mut there, &faces, &own, screen);
     for (e, r, _) in there {
-        if let Ok((_, _, _, mut place, _)) = tags.get_mut(e) {
-            place.translation = Val2::px(r.min.x, r.min.y);
+        if let Ok((_, _, _, mut place, _, judged)) = tags.get_mut(e) {
+            place.translation = Val2::px(r.min.x, r.min.y + reach(judged));
         }
     }
 }

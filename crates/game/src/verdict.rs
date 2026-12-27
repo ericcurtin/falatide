@@ -13,6 +13,9 @@ pub struct Judged(pub Option<bool>);
 #[require(Judged)]
 pub struct ByColour;
 
+/// How far the sign reaches over the corner that it hangs at.
+pub const REACH: f32 = 9.0;
+
 #[derive(Component)]
 struct Sign;
 

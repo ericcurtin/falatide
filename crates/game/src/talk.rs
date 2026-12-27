@@ -498,7 +498,7 @@ fn offer(
 ) {
     let (wide, low) = (running.shape > 1.2, labels::is_low(screen));
     // Beside the buttons, and with all of it in the picture.
-    let beside = if low { beside.max(330.0).min(screen.x - 372.0) } else { beside };
+    let beside = if low { beside.max(330.0).min(screen.x - 372.0) } else { beside.min(screen.x - 412.0) };
     let new = |i: usize| {
         let play = running.play.as_ref();
         chat.knows && book.save.journey().zip(play).is_some_and(|(j, p)| p.is_unseen(i, j))
@@ -525,7 +525,7 @@ fn offer(
             UiRect::new(px(beside), px(0), px(0), px(12))
         } else if wide {
             // Beside the shoulder of the one who speaks.
-            UiRect::new(px(beside), px(0), px(0), percent(19))
+            UiRect::new(px(beside), px(0), px(0), if screen.y < 700.0 { px(20) } else { percent(19) })
         } else {
             UiRect::new(px(0), px(12), px(0), px(96))
         },

@@ -13,7 +13,7 @@ use crate::{
     person::{Person, tall},
     things::Flies,
     touch::{Nametag, Touchable, covers},
-    ui::{Moves, Tap},
+    ui::{FINGER, Moves, Tap},
 };
 use bevy::{
     ecs::system::SystemParam,
@@ -248,8 +248,7 @@ fn reach(
     texts: Query<&Text>,
     mut held: Local<Vec<(String, f32)>>,
 ) {
-    /// Points that a fingertip needs, and what the letters of a keyboard have on every phone.
-    const FINGER: f32 = 44.0;
+    /// What the letters of a keyboard have on every phone.
     const LETTER: f32 = 30.0;
     let (true, Ok(w)) = (args.long, windows.single()) else { return };
     let edge = Rect::from_corners(Vec2::ZERO, w.size()).inflate(1.0);
