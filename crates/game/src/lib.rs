@@ -33,6 +33,7 @@ mod leave;
 mod letter;
 mod lookout;
 mod manner;
+mod moves;
 mod music;
 mod odd;
 mod onward;

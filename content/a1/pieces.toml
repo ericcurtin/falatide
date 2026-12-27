@@ -65,7 +65,7 @@ line = { en = "The washing flaps over the street.", pt = "A roupa estendida dan�
 
 [harbour.16]
 name = { en = "the tram", pt = "o elétrico", br = "o bonde", es = "el tranvía" }
-line = { en = "The tram is yellow again.", pt = "O elétrico volta a ser amarelo.", br = "O bonde volta a ser amarelo.", es = "El tranvía vuelve a ser amarillo." }
+line = { en = "The tram runs again.", pt = "O elétrico volta a andar.", br = "O bonde volta a andar.", es = "El tranvía vuelve a circular." }
 
 [harbour.17]
 name = { en = "the street lamps", pt = "os candeeiros da rua", br = "os postes de luz", es = "las farolas" }
@@ -81,7 +81,7 @@ line = { en = "The neighbours are home again.", pt = "Os vizinhos estão outra v
 
 [harbour.20]
 name = { en = "the street and the gulls", pt = "a rua e as gaivotas", br = "a rua e as gaivotas", es = "la calle y las gaviotas" }
-line = { en = "The gulls are back over the street.", pt = "As gaivotas voltaram à rua.", br = "As gaivotas voltaram à rua.", es = "Las gaviotas han vuelto a la calle." }
+line = { en = "The gulls circle over the street.", pt = "As gaivotas voam sobre a rua.", br = "As gaivotas voam sobre a rua.", es = "Las gaviotas vuelan sobre la calle." }
 
 [harbour.21]
 name = { en = "the hill", pt = "a colina", br = "o morro", es = "la colina" }
@@ -209,7 +209,7 @@ line = { en = "There are fresh vegetables again.", pt = "Há outra vez legumes f
 
 [market.4]
 name = { en = "the sea", pt = "o mar", br = "o mar", es = "el mar" }
-line = { en = "There are sails on the sea again.", pt = "Há outra vez velas no mar.", br = "Tem velas no mar de novo.", es = "Vuelve a haber velas en el mar." }
+line = { en = "Sails glide across the sea.", pt = "As velas deslizam pelo mar.", br = "As velas deslizam pelo mar.", es = "Las velas se deslizan por el mar." }
 
 [market.5]
 name = { en = "the quay", pt = "o cais", br = "o cais", es = "el muelle" }
@@ -445,7 +445,7 @@ line = { en = "The houses at the back light up.", pt = "As casas de trás acende
 
 [station.15]
 name = { en = "the fountain", pt = "a fonte", br = "a fonte", es = "la fuente" }
-line = { en = "There is water in the fountain again.", pt = "A fonte volta a ter água.", br = "A fonte volta a ter água.", es = "La fuente vuelve a tener agua." }
+line = { en = "The fountain is running again.", pt = "A água volta a correr na fonte.", br = "A água volta a jorrar na fonte.", es = "El agua vuelve a correr en la fuente." }
 
 [station.16]
 name = { en = "Nuno's bus", pt = "o autocarro do Nuno", br = "o ônibus do Nuno", es = "el autobús de Nuno" }

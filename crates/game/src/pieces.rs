@@ -30,6 +30,8 @@ pub struct Piece {
     pub sky: bool,
     /// The parts that move from then on.
     pub begins: &'static [&'static str],
+    /// The way of what drives or sails.
+    pub path: &'static [Vec3],
     /// How the eye of its rounds is moved so that it is in the picture, on an upright and on a wide screen.
     pub leans: [Lean; 2],
     /// A look of its own, where no round can show it.
@@ -299,6 +301,8 @@ pub struct Begins {
     pub home: Transform,
     /// How much it moves by now, 0 to 1.
     pub grown: f32,
+    /// Seconds since it was won, or since the place was built.
+    pub since: f32,
     /// The paint of its own while it is away from home and unfinished.
     own: Option<Handle<Paint>>,
 }
@@ -306,7 +310,7 @@ pub struct Begins {
 impl Begins {
     pub fn find(place: &str, name: &str, home: Transform) -> Option<Self> {
         let piece = of(place).iter().position(|p| p.begins.contains(&name))? + 1;
-        Some(Self { piece, home, grown: 0.0, own: None })
+        Some(Self { piece, home, grown: 0.0, since: 0.0, own: None })
     }
 }
 
@@ -338,8 +342,10 @@ fn paint(
     for (e, mut part, now) in &mut parts {
         let whole = colour.whole(part.piece);
         let grown = if whole { (part.grown + time.delta_secs() * 0.8).min(1.0) } else { 0.0 };
-        if grown != part.grown {
-            part.grown = grown;
+        if whole {
+            (part.grown, part.since) = (grown, part.since + time.delta_secs());
+        } else if part.grown > 0.0 {
+            part.grown = 0.0;
         }
         let near = now.translation.distance(part.home.translation) < 0.02;
         let to = if whole {

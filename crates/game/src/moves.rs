@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The ways of what drives, sails and flies once it is won. All of them begin where the thing stands, so that nothing
+//! jumps when it wakes up.
+
+use bevy::prelude::*;
+use std::f32::consts::{PI, TAU};
+
+/// Round and round: an oval that begins ahead, and back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Oval {
+    /// Where the front of the model is, turned from +Z.
+    pub front: f32,
+    /// Metres to each side ahead and back, and half as wide across.
+    pub long: f32,
+    pub wide: f32,
+    /// How much higher the far side is.
+    pub rise: f32,
+    /// Seconds for a round, less than nothing for one to the right.
+    pub seconds: f32,
+    /// How much it leans into the curve.
+    pub lean: f32,
+}
+
+impl Oval {
+    /// The way from home, and how it is turned, so many seconds after the start.
+    pub fn at(&self, since: f32) -> (Vec3, Quat) {
+        let (a, side) = (since * TAU / self.seconds.abs(), self.seconds.signum());
+        let ahead = Vec3::new(self.front.sin(), 0.0, self.front.cos());
+        let left = Vec3::new(self.front.cos(), 0.0, -self.front.sin());
+        let up = Vec3::Y * self.rise * (1.0 - a.cos()) / 2.0;
+        let way = ahead * self.long * a.sin() + left * self.wide * side * (1.0 - a.cos()) + up;
+        let turn = Quat::from_rotation_y(side * f32::atan2(self.wide * a.sin(), self.long * a.cos()));
+        // It leans while it flies, and not at once.
+        let lean = self.lean * side * (since / 2.0).min(1.0);
+        (way, turn * Quat::from_axis_angle(ahead, -lean))
+    }
+}
+
+/// Seconds that something on rails needs for the whole way, and waits at each end.
+const RIDE: f32 = 7.0;
+const STOP: f32 = 4.0;
+
+/// Where something on rails is, and which way the rails go there: up and down, softly, and never turned round. It begins
+/// at the end that is nearer to its home.
+pub fn on_rails(path: &[Vec3], home: Vec3, since: f32) -> Option<(Vec3, Vec3)> {
+    let (first, last) = (path.first()?, path.last()?);
+    let from_end = home.distance(*last) < home.distance(*first);
+    let t = since.rem_euclid(2.0 * (RIDE + STOP));
+    let back = t >= RIDE + STOP;
+    // A short stop comes first.
+    let k = ((t - if back { RIDE + STOP } else { 0.0 } - STOP / 2.0) / RIDE).clamp(0.0, 1.0);
+    let k = 0.5 - 0.5 * (k * PI).cos();
+    let k = if back { 1.0 - k } else { k };
+    along(path, if from_end { 1.0 - k } else { k })
+}
+
+fn along(path: &[Vec3], share: f32) -> Option<(Vec3, Vec3)> {
+    let whole: f32 = path.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let mut left = whole * share;
+    let last = path.len().checked_sub(2)?;
+    for (n, w) in path.windows(2).enumerate() {
+        let long = w[0].distance(w[1]);
+        if left <= long || n == last {
+            // The slope changes a little at a time.
+            let slope = |n: usize| (path[n + 1] - path[n]).normalize_or_zero();
+            let k = (left / long.max(1e-6)).min(1.0);
+            let next = if k > 0.5 { slope((n + 1).min(last)) } else { slope(n.saturating_sub(1)) };
+            let ahead = slope(n).lerp(next, (k - 0.5).abs()).normalize_or_zero();
+            return Some((w[0].lerp(w[1], k), ahead));
+        }
+        left -= long;
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        pieces,
+        stage::{Here, PLACES, oval},
+    };
+
+    #[test]
+    fn whatever_flies_or_sails_begins_at_home_and_looks_where_it_goes() {
+        for name in ["gull-1", "gull-2", "sail"] {
+            let o = oval(name).unwrap();
+            let (way, turn) = o.at(0.0);
+            assert!(way.length() < 1e-5 && turn.angle_between(Quat::IDENTITY) < 1e-4, "{name} jumps when it is won");
+            let front = Vec3::new(o.front.sin(), 0.0, o.front.cos());
+            for i in 0..2000 {
+                let t = i as f32 * 0.05;
+                let ((a, turn), (b, next)) = (o.at(t), o.at(t + 0.05));
+                let step = Vec3::new(b.x - a.x, 0.0, b.z - a.z);
+                assert!(a.distance(b) < 0.1 && turn.angle_between(next) < 0.06, "{name} jumps at {t}");
+                let looks = turn * front;
+                let looks = Vec3::new(looks.x, 0.0, looks.z).normalize();
+                assert!(step.normalize().dot(looks) > 0.97, "{name} flies sideways at {t}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_tram_stays_on_its_rails_and_away_from_people() {
+        let path = pieces::of("harbour").iter().find(|p| p.begins.contains(&"tram")).unwrap().path;
+        let home = *path.last().unwrap();
+        let here = Here::at("harbour");
+        // Its nose is so far before its middle.
+        const NOSE: f32 = 1.37;
+        let (mut near, mut far) = (f32::MAX, f32::MIN);
+        assert!(on_rails(path, home, 0.0).unwrap().0.distance(home) < 1e-4, "it begins at home");
+        for i in 0..2000 {
+            let t = i as f32 * 0.05;
+            let ((a, slope), (b, next)) = (on_rails(path, home, t).unwrap(), on_rails(path, home, t + 0.05).unwrap());
+            assert!(a.distance(b) < 0.06 && slope.angle_between(next) < 0.03, "it jumps at {t}");
+            for second in [false, true] {
+                let person = here.spot(second).translation;
+                assert!(person.z - (a.z + NOSE) > 1.0, "it is too near to somebody at {t}");
+            }
+            (near, far) = (near.min(a.z), far.max(a.z));
+        }
+        assert!(far - near > 2.0, "one sees it drive");
+    }
+
+    #[test]
+    fn everything_with_a_way_belongs_to_a_piece() {
+        let all: Vec<_> = PLACES.iter().flat_map(|p| pieces::of(p)).flat_map(|p| p.begins).collect();
+        for name in ["gull-1", "gull-2", "sail", "tram", "spray"] {
+            assert!(all.iter().any(|n| **n == name), "{name}");
+        }
+    }
+}

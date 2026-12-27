@@ -7,6 +7,7 @@ use crate::{
     book::Book,
     camera::{Eye, Gaze, PHONE, Shot},
     frame::Scene,
+    moves::{self, Oval},
     paint::{self, Colour, Glass, Paint, Paints, Shade, Sky, Water},
     person::{Cast, Person, tall},
     pieces::{self, Begins},
@@ -76,6 +77,14 @@ pub enum Sways {
     Ticks,
     /// Flames: taller and lower, leaning a little.
     Flickers,
+    /// Up and down the street on rails, with a stop at both ends.
+    Rides,
+    /// Round and round, on the water or in the air.
+    Rounds(Oval),
+    /// To and fro on the sea far away: metres to each side, and seconds.
+    Glides(f32, f32),
+    /// Water that falls all around: seconds for a turn.
+    Runs(f32),
 }
 
 /// Smoke, water, flames: not there before its piece is won.
@@ -450,9 +459,21 @@ pub struct StagePlugin;
 impl Plugin for StagePlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, load)
-            .add_systems(Update, (travel, grow, (sway, rise).chain(), make_room))
+            .add_systems(Update, (travel, grow, (sway.run_if(resource_exists::<Here>), rise).chain(), make_room))
             // Whoever comes is dressed before the first picture, or they would be black in it.
             .add_systems(PostUpdate, (dress, follow.before(TransformSystems::Propagate)));
+    }
+}
+
+/// The round of a gull or a sail. Measured on the models: where its front is, and on which side no roof is in the way.
+pub fn oval(name: &str) -> Option<Oval> {
+    const GULL: Oval = Oval { front: 0.85, long: 1.6, wide: 1.6, rise: 0.7, seconds: -11.0, lean: 0.22 };
+    match name {
+        "gull-1" => Some(GULL),
+        "gull-2" => Some(Oval { front: -0.70, seconds: 12.5, ..GULL }),
+        // Before the beach. Farther to the right the huts would hide it from the look at the open sea.
+        "sail" => Some(Oval { front: -1.23, long: 2.2, wide: 1.2, rise: 0.0, seconds: -40.0, lean: 0.0 }),
+        _ => None,
     }
 }
 
@@ -674,6 +695,13 @@ fn build(
         let (back, sways) = habit(here.shown, name);
         let begins = Begins::find(here.shown, name, node.transform);
         if let Some(begins) = begins {
+            let sways = match name {
+                "tram" => Some(Sways::Rides),
+                "spray" => Some(Sways::Runs(8.0)),
+                // Three boats in one, so they cannot go about.
+                "sail" if here.shown != "harbour" => Some(Sways::Glides(1.5, 40.0)),
+                _ => oval(name).map(Sways::Rounds).or(sways),
+            };
             // It is there from the start, grey and still. Only what is made of air and light comes with its colour.
             e.insert(begins);
             sways.map(|s| e.insert(s));
@@ -821,7 +849,7 @@ pub fn spring(t: f32) -> f32 {
     if t >= 1.0 { 1.0 } else { 1.0 - (-6.5 * t).exp() * (t * 11.0).cos() * (1.0 - t) }
 }
 
-fn sway(time: Res<Time>, mut all: Query<(&Sways, &Rest, &mut Transform, Option<&Begins>)>) {
+fn sway(time: Res<Time>, here: Res<Here>, mut all: Query<(&Sways, &Rest, &mut Transform, Option<&Begins>)>) {
     let t = time.elapsed_secs();
     for (s, rest, mut place, begins) in &mut all {
         let much = begins.map_or(1.0, |b| b.grown);
@@ -840,6 +868,30 @@ fn sway(time: Res<Time>, mut all: Query<(&Sways, &Rest, &mut Transform, Option<&
             Sways::Wind(turn, pace) => {
                 let gust = (t * pace + own).sin() + (t * pace * 2.3 + own).sin() * 0.35;
                 place.rotation = rest.0.rotation * Quat::from_rotation_x(gust * turn * much);
+            }
+            Sways::Rides => {
+                let path = begins.and_then(|b| pieces::of(here.shown).get(b.piece - 1)).map_or(&[][..], |p| p.path);
+                let (home, since) = (rest.0.translation, begins.map_or(t, |b| b.since));
+                let Some(((at, ahead), (_, level))) =
+                    moves::on_rails(path, home, since).zip(moves::on_rails(path, home, 0.0))
+                else {
+                    continue;
+                };
+                place.translation = at;
+                place.rotation = Quat::from_rotation_arc(level, ahead) * rest.0.rotation;
+            }
+            Sways::Rounds(oval) => {
+                let (way, turn) = oval.at(begins.map_or(t, |b| b.since));
+                let rocks = Quat::from_rotation_z((t * 0.9 + own).sin() * 0.04 * much);
+                place.translation = rest.0.translation + way + Vec3::Y * (t * 0.9 + own).sin() * 0.05 * much;
+                place.rotation = turn * rest.0.rotation * rocks;
+            }
+            Sways::Glides(wide, seconds) => {
+                let since = begins.map_or(t, |b| b.since);
+                place.translation = rest.0.translation + Vec3::X * wide * (since * PI * 2.0 / seconds).sin();
+            }
+            Sways::Runs(seconds) => {
+                place.rotation = rest.0.rotation * Quat::from_rotation_y(t * PI * 2.0 / seconds);
             }
             Sways::Ticks => place.rotation = rest.0.rotation * Quat::from_rotation_z(-t.floor() * PI / 30.0),
             Sways::Flickers => {

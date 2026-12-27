@@ -145,8 +145,9 @@ radius = 3.03
 far = 5.75
 begins = ["tram"]
 lives = "runs up and down the street along path, its bell rings"
-# On the ground of the street; it leans with the slope. Its pole passes under the washing with a hand to spare. Nine seconds one way.
-path = [[0.05, 0.58, -3.4], [0.05, 0.80, -4.6], [0.05, 1.11, -5.9], [0.07, 1.36, -6.9], [0.08, 1.55, -7.6]]
+# On the ground of the street; it leans with the slope, and seven seconds are one way. It turns back where it stands in the
+# model: farther up its pole would touch the washing when the wind blows.
+path = [[0.05, 0.58, -3.4], [0.05, 0.80, -4.6], [0.05, 1.09822, -5.9]]
 look_tall = { at = [0.1, 1.7, -5.0], away = 6.60, yaw = 0.00, pitch = 0.16 }
 look_wide = { at = [0.1, 1.7, -5.0], away = 6.00, yaw = 0.00, pitch = 0.14 }
 
@@ -202,8 +203,7 @@ centre = [-6.05, 0.0, 4.6]
 radius = 41.79
 far = 123.71
 begins = ["sail"]
-lives = "sails along path, then goes round far out"
-path = [[-18.0, 0.0, -9.0], [-19.0, 0.0, -24.0], [-7.0, 0.0, -52.0], [6.0, 0.0, -60.0]]
+lives = "sails a long oval before the beach, see stage.rs"
 look_tall = { at = [-4.0, 1.2, 4.0], away = 7.00, yaw = 0.90, pitch = 0.06 }
 look_wide = { at = [-4.0, 2.2, 4.0], away = 7.00, yaw = 0.90, pitch = 0.16 }
 

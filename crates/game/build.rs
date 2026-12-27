@@ -48,6 +48,8 @@ fn piece(out: &mut String, p: &toml::Value) {
     let centre = p.get("centre").map_or("Vec3::ZERO".into(), point);
     let begins: Vec<&str> =
         p.get("begins").and_then(|b| b.as_array()).into_iter().flatten().flat_map(|n| n.as_str()).collect();
+    let path: Vec<String> = p.get("path").and_then(|a| a.as_array()).into_iter().flatten().map(point).collect();
+    let path = path.join(", ");
     let (radius, far) = (own("radius", 1.0), own("far", 1.0));
     let sky = p.get("of").and_then(|o| o.as_array()).is_some_and(|all| all.iter().any(|n| n.as_str() == Some("sky")));
     let of = |t: &toml::Value, k: &str, or: f64| t.get(k).map_or(or, number);
@@ -68,7 +70,7 @@ fn piece(out: &mut String, p: &toml::Value) {
     let cards = ["card_tall", "card_wide"].map(look).join(", ");
     let _ = writeln!(
         out,
-        "    Piece {{ centre: {centre}, radius: {radius:?}, far: {far:?}, sky: {sky}, begins: &{begins:?}, leans: [{leans}], looks: [{looks}], cards: [{cards}] }},"
+        "    Piece {{ centre: {centre}, radius: {radius:?}, far: {far:?}, sky: {sky}, begins: &{begins:?}, path: &[{path}], leans: [{leans}], looks: [{looks}], cards: [{cards}] }},"
     );
 }
 
