@@ -43,26 +43,21 @@ fn main() {
     }
     let can_do = read::<course::CanDoFile>(&level.join("can-do.toml")).can_do;
     let course = course::Course { units, tips, can_do };
-    let early = early(&course);
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     fs::write(out.join("a1.bin"), postcard::to_stdvec(&course).unwrap()).unwrap();
     let interface: course::Interface = read(&content.join("interface.toml"));
     fs::write(out.join("interface.bin"), postcard::to_stdvec(&interface).unwrap()).unwrap();
-    fs::write(out.join("voices.rs"), voices(&content, &early, &out)).unwrap();
+    fs::write(out.join("voices.rs"), voices(&content, &course, &out)).unwrap();
 }
 
-/// How many units of the other languages phones get. With 0 they get none, and the game offers the download before the
-/// first round. That is for when the published packs are complete.
-const EARLY: usize = 3;
-
-/// The ids of the words of the first units. Sentences carry the number of their unit in the id.
-fn early(course: &course::Course) -> HashSet<String> {
-    course.units.iter().take(EARLY).flat_map(|u| &u.words).map(|w| w.id.clone()).collect()
-}
-
-fn is_early(id: &str, early: &HashSet<String>) -> bool {
-    let unit = id.strip_prefix('u').and_then(|r| r.split_once('-')).and_then(|(n, _)| n.parse::<usize>().ok());
-    unit.map_or_else(|| early.contains(id), |n| n <= EARLY)
+/// How many units phones have the voices of. Their packages have to stay small, and European Portuguese comes first:
+/// 12 units, which is half of the course and four whole places, take 8.4 MB. The rest is a download, which the game
+/// offers near the end of what is inside. With 0 it does so before the first round.
+fn early(lang: Lang) -> usize {
+    match lang {
+        Lang::Pt => 12,
+        Lang::En | Lang::Br | Lang::Es => 3,
+    }
 }
 
 /// Where the whole pack of a language is published.
@@ -74,7 +69,7 @@ struct Source {
 }
 
 /// Functions that give each language's voice pack, for those that are there, and where the whole of a cut one is.
-fn voices(content: &Path, early: &HashSet<String>, out: &Path) -> String {
+fn voices(content: &Path, course: &course::Course, out: &Path) -> String {
     let dir = content.join("../generated");
     // Cargo runs this script every time while a watched path is missing.
     let _ = fs::create_dir_all(&dir);
@@ -84,24 +79,31 @@ fn voices(content: &Path, early: &HashSet<String>, out: &Path) -> String {
     println!("cargo:rerun-if-env-changed=FALATIDE_VOICES");
     let apart = std::env::var("FALATIDE_VOICES").is_ok_and(|v| v == "apart");
     let mut packs = String::from("fn embedded(lang: Lang) -> Option<&'static [u8]> {\n    match lang {\n");
-    let mut rest =
-        format!("/// How many units of a cut pack are in the program.\npub const EARLY: usize = {EARLY};\n\n");
-    rest += "/// Where the whole pack is, when the program has less.\n";
+    let mut inside = String::from("/// How many units have their voices in the program, when it has less than all.\n");
+    inside += "fn units_inside(lang: Lang) -> Option<usize> {\n    match lang {\n";
+    let mut rest = String::from("/// Where the whole pack is, when the program has less.\n");
     rest += "fn published(lang: Lang) -> Option<Remote> {\n    match lang {\n";
     for lang in Lang::ALL {
         let path = dir.join(format!("voices-a1-{}.bin", lang.key()));
-        let mut whole = false;
+        // How many units are in the program, or none when all are.
+        let mut units = Some(0);
         let pack = match path.canonicalize() {
             Ok(_) if apart => "None".into(),
             Ok(mut path) => {
                 println!("cargo:rerun-if-changed={}", path.display());
-                // Packages for phones have to stay small, and European Portuguese comes first.
                 let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
-                whole = !matches!(os.as_str(), "android" | "ios") || lang == Lang::Pt;
+                let whole = !matches!(os.as_str(), "android" | "ios") || early(lang) >= course.units.len();
+                units = (!whole).then(|| early(lang));
                 if !whole {
                     let pack = fs::read(&path).unwrap();
+                    let words = course.units.iter().take(early(lang)).flat_map(|u| &u.words).map(|w| w.id.as_str());
+                    let words: HashSet<&str> = words.collect();
                     path = out.join(format!("voices-{}.bin", lang.key()));
-                    fs::write(&path, cut::cut(&pack, |id| is_early(id, early)).expect("a damaged voice pack")).unwrap();
+                    fs::write(
+                        &path,
+                        cut::cut(&pack, |id| cut::is_early(id, early(lang), &words)).expect("a damaged voice pack"),
+                    )
+                    .unwrap();
                 }
                 format!("Some(include_bytes!({path:?}))")
             }
@@ -109,13 +111,14 @@ fn voices(content: &Path, early: &HashSet<String>, out: &Path) -> String {
         };
         packs += &format!("        Lang::{lang:?} => {pack},\n");
         let source = match sources.get(&lang) {
-            Some(Source { url, sha256, bytes }) if !whole => {
+            Some(Source { url, sha256, bytes }) if units.is_some() => {
                 assert!(url.starts_with("https://"), "{url} is not safe");
                 format!("Some(Remote {{ url: {url:?}, sha256: {sha256:?}, bytes: {bytes} }})")
             }
             _ => "None".into(),
         };
         rest += &format!("        Lang::{lang:?} => {source},\n");
+        inside += &format!("        Lang::{lang:?} => {units:?},\n");
     }
-    packs + "    }\n}\n\n" + &rest + "    }\n}\n"
+    packs + "    }\n}\n\n" + &rest + "    }\n}\n\n" + &inside + "    }\n}\n"
 }

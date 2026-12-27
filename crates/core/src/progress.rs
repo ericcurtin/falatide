@@ -365,6 +365,8 @@ pub struct Save {
     /// A round that was left open when the game was sent away.
     #[serde(deserialize_with = "whole_or_none")]
     pub round: Option<Play>,
+    /// The last unit when the player wanted to get the rest of a language's voices later.
+    pub later: BTreeMap<Lang, usize>,
 }
 
 /// A round that no longer fits the course is dropped, and the rest of the save is kept.

@@ -4,7 +4,7 @@
 use crate::{
     book::{Book, now},
     camera::Gaze,
-    download,
+    download::{self, On},
     frame::{Goal, Only, Running, Scene, big_button, life, tr},
     paint::{ALL, Colour, Paints},
     person::{Mood, Person},
@@ -14,7 +14,7 @@ use crate::{
     warm::Paper,
     way::Ebb,
 };
-use bevy::prelude::*;
+use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
     content::a1,
     path::CHECKPOINT,
@@ -44,11 +44,12 @@ fn festival(
     fonts: Res<Fonts>,
     mut running: ResMut<Running>,
     here: Res<Here>,
-    mut book: ResMut<Book>,
+    (mut book, voices): (ResMut<Book>, Res<download::Voices>),
     mut colour: ResMut<Colour>,
     mut gaze: ResMut<Gaze>,
     mut people: Query<&mut Person>,
     mut effects: MessageWriter<Effect>,
+    (ui, windows): (Res<UiScale>, Query<&Window, With<PrimaryWindow>>),
 ) {
     colour.want = ALL;
     (colour.lamps_want, colour.dusk_want) = (1.0, 0.85);
@@ -86,6 +87,7 @@ fn festival(
         commands.insert_resource(Shower(90));
     }
     let wide = running.shape > 1.2;
+    let high = windows.single().is_ok_and(|w| w.height() / ui.0 > 560.0);
     commands
         .spawn((
             Only(Scene::Festival),
@@ -153,10 +155,12 @@ fn festival(
                     }
                     p.spawn((label(told(&book, end), &fonts.bold, 18.0, INK), TextLayout::justify(Justify::Center)));
                 }
-                if download::missed(&book) {
-                    download::row(p);
+                // A low window has no room for it, so it is asked on the title page only.
+                if voices.asks(&book) && high {
+                    download::row(p, On::Festival);
+                } else {
+                    big_button(p, &fonts, tr(&book, "go-on"), 1.7);
                 }
-                big_button(p, &fonts, tr(&book, "go-on"), 1.7);
             });
         });
 }

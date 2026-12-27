@@ -11,7 +11,10 @@ use std::{
     borrow::Cow,
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::{Arc, OnceLock, PoisonError, RwLock},
+    sync::{
+        atomic::{AtomicBool, Ordering::Relaxed},
+        Arc, OnceLock, PoisonError, RwLock,
+    },
 };
 
 /// Samples a second in every decoded clip.
@@ -47,6 +50,9 @@ struct Clip {
 type Packs = [Option<Option<Arc<Voices>>>; 4];
 static PACKS: RwLock<Packs> = RwLock::new([const { None }; 4]);
 
+/// The languages whose downloaded pack is in use.
+static TAKEN: [AtomicBool; 4] = [const { AtomicBool::new(false) }; 4];
+
 /// Whole packs that lie beside the program instead of in it.
 static BESIDE: OnceLock<[Option<PathBuf>; 4]> = OnceLock::new();
 
@@ -70,6 +76,11 @@ pub fn remote(lang: Lang) -> Option<Remote> {
     }
 }
 
+/// How many units can be heard without the rest of the pack, when there is less here.
+pub fn inside(lang: Lang) -> Option<usize> {
+    remote(lang).and(units_inside(lang))
+}
+
 /// The voice of a language, or `None` when there is none.
 pub fn pack(lang: Lang) -> Option<Arc<Voices>> {
     if let Some(found) = &PACKS.read().unwrap_or_else(PoisonError::into_inner)[lang as usize] {
@@ -81,10 +92,16 @@ pub fn pack(lang: Lang) -> Option<Arc<Voices>> {
     PACKS.write().unwrap_or_else(PoisonError::into_inner)[lang as usize].get_or_insert(found).clone()
 }
 
+/// Whether all voices of a language are here, from the start or since a download.
+pub fn is_whole(lang: Lang) -> bool {
+    inside(lang).is_none() || TAKEN[lang as usize].load(Relaxed)
+}
+
 /// Uses a downloaded pack from now on. A damaged one is refused.
 pub fn take_over(lang: Lang, pack: Vec<u8>) -> bool {
     let Some(new) = Voices::open(pack) else { return false };
     PACKS.write().unwrap_or_else(PoisonError::into_inner)[lang as usize] = Some(Some(Arc::new(new)));
+    TAKEN[lang as usize].store(true, Relaxed);
     true
 }
 
@@ -197,6 +214,29 @@ mod tests {
         assert!((38..=42).contains(&rises), "{rises} waves in 80 ms of 500 Hz");
         assert!(middle.iter().any(|s| *s > 12_000));
         assert!(voices.has("tone") && !voices.has("bell") && voices.clip("bell", false).is_none());
+    }
+
+    /// Everything of the first units is there, before the edge and at it, and nothing of the others.
+    #[test]
+    fn a_cut_pack_ends_with_a_unit() {
+        use crate::{
+            content::a1,
+            cut::{cut, is_early},
+        };
+        for (lang, count) in Lang::ALL.into_iter().flat_map(|l| [3, 12].map(|n| (l, n))) {
+            let Some(pack) = embedded(lang) else { continue };
+            let words: std::collections::HashSet<&str> =
+                a1().units.iter().take(count).flat_map(|u| &u.words).map(|w| w.id.as_str()).collect();
+            let all = Voices::open(pack).unwrap();
+            let some = Voices::open(cut(pack, |id| is_early(id, count, &words)).unwrap()).unwrap();
+            for (at, unit) in a1().units.iter().enumerate() {
+                let sentences = all.keys().filter(|k| k.starts_with(&format!("{}-", unit.id)));
+                for key in unit.words.iter().map(|w| w.id.as_str()).chain(sentences.map(|k| k.trim_end_matches('~'))) {
+                    let wanted = all.has(key) && (at < count || words.contains(key));
+                    assert_eq!(some.has(key), wanted, "{lang:?} {} {key} with {count} units", unit.id);
+                }
+            }
+        }
     }
 
     #[test]

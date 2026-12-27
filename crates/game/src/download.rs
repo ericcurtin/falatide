@@ -4,16 +4,16 @@
 
 use crate::{
     book::{self, Book},
-    frame::tr,
+    frame::{GoOn, Scene, tr},
     ui::{Fonts, INK, PAPER, QUIET, SEA, SUN, Tap, label},
-    voice::{Effect, heard},
+    voice::Effect,
 };
 use bevy::{prelude::*, tasks::IoTaskPool, window::AppLifecycle};
 use falatide_core::{
     Lang,
     content::a1,
-    path::stops,
-    voice::{self, EARLY, Remote, remote, take_over},
+    path::{reached, stops},
+    voice::{self, Remote, inside, remote, take_over},
 };
 use falatide_fetch::{Download, Rules, State, Trouble, Wanted, begun};
 use std::{
@@ -83,10 +83,9 @@ impl Voices {
         self.job = Some((lang, Download::start(wanted, Rules::default())));
     }
 
-    /// Whether a language that has no voices in the program has none beside it either, and nothing was said yet.
-    pub fn none(&self, book: &Book) -> bool {
-        let new = book.save.journey().is_none_or(|j| j.stages.is_empty());
-        EARLY == 0 && new && book.save.settings.voices && !matches!(self.view(book.to()), View::Nothing | View::Done)
+    /// Whether the player should be asked now, between two rounds.
+    pub fn asks(&self, book: &Book) -> bool {
+        !matches!(self.view(book.to()), View::Nothing | View::Done) && due(book, inside(book.to()))
     }
 
     fn view(&self, lang: Lang) -> View {
@@ -131,8 +130,11 @@ enum View {
 }
 
 /// A place for the offer, the progress or the end, whatever there is to say.
-#[derive(Component, Default)]
-struct Row(View);
+#[derive(Component)]
+struct Row {
+    view: View,
+    on: On,
+}
 
 #[derive(Component)]
 struct Bar;
@@ -144,7 +146,13 @@ struct Count;
 enum Act {
     Get,
     CallOff,
+    /// Go on without the rest, or while it arrives.
+    Later,
 }
+
+/// The rows are filled. A page that is taken away has to go after that, or what was just put into it stays behind.
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Rows;
 
 pub struct DownloadPlugin;
 
@@ -152,7 +160,8 @@ impl Plugin for DownloadPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Voices>()
             .add_systems(Startup, tidy)
-            .add_systems(Update, (look, act, follow, fill, count).chain());
+            .add_systems(Update, (look, act, follow, fill, count).chain().in_set(Rows))
+            .add_systems(OnExit(Scene::Festival), leave);
     }
 }
 
@@ -194,7 +203,12 @@ fn look(book: Res<Book>, mut voices: ResMut<Voices>, mut news: MessageReader<App
     }
 }
 
-fn act(taps: Query<(&Tap, &Act)>, book: Res<Book>, mut voices: ResMut<Voices>, mut effects: MessageWriter<Effect>) {
+fn act(
+    taps: Query<(&Tap, &Act)>,
+    mut book: ResMut<Book>,
+    mut voices: ResMut<Voices>,
+    mut effects: MessageWriter<Effect>,
+) {
     let Some((_, act)) = taps.iter().find(|(t, _)| t.hit) else { return };
     effects.write(Effect::Tap);
     match (act, remote(book.to())) {
@@ -208,7 +222,15 @@ fn act(taps: Query<(&Tap, &Act)>, book: Res<Book>, mut voices: ResMut<Voices>, m
                 voices.unwanted = Some(book.to());
             }
         }
+        (Act::Later, _) => put_off(&mut book),
         _ => {}
+    }
+}
+
+/// Who goes on after a round without an answer gave one, too.
+fn leave(mut book: ResMut<Book>, voices: Res<Voices>, rows: Query<&Row>) {
+    if voices.asks(&book) && rows.iter().any(|r| r.on == On::Festival) {
+        put_off(&mut book);
     }
 }
 
@@ -230,19 +252,41 @@ fn follow(mut voices: ResMut<Voices>) {
     }
 }
 
-/// The new words that come next, and whether one of them cannot be heard.
-pub fn missed(book: &Book) -> bool {
-    let (blank, journey) = (Default::default(), book.save.journey());
-    let journey = journey.unwrap_or(&blank);
-    let all = stops(a1(), book.direction());
-    let next = all.iter().flat_map(|s| &s.words).filter(|w| !journey.knows(&w.id)).take(10);
-    book.save.settings.voices && next.into_iter().any(|w| !heard(book.to(), &w.id))
+/// The last unit that the player has come to.
+fn unit(book: &Book) -> usize {
+    let blank = Default::default();
+    reached(a1(), &stops(a1(), book.direction()), book.save.journey().unwrap_or(&blank))
+}
+
+/// Whether it is time to ask for the rest, when the first units are `inside` the program: once when the last of them
+/// begins, and once more in the first unit without voices when the answer was "later". The settings offer it always.
+fn due(book: &Book, inside: Option<usize>) -> bool {
+    let (Some(units), now) = (inside, unit(book)) else { return false };
+    let later = book.save.later.get(&book.to());
+    book.save.settings.voices && now >= units && later.is_none_or(|l| *l <= units && now > units)
+}
+
+/// Remembers that the player goes on without the rest for now.
+fn put_off(book: &mut Book) {
+    let (to, now) = (book.to(), unit(book));
+    book.save.later.insert(to, now);
+    book.keep();
+}
+
+/// Where the row stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum On {
+    Settings,
+    /// A question of its own, with an answer that goes on.
+    Title,
+    /// The end of a round, where the answer leads to the way.
+    Festival,
 }
 
 /// Says that more voices can be had, when that is so. The rest happens by itself.
-pub fn row(p: &mut ChildSpawnerCommands) {
+pub fn row(p: &mut ChildSpawnerCommands, on: On) {
     p.spawn((
-        Row::default(),
+        Row { view: View::Nothing, on },
         Node {
             width: percent(100),
             flex_direction: FlexDirection::Column,
@@ -269,24 +313,37 @@ fn fill(
     let lang = book.to();
     for (e, mut row, mut node) in &mut rows {
         let view = voices.view(lang);
-        if row.0 == view {
+        if row.view == view {
             continue;
         }
-        row.0 = view;
-        node.display = if view == View::Nothing { Display::None } else { Display::Flex };
+        row.view = view;
+        let on = row.on;
+        // The end of a round always needs a way on.
+        let empty = view == View::Nothing && on != On::Festival;
+        node.display = if empty { Display::None } else { Display::Flex };
         node.margin = UiRect::vertical(px(8));
         let all = mb(remote(lang).map_or(0, |r| r.bytes));
-        let say = |key: &str| tr(&book, key).replace("{n}", &all);
+        let units = inside(lang).unwrap_or(0);
+        let say = |key: &str| tr(&book, key).replace("{n}", &all).replace("{units}", &units.to_string());
         commands.entity(e).despawn_related::<Children>().with_children(|p| {
-            p.spawn(label(say(if EARLY == 0 { "set.voices" } else { "more" }), &fonts.bold, 18.0, INK));
+            if view != View::Nothing {
+                p.spawn(label(say(if units == 0 { "set.voices" } else { "more" }), &fonts.bold, 18.0, INK));
+            }
             let text = |p: &mut ChildSpawnerCommands, key: &str| {
                 p.spawn(label(say(key), &fonts.text, 15.0, QUIET));
             };
+            // The answer that goes on.
+            let on_with = |p: &mut ChildSpawnerCommands, key: &str, main: bool| match on {
+                On::Settings => {}
+                On::Title => _ = button(p, &fonts, &say(key), Act::Later, main),
+                On::Festival => _ = button(p, &fonts, &say(key), Act::Later, main).insert(GoOn),
+            };
             match view {
-                View::Nothing => {}
+                View::Nothing => on_with(p, "go-on", true),
                 View::Offer => {
-                    text(p, if EARLY == 0 { "more.none" } else { "more.text" });
-                    button(p, &fonts, &say("more.get"), Act::Get);
+                    text(p, if units == 0 { "more.none" } else { "more.text" });
+                    button(p, &fonts, &say("more.get"), Act::Get, true);
+                    on_with(p, if units == 0 { "more.without" } else { "more.later" }, false);
                 }
                 View::Loading | View::Waiting | View::Checking => {
                     bar(p);
@@ -295,11 +352,15 @@ fn fill(
                         View::Checking => text(p, "more.check"),
                         _ => _ = p.spawn((Count, label("", &fonts.text, 15.0, QUIET))),
                     }
-                    if view != View::Checking {
-                        button(p, &fonts, &say("more.cancel"), Act::CallOff);
+                    if on == On::Settings && view != View::Checking {
+                        button(p, &fonts, &say("more.cancel"), Act::CallOff, false);
                     }
+                    on_with(p, "go-on", true);
                 }
-                View::Done => text(p, "more.done"),
+                View::Done => {
+                    text(p, "more.done");
+                    on_with(p, "go-on", true);
+                }
                 View::Failed(trouble) => {
                     text(
                         p,
@@ -311,16 +372,16 @@ fn fill(
                             Trouble::Disk => "more.disk",
                         },
                     );
-                    button(p, &fonts, &say("say.again"), Act::Get);
+                    button(p, &fonts, &say("say.again"), Act::Get, true);
+                    on_with(p, "more.later", false);
                 }
             }
         });
     }
 }
 
-fn button(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, act: Act) {
-    let main = matches!(act, Act::Get);
-    p.spawn((
+fn button<'a>(p: &'a mut ChildSpawnerCommands, fonts: &Fonts, text: &str, act: Act, main: bool) -> EntityCommands<'a> {
+    let mut b = p.spawn((
         act,
         Tap::default(),
         UiTransform::default(),
@@ -334,8 +395,9 @@ fn button(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, act: Act) {
             border_radius: BorderRadius::all(px(24)),
             ..default()
         },
-    ))
-    .with_child(label(text, &fonts.bold, 18.0, INK));
+    ));
+    b.with_child(label(text, &fonts.bold, 18.0, INK));
+    b
 }
 
 fn bar(p: &mut ChildSpawnerCommands) {
@@ -379,6 +441,7 @@ fn count(
 mod tests {
     use super::*;
     use crate::args::Args;
+    use falatide_core::Direction;
 
     #[test]
     fn a_newer_pack_has_a_place_of_its_own() {
@@ -395,7 +458,9 @@ mod tests {
                 "more",
                 "more.text",
                 "more.none",
+                "more.later",
                 "more.without",
+                "go-on",
                 "set.voices",
                 "more.get",
                 "more.progress",
@@ -415,14 +480,72 @@ mod tests {
         }
     }
 
+    /// A player who has passed all stops before the one with this unit.
+    fn player(from: Lang, to: Lang, at: usize) -> Book {
+        let mut book = Book::open(&Args { auto: true, from: Some(from), to: Some(to), ..default() });
+        let all = stops(a1(), book.direction());
+        let number = |id: &str| a1().units.iter().position(|u| u.id == id).unwrap() + 1;
+        for stop in all.iter().filter(|s| number(&s.units.last().unwrap().id) < at) {
+            book.save.journey_mut().passed.insert(stop.id.into(), 100);
+        }
+        book
+    }
+
+    #[test]
+    fn the_question_comes_at_the_edge_and_twice_at_most() {
+        for (from, to) in Lang::ALL.into_iter().flat_map(|f| Lang::ALL.map(|t| (f, t))).filter(|(f, t)| f != t) {
+            for units in [0, 3, 12] {
+                let mut asked = Vec::new();
+                let mut later: std::collections::BTreeMap<Lang, usize> = Default::default();
+                for at in 1..=a1().units.len() {
+                    let mut book = player(from, to, at);
+                    let now = unit(&book);
+                    book.save.later = later.clone();
+                    assert!(!due(&book, None), "all voices are here");
+                    if due(&book, Some(units)) {
+                        asked.push(now);
+                        book.save.later.insert(to, now);
+                        later = book.save.later.clone();
+                        assert!(!due(&book, Some(units)), "asked twice in a row");
+                    }
+                    book.save.settings.voices = false;
+                    book.save.later.clear();
+                    assert!(!due(&book, Some(units)), "asked somebody who wants no voices");
+                }
+                // The way between the two kinds of Portuguese goes three units at a time.
+                let step = if Direction::new(from, to).unwrap().is_contrast() { 3 } else { 1 };
+                let first = units.max(1).next_multiple_of(step);
+                let want = if units == 0 { vec![first] } else { vec![first, first + step] };
+                let want = if first > units && units > 0 { vec![first] } else { want };
+                assert_eq!(asked, want, "{from:?} to {to:?} with {units} units");
+            }
+        }
+    }
+
+    #[test]
+    fn who_had_all_voices_in_an_older_version_is_asked_at_once() {
+        let mut book = player(Lang::En, Lang::Pt, 20);
+        assert!(due(&book, Some(12)));
+        book.save.later.insert(Lang::Pt, 20);
+        assert!(!due(&book, Some(12)), "after that only the settings offer it");
+        // Another language has an answer of its own.
+        book.save.later = [(Lang::Es, 20)].into();
+        assert!(due(&book, Some(12)));
+    }
+
+    #[test]
+    fn nothing_is_asked_while_or_after_it_arrives() {
+        let book = player(Lang::En, Lang::Pt, 12);
+        let voices = Voices::default();
+        assert!(!voices.asks(&book), "it has not looked yet");
+        voices.here[Lang::Pt as usize].store(Here::Yes as u8, Relaxed);
+        assert!(!voices.asks(&book), "everything is here");
+    }
+
     #[test]
     fn nothing_is_offered_without_a_need() {
-        let mut book = Book::open(&Args { auto: true, ..default() });
+        let book = Book::open(&Args { auto: true, ..default() });
         let missing = remote(book.to()).is_some();
-        // A program with all voices has nothing to offer, and neither has one whose player wants none.
-        assert!(missing || !missed(&book) || a1().words().any(|w| !heard(book.to(), &w.id)));
-        book.save.settings.voices = false;
-        assert!(!missed(&book));
         let voices = Voices::default();
         assert_eq!(voices.view(book.to()), View::Nothing, "it has not looked yet");
         voices.here[book.to() as usize].store(Here::No as u8, Relaxed);

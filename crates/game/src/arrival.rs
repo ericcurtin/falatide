@@ -5,7 +5,7 @@ use crate::{
     args::Args,
     book::{Book, now, speaks},
     camera::Gaze,
-    download,
+    download::{self, On},
     frame::{Only, Scene, big_button, life, paper_button, tr, whole},
     paint::{ALL, Colour},
     person::{Mood, Person},
@@ -56,8 +56,6 @@ enum Choice {
     Goal(Level),
     Minutes(u32),
     Close,
-    /// Play without the voices.
-    Silent,
 }
 
 /// A setting that is on or off, and the knob that shows it.
@@ -96,7 +94,6 @@ pub struct ArrivalPlugin;
 impl Plugin for ArrivalPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Asking>()
-            .init_resource::<Silent>()
             .init_resource::<Promise>()
             .add_systems(OnEnter(Scene::Arrival), arrival)
             .add_systems(
@@ -104,6 +101,7 @@ impl Plugin for ArrivalPlugin {
                 // Nobody can go on before there is something to see.
                 (voices, choose, fill, switches, forecast, ebb)
                     .chain()
+                    .after(download::Rows)
                     .run_if(in_state(Scene::Arrival))
                     .run_if(resource_exists::<Ready>),
             );
@@ -212,19 +210,9 @@ fn arrival(
     });
 }
 
-/// The language whose voices the player does without, until the next start.
-#[derive(Resource, Default)]
-struct Silent(Option<Lang>);
-
-/// Asks for the voices of a new language before its first round, and goes on when they are there.
-fn voices(
-    book: Res<Book>,
-    args: Res<Args>,
-    all: Res<download::Voices>,
-    silent: Res<Silent>,
-    mut asking: ResMut<Asking>,
-) {
-    let ask = !args.auto && silent.0 != Some(book.to()) && all.none(&book);
+/// Asks for the rest of the voices when it is time, and goes on when they are there or the player wants them later.
+fn voices(book: Res<Book>, args: Res<Args>, all: Res<download::Voices>, mut asking: ResMut<Asking>) {
+    let ask = !args.auto && all.asks(&book);
     match *asking {
         Asking::Nothing if ask => *asking = Asking::Voices,
         Asking::Voices if !ask => *asking = Asking::Nothing,
@@ -237,7 +225,6 @@ fn choose(
     keys: Res<ButtonInput<KeyCode>>,
     mut asking: ResMut<Asking>,
     mut book: ResMut<Book>,
-    mut silent: ResMut<Silent>,
     mut effects: MessageWriter<Effect>,
 ) {
     let numbers = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4];
@@ -255,10 +242,6 @@ fn choose(
         Choice::Settings => Asking::Settings,
         Choice::Plan => Asking::Plan,
         Choice::Close => Asking::Nothing,
-        Choice::Silent => {
-            silent.0 = Some(settings.to);
-            Asking::Nothing
-        }
         // The page stays as it is.
         Choice::Turn(_) | Choice::Goal(_) | Choice::Minutes(_) => {
             match choice {
@@ -319,7 +302,11 @@ fn fill(
         }
         let wait = if panel.is_added() { 1.1 } else { 0.05 };
         for mut s in &mut slogans {
-            s.0 = if *asking == Asking::Speaks { String::new() } else { tr(&book, "first.title").into() };
+            s.0 = if matches!(*asking, Asking::Speaks | Asking::Voices) {
+                String::new()
+            } else {
+                tr(&book, "first.title").into()
+            };
         }
         commands.entity(e).despawn_related::<Children>().with_children(|p| {
             let late = |n: usize| wait + n as f32 * 0.07;
@@ -334,7 +321,7 @@ fn fill(
                 Asking::Settings => {
                     p.spawn((Moves::up(wait), card(8.0))).with_children(|p| {
                         Switch::ALL.into_iter().for_each(|s| row(p, &fonts, tr(&book, s.key()), s));
-                        download::row(p);
+                        download::row(p, On::Settings);
                         p.spawn(label(format!("Falatide {}", crate::VERSION), &fonts.text, 15.0, QUIET));
                     });
                     let pair = format!("{} \u{203a} {}", book.from().name(), book.to().name());
@@ -346,9 +333,7 @@ fn fill(
                     pill(p, &fonts, tr(&book, "close"), 19.0, late(1), Choice::Close);
                 }
                 Asking::Voices => {
-                    p.spawn((Moves::up(wait), card(14.0))).with_children(download::row);
-                    pill(p, &fonts, tr(&book, "more.without"), 19.0, late(1), Choice::Silent);
-                    pill(p, &fonts, tr(&book, "settings"), 15.0, late(2), Choice::Settings);
+                    p.spawn((Moves::up(wait), card(14.0))).with_children(|p| download::row(p, On::Title));
                 }
                 Asking::Speaks => {
                     for (n, l) in Lang::ALL.into_iter().enumerate() {

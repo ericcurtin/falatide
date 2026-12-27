@@ -21,6 +21,7 @@ use falatide_core::{
     path::{CHECKPOINT, Game, STAGES, Stop, open_stops, stops},
     progress::Journey,
     round::{EXAM_LONG, Next, can_examine, count_due, what_next},
+    voice::is_whole,
 };
 
 /// Which chapter is shown, and which of its stops is unfolded.
@@ -172,6 +173,8 @@ enum Exam {
     Closed,
     /// Listening cannot be tested in this language.
     Recordings,
+    /// Nor with the voices that are here, but there are more to download.
+    Rest,
     /// Voices are switched off.
     Voices,
 }
@@ -188,13 +191,17 @@ impl Exam {
     }
 
     fn of(book: &Book) -> Self {
-        Exam::new(is_made(Game::Exam), book.save.settings.voices, |id| voice::heard(book.to(), id))
+        match Exam::new(is_made(Game::Exam), book.save.settings.voices, |id| voice::heard(book.to(), id)) {
+            Exam::Recordings if !is_whole(book.to()) => Exam::Rest,
+            exam => exam,
+        }
     }
 
     /// The line for who has come as far as the exam.
     fn waits(self) -> Option<&'static str> {
         match self {
             Exam::Recordings => Some("exam.wait"),
+            Exam::Rest => Some("exam.rest"),
             Exam::Voices => Some("exam.quiet"),
             Exam::Open | Exam::Closed => None,
         }
@@ -802,11 +809,11 @@ mod tests {
         assert_eq!(Exam::new(true, false, enough), Exam::Voices);
         assert_eq!(Exam::new(false, true, enough), Exam::Closed);
         assert_eq!(next(&all, &j, None, Exam::Open), Goal::Exam);
-        for exam in [Exam::Recordings, Exam::Voices, Exam::Closed] {
+        for exam in [Exam::Recordings, Exam::Rest, Exam::Voices, Exam::Closed] {
             assert_eq!(next(&all, &j, None, exam), Goal::Tide, "there is always something to play");
         }
         for lang in falatide_core::Lang::ALL {
-            for key in ["exam.wait", "exam.quiet"] {
+            for key in ["exam.wait", "exam.rest", "exam.quiet"] {
                 assert!(falatide_core::content::interface(key, lang).is_some_and(|t| t.len() > 20));
             }
         }

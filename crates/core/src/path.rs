@@ -117,6 +117,12 @@ impl Stop {
     }
 }
 
+/// The number of the last unit that the player has come to, from 1.
+pub fn reached(course: &Course, stops: &[Stop], journey: &Journey) -> usize {
+    let last = stops.get(open_stops(stops, journey).saturating_sub(1)).and_then(|s| s.units.last());
+    last.and_then(|u| course.units.iter().position(|c| c.id == u.id)).map_or(1, |at| at + 1)
+}
+
 /// How many stops are open: every passed one and the one after.
 pub fn open_stops(stops: &[Stop], journey: &Journey) -> usize {
     let passed = stops.iter().take_while(|s| s.is_passed(journey)).count();
