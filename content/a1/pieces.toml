@@ -273,7 +273,7 @@ line = { en = "There is light in the white house.", pt = "Há luz na casa branca
 
 [market.20]
 name = { en = "the street lamps", pt = "os candeeiros da rua", br = "os postes de luz", es = "las farolas" }
-line = { en = "The lamps light up the market.", pt = "Os candeeiros iluminam o mercado.", br = "Os postes de luz iluminam o mercado.", es = "Las farolas iluminan el mercado." }
+line = { en = "The lamps light up the market.", pt = "Os candeeiros iluminam todo o mercado.", br = "Os postes de luz iluminam o mercado.", es = "Las farolas iluminan el mercado." }
 
 [market.21]
 name = { en = "the hill", pt = "a colina", br = "o morro", es = "la colina" }

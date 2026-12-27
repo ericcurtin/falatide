@@ -119,6 +119,17 @@ gives no points, but what you learned is kept.
 - Old words and the exam paint nothing. After old words the lamps burn.
 - Whoever played before there were pieces keeps all the colour they had, and the stages that are left win the rest.
 
+## The title page
+
+Below the name of the game stands where the story is, in this order:
+
+1. When to come back, for those who have just stopped for today.
+2. A greeting, on the first start of another day.
+3. Once every place is won, that all words are back, and after the exam that they are the player's too.
+4. The line of the piece of this place that came back last.
+5. In a new place, that the one before it shines again and that the words are still missing here.
+6. At the very beginning, that the tide took every word.
+
 ## The end of a unit
 
 A unit begins with one line about what you will be able to do, and passing its harbour test for the first

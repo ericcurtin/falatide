@@ -5,6 +5,9 @@
 "speak" = { en = "I speak", pt = "Eu falo", br = "Eu falo", es = "Hablo" }
 "learn" = { en = "I want to learn", pt = "Quero aprender", br = "Quero aprender", es = "Quiero aprender" }
 "first.title" = { en = "The tide took every word in town.", pt = "A maré levou as palavras da vila.", br = "A maré levou as palavras da cidade.", es = "La marea se llevó todas las palabras del pueblo." }
+"first.next" = { en = "{place} shines again. Here the words are still missing.", pt = "{place} já brilha. Aqui ainda faltam as palavras.", br = "{place} já brilha. Aqui ainda faltam as palavras.", es = "{place} ya brilla. Aquí aún faltan las palabras." }
+"first.whole" = { en = "Every word is back in town.", pt = "Todas as palavras voltaram à vila.", br = "Todas as palavras voltaram à cidade.", es = "Todas las palabras han vuelto al pueblo." }
+"first.exam" = { en = "The town has its words back, and now they are yours too.", pt = "A vila recuperou as palavras, e agora também são tuas.", br = "A cidade recuperou as palavras, e agora também são suas.", es = "El pueblo ya tiene sus palabras, y ahora también son tuyas." }
 "first.go" = { en = "Go ashore", pt = "Ir para terra", br = "Pisar em terra", es = "Pisar tierra" }
 "game.catch" = { en = "Bottle catch", pt = "Apanha a garrafa", br = "Pegue a garrafa", es = "Atrapa la botella" }
 # The same games where there is no water: things and boards on a table, words on planks, a letter in the hand.
