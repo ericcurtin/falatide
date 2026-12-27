@@ -3,21 +3,21 @@
 # there the game offers to download the whole file, from the same address and with the same checksum.
 
 [en]
-url = "https://github.com/ericcurtin/falatide/releases/download/assets-14/voices-a1-en.bin"
+url = "https://github.com/ericcurtin/falatide/releases/download/assets-15/voices-a1-en.bin"
 sha256 = "c7cc871cd96179a6067424656ee79f2713ca7fe348ac2f576e4de8d5da3d541f"
 bytes = 1354600
 
 [pt]
-url = "https://github.com/ericcurtin/falatide/releases/download/assets-14/voices-a1-pt.bin"
-sha256 = "3e681297c879e68ac40642d996db6b7e2f91dea2de6be7306f29ccc1d7b2c9d7"
-bytes = 17471611
+url = "https://github.com/ericcurtin/falatide/releases/download/assets-15/voices-a1-pt.bin"
+sha256 = "212bcf4d3b8ac30801d14ed9bd5ce9149f42498dc044b6a4753381c23c916129"
+bytes = 17459732
 
 [br]
-url = "https://github.com/ericcurtin/falatide/releases/download/assets-14/voices-a1-br.bin"
-sha256 = "d0b22813e7f1ef4ae8eb49862cf4769d3a632f011a15ef844896d8fd0a9b94a4"
-bytes = 2263190
+url = "https://github.com/ericcurtin/falatide/releases/download/assets-15/voices-a1-br.bin"
+sha256 = "0fdcfdc2b42396064bd7425e691838dc3dad308400278fd1cb8dddf7f4ac7f44"
+bytes = 2258768
 
 [es]
-url = "https://github.com/ericcurtin/falatide/releases/download/assets-14/voices-a1-es.bin"
+url = "https://github.com/ericcurtin/falatide/releases/download/assets-15/voices-a1-es.bin"
 sha256 = "9bb5929ad92a4479f393c0c0943a6a556c03e5c7fd4d930a7be4100b7b5a191c"
 bytes = 839767
