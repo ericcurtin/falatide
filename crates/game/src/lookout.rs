@@ -248,7 +248,9 @@ fn by_itself(
     }
     let Some((word, among)) = find(&running) else { return };
     let right = among.iter().position(|w| w.id == word.id).unwrap_or(0);
-    let n = if running.errs() { (right + 1) % among.len() } else { right };
+    // Not all of them are shown.
+    let other = || things.iter().map(|t| t.1.0).find(|n| *n != right).unwrap_or(right);
+    let n = if running.errs() { other() } else { right };
     if let Some((thing, _, at)) = things.iter().find(|t| t.1.0 == n) {
         hands::take(&mut commands, &args, Touched { n, thing, at: at.translation() });
     }
