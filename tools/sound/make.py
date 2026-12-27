@@ -17,7 +17,8 @@ MUSIC = {"music-1": -22.5, "music-2": -24.5, "music-3": -27.5, "music-4": -26.0,
 AMBIENCE = {"ambience-grey": (ambience.grey, -30.0), "ambience-life": (ambience.life, -29.0)}
 # The loudest 0.4 s of a short sound.
 SHORT = {"button": -27.0, "wrong": -23.0, "lamp-on": -24.0, "bottle-sink": -23.0, "wave-of-colour": -20.5, "finish": -17.5,
-         "tram-bell": -21.0, "school-bell": -21.0, "tower-bell": -20.0, "till": -21.0, "fountain": -24.0}
+         "tram-bell": -21.0, "school-bell": -21.0, "tower-bell": -20.0, "till": -21.0, "fountain": -24.0,
+         "gramophone": -23.0}
 MOST = 349_000
 PEAK = -1.5
 
@@ -37,6 +38,8 @@ def make(job):
     else:
         x = effects.EFFECTS[name](np.random.default_rng(sum(map(ord, name))))
         x = x * db(SHORT.get(name, -20.0) - loudest(x))
+        # Nothing of a horn needs more.
+        quality = 1.0 if name == "gramophone" else quality
     over = true_peak(x) - PEAK
     if over > 0:
         x = x * db(-over)

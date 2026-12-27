@@ -233,7 +233,85 @@ def fountain(rng):
     return shape(out.x, curves(low_cut(160), high_cut(6000, 1.2)))[0]
 
 
+# An old waltz for the gramophone, 16 bars in G major. Bar by bar: the bass, the chord above it, and the tune as
+# (beat, length in beats, note).
+WALTZ = [
+    ("G2", "G3 B3 D4", [(0, 2, "D5"), (2, 1, "E5")]),
+    ("D3", "G3 B3 D4", [(0, 2, "D5"), (2, 1, "B4")]),
+    ("A2", "F#3 C4 D4", [(0, 2, "C5"), (2, .5, "D5"), (2.5, .5, "C5")]),
+    ("D3", "F#3 C4 D4", [(0, 2.8, "A4")]),
+    ("A2", "F#3 C4 D4", [(0, 2, "C5"), (2, 1, "D5")]),
+    ("D3", "F#3 C4 D4", [(0, 1, "F#5"), (1, 1, "E5"), (2, 1, "C5")]),
+    ("G2", "G3 B3 D4", [(0, 2, "B4"), (2, 1, "Bb4")]),
+    ("D3", "G3 B3 D4", [(0, 2.6, "B4")]),
+    ("G2", "F3 B3 D4", [(0, 2, "G5"), (2, 1, "F5")]),
+    ("B2", "F3 B3 D4", [(0, 2, "D5"), (2, 1, "B4")]),
+    ("C3", "G3 C4 E4", [(0, 1, "E5"), (1, 1, "D#5"), (2, 1, "E5")]),
+    ("C3", "G3 C4 D#4", [(0, 2, "G5"), (2, 1, "D#5")]),
+    ("D3", "G3 B3 D4", [(0, 2, "D5"), (2, 1, "B4")]),
+    ("D3", "F#3 C4 D4", [(0, 1, "A4"), (1, 1, "C5"), (2, 1, "F#5")]),
+    ("G2", "G3 B3 D4", [(0, 1, "G5"), (1, 1, "D5"), (2, 1, "B4")]),
+    ("G2", "G3 B3 D4", [(0, 1.6, "G4")]),
+]
+
+
+def _bow(midi, held, rng):
+    """A small salon fiddle: a bowed string whose vibrato comes late."""
+    n = seconds(held + .10)
+    t = times(n)
+    cents = 13 * np.clip((t - .16) / .25, 0, 1) * np.sin(2 * np.pi * 5.6 * t + rng.uniform(0, 6)) - 22 * np.exp(-t / .035)
+    turns = np.cumsum(hz(midi) * 2 ** (cents / 1200)) / FS
+    x = sum(np.sin(2 * np.pi * k * turns) / k ** 1.15 for k in range(1, 9) if hz(midi) * k < 5000)
+    x += .05 * band(rng.standard_normal(n), 1500, 4000, 1)
+    push = np.clip(t / .06, 0, 1) * np.clip((held + .10 - t) / .10, 0, 1)
+    return x * push * (.8 + .2 * np.exp(-((t - held * .4) / (held * .5 + .01)) ** 2))
+
+
+def gramophone(rng):
+    """The record from the horn: thin, a little uneven, and with some dust in the groove."""
+    beat, start = .43, 1.0
+    length = start + beat * 3 * len(WALTZ) + 1.3
+    parts = []
+    for i, (low, chord, tune) in enumerate(WALTZ):
+        # Vienna is early on the second beat. The end takes its time.
+        slow = max(0, i - 13) * .05
+        at = start + beat * 3 * i + slow
+        parts.append((at, .50, upright(note(low), .8, beat * .9, rng)))
+        for b in (.94, 2) if i < 15 else (.94,):
+            for k, m in enumerate(chord.split()):
+                parts.append((at + beat * b + .006 * k, .20, guitar(note(m), .6, beat * .35, rng)))
+        for b, held, m in tune:
+            parts.append((at + beat * b, .24, _bow(note(m), beat * held * .94, rng)))
+            # A second fiddle a third or a fourth below, from the chord.
+            under = max((note(c) + 12 * o for c in chord.split() for o in (0, 1) if note(c) + 12 * o <= note(m) - 3))
+            parts.append((at + beat * b, .11, _bow(under, beat * held * .90, rng)))
+    x = _place(length + .2, parts)
+    # 78 turns a minute, and the hole is never quite in the middle.
+    t = times(len(x))
+    turn = 78 / 60
+    x = np.interp(t + .0005 * np.sin(2 * np.pi * turn * t) + .0006 * np.sin(2 * np.pi * .37 * t), t, x)
+    # The needle takes no more than this, and the horn has a voice of its own.
+    x = np.tanh(1.8 * x / np.abs(x).max())
+    x = band(x, 420, 2900, 2)
+    x = x + .7 * band(x, 760, 1050, 1) + .45 * band(x, 1700, 2200, 1)
+    x /= np.abs(x).max()
+    dust = .016 * band(rng.standard_normal(len(x)), 900, 3600, 1)
+    for s in np.cumsum(rng.exponential(.21, 200)):
+        if s < length:
+            dust += _place(len(x) / FS, [(s, .10 * rng.random() ** 3 + .008, _nick(rng))])
+    for k in range(int(length * turn)):
+        dust += _place(len(x) / FS, [(k / turn + .05, .022, _nick(rng))])
+    x = (x + dust)[:seconds(length)]
+    return tail_room(fade(x, .35, .7), .10)
+
+
+def _nick(rng):
+    n = seconds(.004)
+    return fade(band(rng.standard_normal(n), 1200, 5000, 1) * np.exp(-times(n) / .0009), .0002, .001)
+
+
 EFFECTS = {"bottle-splash": bottle_splash, "bottle-pop": bottle_pop, "bottle-sink": bottle_sink,
            "wave-of-colour": wave_of_colour, "button": button, "wrong": wrong, "finish": finish, "lamp-on": lamp_on,
-           "tram-bell": tram_bell, "school-bell": school_bell, "tower-bell": tower_bell, "till": till, "fountain": fountain}
+           "tram-bell": tram_bell, "school-bell": school_bell, "tower-bell": tower_bell, "till": till, "fountain": fountain,
+           "gramophone": gramophone}
 EFFECTS.update({f"word-{i + 1}": (lambda rng, i=i: word(i, rng)) for i in range(5)})

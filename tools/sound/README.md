@@ -30,3 +30,5 @@ Needs Python 3 with numpy, scipy and Pillow, and ffmpeg with libvorbis. The same
   about 10 dB below a voice.
 - `tram-bell`, `school-bell`, `tower-bell` and `till` belong to pieces of the town and are heard once those are won.
   `fountain` is a loop of 9 s.
+- `gramophone` (23 s) is an old waltz of its own in G major, `WALTZ` in `effects.py`: two fiddles, chords and bass from
+  the horn of a worn record. The tune of the town steps back while it plays.
