@@ -385,6 +385,25 @@ mod tests {
         assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
 
+    /// The card about thanks says so, and the voices must not say the opposite.
+    #[test]
+    fn a_man_says_obrigado_and_a_woman_obrigada() {
+        let plan = plan().unwrap();
+        for unit in &a1().units {
+            let who = speakers(unit);
+            for (id, text) in spoken(unit) {
+                // The word itself is taught with both.
+                let (who, false) = (who[&id], unit.words.iter().any(|w| w.id == id)) else { continue };
+                let sex = plan[&name(who)].sex;
+                for lang in [Lang::Pt, Lang::Br] {
+                    let text = text.get(lang).to_lowercase();
+                    assert!(!text.contains("obrigado") || sex == Sex::Male, "{id} by {who:?}: {text}");
+                    assert!(!text.contains("obrigada") || sex != Sex::Male, "{id} by {who:?}: {text}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_wrong_voice_is_found() {
         let mut plan = plan().unwrap();
