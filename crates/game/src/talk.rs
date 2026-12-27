@@ -311,7 +311,7 @@ fn beat(
             let shoulder =
                 here.stand(second, who).translation + shot.turn() * Vec3::X * 0.60 + Vec3::Y * tall(who) * 0.7;
             let beside = shot.sees(shoulder, running.shape).map_or(0.0, |s| (s.x + 1.0) / 2.0 * w.width() / ui.0);
-            offer(&mut commands, &fonts, &book, &running, &ask, c, beside, labels::is_low(w.size() / ui.0));
+            offer(&mut commands, &fonts, &book, &running, &ask, c, beside, w.size() / ui.0);
         }
         Beat::Reply if is_over(c, &speech) => {
             c.beat = Beat::Rest;
@@ -494,9 +494,11 @@ fn offer(
     ask: &TalkAsk,
     chat: &Chat,
     beside: f32,
-    low: bool,
+    screen: Vec2,
 ) {
-    let wide = running.shape > 1.2;
+    let (wide, low) = (running.shape > 1.2, labels::is_low(screen));
+    // Beside the buttons, and with all of it in the picture.
+    let beside = if low { beside.max(330.0).min(screen.x - 372.0) } else { beside };
     let new = |i: usize| {
         let play = running.play.as_ref();
         chat.knows && book.save.journey().zip(play).is_some_and(|(j, p)| p.is_unseen(i, j))
@@ -513,10 +515,14 @@ fn offer(
         flex_direction: FlexDirection::Column,
         align_items: if wide { AlignItems::Start } else { AlignItems::End },
         row_gap: px(11),
-        width: px(if wide { 400 } else { 352 }),
+        width: px(match wide {
+            _ if low => (screen.x - beside - 12.0).min(400.0),
+            true => 400.0,
+            false => 352.0,
+        }),
         margin: if low {
-            // Beside the buttons too, and down to the edge.
-            UiRect::new(px(beside.max(330.0)), px(0), px(0), px(12))
+            // Down to the edge.
+            UiRect::new(px(beside), px(0), px(0), px(12))
         } else if wide {
             // Beside the shoulder of the one who speaks.
             UiRect::new(px(beside), px(0), px(0), percent(19))

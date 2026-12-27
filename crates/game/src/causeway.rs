@@ -117,7 +117,7 @@ const PLANK: Vec2 = Vec2::new(0.62, 0.20);
 const SHOTS: [Shot; 2] =
     [Shot::new(Vec3::new(0.0, 0.374, 1.05), 5.75, 0.0, 0.42), Shot::new(Vec3::new(0.0, 0.66, 1.05), 6.7, 0.0, 0.40)];
 /// The same on a phone held sideways, from further to the right, where the boat is else.
-const FLAT: Shot = Shot::new(Vec3::new(1.0, 0.60, 1.2), 4.4, 0.0, 0.35);
+const FLAT: Shot = Shot::new(Vec3::new(1.0, 0.85, 1.2), 5.2, 0.0, 0.35);
 /// How high a word lies above the foot of its stone or plank.
 const TOP: [f32; 2] = [0.11, 0.045];
 /// Metres of free water: for the way, and for the raft further out.
@@ -143,7 +143,7 @@ impl Plugin for CausewayPlugin {
             .add_observer(helped)
             .add_systems(
                 Update,
-                ((measure, taps, by_itself, move_all, walk).chain(), tide).run_if(in_state(Exercise::Causeway)),
+                ((measure, taps, by_itself, move_all, walk).chain(), tide, level).run_if(in_state(Exercise::Causeway)),
             )
             .add_systems(PostUpdate, words.after(TransformSystems::Propagate).before(bevy::ui::UiSystems::Prepare))
             .add_systems(OnExit(Exercise::Causeway), leave);
@@ -230,7 +230,7 @@ impl Room {
         };
         let top = shot.sees(at, shape).map_or(0.5, |s| (1.0 - s.y) / 2.0) * screen.y;
         let bottom = match letters {
-            _ if here.has_water() && labels::is_low(screen) => 10.0,
+            _ if labels::is_low(screen) => 10.0,
             // The buttons are in the corners of a wide screen, and the raft has the middle for itself.
             _ if shape > 1.2 && here.has_water() => 52.0,
             // Where the letters are smallest the last row may come close to the button.
@@ -254,6 +254,10 @@ impl Room {
         let grows = (units(top + 100.0, way) - first) / 100.0;
         let raft = units((top + bottom) / 2.0, raft);
         (room.way, room.wide) = (Vec2::new(first, grows), room.wide.min(raft));
+        if labels::is_low(screen) {
+            // Between the buttons in the corners.
+            room.wide = room.wide.min(screen.x - 320.0);
+        }
         room
     }
 
@@ -359,7 +363,7 @@ fn asked(
         let flat = running.shape < 0.52 && here.steepest().is_some();
         let most = if flat { UNDER_A_ROOF } else { f32::MAX };
         let shot = table::flatter(&here, &running.roles.all(), running.shape, &all, Vec2::new(0.30, 0.12), most);
-        if running.shape > 1.2 { [near(&here, &running, shot[1]); 2] } else { shot }
+        if running.shape > 1.2 { [near(&here, &running, shot[1], low); 2] } else { shot }
     };
     let shot = gaze.want[usize::from(running.shape > 1.2)];
     let Some(all) = build(&running) else { return };
@@ -428,7 +432,7 @@ fn asked(
 }
 
 /// On a wide screen there is no room to waste: the table reaches down to the buttons and the heads up to the edge.
-fn near(here: &Here, running: &Running, shot: Shot) -> Shot {
+fn near(here: &Here, running: &Running, shot: Shot, low: bool) -> Shot {
     const PART: Rect = Rect { min: Vec2::new(-0.92, -0.66), max: Vec2::new(0.92, 0.74) };
     let mut all: Vec<Vec3> = [0, 3].map(|i| here.slot(i)).into();
     all.extend([4, 7].map(|i| here.slot(i) + Vec3::Z * 0.16));
@@ -437,7 +441,17 @@ fn near(here: &Here, running: &Running, shot: Shot) -> Shot {
         all.extend([head - Vec3::X * 0.30, head + Vec3::X * 0.30]);
     }
     let pitch = here.steepest().unwrap_or(0.74);
-    Shot { pitch, ..shot }.fit_in(&all, running.shape, PART)
+    // Held sideways a phone needs every bit of it.
+    const ALL: Rect = Rect { min: Vec2::new(-0.92, -0.86), max: Vec2::new(0.92, 0.98) };
+    Shot { pitch, ..shot }.fit_in(&all, running.shape, if low { ALL } else { PART })
+}
+
+/// The piece that is won may move the eye, but rows of words stay level, and on a low screen nothing may move them.
+fn level(way: Res<Way>, running: Res<Running>, mut gaze: ResMut<Gaze>, ui: Res<UiScale>, windows: Query<&Window>) {
+    let Some(shot) = way.shot else { return };
+    let lean = gaze.lean[usize::from(running.shape > 1.2)];
+    let low = windows.iter().any(|w| labels::is_low(w.size() / ui.0));
+    gaze.want = [if low { lean.before(shot) } else { Shot { yaw: shot.yaw - lean.yaw, ..shot } }; 2];
 }
 
 /// Once the words are as wide as they are, each piece gets its place. Smaller letters where they do not fit.
@@ -493,7 +507,11 @@ fn measure(
         return;
     }
     way.tight = count + own > room.rows();
-    let most = right_order(&running, &book).map_or(0, |all| room.most(&all, &widths));
+    let most = right_order(&running, &book).map_or(0, |mut all| {
+        // Those that mislead may be laid too.
+        all.extend((0..widths.len()).filter(|n| !all.contains(n)).collect::<Vec<_>>());
+        room.most(&all, &widths)
+    });
     if most > room.rows() {
         // On a phone held sideways a long sentence has room only if its rows are close.
         way.close = ((room.bottom - room.top) / room.row() / most as f32).clamp(0.7, 1.0);

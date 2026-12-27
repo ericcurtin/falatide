@@ -54,7 +54,7 @@ pub fn above(bottles: &[Rect], sizes: &[Vec2], keep: Rect, screen: Vec2) -> Vec<
     let across = |b: &Rect, size: Vec2| {
         let half = size.x / 2.0;
         let middle = screen.x / 2.0;
-        let (from, to) = match (screen.x < 2.6 * WIDEST, b.center().x < middle) {
+        let (from, to) = match (screen.x < 2.6 * WIDEST || is_low(screen), b.center().x < middle) {
             (true, true) => (EDGE, middle - GAP),
             (true, false) => (middle + GAP, screen.x - EDGE),
             _ => (EDGE, screen.x - EDGE),

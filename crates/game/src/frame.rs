@@ -218,6 +218,9 @@ pub struct Running {
     pub roles: Roles,
     /// The shape of the screen, width by height.
     pub shape: f32,
+    /// How large the screen was when the task began, and for how long it has had another size.
+    size: Vec2,
+    turned: f32,
     /// Words met in this round.
     pub met: Vec<&'static Word>,
     /// The game of the round before, which the rules ask for.
@@ -259,6 +262,8 @@ impl Default for Running {
             at: 0,
             roles: Roles::of(None, Who::Lia),
             shape: 0.44,
+            size: Vec2::ZERO,
+            turned: 0.0,
             met: vec![],
             last: None,
             clip: None,
@@ -1135,6 +1140,14 @@ pub fn run(
         return;
     }
     let mut on = first;
+    // Somebody turned the phone or pulled at the window: the same task is laid out anew once that is over.
+    let size = windows.single().map_or(r.size, |w| w.size());
+    let other = r.size != Vec2::ZERO && ((size - r.size).abs() / r.size.max(Vec2::ONE)).max_element() > 0.06;
+    r.turned = if other { r.turned + time.delta_secs() } else { 0.0 };
+    let open = matches!(r.step, Step::Coming | Step::Open | Step::Tip | Step::Meet);
+    if r.turned > 0.3 && open && !on && !r.held {
+        on = true;
+    }
     match r.step {
         _ if on || r.held => {}
         Step::Goal => {
@@ -1144,7 +1157,9 @@ pub fn run(
         Step::Meet if r.t > 0.5 && !r.said => {
             r.said = true;
             if let Some(Moment::Meet(Meet::Word { word, .. })) = r.play.as_ref().map(Play::now) {
-                r.met.push(word);
+                if !r.met.iter().any(|w| w.id == word.id) {
+                    r.met.push(word);
+                }
                 say.write(Say { lang: book.to(), id: word.id.clone(), slow: true });
                 let text = word.text();
                 commands.trigger(Speak {
@@ -1205,6 +1220,7 @@ pub fn run(
         }
         .unwrap_or_else(|| Roles::of(r.task(), host(here.place)));
         r.shape = windows.single().map_or(0.44, |w| w.width() / w.height().max(1.0));
+        (r.size, r.turned) = (size, 0.0);
         cast.ask(r.roles.first, r.roles.second);
         people.iter_mut().for_each(|mut p| (p.look, p.mood) = (None, Mood::Calm));
         if first {
