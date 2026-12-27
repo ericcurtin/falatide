@@ -193,7 +193,7 @@ line = { en = "The big cup on the roof is steaming.", pt = "Sai vapor da cháven
 
 [cafe.24]
 name = { en = "the till", pt = "a caixa", br = "a caixa registradora", es = "la caja" }
-line = { en = "The till is back. The café is whole again.", pt = "A caixa voltou. O café está completo.", br = "A caixa voltou. O café está completo.", es = "La caja ha vuelto. El café está completo." }
+line = { en = "The till is back. The café is whole again.", pt = "A caixa voltou. O café está completo.", br = "A caixa voltou. O café está completo.", es = "La caja ha vuelto. ¡Ya no falta nada!" }
 
 [market.1]
 name = { en = "the striped table", pt = "a mesa às riscas", br = "a mesa listrada", es = "la mesa de rayas" }
@@ -245,7 +245,7 @@ line = { en = "The way to the shops is free.", pt = "O caminho para as lojas est
 
 [market.13]
 name = { en = "the yellow house", pt = "a casa amarela", br = "a casa amarela", es = "la casa amarilla" }
-line = { en = "The yellow house lights its windows.", pt = "A casa amarela acende as janelas.", br = "A casa amarela acende as janelas.", es = "La casa amarilla enciende sus ventanas." }
+line = { en = "The yellow house lights its windows.", pt = "A casa amarela acende as luzes.", br = "A casa amarela acende as luzes.", es = "La casa amarilla enciende sus luces." }
 
 [market.14]
 name = { en = "Teo's umbrella", pt = "o guarda-chuva do Teo", br = "o guarda-chuva do Teo", es = "el paraguas de Teo" }
@@ -553,7 +553,7 @@ line = { en = "There is light in the green house.", pt = "Há luz na casa verde.
 
 [school.18]
 name = { en = "the blue house", pt = "a casa azul", br = "a casa azul", es = "la casa azul" }
-line = { en = "The blue house lights its windows.", pt = "A casa azul acende as janelas.", br = "A casa azul acende as janelas.", es = "La casa azul enciende sus ventanas." }
+line = { en = "The blue house lights its windows.", pt = "A casa azul acende as luzes.", br = "A casa azul acende as luzes.", es = "La casa azul enciende sus luces." }
 
 [school.19]
 name = { en = "the bandstand", pt = "o coreto", br = "o coreto", es = "el quiosco" }
