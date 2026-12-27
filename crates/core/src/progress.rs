@@ -253,6 +253,11 @@ impl Journey {
         first
     }
 
+    /// Nothing was finished yet: somebody plays for the first time.
+    pub fn is_fresh(&self) -> bool {
+        self.passed.is_empty() && self.stages.values().all(|bits| *bits == 0)
+    }
+
     pub fn finished(&self, unit: &str, stage: usize) -> bool {
         self.stages.get(unit).is_some_and(|bits| bits & 1 << stage != 0)
     }

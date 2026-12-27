@@ -27,6 +27,8 @@ pub enum Board {
     Back,
     Help,
     Ready,
+    /// All the letters, for whoever has no real ones.
+    All,
 }
 
 /// A key was pressed, on the screen or a real one.
@@ -180,13 +182,16 @@ pub fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, how: Keyboard,
             if !all && help {
                 key(p, fonts, Board::Help, 48.0, false);
             }
+            if !all {
+                key(p, fonts, Board::All, 54.0, false);
+            }
             let extra: Vec<char> = accents(lang).chars().filter(|c| !all || *c != '-').collect();
             // English has no accents, and its signs are in the last row.
             if !all || extra.len() > 2 {
                 let wide = if all {
                     (376.0 - 5.0 * (extra.len() - 1) as f32) / extra.len() as f32
                 } else {
-                    STRIP.min((screen.x - 230.0) / extra.len() as f32 - 5.0)
+                    STRIP.min((screen.x - 292.0) / extra.len() as f32 - 5.0)
                 };
                 p.spawn((row(), Pickable::IGNORE)).with_children(|p| {
                     extra.iter().for_each(|c| key(p, fonts, Board::Letter(*c), wide.min(44.0), true));
@@ -235,7 +240,7 @@ fn key(p: &mut ChildSpawnerCommands, fonts: &Fonts, board: Board, wide: f32, acc
     let back = if accent { Color::srgb(0.86, 0.945, 0.93) } else { PAPER };
     let mut e = p.spawn((board, Tap::default(), UiTransform::default(), paper_button(back), plain(wide)));
     e.insert(BoxShadow::new(Color::srgba(0.07, 0.09, 0.22, 0.28), px(0), px(3), px(0), px(5)));
-    if board != Board::Help {
+    if !matches!(board, Board::Help | Board::All) {
         e.insert(Passed);
     }
     match board {
@@ -247,6 +252,7 @@ fn key(p: &mut ChildSpawnerCommands, fonts: &Fonts, board: Board, wide: f32, acc
         }
         Board::Letter(c) => _ = e.with_child(label(c, &fonts.bold, 21.0, INK)),
         Board::Help => _ = e.with_child(label("?", &fonts.bold, 21.0, SEA)),
+        Board::All => _ = e.with_child(label("abc", &fonts.bold, 18.0, SEA)),
         Board::Back => {
             e.with_children(|p| {
                 let bar = |wide: f32| Node {

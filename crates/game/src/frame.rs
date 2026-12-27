@@ -221,6 +221,10 @@ pub struct Running {
     /// How large the screen was when the task began, and for how long it has had another size.
     size: Vec2,
     turned: f32,
+    /// The very first round, in which nothing hurries.
+    pub fresh: bool,
+    /// Nothing was pressed for a while, and what is asked was said once more.
+    nudged: bool,
     /// Words met in this round.
     pub met: Vec<&'static Word>,
     /// The game of the round before, which the rules ask for.
@@ -264,6 +268,8 @@ impl Default for Running {
             shape: 0.44,
             size: Vec2::ZERO,
             turned: 0.0,
+            fresh: false,
+            nudged: false,
             met: vec![],
             last: None,
             clip: None,
@@ -320,6 +326,11 @@ impl Running {
         Some(if self.step == Step::Open { (1.0 - self.t / limit).clamp(0.0, 1.0) } else { 1.0 })
     }
 
+    /// Lays the task out once more, as when the screen was turned.
+    pub fn anew(&mut self) {
+        self.size = Vec2::ONE;
+    }
+
     /// A round that plays by itself makes one mistake, so that it is seen too. A clumsy one knows one thing in three.
     pub fn errs(&self) -> bool {
         if self.clumsy {
@@ -335,9 +346,11 @@ impl Running {
         (self.comes, self.stays, self.late) = (1.2, 1.9, 0.0);
         let Some(play) = &mut self.play else { return false };
         self.at = play.progress().0;
-        // No time runs out before somebody knows what there is to do.
+        // No time runs out before somebody knows what there is to do, nor in the very first round.
+        self.fresh = save.journey().is_none_or(Journey::is_fresh);
         let exercise = if let Moment::Task(ask) = play.now() { Exercise::of(ask.task, water) } else { Exercise::Talk };
-        play.calm = save.settings.calm || is_new(save, exercise);
+        play.calm = save.settings.calm || self.fresh || is_new(save, exercise);
+        self.nudged = false;
         play.silent = false;
         play.silent = matches!(play.now(), Moment::Task(Ask { hear: Some(id), .. }) if !hears(&id));
         match play.now() {
@@ -377,7 +390,10 @@ impl Plugin for FramePlugin {
             .add_systems(OnExit(Scene::Round), leave)
             .add_systems(
                 Update,
-                ((unheard, listen, run, level).chain().run_if(in_state(Scene::Round)), (bubble, dots, aside).chain()),
+                (
+                    (unheard, listen, run, level).chain().run_if(in_state(Scene::Round)),
+                    (bubble, dots, aside, nudge).chain(),
+                ),
             );
         for s in [Scene::Arrival, Scene::Way, Scene::Round, Scene::Festival] {
             app.add_systems(OnExit(s), move |mut commands: Commands, all: Query<(Entity, &Only)>| {
@@ -779,6 +795,10 @@ fn leave(mut next: ResMut<NextState<Exercise>>, mut commands: Commands, all: Que
     all.iter().for_each(|e| commands.entity(e).try_despawn());
 }
 
+/// Leads out of a round.
+#[derive(Component)]
+pub struct Out;
+
 /// What the buttons at the bottom of a round do.
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 enum Wish {
@@ -832,26 +852,58 @@ fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &
         ..default()
     };
     commands.spawn((Only(Scene::Round), Free, Controls, whole, Pickable::IGNORE)).with_children(|p| {
-        p.spawn((
-            Row,
-            Moves::up(0.2),
-            ui::unseen(),
-            paper(PAPER),
-            Node {
-                margin: UiRect::bottom(px(12)),
-                padding: UiRect::axes(px(12), px(7)),
-                column_gap: gap,
-                max_width: widest,
-                border_radius: BorderRadius::all(px(13)),
+        // Keys lead out of a round too, but not everybody has them. An exam would begin again.
+        let out = |p: &mut ChildSpawnerCommands| {
+            if is_exam(running) {
+                return;
+            }
+            let round = Node {
+                width: px(36),
+                height: px(36),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border_radius: BorderRadius::all(px(18)),
                 ..default()
-            },
-        ))
-        .with_children(|p| (0..count).for_each(|i| _ = p.spawn(dot(i))));
+            };
+            p.spawn((Out, Tap::default(), Moves::up(0.2), ui::unseen(), paper_button(PAPER), round))
+                .with_child((pictures.show(Picture::Arrow, false, 17.0), UiTransform::from_rotation(Rot2::PI)));
+        };
+        let foot = Node {
+            // As high as the row, and the arrow reaches over it.
+            height: px(if count > 0 { 26 } else { 0 }),
+            margin: UiRect::bottom(px(if count > 0 { 12 } else { 0 })),
+            column_gap: px(6),
+            align_items: AlignItems::Center,
+            ..default()
+        };
+        p.spawn((foot, Pickable::IGNORE)).with_children(|p| {
+            if count > 0 {
+                out(p);
+            }
+            p.spawn((
+                (Row, Level, BackgroundGradient::default()),
+                Moves::up(0.2),
+                ui::unseen(),
+                paper(PAPER),
+                Node {
+                    padding: UiRect::axes(px(12), px(7)),
+                    column_gap: gap,
+                    max_width: widest,
+                    border_radius: BorderRadius::all(px(13)),
+                    ..default()
+                },
+            ))
+            .with_children(|p| (0..count).for_each(|i| _ = p.spawn(dot(i))));
+        });
         p.spawn((
             Node { margin: UiRect::bottom(px(11)), column_gap: px(14), align_items: AlignItems::Center, ..default() },
             Pickable::IGNORE,
         ))
         .with_children(|p| {
+            // A talk is not counted and has no row.
+            if count == 0 {
+                out(p);
+            }
             for (wish, size, colour) in
                 [(Wish::Help, 54.0, PAPER), (Wish::Again, 72.0, SEA), (Wish::Slowly, 54.0, PAPER)]
             {
@@ -1072,17 +1124,50 @@ pub fn is_exam(running: &Running) -> bool {
     running.play.as_ref().is_some_and(|p| p.round().game == path::Game::Exam)
 }
 
-/// The time that is left, as water in the large button.
-fn level(running: Res<Running>, mut all: Query<&mut BackgroundGradient, With<Level>>, mut shown: Local<i32>) {
+/// The time that is left, as water in the large button. Where nothing can be heard the row of dots empties instead.
+fn level(
+    running: Res<Running>,
+    mut all: Query<(&mut BackgroundGradient, Has<Row>), With<Level>>,
+    again: Query<(&Wish, &Node)>,
+    mut shown: Local<(i32, bool)>,
+) {
     let left = (running.left().unwrap_or(1.0) * 72.0).round() as i32;
-    for mut g in &mut all {
-        if *shown == left && !g.0.is_empty() {
+    let hears = again.iter().any(|(w, n)| *w == Wish::Again && n.display != Display::None);
+    let same = std::mem::replace(&mut *shown, (left, hears)) == (left, hears);
+    for (mut g, row) in &mut all {
+        if same && !g.0.is_empty() {
             continue;
         }
-        *shown = left;
         let line = percent(left as f32 / 0.72);
-        let empty = if left < 14 { CORAL } else { Color::srgb(0.46, 0.72, 0.70) };
-        g.0 = vec![LinearGradient::to_top(vec![ColorStop::new(SEA, line), ColorStop::new(empty, line)]).into()];
+        let stops = |full: Color, empty: Color, line| vec![ColorStop::new(full, line), ColorStop::new(empty, line)];
+        let water = Color::srgb(0.46, 0.72, 0.70);
+        let soon = left < 14;
+        g.0 = vec![match row {
+            false => LinearGradient::to_top(stops(SEA, if soon { CORAL } else { water }, line)).into(),
+            true if hears || left == 72 => LinearGradient::to_right(stops(PAPER, PAPER, line)).into(),
+            true => LinearGradient::to_right(stops(if soon { SUN } else { crate::way::DONE }, PAPER, line)).into(),
+        }];
+    }
+}
+
+/// After so many seconds without an answer the first round helps by itself.
+const IDLE: f32 = 9.0;
+
+/// The button to hear it again moves until it was pressed or something was answered.
+fn nudge(
+    time: Res<Time>,
+    running: Res<Running>,
+    mut buttons: Query<(&Wish, &Tap, &mut UiTransform)>,
+    mut on: Local<bool>,
+) {
+    let was = *on;
+    *on = running.nudged
+        && running.is_open()
+        && !buttons.iter().any(|b| *b.0 == Wish::Again && b.1.hit)
+        && (was || running.t < IDLE + 0.5);
+    if *on || was {
+        let size = if *on { 1.05 + (time.elapsed_secs() * 4.0).sin() * 0.07 } else { 1.0 };
+        buttons.iter_mut().filter(|b| *b.0 == Wish::Again).for_each(|mut b| b.2.scale = Vec2::splat(size));
     }
 }
 
@@ -1179,7 +1264,7 @@ pub fn run(
                 speaks(&mut people, &here, r.roles, Mood::Glad);
             }
         }
-        Step::Meet if r.t > 3.0 || onward.wants_after(0.5, r.t) => {
+        Step::Meet if r.t > if r.fresh { 4.5 } else { 3.0 } || onward.wants_after(0.5, r.t) => {
             let t = r.t;
             on = r.play.as_mut().is_some_and(|p| p.next(t));
         }
@@ -1199,6 +1284,14 @@ pub fn run(
         }
         Step::Coming if r.t > r.comes => (r.step, r.t) = (Step::Open, 0.0),
         Step::Open if r.left().is_some_and(|l| l <= 0.0) => commands.trigger(Give(Answer::TimeOut)),
+        // Who does nothing in the first round may not have heard it, or not know that it can be heard again.
+        Step::Open if r.fresh && !r.nudged && r.t > IDLE => {
+            r.nudged = true;
+            if let Some(id) = r.question.as_ref().and_then(|q| q.hear.clone()).filter(|id| voice::hears(&book.save, id))
+            {
+                say.write(Say { lang: book.to(), id, slow: false });
+            }
+        }
         // What is there leaves as it always does, only earlier. A talk has its own pace.
         Step::Told if r.stays < f32::MAX && onward.wants(r.t) => r.stays = r.stays.min(r.t + 0.3),
         Step::Look => on = r.t > LOOKS,
@@ -1245,9 +1338,10 @@ pub fn run(
         exercise.set(r.exercise);
     }
     let low = windows.single().is_ok_and(|w| labels::is_low(w.size() / ui.0));
+    let high = windows.single().map_or(845.0, |w| w.height() / ui.0);
     if r.step == Step::Tip
         && let Some(Moment::Meet(Meet::Tip(point))) = r.play.as_ref().map(Play::now)
-        && !tip(&mut commands, &fonts, &book, point, (r.shape > 1.2, low))
+        && !tip(&mut commands, &fonts, &book, point, (r.shape > 1.2, low, high < 760.0))
     {
         // Not every point is explained to everybody.
         r.play.as_mut().map(|p| p.next(0.0));
@@ -1267,7 +1361,6 @@ pub fn run(
             // Whoever tells it is above the card, or beside it.
             let ((second, who), wide) = (r.roles.taker(), r.shape > 1.2);
             let head = here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
-            let high = windows.single().map_or(845.0, |w| w.height() / ui.0);
             let (spot, deep) = match () {
                 () if low => (Vec2::new(-0.76, 0.36), 5.4),
                 () if wide => (Vec2::new(-0.42, 0.36), 4.6),
@@ -1399,15 +1492,30 @@ fn said(task: &Task) -> Option<falatide_core::content::Text> {
     }
 }
 
+/// An ending such as -as stays on one line. The font has no hyphen that never breaks, so a joiner that nobody sees
+/// follows the plain one.
+fn joined(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 8);
+    let mut before = ' ';
+    for c in text.chars() {
+        out.push(c);
+        if c == '-' && !before.is_alphanumeric() {
+            out.push('\u{2060}');
+        }
+        before = c;
+    }
+    out
+}
+
 /// The rule is large, an example stands apart with its meaning below it, and in it the point is strong and coloured.
 fn part(p: &mut ChildSpawnerCommands, fonts: &Fonts, part: &card::Part) {
     let (text, meaning) = match part {
         card::Part::Rule(text) => {
-            p.spawn(label(*text, &fonts.text, 19.0, INK));
+            p.spawn(label(joined(text), &fonts.text, 19.0, INK));
             return;
         }
         card::Part::More(text) => {
-            p.spawn(label(*text, &fonts.text, 15.0, INK));
+            p.spawn(label(joined(text), &fonts.text, 15.0, INK));
             return;
         }
         card::Part::Example { text, meaning } => (text, meaning),
@@ -1424,15 +1532,21 @@ fn part(p: &mut ChildSpawnerCommands, fonts: &Fonts, part: &card::Part) {
         p.spawn(label("", &fonts.text, 17.0, INK)).with_children(|p| {
             for (words, point) in text {
                 let (f, colour) = if *point { (&fonts.bold, SEA) } else { (&fonts.text, INK) };
-                p.spawn((TextSpan::new(*words), ui::font(f, 17.0), TextColor(colour)));
+                p.spawn((TextSpan::new(joined(words)), ui::font(f, 17.0), TextColor(colour)));
             }
         });
-        p.spawn(label(*meaning, &fonts.text, 15.0, QUIET));
+        p.spawn(label(joined(meaning), &fonts.text, 15.0, QUIET));
     });
 }
 
 /// A page about how the language works. False if there is none for this player.
-fn tip(commands: &mut Commands, fonts: &Fonts, book: &Book, point: &str, (wide, low): (bool, bool)) -> bool {
+fn tip(
+    commands: &mut Commands,
+    fonts: &Fonts,
+    book: &Book,
+    point: &str,
+    (wide, low, short): (bool, bool, bool),
+) -> bool {
     let Some(note) = a1().note(point, book.direction()) else { return false };
     let all = Node {
         width: percent(100),
@@ -1468,7 +1582,11 @@ fn tip(commands: &mut Commands, fonts: &Fonts, book: &Book, point: &str, (wide, 
                     width: px(if low { 640 } else { 350 }),
                     flex_direction: if low { FlexDirection::Row } else { FlexDirection::Column },
                     justify_content: JustifyContent::SpaceBetween,
-                    padding: if low { UiRect::axes(px(22), px(14)) } else { UiRect::axes(px(24), px(20)) },
+                    padding: if low {
+                        UiRect::axes(px(22), px(14))
+                    } else {
+                        UiRect::axes(px(24), px(if short { 13 } else { 20 }))
+                    },
                     border_radius: BorderRadius::all(px(28)),
                     ..default()
                 },
@@ -1476,7 +1594,7 @@ fn tip(commands: &mut Commands, fonts: &Fonts, book: &Book, point: &str, (wide, 
             .with_children(|p| {
                 let of_a_kind = |low: bool| Node {
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(9),
+                    row_gap: px(if short { 6 } else { 9 }),
                     flex_basis: if low { percent(48) } else { Val::Auto },
                     ..default()
                 };
@@ -1486,7 +1604,7 @@ fn tip(commands: &mut Commands, fonts: &Fonts, book: &Book, point: &str, (wide, 
                 let first = parts.iter().position(example).filter(|_| low).unwrap_or(parts.len());
                 p.spawn((of_a_kind(low), Pickable::IGNORE)).with_children(|p| {
                     p.spawn(label(tr(book, "tip"), &fonts.bold, 15.0, SEA));
-                    p.spawn(label(note.title.clone(), &fonts.bold, 25.0, INK));
+                    p.spawn(label(joined(&note.title), &fonts.bold, if short { 21.0 } else { 25.0 }, INK));
                     parts[..first].iter().for_each(|t| part(p, fonts, t));
                 });
                 if low {
@@ -1577,8 +1695,9 @@ fn give(
             if matches!(task, Some(Task::Build { .. })) && text.len() + meaning.len() > 90 {
                 meaning.clear();
             }
-            // What another word means is written on the thing itself.
-            let more = note.filter(|_| !matches!(outcome.note, Some(Note::Another(_)))).map(|n| n.0);
+            // What another word means is written on the thing itself, and beside the right sentence nothing is wrong.
+            let other = matches!(outcome.note, Some(Note::Another(_) | Note::Piece { .. }));
+            let more = note.filter(|_| !other).map(|n| n.0);
             let more = more.or_else(|| a.voice.as_ref().map(|v| tr(&book, "note.voice").replace("{text}", v)));
             r.stays += if more.is_some() { 1.6 } else { 0.0 };
             commands.trigger(Speak { text, meaning, more, ..default() });
@@ -1818,6 +1937,11 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn an_ending_keeps_its_hyphen() {
+        assert_eq!(joined("sardinha, -as; “-ão” e bem-vindo"), "sardinha, -\u{2060}as; “-\u{2060}ão” e bem-vindo");
     }
 
     fn book() -> Book {

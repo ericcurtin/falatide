@@ -26,8 +26,8 @@
 "game.tide" = { en = "High tide", pt = "Maré cheia", br = "Maré cheia", es = "Marea alta" }
 "game.tide.land" = { en = "Old friends", pt = "Velhas conhecidas", br = "Velhas conhecidas", es = "Viejas conocidas" }
 "game.exam" = { en = "Mock exam", pt = "Exame de treino", br = "Simulado", es = "Examen de prueba" }
-"how.catch" = { en = "Listen to the word. Tap its bottle before it drifts away.", pt = "Ouve a palavra. Toca na garrafa certa antes que se afaste.", br = "Ouça a palavra. Toque na garrafa certa antes que suma.", es = "Escucha la palabra. Toca su botella antes de que se aleje." }
-"how.catch.read" = { en = "Read the word. Tap its bottle before it drifts away.", pt = "Lê a palavra. Toca na garrafa certa antes que se afaste.", br = "Leia a palavra. Toque na garrafa certa antes que suma.", es = "Lee la palabra. Toca su botella antes de que se aleje." }
+"how.catch" = { en = "Listen to the word, then tap its bottle.", pt = "Ouve a palavra e depois toca na garrafa certa.", br = "Ouça a palavra e depois toque na garrafa certa.", es = "Escucha la palabra y luego toca su botella." }
+"how.catch.read" = { en = "Read the word, then tap its bottle.", pt = "Lê a palavra e depois toca na garrafa certa.", br = "Leia a palavra e depois toque na garrafa certa.", es = "Lee la palabra y luego toca su botella." }
 "how.take" = { en = "Tap what you hear or read.", pt = "Toca no que ouves ou lês.", br = "Toque no que você ouve ou lê.", es = "Toca lo que oyes o lees." }
 "how.lookout" = { en = "Find what you hear.", pt = "Encontra o que ouves.", br = "Encontre o que você ouve.", es = "Encuentra lo que oyes." }
 "how.lookout.read" = { en = "Find what it says.", pt = "Encontra o que está escrito.", br = "Encontre o que está escrito.", es = "Encuentra lo que pone." }
@@ -39,8 +39,11 @@
 "how.talk" = { en = "Choose what to say. It changes what happens.", pt = "Escolhe o que dizer. Isso muda o que acontece.", br = "Escolha o que dizer. Isso muda o que acontece.", es = "Elige qué decir. Cambia lo que pasa." }
 "how.echo" = { en = "Listen, then say it out loud.", pt = "Ouve e depois diz em voz alta.", br = "Ouça e depois fale em voz alta.", es = "Escucha y luego dilo en voz alta." }
 "how.letter" = { en = "Read, then write.", pt = "Lê e depois escreve.", br = "Leia e depois escreva.", es = "Lee y luego escribe." }
+"how.letter.read" = { en = "Read, then choose.", pt = "Lê e depois escolhe.", br = "Leia e depois escolha.", es = "Lee y luego elige." }
+"how.letter.hear" = { en = "Listen, then choose.", pt = "Ouve e depois escolhe.", br = "Ouça e depois escolha.", es = "Escucha y luego elige." }
 "how.checkpoint" = { en = "A bit of everything. 75% opens the next place.", pt = "Um pouco de tudo. Com 75% abre-se o lugar seguinte.", br = "Um pouco de tudo. Com 75% o próximo lugar se abre.", es = "Un poco de todo. Con un 75 % se abre el siguiente lugar." }
 "how.silent" = { en = "No voices are playing. Read what they would say.", pt = "Não se ouvem vozes. Lê o que elas diriam.", br = "Não há vozes agora. Leia o que elas diriam.", es = "Ahora no se oyen las voces. Lee lo que dirían." }
+"how.time" = { en = "Time is running now. The colour below shows what is left.", pt = "Agora o tempo conta. A cor em baixo mostra quanto falta.", br = "Agora o tempo conta. A cor embaixo mostra quanto falta.", es = "Ahora corre el tiempo. El color de abajo muestra cuánto queda." }
 "how.tide" = { en = "Words you have met before, from all over town.", pt = "Palavras que já conheces, de toda a vila.", br = "Palavras que você já conhece, de toda a cidade.", es = "Palabras que ya conoces, de todo el pueblo." }
 "tide.first" = { en = "These words would like to see you again.", pt = "Estas palavras gostavam de voltar a ver-te.", br = "Estas palavras gostariam de rever você.", es = "A estas palabras les gustaría volver a verte." }
 "back.1" = { en = "The sea has brought you back!", pt = "O mar trouxe-te de volta. Que bom!", br = "O mar trouxe você de volta. Oba!", es = "¡El mar te ha traído de vuelta!" }

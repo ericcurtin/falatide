@@ -10,7 +10,7 @@ use crate::{
     ui::{self, Fonts, INK, Moves, PAPER, label, paper},
 };
 use bevy::prelude::*;
-use falatide_core::{path::Game, play::Mark, progress::Save};
+use falatide_core::{path::Game, play::Mark, progress::Save, round::Task};
 
 pub struct HowPlugin;
 
@@ -60,9 +60,19 @@ pub fn is_new(save: &Save, exercise: Exercise) -> bool {
 
 /// Under this name a save knows that the player was told about reading what is not heard.
 const SILENT: &str = "silent";
+/// The same for what shows the time.
+const TIME: &str = "time";
 
 fn name(exercise: Exercise) -> String {
     format!("{exercise:?}").to_lowercase()
+}
+
+/// The line of the task that is open. Not every letter wants to be answered in writing.
+fn own(running: &Running, hears: bool, water: bool) -> Option<&'static str> {
+    if matches!(running.task(), Some(Task::Notice { .. })) {
+        return Some(if hears { "how.letter.hear" } else { "how.letter.read" });
+    }
+    key(running.exercise, hears, water)
 }
 
 /// What to show for the task that is open: how the exercise goes, or what kind of round this is.
@@ -73,11 +83,15 @@ fn line(book: &Book, running: &Running, water: bool, long: bool) -> Option<&'sta
     }
     let hears = running.question.as_ref().is_some_and(|q| q.hear.is_some());
     if long || is_new(&book.save, running.exercise) {
-        return key(running.exercise, hears, water);
+        return own(running, hears, water);
     }
     // Once somebody is told why nothing is heard.
     if running.play.as_ref().is_some_and(|p| p.silent) && !book.save.told.contains(SILENT) {
         return Some("how.silent");
+    }
+    // What the emptying colour means, with the first task that has a limit.
+    if running.left().is_some() && !book.save.told.contains(TIME) {
+        return Some("how.time");
     }
     match game {
         Game::Checkpoint if !book.save.told.contains("checkpoint") => Some("how.checkpoint"),
@@ -124,7 +138,7 @@ fn show(
     all: Query<(), With<How>>,
 ) {
     let hears = running.question.as_ref().is_some_and(|q| q.hear.is_some());
-    if let (true, Some(key)) = (all.is_empty(), key(running.exercise, hears, here.has_water())) {
+    if let (true, Some(key)) = (all.is_empty(), own(&running, hears, here.has_water())) {
         spawn(&mut commands, &fonts, &book, key);
     }
 }
@@ -152,6 +166,9 @@ fn followed(on: On<Came>, running: Res<Running>, mut book: ResMut<Book>, mut all
     let was_new = book.save.told.insert(name(running.exercise));
     let play = running.play.as_ref();
     if !was_new && play.is_some_and(|p| p.silent) && book.save.told.insert(SILENT.into()) {
+        return;
+    }
+    if !was_new && running.left().is_some() && book.save.told.insert(TIME.into()) {
         return;
     }
     let game = play.map(|p| p.round().game);

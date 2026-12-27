@@ -10,7 +10,7 @@ use crate::{
     cards,
     festival::{AsksNext, ask_for_voices},
     finale::{Enough, Resting},
-    frame::{Begin, GoOn, Goal, Only, Running, Scene, lamps, life, paper_button, tr},
+    frame::{Begin, GoOn, Goal, Only, Out, Running, Scene, lamps, life, paper_button, tr},
     labels::is_low,
     leave::leave,
     paint::Colour,
@@ -830,9 +830,10 @@ fn is_beginner(book: &Book) -> bool {
     book.save.journey().is_none_or(|j| j.stages.is_empty() && j.passed.is_empty())
 }
 
-/// Escape, or Back on Android: out of a round to the way, from there to the title, and out of the game.
+/// Escape, Back on Android, or the arrow of a round: out of a round to the way, from there to the title, and out of the game.
 fn back(
     keys: Res<ButtonInput<Key>>,
+    out: Query<&Tap, With<Out>>,
     at: Res<State<Scene>>,
     mut next: ResMut<NextState<Scene>>,
     mut book: ResMut<Book>,
@@ -842,7 +843,7 @@ fn back(
     mut exit: MessageWriter<AppExit>,
 ) {
     // Android has a name for its Back button but no place on a keyboard.
-    if !(keys.just_pressed(Key::Escape) || keys.just_pressed(Key::BrowserBack)) {
+    if !(keys.just_pressed(Key::Escape) || keys.just_pressed(Key::BrowserBack) || out.iter().any(|t| t.hit)) {
         return;
     }
     match at.get() {

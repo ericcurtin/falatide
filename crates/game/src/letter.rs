@@ -135,7 +135,7 @@ fn asked(
     let (over, under) = (insets.top / w.scale_factor() / ui.0, insets.bottom / w.scale_factor() / ui.0);
     // On a short phone or above the letters all of it is a little higher, and a phone held sideways has no height to spare.
     let up = if screen.y < 760.0 || writes && !wide { 54.0 } else { 0.0 };
-    let low = is_low(screen);
+    let (low, short) = (is_low(screen), screen.y < 760.0);
     // The head is high up, with room for a bubble, and the sheet is below or beside it.
     let (second, who) = running.roles.taker();
     let head = here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
@@ -226,11 +226,11 @@ fn asked(
                 let inside = Node {
                     width: percent(100),
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(10),
-                    padding: UiRect::axes(px(20), px(16)),
+                    row_gap: px(if short { 7 } else { 10 }),
+                    padding: UiRect::axes(px(20), px(if short { 10 } else { 16 })),
                     ..default()
                 };
-                p.spawn((inside, Pickable::IGNORE)).with_children(|p| content(p, &fonts, &book, &task));
+                p.spawn((inside, Pickable::IGNORE)).with_children(|p| content(p, &fonts, &book, &task, short));
             });
             roll(p);
         });
@@ -263,7 +263,7 @@ fn roll(p: &mut ChildSpawnerCommands) {
     ));
 }
 
-fn content(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, task: &Task) {
+fn content(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, task: &Task, short: bool) {
     let (from, to) = (book.from(), book.to());
     match task {
         Task::Write { word } => {
@@ -341,7 +341,7 @@ fn content(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, task: &Task
                     BackgroundColor(INK.with_alpha(0.07)),
                     BorderColor::all(INK.with_alpha(0.16)),
                     Node {
-                        min_height: px(54),
+                        min_height: px(if short { 48 } else { 54 }),
                         align_items: AlignItems::Center,
                         padding: UiRect::axes(px(16), px(9)),
                         border: UiRect::all(px(2)),
@@ -454,6 +454,7 @@ fn typed(
     mut commands: Commands,
     mut sheet: ResMut<Sheet>,
     mut running: ResMut<Running>,
+    mut fingers: ResMut<Fingers>,
     mut effects: MessageWriter<Effect>,
 ) {
     if running.exercise != Exercise::Letter || !running.is_open() || !is_written(&running) {
@@ -467,6 +468,11 @@ fn typed(
         }
         Board::Help => {
             running.asks_help = true;
+            return;
+        }
+        Board::All => {
+            fingers.0 = true;
+            running.anew();
             return;
         }
         Board::Ready => {
