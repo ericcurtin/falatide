@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What there is to do, in one short line beside the one who stands there. It comes with the first task of each
+//! exercise and stays until one was right. After that it is behind the button with the question mark.
+
+use crate::{
+    args::Args,
+    book::Book,
+    faults::{Covers, Part, Parts},
+    frame::{Came, Exercise, OfTask, Running, Scene, Step, tr},
+    ui::{self, Fonts, INK, Moves, PAPER, label, paper},
+};
+use bevy::prelude::*;
+use falatide_core::{path::Game, play::Mark, progress::Save};
+
+pub struct HowPlugin;
+
+impl Plugin for HowPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_observer(show)
+            .add_observer(followed)
+            .add_systems(Update, (first, place).chain().run_if(in_state(Scene::Round)));
+    }
+}
+
+/// Shows what there is to do in the task that is open.
+#[derive(Event, Clone, Copy, Debug)]
+pub struct ShowHow;
+
+#[derive(Component, Default)]
+pub struct How {
+    /// Where it is, as soon as there is a place for it.
+    at: Option<Vec2>,
+    /// Seconds since it was last looked for one.
+    since: f32,
+}
+
+/// The line of an exercise, as named in the interface. The crab asks its own question.
+fn key(exercise: Exercise, hears: bool, water: bool) -> Option<&'static str> {
+    Some(match exercise {
+        Exercise::None | Exercise::Odd => return None,
+        Exercise::Catch if hears => "how.catch",
+        Exercise::Catch => "how.catch.read",
+        Exercise::Take => "how.take",
+        Exercise::Lookout if hears => "how.lookout",
+        Exercise::Lookout => "how.lookout.read",
+        Exercise::Counter if hears => "how.counter",
+        Exercise::Counter => "how.counter.read",
+        Exercise::Causeway if water => "how.causeway",
+        Exercise::Causeway => "how.causeway.table",
+        Exercise::Talk => "how.talk",
+        Exercise::Echo => "how.echo",
+        Exercise::Letter => "how.letter",
+    })
+}
+
+/// Whether the player still has to find out how an exercise goes. Until then no time runs out.
+pub fn is_new(save: &Save, exercise: Exercise) -> bool {
+    !save.told.contains(&name(exercise))
+}
+
+fn name(exercise: Exercise) -> String {
+    format!("{exercise:?}").to_lowercase()
+}
+
+/// What to show for the task that is open: how the exercise goes, or what kind of round this is.
+fn line(book: &Book, running: &Running, water: bool, long: bool) -> Option<&'static str> {
+    let game = running.play.as_ref().map(|p| p.round().game)?;
+    if game == Game::Exam {
+        return None;
+    }
+    let hears = running.question.as_ref().is_some_and(|q| q.hear.is_some());
+    if long || is_new(&book.save, running.exercise) {
+        return key(running.exercise, hears, water);
+    }
+    match game {
+        Game::Checkpoint if !book.save.told.contains("checkpoint") => Some("how.checkpoint"),
+        Game::HighTide if !book.save.told.contains("tide") => Some("how.tide"),
+        _ => None,
+    }
+}
+
+/// With the first task of its kind, as soon as all of it is there.
+fn first(
+    mut commands: Commands,
+    running: Res<Running>,
+    book: Res<Book>,
+    args: Res<Args>,
+    fonts: Res<Fonts>,
+    here: Res<crate::stage::Here>,
+    all: Query<(), With<How>>,
+    mut done: Local<Option<(usize, Exercise)>>,
+) {
+    let now = (running.at, running.exercise);
+    if running.exercise == Exercise::None || !running.began {
+        *done = None;
+        return;
+    }
+    // A talk asks for something once somebody has spoken.
+    let soon = if running.exercise == Exercise::Echo { 0.6 } else { running.comes - 0.4 };
+    let ready = running.is_open() || running.step == Step::Coming && running.t > soon;
+    if !ready || *done == Some(now) || !all.is_empty() {
+        return;
+    }
+    *done = Some(now);
+    if let Some(key) = line(&book, &running, here.has_water(), args.long) {
+        spawn(&mut commands, &fonts, &book, key);
+    }
+}
+
+fn show(
+    _: On<ShowHow>,
+    mut commands: Commands,
+    running: Res<Running>,
+    book: Res<Book>,
+    fonts: Res<Fonts>,
+    here: Res<crate::stage::Here>,
+    all: Query<(), With<How>>,
+) {
+    let hears = running.question.as_ref().is_some_and(|q| q.hear.is_some());
+    if let (true, Some(key)) = (all.is_empty(), key(running.exercise, hears, here.has_water())) {
+        spawn(&mut commands, &fonts, &book, key);
+    }
+}
+
+fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, key: &str) {
+    let node = Node {
+        position_type: PositionType::Absolute,
+        max_width: px(300),
+        padding: UiRect::axes(px(16), px(10)),
+        border_radius: BorderRadius::all(px(18)),
+        ..default()
+    };
+    let look = (Moves::up(0.1), ui::unseen(), paper(INK), GlobalZIndex(3), Visibility::Hidden);
+    commands
+        .spawn((OfTask, How::default(), Covers("how"), look, node))
+        .with_child((label(tr(book, key), &fonts.bold, 17.0, PAPER), TextLayout::justify(Justify::Center)));
+}
+
+/// Once something was right the line is not needed any more, nor is that kind of round new.
+fn followed(on: On<Came>, running: Res<Running>, mut book: ResMut<Book>, mut all: Query<&mut Moves, With<How>>) {
+    if matches!(on.outcome.mark, Mark::Wrong | Mark::Near) {
+        return;
+    }
+    all.iter_mut().for_each(|mut m| (m.leaving, m.t) = (true, 0.0));
+    let was_new = book.save.told.insert(name(running.exercise));
+    let game = running.play.as_ref().map(|p| p.round().game);
+    let round = match game {
+        // Its own line comes after those of its exercises.
+        Some(Game::Checkpoint) if !was_new => "checkpoint",
+        Some(Game::HighTide) if !was_new => "tide",
+        _ => return,
+    };
+    book.save.told.insert(round.into());
+}
+
+/// Looks for a place beside the head that covers nothing, and for another one when something comes there.
+fn place(time: Res<Time>, parts: Parts, mut all: Query<(&mut How, &mut Node, &mut Visibility, &ComputedNode)>) {
+    for (mut how, mut node, mut seen, size) in &mut all {
+        let size = size.size() * size.inverse_scale_factor();
+        how.since += time.delta_secs();
+        let Some((others, screen)) = parts.all().filter(|_| size.x > 1.0) else { continue };
+        let others: Vec<Part> = others.into_iter().filter(|p| p.what != "how").map(with_hat).collect();
+        if let Some(at) = how.at {
+            let own = Rect::from_corners(at, at + size);
+            if how.since < 0.3 || cost(&others, own) == 0.0 {
+                continue;
+            }
+        }
+        how.since = 0.0;
+        let at = best(&others, size, screen);
+        // Where nothing is better it stays, or it would jump to and fro.
+        if how.at != Some(at) {
+            how.at = Some(at);
+            (node.left, node.top) = (px(at.x), px(at.y));
+        }
+        seen.set_if_neq(Visibility::Inherited);
+    }
+}
+
+/// A face with hair, hat and chin.
+fn with_hat(part: Part) -> Part {
+    if part.what != "face" {
+        return part;
+    }
+    let (at, size) = (part.at, part.at.size());
+    let min = at.min - Vec2::new(size.x * 0.35, size.y * 0.75);
+    Part { at: Rect::from_corners(min, at.max + size * Vec2::new(0.35, 0.45)), ..part }
+}
+
+/// How much of the others lies below a place.
+fn cost(others: &[Part], own: Rect) -> f32 {
+    others.iter().map(|p| p.at.intersect(own)).filter(|r| !r.is_empty()).map(|r| r.size().element_product()).sum()
+}
+
+fn best(others: &[Part], size: Vec2, screen: Vec2) -> Vec2 {
+    const EDGE: f32 = 12.0;
+    const STEP: f32 = 10.0;
+    let face = others.iter().find(|p| p.what == "face").map_or(screen * Vec2::new(0.5, 0.3), |p| p.at.center());
+    let (across, down) = (screen.x - 2.0 * EDGE - size.x, screen.y - 2.0 * EDGE - size.y);
+    let spots = (0..=(down / STEP).max(0.0) as usize)
+        .flat_map(|j| (0..=(across / STEP).max(0.0) as usize).map(move |i| Vec2::new(i as f32, j as f32)))
+        .map(|k| Vec2::splat(EDGE) + k * STEP);
+    let price = |at: &Vec2| {
+        let own = Rect::from_corners(*at, *at + size);
+        cost(others, own.inflate(7.0)) * 100.0 + own.center().distance(face)
+    };
+    spots.min_by(|a, b| price(a).total_cmp(&price(b))).unwrap_or(Vec2::splat(EDGE))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use falatide_core::content::interface;
+
+    #[test]
+    fn its_systems_agree_about_what_they_change() {
+        let mut world = World::new();
+        IntoSystem::into_system(place).initialize(&mut world);
+        IntoSystem::into_system(first).initialize(&mut world);
+    }
+
+    #[test]
+    fn every_exercise_has_its_line() {
+        use Exercise::*;
+        for exercise in [Catch, Take, Lookout, Counter, Causeway, Talk, Echo, Letter] {
+            for (hears, water) in [(false, false), (false, true), (true, false), (true, true)] {
+                let key = key(exercise, hears, water).unwrap();
+                for lang in falatide_core::Lang::ALL {
+                    let text = interface(key, lang).unwrap_or_default();
+                    assert!((8..75).contains(&text.chars().count()), "{key} {lang:?}: {text}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_line_covers_nothing_and_stays_near() {
+        let screen = Vec2::new(392.0, 894.0);
+        let part = |what, x: f32, y: f32, w: f32, h: f32| Part {
+            what,
+            of: None,
+            at: Rect::from_corners(Vec2::new(x, y), Vec2::new(x + w, y + h)),
+        };
+        let all = [
+            part("face", 90.0, 200.0, 80.0, 90.0),
+            part("face", 240.0, 150.0, 80.0, 90.0),
+            part("bubble", 120.0, 40.0, 260.0, 60.0),
+            part("word", 40.0, 420.0, 300.0, 200.0),
+            part("buttons", 92.0, 772.0, 208.0, 122.0),
+        ];
+        let size = Vec2::new(290.0, 62.0);
+        let at = best(&all, size, screen);
+        let own = Rect::from_corners(at, at + size);
+        assert_eq!(cost(&all, own), 0.0, "{own:?}");
+        assert!(own.center().distance(all[0].at.center()) < 200.0, "{own:?}");
+    }
+}

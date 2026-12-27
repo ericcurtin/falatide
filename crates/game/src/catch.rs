@@ -262,7 +262,9 @@ fn tags(
         if *fate == Fate::Float {
             tag.spot = spots[tag.lane];
         }
-        move_.translation = Val2::px(tag.spot.min.x, tag.spot.min.y);
+        // With what it means it is wider, and still has to be read to its end.
+        let most = screen.x - labels::EDGE - sizes[tag.lane].x;
+        move_.translation = Val2::px(tag.spot.min.x.min(most).max(labels::EDGE), tag.spot.min.y);
     }
     // Watched while the game plays by itself.
     if args.long && game.is_open() {

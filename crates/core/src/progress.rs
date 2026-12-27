@@ -362,6 +362,8 @@ pub struct Save {
     pub streak: Streak,
     pub days: BTreeMap<i64, Day>,
     pub records: BTreeMap<Record, u32>,
+    /// Exercises whose line the player has read and followed.
+    pub told: BTreeSet<String>,
     /// A round that was left open when the game was sent away.
     #[serde(deserialize_with = "whole_or_none")]
     pub round: Option<Play>,

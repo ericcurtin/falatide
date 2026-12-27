@@ -6,6 +6,7 @@ use crate::{
     args::Args,
     camera::Eye,
     frame::{Bubble, OfTask, Running, Scene, Step},
+    how::How,
     insets::Insets,
     labels,
     person::{Person, tall},
@@ -13,6 +14,7 @@ use crate::{
     touch::{Nametag, Touchable, covers},
 };
 use bevy::{
+    ecs::system::SystemParam,
     prelude::*,
     render::view::screenshot::{Screenshot, save_to_disk},
     ui::UiScale,
@@ -33,10 +35,10 @@ pub struct Covers(pub &'static str);
 
 /// Something on the screen, and the thing it belongs to.
 #[derive(Clone, Debug)]
-struct Part {
-    what: &'static str,
-    of: Option<Entity>,
-    at: Rect,
+pub struct Part {
+    pub what: &'static str,
+    pub of: Option<Entity>,
+    pub at: Rect,
 }
 
 /// Which kinds may not cover each other.
@@ -50,6 +52,7 @@ fn clash(a: &str, b: &str) -> bool {
             | ("choice", "choice" | "face" | "bubble" | "word")
             | ("done", "face" | "bubble" | "word")
             | ("word", "word" | "face" | "bubble" | "buttons")
+            | ("how", "face" | "name" | "thing" | "bubble" | "word" | "choice" | "done" | "sheet" | "keys" | "buttons")
             | ("sheet", "face" | "keys" | "buttons")
     )
 }
@@ -74,19 +77,80 @@ fn faults(all: &[Part], screen: Vec2) -> Vec<String> {
     out
 }
 
+/// Everything on the screen that has to be seen or touched.
+#[derive(SystemParam)]
+pub struct Parts<'w, 's> {
+    ui: Res<'w, UiScale>,
+    insets: Res<'w, Insets>,
+    windows: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
+    eye: Query<'w, 's, (&'static Camera, &'static GlobalTransform), With<Eye>>,
+    people: Query<'w, 's, (&'static Person, &'static GlobalTransform)>,
+    things: Query<'w, 's, (Entity, &'static Touchable, &'static GlobalTransform), (With<OfTask>, Without<Flies>)>,
+    names: Query<
+        'w,
+        's,
+        (&'static Nametag, &'static ComputedNode, &'static UiTransform, &'static Visibility),
+        Without<How>,
+    >,
+    bubbles: Query<'w, 's, (&'static UiTransform, &'static ComputedNode), With<Bubble>>,
+    more: Query<
+        'w,
+        's,
+        (Entity, &'static Covers, &'static ComputedNode, &'static UiGlobalTransform, &'static InheritedVisibility),
+    >,
+}
+
+impl Parts<'_, '_> {
+    /// All of it, and how large the screen is, in units of the interface.
+    pub fn all(&self) -> Option<(Vec<Part>, Vec2)> {
+        let (w, eye) = (self.windows.single().ok()?, self.eye.single().ok()?);
+        let unit = self.ui.0;
+        let screen = w.size() / unit;
+        let mut all = Vec::new();
+        let mut add = |what, of, at: Rect| all.push(Part { what, of, at });
+        for (p, at) in &self.people {
+            let face = at.translation() + Vec3::Y * (tall(p.who) - 0.36);
+            covers(face, Vec2::new(0.19, 0.20), eye, w.size(), unit).into_iter().for_each(|r| add("face", None, r));
+        }
+        for (e, t, at) in &self.things {
+            // Few things fill the whole of their room.
+            Touchable { half: t.half * 0.82, ..*t }
+                .covers(at, eye, w.size(), unit)
+                .into_iter()
+                .for_each(|r| add("thing", Some(e), r));
+        }
+        for (n, size, at, shown) in self.names.iter().filter(|n| *n.3 != Visibility::Hidden) {
+            let size = size.size() * size.inverse_scale_factor();
+            let (Val::Px(x), Val::Px(y)) = (at.translation.x, at.translation.y) else { continue };
+            if size.x > 1.0 && *shown != Visibility::Hidden {
+                let own = Rect::from_corners(Vec2::new(x, y), Vec2::new(x, y) + size);
+                add("name", Some(n.on), Rect::from_center_size(own.center(), size * at.scale));
+            }
+        }
+        for (n, size) in &self.bubbles {
+            if let (Val::Px(x), Val::Px(y)) = (n.translation.x, n.translation.y) {
+                let size = size.size() * size.inverse_scale_factor();
+                add("bubble", None, Rect::from_corners(Vec2::new(x, y), Vec2::new(x, y) + size));
+            }
+        }
+        for (e, what, size, at, _) in self.more.iter().filter(|m| m.4.get()) {
+            let size = at.transform_vector2(size.size());
+            // What grows or goes is not there to be read.
+            if size.min_element() > 20.0 {
+                let unit = w.scale_factor() * unit;
+                add(what.0, Some(e), Rect::from_center_size(at.translation / unit, size / unit));
+            }
+        }
+        add("buttons", None, labels::buttons(screen, self.insets.bottom / w.scale_factor() / unit));
+        Some((all, screen))
+    }
+}
+
 fn look(
     mut commands: Commands,
     args: Res<Args>,
     running: Res<Running>,
-    ui: Res<UiScale>,
-    insets: Res<Insets>,
-    windows: Query<&Window, With<PrimaryWindow>>,
-    eye: Query<(&Camera, &GlobalTransform), With<Eye>>,
-    people: Query<(&Person, &GlobalTransform)>,
-    things: Query<(Entity, &Touchable, &GlobalTransform), (With<OfTask>, Without<Flies>)>,
-    names: Query<(&Nametag, &ComputedNode, &UiTransform, &Visibility)>,
-    bubbles: Query<(&UiTransform, &ComputedNode), With<Bubble>>,
-    more: Query<(Entity, &Covers, &ComputedNode, &UiGlobalTransform, &InheritedVisibility)>,
+    parts: Parts,
     mut seen: Local<(usize, usize, usize)>,
     mut last: Local<Vec<String>>,
     mut bad: Local<usize>,
@@ -97,44 +161,7 @@ fn look(
     if !args.long || !settled && !coming {
         return;
     }
-    let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
-    let screen = w.size() / ui.0;
-    let mut all = Vec::new();
-    let mut add = |what, of, at: Rect| all.push(Part { what, of, at });
-    for (p, at) in &people {
-        let face = at.translation() + Vec3::Y * (tall(p.who) - 0.36);
-        covers(face, Vec2::new(0.19, 0.20), eye, w.size(), ui.0).into_iter().for_each(|r| add("face", None, r));
-    }
-    for (e, t, at) in &things {
-        // Few things fill the whole of their room.
-        Touchable { half: t.half * 0.82, ..*t }
-            .covers(at, eye, w.size(), ui.0)
-            .into_iter()
-            .for_each(|r| add("thing", Some(e), r));
-    }
-    for (n, size, at, shown) in names.iter().filter(|n| *n.3 != Visibility::Hidden) {
-        let size = size.size() * size.inverse_scale_factor();
-        let (Val::Px(x), Val::Px(y)) = (at.translation.x, at.translation.y) else { continue };
-        if size.x > 1.0 && *shown != Visibility::Hidden {
-            let own = Rect::from_corners(Vec2::new(x, y), Vec2::new(x, y) + size);
-            add("name", Some(n.on), Rect::from_center_size(own.center(), size * at.scale));
-        }
-    }
-    for (n, size) in &bubbles {
-        if let (Val::Px(x), Val::Px(y)) = (n.translation.x, n.translation.y) {
-            let size = size.size() * size.inverse_scale_factor();
-            add("bubble", None, Rect::from_corners(Vec2::new(x, y), Vec2::new(x, y) + size));
-        }
-    }
-    for (e, what, size, at, _) in more.iter().filter(|m| m.4.get()) {
-        let size = at.transform_vector2(size.size());
-        // What grows or goes is not there to be read.
-        if size.min_element() > 20.0 {
-            let unit = w.scale_factor() * ui.0;
-            add(what.0, Some(e), Rect::from_center_size(at.translation / unit, size / unit));
-        }
-    }
-    add("buttons", None, labels::buttons(screen, insets.bottom / w.scale_factor() / ui.0));
+    let Some((all, screen)) = parts.all() else { return };
     let mut now = faults(&all, screen);
     // Much moves while a task comes, but the buttons are there already.
     now.retain(|f| !coming || f.contains(" on button by "));

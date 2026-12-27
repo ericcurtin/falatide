@@ -159,6 +159,10 @@ struct Finished {
     exams: u32,
     failed: u32,
     refused: usize,
+    /// Rounds, and the tasks and seconds in them.
+    rounds: u32,
+    tasks: usize,
+    seconds: u32,
 }
 
 /// Plays until the exam is passed, eight rounds a day.
@@ -166,6 +170,7 @@ fn play_through(direction: Direction, mut bot: Bot) -> Finished {
     let all = stops(a1(), direction);
     let mut save = save(direction);
     let (mut exams, mut failed, mut last) = (0, 0, None);
+    let (mut rounds, mut tasks) = (0, 0);
     for day in 0..500 {
         for sitting in 0..8 {
             let at = now(day, sitting * 1200);
@@ -173,10 +178,12 @@ fn play_through(direction: Direction, mut bot: Bot) -> Finished {
             let play = make(&all, &save, bot.dice.roll(), at, |maker| maker.next(next));
             last = Some(play.round().game);
             let (play, end) = bot.play(play, &mut save, at);
+            (rounds, tasks) = (rounds + 1, tasks + play.progress().1);
             failed += u32::from(play.round().game == Game::Checkpoint && !end.passed);
             exams += u32::from(play.round().game == Game::Exam);
             if end.exam.is_some() && end.passed {
-                return Finished { save, days: day + 1, exams, failed, refused: bot.refused };
+                let seconds = save.days.values().map(|d| d.seconds).sum();
+                return Finished { save, days: day + 1, exams, failed, refused: bot.refused, rounds, tasks, seconds };
             }
         }
     }
@@ -188,6 +195,18 @@ fn check(direction: Direction, end: &Finished, name: &str) {
     let key = direction.key();
     let journey = end.save.journey().unwrap();
     let hours = hours_done(&end.save);
+    // What would still be there a week after the last round.
+    let later = now(end.days + 6, 0);
+    let known: Vec<f64> =
+        journey.cards.keys().filter(|k| !k.starts_with('#')).map(|k| journey.recall(k, later)).collect();
+    let kept = known.iter().sum::<f64>() / known.len() as f64 * 100.0;
+    let (rounds, tasks) = (f64::from(end.rounds), end.tasks as f64);
+    println!(
+        "{key} {name}: {} rounds, {:.1} tasks and {:.1} minutes each, {kept:.1}% kept after a week",
+        end.rounds,
+        tasks / rounds,
+        f64::from(end.seconds) / 60.0 / rounds
+    );
     println!(
         "{key} {name}: {} days, {hours:.0} hours, {} words, {} tests failed, exam {}% at try {}, {} refused",
         end.days,

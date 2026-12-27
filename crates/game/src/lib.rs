@@ -21,6 +21,7 @@ mod festival;
 mod frame;
 mod hands;
 mod heat;
+mod how;
 mod insets;
 mod keyboard;
 mod labels;
@@ -171,6 +172,7 @@ pub fn run() -> AppExit {
             arrival::ArrivalPlugin,
             way::WayPlugin,
             festival::FestivalPlugin,
+            how::HowPlugin,
             catch::CatchPlugin,
         ))
         .add_plugins((

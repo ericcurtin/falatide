@@ -7,7 +7,7 @@ use bevy::prelude::*;
 /// The most a label is wide, so that two fit side by side on a narrow phone.
 pub const WIDEST: f32 = 176.0;
 const GAP: f32 = 4.0;
-const EDGE: f32 = 8.0;
+pub const EDGE: f32 = 8.0;
 
 /// Balls that fill the model of the bottle, from its base to its cork: where on the axis, and how big.
 const BALLS: [(f32, f32); 4] = [(-0.18, 0.125), (0.0, 0.13), (0.17, 0.09), (0.35, 0.05)];

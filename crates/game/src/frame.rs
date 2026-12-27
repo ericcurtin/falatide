@@ -15,6 +15,7 @@ use crate::{
     book::{Book, now},
     camera::{Eye, Gaze},
     faults::Covers,
+    how::{ShowHow, is_new},
     labels,
     paint::Colour,
     person::{Cast, Mood, Person, tall},
@@ -300,12 +301,15 @@ impl Running {
     }
 
     /// Takes what the rules ask for next. False when the round is over.
-    fn open(&mut self, water: bool, hears: impl Fn(&str) -> bool) -> bool {
+    fn open(&mut self, water: bool, hears: impl Fn(&str) -> bool, save: &Save) -> bool {
         (self.t, self.said, self.question, self.exercise) = (0.0, false, None, Exercise::None);
         (self.clip, self.own_help, self.own_ask) = (None, false, false);
         (self.comes, self.stays, self.late) = (1.2, 1.9, 0.0);
         let Some(play) = &mut self.play else { return false };
         self.at = play.progress().0;
+        // No time runs out before somebody knows what there is to do.
+        let exercise = if let Moment::Task(ask) = play.now() { Exercise::of(ask.task, water) } else { Exercise::Talk };
+        play.calm = save.settings.calm || is_new(save, exercise);
         play.silent = false;
         play.silent = matches!(play.now(), Moment::Task(Ask { hear: Some(id), .. }) if !hears(&id));
         match play.now() {
@@ -950,9 +954,9 @@ fn listen(
             Wish::Slowly => slowly,
             // The raft and the eye are still on their way to each other, and there is nothing to help with yet.
             Wish::Help if running.exercise == Exercise::Causeway && running.step == Step::Coming => false,
-            // There is none in the exam, and nobody can help with speaking.
+            // There is none in the exam.
             Wish::Help if running.own_help || is_read => false,
-            Wish::Help => talks || !matches!(running.task(), None | Some(Task::Say { .. })) && !is_exam(&running),
+            Wish::Help => talks || running.task().is_some() && !is_exam(&running),
         };
         let display = if show { Display::Flex } else { Display::None };
         if node.display != display {
@@ -968,6 +972,9 @@ fn listen(
     let by_key = by_key.iter().filter(|_| !running.own_help).find(|(k, _)| keys.just_pressed(*k)).map(|k| k.1);
     let asked = std::mem::take(&mut running.asks_help).then_some(Wish::Help);
     let wish = wish.or(by_key).or(asked);
+    if wish == Some(Wish::Help) && !is_exam(&running) {
+        commands.trigger(ShowHow);
+    }
     match (wish, heard) {
         (Some(Wish::Help), _) if talks => {
             effects.write(Effect::Tap);
@@ -1092,7 +1099,7 @@ fn run(
     }
     if !r.held {
         old.iter().for_each(|e| commands.entity(e).try_despawn());
-        if !r.open(here.has_water(), |id| voice::hears(&book.save, id)) {
+        if !r.open(here.has_water(), |id| voice::hears(&book.save, id), &book.save) {
             scene.set(Scene::Festival);
             return;
         }
@@ -1609,7 +1616,7 @@ mod tests {
             let play = Some(Play::new(round, book.direction(), &book.save.settings));
             let mut r = Running { play, ..default() };
             let mut asked = 0;
-            while r.open(false, |_| true) {
+            while r.open(false, |_| true, &Save::default()) {
                 let play = r.play.as_mut().unwrap();
                 if matches!(r.step, Step::Meet | Step::Tip) {
                     assert!(play.next(3.0));

@@ -19,7 +19,11 @@ these rules, and `crates/core/tests/rules.rs` checks them.
 | High tide | Words that are about to fade | As in the exercise it is asked in |
 | Mock exam | Six tasks for each skill, one try each, no help | You see your weakest skill and the places to visit again |
 
-New words and tips come right before the first task that needs them.
+New words come in the order of the course, each right before the first task that needs it. A task with
+several new words waits until all of them have been shown. Tips come before the first task that needs them.
+
+What there is to do stands beside the task in one line, the first time an exercise comes, and goes when
+an answer was right. Until then no time runs out. Afterwards the line is behind the question mark.
 
 ## Without a recording
 

@@ -351,9 +351,11 @@ impl Maker<'_> {
         let mut tasks = Vec::new();
         for pass in 0..2 {
             let mut words = fresh.to_vec();
-            self.rng.shuffle(&mut words);
+            // First hear it and find its meaning, in the order of the course. Then hear it and find its spelling.
+            if pass == 1 {
+                self.rng.shuffle(&mut words);
+            }
             for word in words {
-                // First hear it and find its meaning, then hear it and find its spelling.
                 let options = self.options(word, at, 4, false);
                 let right = options.iter().position(|w| w.id == word.id).unwrap_or(0);
                 tasks.push(Task::Pick { word, cue: Cue::Hear(word.id.clone()), options, right, target: pass == 1 });
@@ -363,9 +365,9 @@ impl Maker<'_> {
     }
 
     fn lookout(&mut self, fresh: &[&'static Word], at: usize) -> Vec<Task> {
-        let (drawn, rest): (Vec<_>, Vec<_>) = fresh.iter().copied().partition(|w| w.drawn);
-        let words: Vec<Task> = rest.into_iter().map(|word| self.pick(word, at, true)).collect();
-        // Once for each new thing, then things met before, here or in other places.
+        let drawn: Vec<_> = fresh.iter().copied().filter(|w| w.drawn).collect();
+        // Once for each new word, then things met before, here or in other places.
+        let words = fresh.iter().map(|w| if w.drawn { self.find(w, at) } else { self.pick(w, at, true) }).collect();
         let mut old: Vec<&'static Word> =
             self.stops[..=at].iter().rev().flat_map(|s| s.words.iter().copied()).collect();
         old.retain(|w| w.drawn && !drawn.contains(w) && self.has_met(w, at, 1));
@@ -373,10 +375,10 @@ impl Maker<'_> {
         self.rng.shuffle(&mut old);
         old.truncate(10usize.saturating_sub(drawn.len()));
         let mut finds: Vec<Task> = Vec::new();
-        for word in drawn.into_iter().chain(old) {
+        for word in old {
             finds.push(self.find(word, at));
         }
-        weave(words, finds)
+        weave(words, finds, fresh)
     }
 
     fn odd(&mut self, fresh: &[&'static Word], at: usize, stage: usize) -> Vec<Task> {
@@ -418,7 +420,7 @@ impl Maker<'_> {
             options.insert(right, odd);
             tasks.push(Task::Odd { options, right });
         }
-        weave(words, tasks)
+        weave(words, tasks, fresh)
     }
 
     /// Whether a word has come up by the end of `stage` at stop `at`.
@@ -447,7 +449,7 @@ impl Maker<'_> {
         for line in lines {
             builds.push(self.build(line));
         }
-        weave(words, builds)
+        weave(words, builds, fresh)
     }
 
     fn counter(&mut self, stop: &Stop, fresh: &[&'static Word], at: usize) -> Vec<Task> {
@@ -476,7 +478,7 @@ impl Maker<'_> {
             self.rng.shuffle(&mut shelf);
             tasks.push(Task::Serve { order, shelf });
         }
-        weave(words, tasks)
+        weave(words, tasks, fresh)
     }
 
     fn echo(&mut self, stop: &Stop) -> Vec<Task> {
@@ -731,18 +733,35 @@ pub fn what_next(stops: &[Stop], journey: &Journey, now: Now, last: Option<Game>
 }
 
 /// Puts single words between the main tasks of a game, starting with a word, so that a round has
-/// one rhythm from start to end and words come up before the tasks that need them pile up.
-fn weave(words: Vec<Task>, main: Vec<Task>) -> Vec<Task> {
+/// one rhythm from start to end. The words keep their order, and a main task waits until all that is new in it has
+/// had its turn.
+fn weave(words: Vec<Task>, main: Vec<Task>, fresh: &[&Word]) -> Vec<Task> {
     let (n, m) = (words.len(), main.len());
     let mut out = Vec::with_capacity(n + m);
-    let (mut words, mut main) = (words.into_iter(), main.into_iter());
+    let (mut words, mut main) = (words.into_iter().zip(fresh), main);
+    let mut unmet: BTreeSet<&str> = fresh.iter().map(|w| w.id.as_str()).collect();
     for i in 0..n + m {
         // Word k of n goes to its even share of the round.
         let share = (i * n).div_ceil(n + m) < ((i + 1) * n).div_ceil(n + m) || (i == 0 && n > 0);
-        let next = if share { words.next().or_else(|| main.next()) } else { main.next().or_else(|| words.next()) };
-        out.extend(next);
+        let ready = main.iter().position(|t| !holds(t, &unmet));
+        let word = if share || ready.is_none() { words.next() } else { None };
+        if let Some((task, word)) = word {
+            unmet.remove(word.id.as_str());
+            out.push(task);
+        } else if !main.is_empty() {
+            out.push(main.remove(ready.unwrap_or(0)));
+        } else {
+            out.extend(words.next().map(|w| w.0));
+        }
     }
     out
+}
+
+/// Whether a task needs one of these words, or shows it as a choice that has to be understood.
+fn holds(task: &Task, words: &BTreeSet<&str>) -> bool {
+    let shown = if let Task::Odd { options, .. } = task { options.as_slice() } else { &[] };
+    task.keys().iter().any(|k| words.contains(k.trim_end_matches('!')))
+        || shown.iter().any(|w| words.contains(w.id.as_str()))
 }
 
 /// Words due for review in a journey.

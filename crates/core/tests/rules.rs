@@ -431,6 +431,41 @@ fn new_things_come_right_before_they_are_needed() {
     }
 }
 
+/// New words of a stage as they are met, in all directions.
+#[test]
+fn new_words_come_in_the_order_of_the_course() {
+    for direction in Direction::all() {
+        let all = stops(a1(), direction);
+        let blank = Journey::default();
+        for (at, stage, seed) in (0..all.len()).flat_map(|at| (0..4).flat_map(move |s| (1..4).map(move |n| (at, s, n))))
+        {
+            let mut maker =
+                Maker { course: a1(), stops: &all, direction, journey: &blank, now: NOW, rng: Rng::new(seed) };
+            let mut play = Play::new(maker.stage(at, stage), direction, &Save::default().settings);
+            let (mut met, mut save) = (Vec::new(), Save::default());
+            (save.settings.from, save.settings.to) = (direction.from(), direction.to());
+            loop {
+                match play.now() {
+                    Moment::Meet(Meet::Word { word, .. }) => met.push(word.id.as_str()),
+                    Moment::Task(_) => {
+                        let all =
+                            [Answer::Choose(0), Answer::Type("x".into()), Answer::Said(Said::Good), Answer::TimeOut];
+                        let any = all.into_iter().chain([Answer::Ready]);
+                        assert!(any.into_iter().any(|a| play.answer(&mut save, a, 1.0, NOW).is_some()));
+                        continue;
+                    }
+                    Moment::Meet(_) => {}
+                    _ => break,
+                }
+                play.next(1.0);
+            }
+            let want: Vec<&str> = all[at].new_words(stage).iter().map(|w| w.id.as_str()).collect();
+            assert_eq!(met, want, "{} {} {stage}", direction.key(), all[at].id);
+        }
+    }
+    assert_eq!(stops(a1(), Direction::DEFAULT)[0].new_words(0)[0].id, "hello");
+}
+
 #[test]
 fn an_open_round_is_kept_and_a_broken_one_costs_only_itself() {
     let mut t = Table::new(Game::Causeway, vec![build("u01-l15", "é o meu barco sim"), hear("sea")]);
