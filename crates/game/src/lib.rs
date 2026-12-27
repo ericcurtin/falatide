@@ -56,6 +56,7 @@ mod things;
 mod threads;
 mod touch;
 mod ui;
+mod unsaved;
 mod voice;
 mod warm;
 mod watch;
@@ -186,6 +187,7 @@ pub fn run() -> AppExit {
             festival::FestivalPlugin,
             finale::FinalePlugin,
             how::HowPlugin,
+            unsaved::UnsavedPlugin,
             catch::CatchPlugin,
         ))
         .add_plugins((

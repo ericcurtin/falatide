@@ -10,7 +10,10 @@ use falatide_core::{
 };
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
 };
 
 #[derive(Resource)]
@@ -19,6 +22,17 @@ pub struct Book {
     store: Arc<Mutex<Store>>,
     /// How often it had been written when the game began.
     opened: u64,
+    /// Something could not be written since the game began.
+    failed: Arc<AtomicBool>,
+}
+
+fn write(store: &Mutex<Store>, copy: &mut Save, failed: &AtomicBool) {
+    if let Ok(s) = store.lock()
+        && let Err(e) = s.save(copy)
+    {
+        error!("progress was not saved: {e}");
+        failed.store(true, Relaxed);
+    }
 }
 
 pub fn now() -> Now {
@@ -75,7 +89,7 @@ impl Book {
         if let Some(d) = args.to.and_then(|to| Direction::new(save.settings.from, to)) {
             save.settings.to = d.to();
         }
-        Book { opened: save.writes, save, store: Arc::new(Mutex::new(store)) }
+        Book { opened: save.writes, save, store: Arc::new(Mutex::new(store)), failed: default() }
     }
 
     pub fn direction(&self) -> Direction {
@@ -93,18 +107,19 @@ impl Book {
     /// Writes a copy to the disk.
     pub fn keep(&mut self) {
         self.save.writes += 1;
-        let (mut copy, store) = (self.save.clone(), self.store.clone());
+        let (mut copy, store, failed) = (self.save.clone(), self.store.clone(), self.failed.clone());
         IoTaskPool::get()
             .spawn(async move {
                 // The store counts this write itself.
                 copy.writes -= 1;
-                if let Ok(s) = store.lock()
-                    && let Err(e) = s.save(&mut copy)
-                {
-                    error!("progress was not saved: {e}");
-                }
+                write(&store, &mut copy, &failed);
             })
             .detach();
+    }
+
+    /// Whether progress could not be written, because the disk is full or the folder is closed.
+    pub fn has_failed(&self) -> bool {
+        self.failed.load(Relaxed)
     }
 
     /// The last write, which the end of the program waits for: one that was begun beside the game may not be done.
@@ -112,12 +127,7 @@ impl Book {
         if self.save.writes == self.opened {
             return;
         }
-        let mut copy = self.save.clone();
-        if let Ok(s) = self.store.lock()
-            && let Err(e) = s.save(&mut copy)
-        {
-            error!("progress was not saved: {e}");
-        }
+        write(&self.store, &mut self.save.clone(), &self.failed);
     }
 }
 
@@ -130,7 +140,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("falatide-end-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let store = Store::at(dir.clone());
-        let mut book = Book { opened: 0, save: store.load(), store: Arc::new(Mutex::new(store)) };
+        let mut book = Book { opened: 0, save: store.load(), store: Arc::new(Mutex::new(store)), failed: default() };
         book.finish();
         assert_eq!(Store::at(dir.clone()).load().writes, 0, "nothing happened, nothing is written");
         // Kept, but the task beside the game never came to its turn.
