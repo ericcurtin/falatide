@@ -163,6 +163,12 @@ fn is_typo(typed: &[String], answer: &[String], lang: Lang) -> bool {
     let mut off = typed.iter().zip(answer).filter(|(t, a)| t != a);
     let (Some((t, a)), None) = (off.next(), off.next()) else { return false };
     let (t_plain, a_plain): (Vec<char>, Vec<char>) = (t.chars().map(plain).collect(), a.chars().map(plain).collect());
+    if a_plain.len() + 1 == SHORTEST {
+        // Of a short word only a letter that was left out is a slip, and not where another word is left, with or
+        // without its accents.
+        let is_word = |w: &String| w.chars().map(plain).eq(t_plain.iter().copied());
+        return t_plain.len() + 1 == a_plain.len() && one_slip(&t_plain, &a_plain) && !known(lang).iter().any(is_word);
+    }
     a_plain.len() >= SHORTEST && !known(lang).contains(t) && one_slip(&t_plain, &a_plain)
 }
 
@@ -258,7 +264,13 @@ mod tests {
         assert_eq!(start("a pria", "a praia"), "a pr");
         assert_eq!(start("o braco", "o barco"), "o b");
         assert_eq!(start("atélogo", "até logo"), "até");
-        // A word of the course is never a slip, nor is a short word.
+        // Of a short word a letter may be missing, but no other one be there instead.
+        assert_eq!(start("o mr", "o mar"), "o m");
+        assert_eq!(pt("o mor", "o mar"), Verdict::Wrong);
+        assert_eq!(pt("s", "sim"), Verdict::Wrong);
+        // "s\u{f3}" is a word, and "sol" without its last letter looks like it.
+        assert_eq!(pt("a", "as"), Verdict::Wrong);
+        // A word of the course is never a slip.
         assert_eq!(pt("a gata", "o gato"), Verdict::Wrong);
         assert_eq!(pt("quatro", "quarto"), Verdict::Wrong);
         assert_eq!(pt("barcos e mais", "barco"), Verdict::Wrong);

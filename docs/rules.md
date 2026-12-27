@@ -47,6 +47,7 @@ The same holds when voices are switched off.
   `pais` (parents) is not `país` (country).
 - Any answer a careful teacher would accept is right, and yours is the one shown: `obrigada` stays
   `obrigada`. A noun may go without its article, but not with a wrong one.
+- One letter off gets a second try. In a word of three letters that is only a letter left out.
 - Another real word is never right, even if only one letter differs.
 
 ## Time
