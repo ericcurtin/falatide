@@ -2,18 +2,18 @@
 # Who speaks in the voice packs, measured by `cargo xtask voices pack`.
 
 [br]
-sha256 = "4cf2df1c84fed3a7cc20920189375422a99bd47d400e1dc69408e63f0a8bdd7c"
+sha256 = "19748e65546e6d06b7312ae5705e6d5e37706fdcd58d3aa3e174804a610fc0cc"
 
 [br.cast.bruno]
 voice = "cadu"
 sex = "male"
-clips = 212
+clips = 216
 needed = 222
 pitch = 135.9
 
 [br.cast.bruno.lowest]
-clip = "u13-l08"
-hz = 119.2
+clip = "u20-l25"
+hz = 118.7
 
 [br.cast.bruno.highest]
 clip = "u06-l27"
@@ -22,12 +22,12 @@ hz = 162.7
 [br.cast.bruno.least_sure]
 clip = "u13-l18~"
 percent = 98.9
-pack = "4cf2df1c84fed3a7cc20920189375422a99bd47d400e1dc69408e63f0a8bdd7c"
+pack = "19748e65546e6d06b7312ae5705e6d5e37706fdcd58d3aa3e174804a610fc0cc"
 
 [br.cast.lia]
 voice = "Liana Leite"
 sex = "female"
-clips = 969
+clips = 971
 needed = 1788
 pitch = 230.8
 
@@ -42,14 +42,14 @@ hz = 299.4
 [br.cast.lia.least_sure]
 clip = "in"
 percent = 95.9
-pack = "4cf2df1c84fed3a7cc20920189375422a99bd47d400e1dc69408e63f0a8bdd7c"
+pack = "19748e65546e6d06b7312ae5705e6d5e37706fdcd58d3aa3e174804a610fc0cc"
 
 [br.cast.marta]
 voice = "brianna"
 sex = "female"
-clips = 79
+clips = 146
 needed = 292
-pitch = 178.1
+pitch = 179.29999
 
 [br.cast.marta.lowest]
 clip = "u11-o1"
@@ -62,12 +62,12 @@ hz = 232.7
 [br.cast.marta.least_sure]
 clip = "u03-l13"
 percent = 99.1
-pack = "4cf2df1c84fed3a7cc20920189375422a99bd47d400e1dc69408e63f0a8bdd7c"
+pack = "19748e65546e6d06b7312ae5705e6d5e37706fdcd58d3aa3e174804a610fc0cc"
 
 [br.cast.nuno]
 voice = "faber"
 sex = "male"
-clips = 296
+clips = 298
 needed = 300
 pitch = 150.3
 
@@ -82,54 +82,54 @@ hz = 165.7
 [br.cast.nuno.least_sure]
 clip = "u17-l16~"
 percent = 95.0
-pack = "4cf2df1c84fed3a7cc20920189375422a99bd47d400e1dc69408e63f0a8bdd7c"
+pack = "19748e65546e6d06b7312ae5705e6d5e37706fdcd58d3aa3e174804a610fc0cc"
 
 [br.cast.rosa]
 voice = "Rachel Moraes"
 sex = "female"
-clips = 124
+clips = 197
 needed = 396
-pitch = 170.20001
+pitch = 172.6
 
 [br.cast.rosa.lowest]
 clip = "u10-l13"
 hz = 153.5
 
 [br.cast.rosa.highest]
-clip = "u11-l18"
-hz = 216.4
+clip = "u20-l19"
+hz = 220.9
 
 [br.cast.rosa.least_sure]
 clip = "u01-l12"
 percent = 95.6
-pack = "4cf2df1c84fed3a7cc20920189375422a99bd47d400e1dc69408e63f0a8bdd7c"
+pack = "19748e65546e6d06b7312ae5705e6d5e37706fdcd58d3aa3e174804a610fc0cc"
 
 [br.cast.teo]
 voice = "Miramontes"
 sex = "male"
-clips = 72
+clips = 121
 needed = 242
-pitch = 111.95
+pitch = 112.6
 
 [br.cast.teo.lowest]
 clip = "u01-l16"
 hz = 99.2
 
 [br.cast.teo.highest]
-clip = "u07-l15"
-hz = 143.6
+clip = "u18-t-c"
+hz = 146.5
 
 [br.cast.teo.least_sure]
-clip = "u07-l10"
-percent = 99.6
-pack = "4cf2df1c84fed3a7cc20920189375422a99bd47d400e1dc69408e63f0a8bdd7c"
+clip = "u24-l26"
+percent = 99.2
+pack = "19748e65546e6d06b7312ae5705e6d5e37706fdcd58d3aa3e174804a610fc0cc"
 
 [br.cast.you]
 voice = "Dey Andriotti"
 sex = "female"
-clips = 270
+clips = 396
 needed = 794
-pitch = 177.05
+pitch = 177.70001
 
 [br.cast.you.lowest]
 clip = "u01-t-b1"
@@ -278,7 +278,7 @@ clip = "u05-l01~"
 hz = 237.1
 
 [es]
-sha256 = "6a5297c6a5ff944e1a3be2b6d78f283ff5ba92c049cdd69a66144b4f2246bc96"
+sha256 = "a4f78b7ada1079001b529e93cc7b8883c619d60ee943c7afe1a5ca4dd6830bc0"
 
 [es.cast.bruno]
 voice = "davefx"
@@ -298,7 +298,7 @@ hz = 154.3
 [es.cast.bruno.least_sure]
 clip = "u17-l05~"
 percent = 99.5
-pack = "6a5297c6a5ff944e1a3be2b6d78f283ff5ba92c049cdd69a66144b4f2246bc96"
+pack = "a4f78b7ada1079001b529e93cc7b8883c619d60ee943c7afe1a5ca4dd6830bc0"
 
 [es.cast.lia]
 voice = "Sharvard woman"
@@ -318,18 +318,18 @@ hz = 234.0
 [es.cast.lia.least_sure]
 clip = "paper"
 percent = 95.3
-pack = "6a5297c6a5ff944e1a3be2b6d78f283ff5ba92c049cdd69a66144b4f2246bc96"
+pack = "a4f78b7ada1079001b529e93cc7b8883c619d60ee943c7afe1a5ca4dd6830bc0"
 
 [es.cast.marta]
 voice = "Nessi"
 sex = "female"
-clips = 81
+clips = 146
 needed = 292
-pitch = 206.6
+pitch = 207.0
 
 [es.cast.marta.lowest]
-clip = "u05-l22"
-hz = 176.7
+clip = "u23-l04"
+hz = 176.4
 
 [es.cast.marta.highest]
 clip = "u10-l11"
@@ -338,74 +338,74 @@ hz = 265.9
 [es.cast.marta.least_sure]
 clip = "u02-l25"
 percent = 98.2
-pack = "6a5297c6a5ff944e1a3be2b6d78f283ff5ba92c049cdd69a66144b4f2246bc96"
+pack = "a4f78b7ada1079001b529e93cc7b8883c619d60ee943c7afe1a5ca4dd6830bc0"
 
 [es.cast.nuno]
 voice = "Tux"
 sex = "male"
-clips = 103
+clips = 150
 needed = 300
-pitch = 120.8
+pitch = 121.5
 
 [es.cast.nuno.lowest]
-clip = "u09-l07"
-hz = 106.7
+clip = "u20-l13"
+hz = 104.6
 
 [es.cast.nuno.highest]
-clip = "u03-l09"
-hz = 144.7
+clip = "u21-t-a"
+hz = 150.0
 
 [es.cast.nuno.least_sure]
-clip = "u05-l18"
-percent = 99.4
-pack = "6a5297c6a5ff944e1a3be2b6d78f283ff5ba92c049cdd69a66144b4f2246bc96"
+clip = "u23-l29"
+percent = 98.1
+pack = "a4f78b7ada1079001b529e93cc7b8883c619d60ee943c7afe1a5ca4dd6830bc0"
 
 [es.cast.rosa]
 voice = "Mongope"
 sex = "female"
-clips = 126
+clips = 198
 needed = 396
-pitch = 192.85
+pitch = 192.65
 
 [es.cast.rosa.lowest]
 clip = "u04-l04"
 hz = 168.5
 
 [es.cast.rosa.highest]
-clip = "u15-t-a"
-hz = 245.1
+clip = "u17-l11"
+hz = 250.4
 
 [es.cast.rosa.least_sure]
-clip = "u02-l11"
-percent = 97.8
-pack = "6a5297c6a5ff944e1a3be2b6d78f283ff5ba92c049cdd69a66144b4f2246bc96"
+clip = "u21-l21"
+percent = 96.8
+pack = "a4f78b7ada1079001b529e93cc7b8883c619d60ee943c7afe1a5ca4dd6830bc0"
 
 [es.cast.teo]
 voice = "Carlos Uer"
 sex = "male"
-clips = 74
+clips = 121
 needed = 242
-pitch = 134.35
+pitch = 134.4
 
 [es.cast.teo.lowest]
-clip = "u13-l17"
-hz = 114.8
+clip = "u21-l30"
+hz = 112.5
 
 [es.cast.teo.highest]
-clip = "u07-t-a"
-hz = 163.5
+clip = "u23-l20"
+hz = 166.4
 
 [es.cast.teo.least_sure]
 clip = "u13-l17"
 percent = 95.4
-pack = "6a5297c6a5ff944e1a3be2b6d78f283ff5ba92c049cdd69a66144b4f2246bc96"
+pack = "a4f78b7ada1079001b529e93cc7b8883c619d60ee943c7afe1a5ca4dd6830bc0"
 
 [es.cast.you]
 voice = "DreamVoz"
 sex = "female"
-clips = 274
+clips = 396
 needed = 794
-pitch = 191.15
+pitch = 190.7
 
 [es.cast.you.lowest]
 clip = "u15-t-c0"
@@ -490,7 +490,7 @@ clip = "u08-l18"
 hz = 106.0
 
 [pt.cast.nuno.highest]
-clip = "u04-l24~"
+clip = "u13-l03~"
 hz = 165.7
 
 [pt.cast.nuno.least_sure]
