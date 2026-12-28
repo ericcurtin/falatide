@@ -264,12 +264,14 @@ fn voices(
     args: Res<Args>,
     all: Res<download::Voices>,
     mut asking: ResMut<Asking>,
-    mut due: Local<Option<bool>>,
+    mut due: Local<Option<(bool, bool)>>,
 ) {
-    if book.is_changed() || due.is_none() {
-        *due = Some(download::is_due(&book));
+    // Which pack is here is known only after a while.
+    let older = all.has_older(&book);
+    if book.is_changed() || due.is_none_or(|d| d.0 != older) {
+        *due = Some((older, all.is_due(&book)));
     }
-    let ask = !args.auto && *due == Some(true) && all.may_ask(&book);
+    let ask = !args.auto && due.is_some_and(|d| d.1) && all.may_ask(&book);
     match *asking {
         Asking::Nothing if ask => *asking = Asking::Voices,
         Asking::Voices if !ask => *asking = Asking::Nothing,

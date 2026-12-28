@@ -7,11 +7,11 @@
 //!
 //! Of a pack that is a file only the index is in memory, and each clip is read when somebody asks for it.
 
-use crate::Lang;
+use crate::{said, Lang};
 use ropus::{Channels, DecodeMode, Decoder};
 use std::{
     borrow::Cow,
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::File,
     io::{self, BufReader, ErrorKind, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
@@ -38,6 +38,8 @@ pub struct Remote {
 }
 
 pub struct Voices {
+    /// What goes before this pack: the clips in the program are newer than an older download.
+    first: Option<Box<Voices>>,
     pack: Pack,
     clips: HashMap<Box<str>, Clip>,
     /// The file could not be read any more.
@@ -132,6 +134,17 @@ pub fn take_over(lang: Lang, file: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Uses the pack of an older version after the clips in the program, until the new one is here. Of all its clips only those
+/// count whose text has not changed since, by the list beside it. For a pack or a list that is damaged, and for one that
+/// has nothing to say any more, the error is `InvalidData` or `UnexpectedEof`.
+pub fn lean_on(lang: Lang, file: &Path, list: &Path) -> io::Result<()> {
+    let inside = embedded(lang).and_then(Voices::open);
+    let old = Voices::older(inside, file, &said::read(list)?, &said::now(lang))?;
+    PACKS.write().unwrap_or_else(PoisonError::into_inner)[lang as usize] = Some(Some(Arc::new(old)));
+    TAKEN[lang as usize].store(false, Relaxed);
+    Ok(())
+}
+
 /// Reads the index of a pack with so many bytes.
 fn index(mut from: impl Read, size: u64) -> io::Result<HashMap<Box<str>, Clip>> {
     let damaged = || io::Error::from(ErrorKind::InvalidData);
@@ -166,14 +179,29 @@ impl Voices {
     pub fn open(pack: impl Into<Cow<'static, [u8]>>) -> Option<Voices> {
         let pack = pack.into();
         let clips = index(&*pack, pack.len() as u64).ok()?;
-        Some(Voices { pack: Pack::Memory(pack), clips, lost: false.into() })
+        Some(Voices { first: None, pack: Pack::Memory(pack), clips, lost: false.into() })
     }
 
     /// The pack in a file. For one that is damaged the error is `InvalidData` or `UnexpectedEof`.
     pub fn at(file: &Path) -> io::Result<Voices> {
         let file = File::open(file)?;
         let clips = index(BufReader::new(&file), file.metadata()?.len())?;
-        Ok(Voices { pack: Pack::File(file.into()), clips, lost: false.into() })
+        Ok(Voices { first: None, pack: Pack::File(file.into()), clips, lost: false.into() })
+    }
+
+    /// The pack in a file whose clips `said` something, after a `first` one. Only what is said `now` too counts.
+    fn older(
+        first: Option<Voices>,
+        file: &Path,
+        said: &HashSet<u64>,
+        now: &HashMap<String, u64>,
+    ) -> io::Result<Voices> {
+        let mut old = Voices::at(file)?;
+        old.clips.retain(|key, _| now.get(said::id(key)).is_some_and(|mark| said.contains(mark)));
+        if old.clips.is_empty() {
+            return Err(ErrorKind::InvalidData.into());
+        }
+        Ok(Voices { first: first.map(Box::new), ..old })
     }
 
     fn is_lost(&self) -> bool {
@@ -200,11 +228,18 @@ impl Voices {
 
     /// Every clip: its id, with `~` after it for the slow reading.
     pub fn keys(&self) -> impl Iterator<Item = &str> {
-        self.clips.keys().map(|key| key.as_ref())
+        let first = self.first.iter().flat_map(|f| f.clips.keys());
+        first.chain(self.clips.keys().filter(|key| self.first.as_ref().is_none_or(|f| !f.has(key)))).map(|k| k.as_ref())
     }
 
     pub fn has(&self, id: &str) -> bool {
-        self.clips.contains_key(id)
+        self.find(id).is_some()
+    }
+
+    /// The clip with a key, and the pack that it is in.
+    fn find(&self, key: &str) -> Option<(&Voices, &Clip)> {
+        let first = self.first.as_ref().and_then(|f| f.find(key));
+        first.or_else(|| self.clips.get(key).map(|clip| (self, clip)))
     }
 
     /// What is played when somebody asks for a clip. Where nobody has read it slowly yet, the usual reading is better than
@@ -215,11 +250,11 @@ impl Voices {
 
     /// The clip as 24 kHz mono, or `None` when there is none or it is damaged.
     pub fn clip(&self, id: &str, slow: bool) -> Option<Vec<i16>> {
-        let clip = if slow { self.clips.get(format!("{id}~").as_str()) } else { self.clips.get(id) }?;
+        let (pack, clip) = if slow { self.find(&format!("{id}~")) } else { self.find(id) }?;
         let mut decoder = Decoder::new(RATE, Channels::Mono).ok()?;
         let mut pcm = Vec::new();
         let mut frame = [0; LONGEST];
-        let bytes = self.read(clip)?;
+        let bytes = pack.read(clip)?;
         let mut rest = &*bytes;
         while !rest.is_empty() {
             let length = u16::from_le_bytes(take(&mut rest).ok()?);
@@ -409,6 +444,70 @@ mod tests {
         assert_eq!(sound(Lang::Br, "tone", false), None);
         assert_eq!(pack(Lang::Br).map(|v| v.clips.len()), before);
         assert!(!TAKEN[Lang::Br as usize].load(Relaxed));
+    }
+
+    /// The keys that can be heard from the old pack, after the list that its version wrote and what is said today.
+    #[test]
+    fn an_older_pack_says_only_what_is_still_on_the_screen() {
+        let dir = tempfile::tempdir().unwrap();
+        let (file, list) = (dir.path().join("pack"), dir.path().join("list"));
+        std::fs::write(&file, tiny_pack()).unwrap();
+        let now = |texts: &[(&str, u64)]| texts.iter().map(|(id, mark)| (id.to_string(), *mark)).collect();
+        let old = |said: &[u64], texts: &[(&str, u64)]| {
+            Voices::older(None, &file, &said.iter().copied().collect(), &now(texts))
+        };
+        let heard = |v: &Voices| {
+            let mut all: Vec<_> = v.keys().map(String::from).collect();
+            all.sort();
+            all
+        };
+        let v = old(&[1, 2], &[("tone", 1), ("fast", 2)]).unwrap();
+        assert_eq!(heard(&v), ["fast", "tone", "tone~"]);
+        assert!(v.clip("tone", false).is_some() && v.clip("tone", true).is_some());
+        // The text of one is another now, so neither of its readings is heard. A clip that no text knows is not, either.
+        let v = old(&[1, 2], &[("tone", 3), ("fast", 2)]).unwrap();
+        assert_eq!(heard(&v), ["fast"]);
+        assert!(!v.has("tone") && !v.has("tone~") && v.best("tone", true).is_none() && v.best("fast", true).is_some());
+        assert_eq!(heard(&old(&[1, 2], &[("tone", 1)]).unwrap()), ["tone", "tone~"]);
+        let kind = |v: io::Result<Voices>| v.err().unwrap().kind();
+        assert_eq!(kind(old(&[], &[("tone", 1)])), ErrorKind::InvalidData, "nothing is left of it");
+
+        // The program is newer than the old pack, clip by clip.
+        let one = Voices::open(crate::cut::cut(&tiny_pack(), |id| id == "fast").unwrap()).unwrap();
+        let v = Voices::older(Some(one), &file, &[1, 2].into(), &now(&[("tone", 1), ("fast", 3)])).unwrap();
+        assert_eq!(heard(&v), ["fast", "tone", "tone~"]);
+        assert!(std::ptr::eq(v.find("fast").unwrap().0, &**v.first.as_ref().unwrap()));
+        assert!(std::ptr::eq(v.find("tone").unwrap().0, &v));
+
+        // With a list as it is written, of what is said today.
+        said::write(&list, Lang::Es, ["hello", "u20-l01~", "not an id"].into_iter()).unwrap();
+        let (marks, all) = (said::read(&list).unwrap(), said::now(Lang::Es));
+        assert_eq!(marks, [all["hello"], all["u20-l01"]].into());
+        // Whatever happens to it, no mark appears that fits a text by chance.
+        let good = std::fs::read(&list).unwrap();
+        for n in 0..good.len() {
+            std::fs::write(&list, &good[..n]).unwrap();
+            assert!(said::read(&list).map_or(n < 8, |m| m.is_subset(&marks)), "cut at {n}");
+            let mut bad = good.clone();
+            bad[n] ^= 1;
+            std::fs::write(&list, &bad).unwrap();
+            let still = said::read(&list).map_or(0, |m| all.values().filter(|t| m.contains(t)).count());
+            assert_eq!(still, if n < 8 { 0 } else { 1 }, "wrong at {n}");
+        }
+
+        std::fs::write(&file, b"FALAVOX1 but not really").unwrap();
+        assert_eq!(kind(old(&[1], &[("tone", 1)])), ErrorKind::UnexpectedEof);
+    }
+
+    /// Otherwise an older pack would lose clips for no reason.
+    #[test]
+    fn every_clip_has_a_text() {
+        for lang in Lang::ALL {
+            let Some(all) = embedded(lang).and_then(Voices::open) else { continue };
+            let now = said::now(lang);
+            let without: Vec<_> = all.keys().filter(|k| !now.contains_key(said::id(k))).collect();
+            assert!(without.is_empty(), "{lang:?}: {without:?}");
+        }
     }
 
     #[test]

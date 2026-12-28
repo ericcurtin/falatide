@@ -12,12 +12,14 @@ pub mod fsrs;
 mod kept;
 pub mod lang;
 pub mod mix;
+pub mod packs;
 pub mod path;
 pub mod plan;
 pub mod play;
 pub mod progress;
 pub mod rng;
 pub mod round;
+pub mod said;
 pub mod store;
 pub mod voice;
 
