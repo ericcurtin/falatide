@@ -88,7 +88,7 @@ notices = [
 [talk]
 title = { en = "Out of one thing", pt = "Falta uma coisa", br = "Falta uma coisa", es = "Falta una cosa" }
 steps = [
-  { id = "a", who = "bruno", en = "Good morning! It's good to see you! Tea or coffee?", pt = "Bom dia! Que bom ver-te! Chá ou café?", br = "Bom dia! Que bom te ver! Chá ou café?", es = "¡Buenos días! ¡Qué bien verte! ¿Té o café?", choices = [
+  { id = "a", who = "bruno", en = "Good morning! It's good to see you! Tea or coffee?", pt = "Bom dia! Que bom ver-te! Chá ou café?", br = "Bom dia! Que bom te ver! Chá ou café?", es = "¡Buenos días! ¡Qué bien verte! ¿Un café o un té?", choices = [
     { go = "b", en = "I'd like a coffee with milk, please.", pt = "Queria um café com leite, por favor.", br = "Eu queria um café com leite, por favor.", es = "Quería un café con leche, por favor." },
     { go = "c", en = "A tea, please. And a big cake!", pt = "Um chá, por favor. E um bolo grande!", br = "Um chá, por favor. E um bolo grande!", es = "Un té, por favor. ¡Y un pastel grande!" },
   ] },
