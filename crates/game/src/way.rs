@@ -14,7 +14,7 @@ use crate::{
     labels::is_low,
     leave::leave,
     paint::Colour,
-    pictures::{self, Picture, Pictures, Signs},
+    pictures::{self, Picture, Pictures, Room, Signs},
     pieces,
     stage::{Here, PLACES, chapter},
     ui::{self, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label},
@@ -76,10 +76,14 @@ impl Plugin for WayPlugin {
             .add_systems(
                 Update,
                 (
-                    (choose, fill, beckon).chain().run_if(in_state(Scene::Way)),
+                    (
+                        choose.run_if(in_state(Scene::Way)),
+                        (signs, pictures::grey),
+                        (fill, pictures::settle, beckon).chain().run_if(in_state(Scene::Way)),
+                    )
+                        .chain(),
                     go_on,
                     back,
-                    (signs, pictures::grey).chain(),
                     pictures::hang.run_if(resource_exists::<pictures::Wet>),
                 ),
             );
@@ -196,12 +200,21 @@ pub const DONE: Color = Color::srgb(0.74, 0.90, 0.86);
 pub const OPEN: Color = Color::srgb(0.90, 0.93, 0.92);
 pub const LOCKED: Color = Color::srgb(0.955, 0.945, 0.92);
 
-/// Fetches the signs of the place where the player is and of the page that is open.
-fn signs(server: Res<AssetServer>, here: Option<Res<Here>>, page: Res<Page>, mut signs: ResMut<Signs>) {
-    if let Some(here) = here.filter(|h| h.is_changed() || page.is_changed()) {
-        let both = [here.place, PLACES[page.chapter]];
-        signs.keep(&both);
-        both.into_iter().for_each(|p| signs.fetch(&server, p));
+/// Fetches the signs of the place where the player is and of every page that is opened. Whoever turns the pages comes back,
+/// so all of them stay until the way is left.
+fn signs(
+    server: Res<AssetServer>,
+    here: Option<Res<Here>>,
+    page: Res<Page>,
+    at: Res<State<Scene>>,
+    mut signs: ResMut<Signs>,
+) {
+    let Some(here) = here.filter(|h| h.is_changed() || page.is_changed() || at.is_changed()) else { return };
+    signs.fetch(&server, here.place);
+    if *at.get() == Scene::Way {
+        signs.fetch(&server, PLACES[page.chapter]);
+    } else {
+        signs.keep(here.place);
     }
 }
 
@@ -338,10 +351,9 @@ fn fill(
     mut had: Local<(bool, bool)>,
 ) {
     let Ok((e, panel)) = panels.single() else { return };
-    // The signs of a place may come a moment after its page.
-    let has = signs.ready(PLACES[page.chapter]);
+    let none = signs.none(PLACES[page.chapter]);
     let low = windows.single().is_ok_and(|w| is_low(w.size() / ui.0));
-    let has = (has, low);
+    let has = (none, low);
     if !panel.is_added() && !page.is_changed() && has == *had {
         return;
     }
@@ -642,25 +654,22 @@ fn stop(
                     let place = PLACES[chapter(stop.id)];
                     let piece = plan.numbers(stop.id, s).pop().unwrap_or(1);
                     // What the stage wins, in its colours once it is won, and small what is played for it.
-                    let sign = signs.show(place, piece, shares[piece - 1] < 1.0 && here != goal, 54.0);
-                    let mut e = match sign {
-                        Some(sign) => {
-                            let corner = Node {
-                                position_type: PositionType::Absolute,
-                                right: px(-3),
-                                bottom: px(-3),
-                                padding: UiRect::all(px(3)),
-                                border_radius: BorderRadius::all(px(10)),
-                                ..default()
-                            };
-                            p.spawn((corner, BackgroundColor(PAPER), ZIndex(1), Pickable::IGNORE))
-                                .with_child(pictures.show(what, state == Stage::Locked && here != goal, 21.0));
-                            p.spawn((sign, UiTransform::default()))
-                        }
-                        None => {
-                            let grey = state == Stage::Locked && here != goal;
-                            p.spawn((pictures.show(what, grey, 52.0), UiTransform::default()))
-                        }
+                    let pale = shares[piece - 1] < 1.0 && here != goal;
+                    let mut e = if signs.none(place) {
+                        let grey = state == Stage::Locked && here != goal;
+                        p.spawn((pictures.show(what, grey, 52.0), UiTransform::default()))
+                    } else {
+                        let corner = Node {
+                            position_type: PositionType::Absolute,
+                            right: px(-3),
+                            bottom: px(-3),
+                            padding: UiRect::all(px(3)),
+                            border_radius: BorderRadius::all(px(10)),
+                            ..default()
+                        };
+                        p.spawn((corner, BackgroundColor(PAPER), ZIndex(1), Pickable::IGNORE))
+                            .with_child(pictures.show(what, state == Stage::Locked && here != goal, 21.0));
+                        p.spawn((Room { place, piece, pale, size: 54.0 }.empty(), UiTransform::default()))
                     };
                     if here == goal {
                         e.insert(Beckons);
@@ -1025,6 +1034,39 @@ mod tests {
         app.update();
         assert_eq!(*app.world().resource::<Asking>(), Asking::Plan);
         assert_eq!(*app.world().resource::<State<Scene>>().get(), Scene::Arrival);
+    }
+
+    #[test]
+    fn who_turns_back_finds_the_signs_that_were_there() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default(), bevy::state::app::StatesPlugin));
+        app.init_asset::<Image>().insert_state(Scene::Way).insert_resource(Here::at("harbour"));
+        app.init_resource::<Page>().init_resource::<Signs>().add_systems(Update, signs);
+        let turn = |app: &mut App, chapter: usize| {
+            app.world_mut().resource_mut::<Page>().chapter = chapter;
+            app.update();
+        };
+        let mut sheets = vec![];
+        for (n, place) in PLACES.into_iter().enumerate() {
+            turn(&mut app, n);
+            assert!(app.world().resource::<Signs>().sheets(place).is_some(), "{place} is not asked for");
+            let mut images = app.world_mut().resource_mut::<Assets<Image>>();
+            let both = [0, 1].map(|_| Some(images.add(Image::default())));
+            sheets.push(both.clone());
+            app.world_mut().resource_mut::<Signs>().come(place, both);
+        }
+        // Who asks again gets new ones.
+        for n in (0..PLACES.len()).rev().chain([5, 2, 7]) {
+            turn(&mut app, n);
+            let signs = app.world().resource::<Signs>();
+            assert!(PLACES.iter().zip(&sheets).all(|(p, both)| signs.sheets(p) == Some(both)), "back at {n}");
+        }
+        app.world_mut().resource_mut::<NextState<Scene>>().set(Scene::Arrival);
+        app.update();
+        let signs = app.world().resource::<Signs>();
+        let left: Vec<_> = PLACES.into_iter().filter(|p| signs.sheets(p).is_some()).collect();
+        assert_eq!(left, ["harbour"], "only the place where the player is");
+        assert_eq!(signs.sheets("harbour"), Some(&sheets[0]));
     }
 
     #[test]

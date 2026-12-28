@@ -414,7 +414,7 @@ impl Pictures {
 }
 
 /// The signs of the pieces, one picture for each place with all of them: 6 across, 4 down. They are read when somebody
-/// comes to the place or turns to its page. A place without them shows what is played instead.
+/// comes to the place or turns to its page. Without a file both are empty, and what is played is shown instead.
 #[derive(Resource, Default)]
 pub struct Signs(HashMap<&'static str, [Option<Handle<Image>>; 2]>);
 
@@ -427,13 +427,24 @@ impl Signs {
         self.0.entry(place).or_insert_with(|| [there().then(|| server.load(file.clone())), None]);
     }
 
-    /// Lets go of all others. A sheet is large, and nobody sees more than two places.
-    pub fn keep(&mut self, places: &[&str]) {
-        self.0.retain(|p, _| places.contains(p));
+    /// Lets go of all others: the two sheets of a place take 4 MB.
+    pub fn keep(&mut self, place: &str) {
+        self.0.retain(|p, _| *p == place);
     }
 
-    pub fn ready(&self, place: &str) -> bool {
-        self.0.get(place).is_some_and(|s| s[1].is_some())
+    /// Whether it is certain that there are none for this place. Until then they may still come.
+    pub fn none(&self, place: &str) -> bool {
+        self.0.get(place).is_some_and(|s| s.iter().all(Option::is_none))
+    }
+
+    #[cfg(test)]
+    pub fn sheets(&self, place: &str) -> Option<&[Option<Handle<Image>>; 2]> {
+        self.0.get(place)
+    }
+
+    #[cfg(test)]
+    pub fn come(&mut self, place: &'static str, both: [Option<Handle<Image>>; 2]) {
+        self.0.insert(place, both);
     }
 
     /// The sign of a piece, by its number from 1, or nothing where there are none.
@@ -441,6 +452,31 @@ impl Signs {
         let sheet = self.0.get(place).filter(|s| s[1].is_some())?[usize::from(pale)].clone()?;
         let image = ImageNode { rect: Some(spot(piece)), ..ImageNode::new(sheet) };
         Some((image, Node { width: px(size), height: px(size), flex_shrink: 0.0, ..default() }, Pickable::IGNORE))
+    }
+}
+
+/// Room for a sign, empty until its sheet is there.
+#[derive(Component, Clone, Copy)]
+pub struct Room {
+    pub place: &'static str,
+    pub piece: usize,
+    pub pale: bool,
+    pub size: f32,
+}
+
+impl Room {
+    pub fn empty(self) -> impl Bundle {
+        let node = Node { width: px(self.size), height: px(self.size), flex_shrink: 0.0, ..default() };
+        (self, node, Pickable::IGNORE)
+    }
+}
+
+/// Puts the signs into their rooms.
+pub fn settle(mut commands: Commands, signs: Res<Signs>, rooms: Query<(Entity, &Room)>) {
+    for (e, r) in &rooms {
+        if let Some(sign) = signs.show(r.place, r.piece, r.pale, r.size) {
+            commands.entity(e).insert(sign).remove::<Room>();
+        }
     }
 }
 
@@ -456,6 +492,7 @@ type Grey = (&'static str, Image);
 
 /// Makes the grey ones as soon as the others are there, beside the game: it takes longer than a picture.
 pub fn grey(
+    server: Res<AssetServer>,
     mut signs: ResMut<Signs>,
     mut images: ResMut<Assets<Image>>,
     mut asked: Local<Vec<&'static str>>,
@@ -466,6 +503,15 @@ pub fn grey(
         (send, SyncCell::new(get))
     });
     asked.retain(|p| signs.0.contains_key(p));
+    // A file that cannot be read is like none.
+    let waiting = signs.0.values().any(|s| s[0].is_some() && s[1].is_none());
+    if waiting {
+        let lost = |h: &Handle<Image>| {
+            let odd = |i: &Image| i.texture_descriptor.format != TextureFormat::Rgba8UnormSrgb;
+            server.load_state(h).is_failed() || images.get(h).is_some_and(odd)
+        };
+        signs.0.values_mut().for_each(|s| _ = s[0].take_if(|h| lost(h)));
+    }
     let come = |both: &[Option<Handle<Image>>; 2]| both[0].as_ref().is_some_and(|h| images.contains(h));
     let new = signs.0.iter().filter(|(place, both)| !asked.contains(place) && come(both));
     let places: Vec<&'static str> = new.map(|(place, _)| *place).collect();
@@ -505,6 +551,25 @@ mod tests {
         assert_eq!(spot(1), Rect::new(0.0, 0.0, 144.0, 144.0));
         assert_eq!(spot(7), Rect::new(0.0, 144.0, 144.0, 288.0));
         assert_eq!(spot(24), Rect::new(720.0, 432.0, 864.0, 576.0));
+    }
+
+    #[test]
+    fn a_room_is_empty_until_its_sign_is_there() {
+        let mut app = App::new();
+        app.init_resource::<Signs>().add_systems(Update, settle);
+        let e = app.world_mut().spawn(Room { place: "cafe", piece: 7, pale: true, size: 54.0 }.empty()).id();
+        let seen = |app: &mut App, both: [Option<Handle<Image>>; 2]| {
+            app.world_mut().resource_mut::<Signs>().come("cafe", both);
+            app.update();
+            (app.world().resource::<Signs>().none("cafe"), app.world().get::<ImageNode>(e).and_then(|i| i.rect))
+        };
+        app.update();
+        assert!(!app.world().resource::<Signs>().none("cafe"), "nobody has asked yet");
+        let sheet = Some(Handle::default());
+        assert_eq!(seen(&mut app, [sheet.clone(), None]), (false, None), "on its way");
+        assert_eq!(seen(&mut app, [None, None]), (true, None), "there are none");
+        assert_eq!(seen(&mut app, [sheet.clone(), sheet]), (false, Some(spot(7))));
+        assert!(app.world().get::<Room>(e).is_none());
     }
 
     #[test]
