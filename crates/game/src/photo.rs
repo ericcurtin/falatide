@@ -8,6 +8,7 @@ use crate::{
     camera::{Gaze, Shot},
     frame::{Exercise, GoOn, Only, Out, Running, Scene, Step, big_button, hop, lamps, tr},
     insets::Insets,
+    labels,
     paint::Colour,
     person::{Cast, Mood, Person, joy, tall},
     stage::{Here, Nipper},
@@ -53,6 +54,24 @@ struct Peeps {
 const EDGE: f32 = 12.0;
 /// From the free top of the screen to the paper.
 const TOP: [f32; 2] = [62.0, 50.0];
+/// The same on a phone held sideways. The endings and the button stand beside the paper there, in a column of this width.
+const LOW: f32 = 40.0;
+const COLUMN: f32 = 225.0;
+const BETWEEN: f32 = 16.0;
+
+/// From the free top of the screen to the paper.
+fn above(screen: Vec2) -> f32 {
+    if labels::is_low(screen) { LOW } else { TOP[usize::from(screen.x > screen.y * 1.2)] }
+}
+
+/// The left edge of the window.
+fn left(screen: Vec2, size: Vec2) -> f32 {
+    if !labels::is_low(screen) {
+        return (screen.x - size.x) / 2.0;
+    }
+    let all = EDGE + size.x + EDGE + BETWEEN + COLUMN;
+    ((screen.x - all) / 2.0).max(0.0) + EDGE
+}
 
 pub struct PhotoPlugin;
 
@@ -89,7 +108,11 @@ fn last(running: &Running, book: &Book) -> (String, String) {
 /// The window in the paper, in units of the interface: as high as line, endings and button leave room for.
 fn opening(screen: Vec2, top: f32, (line, meaning): &(String, String)) -> Vec2 {
     let wide = screen.x > screen.y * 1.2;
-    let rest = screen.y - top - TOP[usize::from(wide)] - 2.0 * EDGE;
+    let rest = screen.y - top - above(screen) - 2.0 * EDGE;
+    if labels::is_low(screen) {
+        let across = 400.0_f32.min(screen.x - 3.0 * EDGE - BETWEEN - COLUMN);
+        return Vec2::new(across, (rest - 38.0 - lines(line, meaning, across - 16.0)).max(150.0));
+    }
     // Edges of the paper, the endings with their words, and the button.
     const BELOW: f32 = 206.0;
     let across = if wide { 520.0 } else { 322.0 };
@@ -99,9 +122,8 @@ fn opening(screen: Vec2, top: f32, (line, meaning): &(String, String)) -> Vec2 {
 
 /// The window of the picture on the screen, from -1 to 1.
 fn window(screen: Vec2, top: f32, last: &(String, String)) -> Rect {
-    let wide = usize::from(screen.x > screen.y * 1.2);
     let size = opening(screen, top, last);
-    let from = Vec2::new((screen.x - size.x) / 2.0, top + TOP[wide] + EDGE);
+    let from = Vec2::new(left(screen, size), top + above(screen) + EDGE);
     let at = |p: Vec2| Vec2::new(p.x / screen.x * 2.0 - 1.0, 1.0 - p.y / screen.y * 2.0);
     Rect::from_corners(at(from), at(from + size))
 }
@@ -299,7 +321,7 @@ fn paper(
 ) {
     let Some(play) = &running.play else { return };
     let (Moment::Talk(ask), Some((unit, talk))) = (play.now(), play.round().talk) else { return };
-    let wide = usize::from(screen.x > screen.y * 1.2);
+    let low = labels::is_low(screen);
     let size = opening(screen, top, &last(running, book));
     let text = ask.step.text();
     let line = text.get(book.to());
@@ -309,14 +331,17 @@ fn paper(
         Ending::Odd => ("ending.odd", CORAL, INK),
     };
     let all = book.save.journey().map_or(vec![], |j| endings(unit, talk, j));
-    let seen = all.iter().filter(|e| e.2).count();
     let whole = Node {
         position_type: PositionType::Absolute,
         width: percent(100),
         height: percent(100),
-        padding: UiRect::top(px(top + TOP[wide])),
+        padding: UiRect {
+            top: px(top + above(screen)),
+            left: px(if low { left(screen, size) - EDGE } else { 0.0 }),
+            ..default()
+        },
         flex_direction: FlexDirection::Column,
-        align_items: AlignItems::Center,
+        align_items: if low { AlignItems::Start } else { AlignItems::Center },
         ..default()
     };
     commands.spawn((Only(Scene::Round), whole, GlobalZIndex(5), Pickable::IGNORE)).with_children(|p| {
@@ -369,41 +394,29 @@ fn paper(
             ))
             .with_child(label(tr(book, key), &fonts.bold, 21.0, ink));
         });
-        // The endings of this talk, and those that nobody has seen yet.
-        let row =
-            Node { margin: UiRect::top(px(18)), column_gap: px(10), align_items: AlignItems::Center, ..default() };
-        p.spawn((row, Moves::up(0.8), crate::ui::unseen(), Pickable::IGNORE)).with_children(|p| {
-            for (id, kind, seen) in &all {
-                let now = *id == ask.step.id;
-                let colour = match kind {
-                    Ending::Great => SUN,
-                    Ending::Fine => SEA,
-                    Ending::Odd => CORAL,
-                };
-                let big = if now { 24.0 } else { 16.0 };
-                p.spawn((
-                    BackgroundColor(if *seen { colour } else { Color::NONE }),
-                    BorderColor::all(PAPER.with_alpha(if *seen { 1.0 } else { 0.55 })),
-                    Node {
-                        width: px(big),
-                        height: px(big),
-                        border: UiRect::all(px(if *seen && !now { 0.0 } else { 2.5 })),
-                        border_radius: BorderRadius::all(px(big / 2.0)),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ));
-            }
-        });
-        let more = tr(book, "ending.more").replace("{n}", &all.len().to_string()).replace("{seen}", &seen.to_string());
-        p.spawn((
-            Node { margin: UiRect::top(px(9)), max_width: px(330), ..default() },
-            Moves::up(0.9),
-            crate::ui::unseen(),
-            Pickable::IGNORE,
-        ))
-        .with_child((label(more, &fonts.bold, 15.0, PAPER), TextLayout::justify(Justify::Center)));
+        if !low {
+            endings_seen(p, fonts, book, &all, &ask.step.id, 330.0);
+        }
     });
+    if low {
+        let beside = Node {
+            position_type: PositionType::Absolute,
+            left: px(left(screen, size) + size.x + EDGE + BETWEEN),
+            width: px(COLUMN),
+            height: percent(100),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            row_gap: px(6),
+            ..default()
+        };
+        commands.spawn((Only(Scene::Round), beside, GlobalZIndex(6), Pickable::IGNORE)).with_children(|p| {
+            endings_seen(p, fonts, book, &all, &ask.step.id, COLUMN - 14.0);
+            p.spawn(Node { height: px(14), ..default() });
+            big_button(p, fonts, tr(book, "go-on"), 1.3);
+        });
+        return;
+    }
     let below = Node {
         width: percent(100),
         height: percent(100),
@@ -417,6 +430,51 @@ fn paper(
                 .with_children(|p| big_button(p, fonts, tr(book, "go-on"), 1.3));
         },
     );
+}
+
+/// The endings of a talk, `here` the one that was just reached, and how many of them have been seen.
+fn endings_seen(
+    p: &mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    book: &Book,
+    all: &[(&str, Ending, bool)],
+    here: &str,
+    wide: f32,
+) {
+    let seen = all.iter().filter(|e| e.2).count();
+    // The endings of this talk, and those that nobody has seen yet.
+    let row = Node { margin: UiRect::top(px(18)), column_gap: px(10), align_items: AlignItems::Center, ..default() };
+    p.spawn((row, Moves::up(0.8), crate::ui::unseen(), Pickable::IGNORE)).with_children(|p| {
+        for (id, kind, seen) in all {
+            let now = *id == here;
+            let colour = match kind {
+                Ending::Great => SUN,
+                Ending::Fine => SEA,
+                Ending::Odd => CORAL,
+            };
+            let big = if now { 24.0 } else { 16.0 };
+            p.spawn((
+                BackgroundColor(if *seen { colour } else { Color::NONE }),
+                BorderColor::all(PAPER.with_alpha(if *seen { 1.0 } else { 0.55 })),
+                Node {
+                    width: px(big),
+                    height: px(big),
+                    border: UiRect::all(px(if *seen && !now { 0.0 } else { 2.5 })),
+                    border_radius: BorderRadius::all(px(big / 2.0)),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ));
+        }
+    });
+    let more = tr(book, "ending.more").replace("{n}", &all.len().to_string()).replace("{seen}", &seen.to_string());
+    p.spawn((
+        Node { margin: UiRect::top(px(9)), max_width: px(wide), ..default() },
+        Moves::up(0.9),
+        crate::ui::unseen(),
+        Pickable::IGNORE,
+    ))
+    .with_child((label(more, &fonts.bold, 15.0, PAPER), TextLayout::justify(Justify::Center)));
 }
 
 /// On to the end of the round.
@@ -493,11 +551,34 @@ mod tests {
     }
 
     #[test]
+    fn a_phone_held_sideways_shows_every_word_of_an_ending() {
+        use falatide_core::{Lang, content::a1};
+        for wide in [693.0, 844.0, 867.0] {
+            let screen = Vec2::new(wide, 390.0);
+            for step in a1().units.iter().flat_map(|u| &u.talk.steps).filter(|s| s.ending.is_some()) {
+                for (to, from) in [(Lang::Pt, Lang::En), (Lang::Es, Lang::Br), (Lang::En, Lang::Es)] {
+                    let last = (step.text().get(to).to_string(), step.text().get(from).to_string());
+                    let size = opening(screen, 0.0, &last);
+                    let end = LOW + 2.0 * EDGE + size.y + 22.0 + lines(&last.0, &last.1, size.x - 16.0);
+                    assert!(end <= screen.y && size.y >= 150.0, "{wide} {}: {end} {size}", step.id);
+                    let from = left(screen, size) - EDGE;
+                    let to = from + size.x + 2.0 * EDGE + BETWEEN + COLUMN;
+                    // Behind the camera hole of an iPhone there is nothing.
+                    let hole = if wide == 844.0 { 47.0 } else { 0.0 };
+                    assert!(from >= hole && to <= wide - hole, "{wide}: {from} to {to}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn everybody_is_in_the_window() {
         let here = Here::at("harbour");
-        for screen in [Vec2::new(390.0, 845.0), Vec2::new(390.0, 888.0), Vec2::new(1312.0, 820.0)] {
+        for screen in
+            [Vec2::new(390.0, 845.0), Vec2::new(390.0, 888.0), Vec2::new(1312.0, 820.0), Vec2::new(693.0, 390.0)]
+        {
             let shape = screen.x / screen.y;
-            let win = window(screen, 30.0, &("x".repeat(104), "x".repeat(104)));
+            let win = window(screen, if screen.y < 400.0 { 0.0 } else { 30.0 }, &("x".repeat(104), "x".repeat(104)));
             assert!(win.min.x > -1.0 && win.max.y < 1.0 && win.height() > 0.5, "{win:?}");
             for people in [vec![(false, Who::Lia), (true, Who::You)], vec![(false, Who::Marta)]] {
                 let shot = compose(&here, &people, win, false, shape);

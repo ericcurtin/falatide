@@ -792,7 +792,8 @@ fn meanings(
 /// Where a bubble begins that stands to the right of all heads, which end where `ends` says, and how wide it may be.
 /// None if there is too little room.
 fn past_heads(ends: &[(bool, f32)], edge: f32) -> Option<(f32, f32)> {
-    const LEAST: f32 = 250.0;
+    // Two behind a counter leave about 244 on the narrowest phone, and the eye never stands quite still.
+    const LEAST: f32 = 220.0;
     let left = ends.iter().map(|e| e.1).fold(0.0, f32::max) + 14.0;
     let wide = (edge - 10.0 - left).min(WIDE);
     (wide >= LEAST).then_some((left, wide))
@@ -818,8 +819,9 @@ fn follow(
         let size = size.size() * size.inverse_scale_factor();
         let screen = w.size() / ui.0;
         let top = insets.top / w.scale_factor() / ui.0 + 20.0;
-        // Held sideways a phone has no room above a head, but beside it.
-        if labels::is_low(screen) && head.y - size.y - 14.0 < top {
+        // Held sideways a phone has no room above a head, but beside it. A short line is there too, for the longer one
+        // that follows would jump.
+        if labels::is_low(screen) {
             let side = eye.1.right().as_vec3() * 0.30;
             let ends = people.iter().filter_map(|p| {
                 let head = here.stand(p.second, p.who).translation + Vec3::Y * (tall(p.who) - 0.26);
@@ -828,7 +830,11 @@ fn follow(
             let ends: Vec<(bool, f32)> = ends.collect();
             let free = insets.units(w, ui.0);
             if let Some((left, wide)) = past_heads(&ends, screen.x - free.right) {
-                (node.left, node.top, node.max_width) = (px(left), px(top), px(wide));
+                (node.left, node.top) = (px(left), px(top));
+                // The eye sways a little, and no word may hop to another line for that.
+                if !matches!(node.max_width, Val::Px(now) if (now - wide).abs() < 9.0) {
+                    node.max_width = px(wide);
+                }
                 // It points at who speaks, unless somebody else stands between.
                 let last = ends.iter().max_by(|a, b| a.1.total_cmp(&b.1)).is_some_and(|e| e.0 == s.second);
                 for c in children {

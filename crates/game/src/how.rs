@@ -233,10 +233,12 @@ fn place(time: Res<Time>, parts: Parts, mut all: Query<(&mut How, &mut Node, &mu
             how.waits = 0.0;
         }
         if let Some(at) = how.at {
-            // Words fly by below it, and it does not make room for each of them.
-            let covers = cost(&others, Rect::from_corners(at, at + size)) > 0.0;
-            how.covers = if covers { how.covers + time.delta_secs() } else { 0.0 };
-            if how.covers < PASSES {
+            // Words fly by below it, and it does not make room for each of them. What can be pressed comes to stay.
+            let own = Rect::from_corners(at, at + size);
+            let passes = |p: &Part| matches!(p.what, "word" | "thing" | "face");
+            let (flies, stays): (Vec<Part>, Vec<Part>) = others.iter().cloned().partition(passes);
+            how.covers = if cost(&flies, own) > 0.0 { how.covers + time.delta_secs() } else { 0.0 };
+            if how.covers < PASSES && cost(&stays, own) == 0.0 {
                 continue;
             }
         }

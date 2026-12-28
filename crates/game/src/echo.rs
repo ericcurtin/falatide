@@ -171,7 +171,7 @@ fn beat(
                 next(e, Beat::You);
                 horns.iter_mut().for_each(|mut h| (h.wait, h.t) = (0.0, 0.0));
                 people.iter_mut().for_each(|mut p| (p.speaks, p.act) = (false, Some("listen")));
-                yours(&mut commands, &fonts, &book, running.shape > 1.2);
+                yours(&mut commands, &fonts, &book, (running.shape > 1.2, running.low.is_some()));
             }
         }
         // Nobody hurries: twice as long as it took them, and a breath.
@@ -188,7 +188,7 @@ fn beat(
         Beat::Again if e.t > 0.5 && over => {
             next(e, Beat::Judge);
             running.comes = 0.0;
-            verdicts(&mut commands, &fonts, &book, running.shape > 1.2);
+            verdicts(&mut commands, &fonts, &book, (running.shape > 1.2, running.low.is_some()));
             // The horn has done its work.
             for (h, at) in &places {
                 let to = Transform { scale: Vec3::splat(0.001), ..*at };
@@ -199,8 +199,11 @@ fn beat(
     }
 }
 
+/// How wide the two answers are together on a phone held sideways.
+const ROW: f32 = 290.0;
+
 /// The place for everything that is asked, above the buttons of the round.
-fn panel(p: &mut Commands, wide: bool, inside: impl FnOnce(&mut ChildSpawnerCommands)) {
+fn panel(p: &mut Commands, (wide, low): (bool, bool), inside: impl FnOnce(&mut ChildSpawnerCommands)) {
     let whole = Node {
         width: percent(100),
         height: percent(100),
@@ -212,10 +215,19 @@ fn panel(p: &mut Commands, wide: bool, inside: impl FnOnce(&mut ChildSpawnerComm
     let column = Node {
         flex_direction: FlexDirection::Column,
         align_items: AlignItems::Center,
-        row_gap: px(12),
+        row_gap: px(if low { 8 } else { 12 }),
         // On a wide screen at the side, off the cheek of whoever stands there.
-        width: if wide { percent(34) } else { Val::Auto },
-        margin: UiRect::bottom(if wide { percent(18) } else { px(132) }),
+        width: match () {
+            () if low => px(ROW),
+            () if wide => percent(34),
+            () => Val::Auto,
+        },
+        // Held sideways a phone has them at its lower edge, for the line is above them.
+        margin: UiRect::bottom(match () {
+            () if low => px(8),
+            () if wide => percent(18),
+            () => px(132),
+        }),
         ..default()
     };
     p.spawn((OfTask, Panel, Free, whole, GlobalZIndex(3), Pickable::IGNORE)).with_children(|p| {
@@ -252,7 +264,7 @@ fn button(
     ));
 }
 
-fn yours(commands: &mut Commands, fonts: &Fonts, book: &Book, wide: bool) {
+fn yours(commands: &mut Commands, fonts: &Fonts, book: &Book, wide: (bool, bool)) {
     // The horn is open for the player: rings go into it from all around.
     for i in 0..3 {
         commands.spawn((
@@ -275,7 +287,8 @@ fn yours(commands: &mut Commands, fonts: &Fonts, book: &Book, wide: bool) {
     panel(commands, wide, |p| button(p, fonts, tr(book, "say.now"), Ready, (21.0, SEA), 0.25));
 }
 
-fn verdicts(commands: &mut Commands, fonts: &Fonts, book: &Book, wide: bool) {
+fn verdicts(commands: &mut Commands, fonts: &Fonts, book: &Book, wide: (bool, bool)) {
+    let size = if wide.1 { 18.0 } else { 21.0 };
     panel(commands, wide, |p| {
         let pill = Node { padding: UiRect::axes(px(20), px(9)), border_radius: BorderRadius::all(px(22)), ..default() };
         p.spawn((Moves::up(0.0), ui::unseen(), paper(PAPER), pill)).with_child(label(
@@ -286,8 +299,8 @@ fn verdicts(commands: &mut Commands, fonts: &Fonts, book: &Book, wide: bool) {
         ));
         let row = Node { column_gap: px(11), align_items: AlignItems::Center, ..default() };
         p.spawn((row, Pickable::IGNORE)).with_children(|p| {
-            button(p, fonts, tr(book, "say.close"), Verdict(Said::Close), (21.0, PAPER), 0.1);
-            button(p, fonts, tr(book, "say.good"), Verdict(Said::Good), (21.0, SUN), 0.2);
+            button(p, fonts, tr(book, "say.close"), Verdict(Said::Close), (size, PAPER), 0.1);
+            button(p, fonts, tr(book, "say.good"), Verdict(Said::Good), (size, SUN), 0.2);
         });
         button(p, fonts, tr(book, "say.skip"), Verdict(Said::Skipped), (15.0, PAPER), 0.35);
     });
