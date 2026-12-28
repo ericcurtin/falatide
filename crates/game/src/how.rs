@@ -111,9 +111,9 @@ fn line(book: &Book, running: &Running, water: bool, long: bool) -> Option<&'sta
     if long || is_new(&book.save, running.exercise) {
         return own(running, hears, water);
     }
-    // Once somebody is told why nothing is heard.
+    // Once somebody is told why nothing is heard: the voices are off, or this person has none yet in this language.
     if running.play.as_ref().is_some_and(|p| p.silent) && !book.save.told.contains(SILENT) {
-        return Some("how.silent");
+        return Some(if book.save.settings.voices { "how.missing" } else { "how.silent" });
     }
     // What the emptying colour means, with the first task that has a limit.
     if running.left().is_some() && !book.save.told.contains(TIME) {

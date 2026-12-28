@@ -44,6 +44,7 @@
 "how.letter.hear" = { en = "Listen, then choose.", pt = "Ouve e depois escolhe.", br = "Ouça e depois escolha.", es = "Escucha y luego elige." }
 "how.checkpoint" = { en = "A bit of everything. 75% opens the next place.", pt = "Um pouco de tudo. Com 75% abre-se o lugar seguinte.", br = "Um pouco de tudo. Com 75% o próximo lugar se abre.", es = "Un poco de todo. Con un 75 % se abre el siguiente lugar." }
 "how.silent" = { en = "No voices are playing. Read what they would say.", pt = "Não se ouvem vozes. Lê o que elas diriam.", br = "Não há vozes agora. Leia o que elas diriam.", es = "Ahora no se oyen las voces. Lee lo que dirían." }
+"how.missing" = { en = "Not everybody has a voice here yet. Read what they say.", pt = "Aqui nem todos têm voz ainda. Lê o que dizem.", br = "Aqui nem todos têm voz ainda. Leia o que dizem.", es = "Aquí aún no todos tienen voz. Lee lo que dicen." }
 "how.time" = { en = "The colour below shows how much time is left.", pt = "A cor em baixo mostra o tempo que falta.", br = "A cor embaixo mostra o tempo que falta.", es = "El color de abajo muestra el tiempo que queda." }
 "how.tide" = { en = "Words you have met before, from all over town.", pt = "Palavras que já conheces, de toda a vila.", br = "Palavras que você já conhece, de toda a cidade.", es = "Palabras que ya conoces, de todo el pueblo." }
 "tide.first" = { en = "These words would like to see you again.", pt = "Estas palavras gostavam de voltar a ver-te.", br = "Estas palavras gostariam de rever você.", es = "A estas palabras les gustaría volver a verte." }
