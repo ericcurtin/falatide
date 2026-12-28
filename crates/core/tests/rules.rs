@@ -670,6 +670,7 @@ fn a_grammar_card_comes_with_its_words() {
             let mut waits = false;
             let mut shows: Vec<&str> = Vec::new();
             let mut early: Vec<(&str, String)> = Vec::new();
+            let mut after_card = false;
             loop {
                 match play.now() {
                     Moment::Meet(Meet::Word { word, .. }) => {
@@ -679,6 +680,8 @@ fn a_grammar_card_comes_with_its_words() {
                     Moment::Meet(Meet::Tip(point)) => {
                         let name = format!("{} {} {stage}: {point}", direction.key(), all[at].id);
                         assert!(!waits, "{name} stands between a new word and its task");
+                        assert!(!after_card, "{name} comes right after another card");
+                        after_card = true;
                         assert!(!shown.contains(point), "{name} twice");
                         shown.push(point);
                         let about = all[at].units.iter().find_map(|u| u.about.get(*point)).expect(&name);
@@ -698,7 +701,7 @@ fn a_grammar_card_comes_with_its_words() {
                         }
                     }
                     Moment::Task(ask) => {
-                        waits = false;
+                        (waits, after_card) = (false, false);
                         let needs = |p: &str| ask.task.keys().contains(&format!("#{p}"));
                         for (point, name) in early.drain(..) {
                             assert!(needs(point), "{name} is too early");
