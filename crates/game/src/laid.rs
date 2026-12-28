@@ -135,6 +135,19 @@ pub fn cut_off(app: &mut App, screen: Vec2, holes: Insets) -> Vec<String> {
     out
 }
 
+/// Which words do not lie wholly on the screen, off holes and bars.
+pub fn words_cut_off(app: &mut App, screen: Vec2, holes: Insets) -> Vec<String> {
+    let all: Vec<(Entity, String)> =
+        app.world_mut().query::<(Entity, &Text)>().iter(app.world()).map(|(e, t)| (e, t.0.clone())).collect();
+    let free = holes.inside(screen, 0.0).inflate(0.5);
+    let cut = |r: &Rect| r.size().min_element() > 1.0 && !(free.contains(r.min) && free.contains(r.max));
+    all.into_iter()
+        .map(|(e, t)| (rect(app, e), t))
+        .filter(|(r, _)| cut(r))
+        .map(|(r, t)| format!("{t:?} at {r:?}"))
+        .collect()
+}
+
 /// Takes away all pages.
 pub fn clear(app: &mut App) {
     let roots: Vec<Entity> =

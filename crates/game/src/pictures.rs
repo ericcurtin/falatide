@@ -387,6 +387,14 @@ impl FromWorld for Pictures {
     }
 }
 
+#[cfg(test)]
+impl Pictures {
+    /// Without any paint, for tests that only lay pages out.
+    pub fn blank() -> Self {
+        Pictures(ALL.map(|_| [default(), default()]).to_vec())
+    }
+}
+
 /// Hangs up what is dry.
 pub fn hang(mut commands: Commands, mut wet: ResMut<Wet>, mut images: ResMut<Assets<Image>>) {
     let come: Vec<_> = wet.come.get().try_iter().collect();

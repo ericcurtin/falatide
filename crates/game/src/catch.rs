@@ -128,14 +128,16 @@ fn asked(
             .spawn((
                 OfTask,
                 (Tag { lane, spot: Rect::EMPTY }, Covers("word"), Item, ByColour, Tap::default()),
-                paper(PAPER),
+                // The light edge keeps the right one apart from the water.
+                (paper(PAPER), BorderColor::all(PAPER)),
                 UiTransform::default(),
                 Node {
                     position_type: PositionType::Absolute,
                     left: px(0),
                     top: px(0),
                     max_width: px(wide),
-                    padding: UiRect::axes(px(14), px(8)),
+                    padding: UiRect::axes(px(12), px(6)),
+                    border: UiRect::all(px(2)),
                     border_radius: BorderRadius::all(px(16)),
                     ..default()
                 },

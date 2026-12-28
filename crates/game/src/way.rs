@@ -11,6 +11,7 @@ use crate::{
     festival::{AsksNext, ask_for_voices},
     finale::{Enough, Resting},
     frame::{Begin, GoOn, Goal, Only, Out, Running, Scene, lamps, life, paper_button, tr},
+    insets::Insets,
     labels::is_low,
     leave::leave,
     paint::Colour,
@@ -304,7 +305,14 @@ fn way(
         let stop = all.iter().rposition(mine).unwrap_or(0);
         *page = Page { chapter: chapter(all[stop].id), stop, asks: None };
     }
-    commands.spawn((Only(Scene::Way), Free, crate::frame::whole(AlignItems::Stretch), Pickable::IGNORE)).with_child((
+    commands
+        .spawn((Only(Scene::Way), Free, crate::frame::whole(AlignItems::Stretch), Pickable::IGNORE))
+        .with_child(panel());
+}
+
+/// All of the page, as it stands on each screen.
+fn panel() -> impl Bundle {
+    (
         Panel,
         Node::default(),
         Fits {
@@ -336,7 +344,7 @@ fn way(
             }),
         },
         Pickable::IGNORE,
-    ));
+    )
 }
 
 fn fill(
@@ -347,114 +355,188 @@ fn fill(
     (pictures, signs, here): (Res<Pictures>, Res<Signs>, Res<Here>),
     page: Res<Page>,
     panels: Query<(Entity, Ref<Panel>)>,
-    (windows, ui): (Query<&Window, With<PrimaryWindow>>, Res<UiScale>),
-    mut had: Local<(bool, bool)>,
+    (windows, ui, insets): (Query<&Window, With<PrimaryWindow>>, Res<UiScale>, Res<Insets>),
+    mut had: Local<(bool, Sides)>,
 ) {
     let Ok((e, panel)) = panels.single() else { return };
     let none = signs.none(PLACES[page.chapter]);
-    let low = windows.single().is_ok_and(|w| is_low(w.size() / ui.0));
-    let has = (none, low);
+    let sides =
+        windows.single().map_or_else(|_| Sides::default(), |w| Sides::of(w.size() / ui.0, insets.units(w, ui.0)));
+    let has = (none, sides);
     if !panel.is_added() && !page.is_changed() && has == *had {
         return;
     }
     *had = has;
+    let first = if panel.is_added() { 0.15 } else { 0.0 };
+    let exam = Exam::of(&book);
+    lay(&mut commands, e, (&fonts, &pictures, &signs), &book, &here, running.last, exam, &page, sides, first);
+}
+
+/// Lays the page out.
+fn lay(
+    commands: &mut Commands,
+    e: Entity,
+    (fonts, pictures, signs): (&Fonts, &Pictures, &Signs),
+    book: &Book,
+    here: &Here,
+    before: Option<Game>,
+    exam: Exam,
+    page: &Page,
+    sides: Sides,
+    first: f32,
+) {
+    let low = sides.low;
     let all = all_stops(book.direction());
     let blank = Journey::default();
     let journey = book.save.journey().unwrap_or(&blank);
-    let exam = Exam::of(&book);
-    let goal = next(all, journey, running.last, exam);
+    let goal = next(all, journey, before, exam);
     let offers = goal != Goal::Tide && offers_repeat(all, journey, now());
-    let first = if panel.is_added() { 0.15 } else { 0.0 };
     let mine: Vec<usize> = (0..all.len()).filter(|i| chapter(all[*i].id) == page.chapter).collect();
     commands.entity(e).despawn_related::<Children>().with_children(|p| {
         if let Some(goal) = page.asks {
-            question(p, &fonts, &pictures, &book, all, goal);
+            question(p, fonts, pictures, book, all, goal, low);
             return;
         }
         let column = Node {
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            row_gap: px(11),
+            row_gap: px(sides.gap),
             ..default()
         };
         p.spawn((column.clone(), Pickable::IGNORE)).with_children(|p| {
-            head(p, &fonts, &pictures, tr(&book, &format!("place.{}", PLACES[page.chapter])), page.chapter, first);
+            head(p, fonts, pictures, tr(book, &format!("place.{}", PLACES[page.chapter])), page.chapter, first, sides);
             // Held sideways a phone has room for the open one only. The others stand over the buttons.
             for (n, at) in mine.iter().enumerate().filter(|(_, at)| !low || **at == page.stop) {
                 let wait = first + 0.08 * n as f32;
-                stop(p, &fonts, (&pictures, &signs), &book, all, *at, journey, *at == page.stop, goal, wait, low);
+                stop(p, fonts, (pictures, signs), book, all, *at, journey, *at == page.stop, goal, wait, sides);
             }
         });
         let below = Node { height: percent(100), justify_content: JustifyContent::End, ..column.clone() };
         p.spawn((if low { below } else { column }, Pickable::IGNORE)).with_children(|p| {
             for (n, at) in mine.iter().enumerate().filter(|(_, at)| low && **at != page.stop) {
                 let wait = first + 0.08 * n as f32;
-                stop(p, &fonts, (&pictures, &signs), &book, all, *at, journey, false, goal, wait, low);
+                stop(p, fonts, (pictures, signs), book, all, *at, journey, false, goal, wait, sides);
             }
             // What the rules want next, whatever page is open.
             let (game, small) = match goal {
-                Goal::Tide => (Game::HighTide, tr(&book, "tide.first").to_string()),
+                Goal::Tide => (Game::HighTide, tr(book, "tide.first").to_string()),
                 Goal::Exam => (Game::Exam, String::new()),
                 Goal::Stage(id, stage) => {
                     let game = all.iter().find(|s| s.id == id).map_or(Game::Catch, |s| s.games()[stage]);
-                    let n = tr(&book, "stage").replace("{n}", &(stage + 1).to_string());
+                    let n = tr(book, "stage").replace("{n}", &(stage + 1).to_string());
                     (game, n.replace("{all}", &STAGES.to_string()))
                 }
             };
             let done = all.iter().all(|s| s.is_passed(journey));
             if let Some(key) = exam.waits().filter(|_| done) {
-                note(p, &fonts, tr(&book, key), first + 0.2);
+                note(p, fonts, tr(book, key), first + 0.2, sides);
             }
-            let water = by_the_water(goal, &book);
+            let water = by_the_water(goal, book);
             let small_one = |p: &mut ChildSpawnerCommands, text: &str, goal: Goal, leads: bool| {
-                let mut b = p.spawn((button(PAPER, first + 0.38, 48.0), Choice::Play(goal)));
+                let mut b = p.spawn((slim(PAPER, first + 0.38, sides), Choice::Play(goal)));
                 b.with_child(label(text, &fonts.bold, 15.0, INK));
                 if leads {
                     b.insert(GoOn);
                 }
             };
+            // Where there is little height the small ones stand side by side, if their words are short enough.
+            let flat = low || sides.short;
+            let row = Node {
+                flex_direction: if flat { FlexDirection::Row } else { FlexDirection::Column },
+                flex_wrap: if flat { FlexWrap::Wrap } else { FlexWrap::NoWrap },
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                max_width: px(if low { sides.beside } else { 360.0 }),
+                column_gap: px(6),
+                row_gap: px(sides.gap),
+                ..default()
+            };
             // After the exam nothing has to be done any more.
             let (over, free) = (journey.exam.is_some() && exam == Exam::Open, goal == Goal::Exam);
             if over && free {
                 // Beside the open unit there is no room for all of it in one line.
-                let free = tr(&book, "way.free");
-                note(p, &fonts, &if low { in_two(free) } else { free.into() }, first + 0.2);
-                // The plan of a contrast course says nothing about later.
-                if !book.direction().is_contrast() {
-                    p.spawn((button(PAPER, first + 0.3, 48.0), Choice::Plan)).with_child(label(
-                        tr(&book, "way.then"),
-                        &fonts.bold,
-                        15.0,
-                        INK,
-                    ));
-                }
+                let free = tr(book, "way.free");
+                note(p, fonts, &if low { in_two(free) } else { free.into() }, first + 0.2, sides);
             } else {
-                let on = matches!(goal, Goal::Stage(..)) && moves_on(&book, here.place);
-                let place = format!("place.{}", goal.place(&book));
+                let on = matches!(goal, Goal::Stage(..)) && moves_on(book, here.place);
+                let place = format!("place.{}", goal.place(book));
                 let (text, small) = match on {
-                    true => (tr(&book, &place), tr(&book, "place.next")),
-                    false => (tr(&book, key(game, water)), small.as_str()),
+                    true => (tr(book, &place), tr(book, "place.next")),
+                    false => (tr(book, key(game, water)), small.as_str()),
                 };
-                main(p, &fonts, &pictures, (pictures::of(game, water), text), small, first + 0.3, goal, low);
+                main(p, fonts, pictures, (pictures::of(game, water), text), small, first + 0.3, goal, sides);
             }
-            if over {
-                small_one(p, tr(&book, "game.exam"), Goal::Exam, free);
-            }
-            if offers {
-                let text = tr(&book, key(Game::HighTide, by_the_water(Goal::Tide, &book)));
-                small_one(p, text, Goal::Tide, false);
+            // The plan of a contrast course says nothing about later.
+            let plans = over && free && !book.direction().is_contrast();
+            if over || offers {
+                p.spawn((row, Pickable::IGNORE)).with_children(|p| {
+                    if plans {
+                        let text = label(tr(book, "way.then"), &fonts.bold, 15.0, INK);
+                        p.spawn((slim(PAPER, first + 0.3, sides), Choice::Plan)).with_child(text);
+                    }
+                    if over {
+                        small_one(p, tr(book, "game.exam"), Goal::Exam, free);
+                    }
+                    if offers {
+                        let text = tr(book, key(Game::HighTide, by_the_water(Goal::Tide, book)));
+                        small_one(p, text, Goal::Tide, false);
+                    }
+                });
             }
         });
     });
 }
 
-/// How wide what stands beside the open unit may be on a phone held sideways.
-const SIDE: f32 = 300.0;
+/// How the page fits a screen: whether it is a low one, how wide the open unit is there and what stands beside it, how
+/// large a stage is, and how far things are from each other.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Sides {
+    low: bool,
+    /// Not a low one, but not high enough for everything as large as usual.
+    short: bool,
+    open: f32,
+    beside: f32,
+    tile: f32,
+    gap: f32,
+}
+
+impl Sides {
+    fn of(screen: Vec2, free: Insets) -> Self {
+        const OPEN: f32 = 350.0;
+        const BESIDE: f32 = 300.0;
+        const AIR: f32 = 10.0;
+        let usual = Sides { low: is_low(screen), short: false, open: OPEN, beside: BESIDE, tile: 72.0, gap: 11.0 };
+        // Off the edges as in `panel`.
+        let across = screen.x - free.left - free.right - 28.0;
+        if !usual.low {
+            // The buttons stand below the units, and all of it needs the whole height of the smallest.
+            let short = screen.y - free.top - free.bottom < 700.0;
+            return if short { Sides { short, tile: 63.0, gap: 7.0, ..usual } } else { usual };
+        }
+        if across >= OPEN + AIR + BESIDE {
+            return Sides { gap: 8.0, ..usual };
+        }
+        let open = 300.0;
+        Sides { open, beside: across - open - AIR, tile: 63.0, gap: 7.0, ..usual }
+    }
+
+    /// Whether what stands beside the open unit has less room than usual.
+    fn is_narrow(self) -> bool {
+        self.low && self.tile < 72.0
+    }
+}
+
+/// A smaller thing to press, with less paper around its words where there is little room.
+fn slim(colour: Color, wait: f32, sides: Sides) -> impl Bundle {
+    let (tap, moves, unseen, look, node) = button(colour, wait, 48.0);
+    let sides = if sides.is_narrow() || sides.short { 12.0 } else { 22.0 };
+    (tap, moves, unseen, look, Node { padding: UiRect::axes(px(sides), px(6)), ..node })
+}
 
 /// A line above the buttons.
-fn note(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, wait: f32) {
+fn note(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, wait: f32, sides: Sides) {
     let pill = Node {
-        max_width: px(SIDE + 30.0),
+        max_width: px(if sides.low { sides.beside } else { 330.0 }),
         padding: UiRect::axes(px(18), px(10)),
         border_radius: BorderRadius::all(px(20)),
         ..default()
@@ -464,7 +546,7 @@ fn note(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, wait: f32) {
 }
 
 /// Something to press, as high as a finger needs it.
-fn button(colour: Color, wait: f32, high: f32) -> impl Bundle {
+fn button(colour: Color, wait: f32, high: f32) -> (Tap, Moves, impl Bundle, impl Bundle, Node) {
     (
         Tap::default(),
         Moves::up(wait),
@@ -483,10 +565,19 @@ fn button(colour: Color, wait: f32, high: f32) -> impl Bundle {
 }
 
 /// The name of the place, between the ways to the places before and after it.
-fn head(p: &mut ChildSpawnerCommands, fonts: &Fonts, pictures: &Pictures, name: &str, at: usize, wait: f32) {
+fn head(
+    p: &mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    pictures: &Pictures,
+    name: &str,
+    at: usize,
+    wait: f32,
+    sides: Sides,
+) {
+    let narrow = sides.is_narrow();
     p.spawn((
         Node {
-            width: px(350),
+            width: px(sides.open),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::SpaceBetween,
             margin: UiRect::bottom(px(4)),
@@ -499,14 +590,14 @@ fn head(p: &mut ChildSpawnerCommands, fonts: &Fonts, pictures: &Pictures, name: 
             let to = if back { at.checked_sub(1) } else { Some(at + 1).filter(|n| *n < PLACES.len()) };
             if !back {
                 p.spawn((
-                    label(name, &fonts.bold, 25.0, INK),
+                    label(name, &fonts.bold, if narrow { 21.0 } else { 25.0 }, INK),
                     Moves::up(wait),
                     ui::unseen(),
                     TextLayout::justify(Justify::Center),
                     // Behind it are roofs.
                     BackgroundColor(PAPER),
                     Node {
-                        max_width: px(236),
+                        max_width: px(sides.open - 114.0),
                         padding: UiRect::axes(px(16), px(5)),
                         border_radius: BorderRadius::all(px(22)),
                         ..default()
@@ -536,8 +627,10 @@ fn head(p: &mut ChildSpawnerCommands, fonts: &Fonts, pictures: &Pictures, name: 
 
 /// The name of a unit on a phone held sideways, and the size of its letters: in one line where it can be, or else in two
 /// that are about as long, so that no word stands alone.
-fn short(title: &str) -> (String, f32) {
+fn short(title: &str, narrow: bool) -> (String, f32) {
     match title.chars().count() {
+        0..=16 if narrow => (title.into(), 15.0),
+        _ if narrow => (halves(title), 15.0),
         0..=17 => (title.into(), 17.0),
         18..=20 => (title.into(), 15.0),
         _ => (halves(title), 17.0),
@@ -556,20 +649,30 @@ fn stop(
     open: bool,
     goal: Goal,
     wait: f32,
-    low: bool,
+    sides: Sides,
 ) {
+    let low = sides.low;
     let stop = &all[at];
     let title = stop.units[0].title.get(book.from());
-    let (title, letters) = if low && !open { short(title) } else { (title.to_string(), 18.0) };
+    let (title, letters) = if low && !open { short(title, sides.is_narrow()) } else { (title.to_string(), 18.0) };
     let mut card = p.spawn((
         Moves::up(wait),
         ui::unseen(),
         paper_button(PAPER),
         Node {
-            width: px(if low && !open { SIDE } else { 350.0 }),
+            width: px(if low && !open { sides.beside } else { sides.open }),
             flex_direction: FlexDirection::Column,
-            padding: UiRect::axes(px(18), px(13)),
-            row_gap: px(10),
+            padding: UiRect::axes(
+                px(if sides.is_narrow() { 14 } else { 18 }),
+                px(if sides.short {
+                    9
+                } else if low {
+                    10
+                } else {
+                    13
+                }),
+            ),
+            row_gap: px(if sides.short { 7 } else { 10 }),
             border_radius: BorderRadius::all(px(24)),
             ..default()
         },
@@ -588,7 +691,10 @@ fn stop(
         .with_children(|p| {
             p.spawn((
                 label(title, &fonts.bold, letters, INK),
-                Node { max_width: px(if low && !open { 176 } else { 214 }), ..default() },
+                Node {
+                    max_width: px(if low && !open { sides.beside - 124.0 } else { sides.open - 136.0 }),
+                    ..default()
+                },
             ));
             p.spawn((Node { column_gap: px(4), ..default() }, Pickable::IGNORE)).with_children(|p| {
                 for s in 0..STAGES {
@@ -638,8 +744,8 @@ fn stop(
                     UiTransform::default(),
                     BackgroundColor(back),
                     Node {
-                        width: px(72),
-                        height: px(72),
+                        width: px(sides.tile),
+                        height: px(sides.tile),
                         align_items: AlignItems::Center,
                         justify_content: JustifyContent::Center,
                         border_radius: BorderRadius::all(px(22)),
@@ -689,14 +795,24 @@ fn main(
     small: &str,
     wait: f32,
     goal: Goal,
-    low: bool,
+    sides: Sides,
 ) {
-    p.spawn((button(SUN, wait, 80.0), Choice::Play(goal), GoOn)).with_children(|p| {
-        let row = Node { align_items: AlignItems::Center, column_gap: px(14), ..default() };
+    let (low, narrow) = (sides.low, sides.is_narrow());
+    p.spawn((button(SUN, wait, if sides.short { 68.0 } else { 80.0 }), Choice::Play(goal), GoOn)).with_children(|p| {
+        let row = Node { align_items: AlignItems::Center, column_gap: px(if narrow { 8 } else { 14 }), ..default() };
         p.spawn((row, Pickable::IGNORE)).with_children(|p| {
-            p.spawn(pictures.show(picture, false, if low { 44.0 } else { 60.0 }));
-            let words =
-                Node { flex_direction: FlexDirection::Column, max_width: px(if low { 146 } else { 190 }), ..default() };
+            p.spawn(pictures.show(picture, false, if low || sides.short { 44.0 } else { 60.0 }));
+            let words = Node {
+                flex_direction: FlexDirection::Column,
+                max_width: px(if narrow {
+                    130
+                } else if low {
+                    146
+                } else {
+                    190
+                }),
+                ..default()
+            };
             p.spawn((words, Pickable::IGNORE)).with_children(|p| {
                 p.spawn(label(text, &fonts.bold, 21.0, INK));
                 if !small.is_empty() {
@@ -725,7 +841,17 @@ fn asks_first(book: &Book, goal: Goal) -> bool {
 }
 
 /// What a test is, and a way into it and out of it, both as large.
-fn question(p: &mut ChildSpawnerCommands, fonts: &Fonts, pictures: &Pictures, book: &Book, all: &[Stop], goal: Goal) {
+fn question(
+    p: &mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    pictures: &Pictures,
+    book: &Book,
+    all: &[Stop],
+    goal: Goal,
+    low: bool,
+) {
+    // Held sideways a phone has just the height for it.
+    let (high, edge, picture) = if low { (52.0, 14.0, 44.0) } else { (64.0, 24.0, 72.0) };
     let (game, text, yes) = match goal {
         Goal::Stage(id, _) => {
             let units = all.iter().find(|s| s.id == id).map_or(&[][..], |s| &s.units);
@@ -739,21 +865,21 @@ fn question(p: &mut ChildSpawnerCommands, fonts: &Fonts, pictures: &Pictures, bo
         margin: UiRect::vertical(Val::Auto),
         flex_direction: FlexDirection::Column,
         align_items: AlignItems::Stretch,
-        padding: UiRect::axes(px(26), px(24)),
-        row_gap: px(14),
+        padding: UiRect::axes(px(26), px(edge)),
+        row_gap: px(if low { 10 } else { 14 }),
         border_radius: BorderRadius::all(px(30)),
         ..default()
     };
     p.spawn((Moves::up(0.0), ui::unseen(), ui::paper(PAPER), card)).with_children(|p| {
         let head = Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, ..default() };
         p.spawn((head, Pickable::IGNORE)).with_children(|p| {
-            p.spawn(pictures.show(pictures::of(game, by_the_water(goal, book)), false, 72.0));
+            p.spawn(pictures.show(pictures::of(game, by_the_water(goal, book)), false, picture));
             p.spawn(label(tr(book, key(game, by_the_water(goal, book))), &fonts.bold, 25.0, INK));
         });
         p.spawn((label(text, &fonts.text, 17.0, INK), TextLayout::justify(Justify::Center)));
         let word = |key| (label(tr(book, key), &fonts.bold, 21.0, INK), TextLayout::justify(Justify::Center));
-        p.spawn((button(SUN, 0.15, 64.0), Choice::Play(goal), GoOn)).with_child(word(yes));
-        p.spawn((button(OPEN, 0.22, 64.0), Choice::Back)).with_child(word("back"));
+        p.spawn((button(SUN, 0.15, high), Choice::Play(goal), GoOn)).with_child(word(yes));
+        p.spawn((button(OPEN, 0.22, high), Choice::Back)).with_child(word("back"));
     });
 }
 
@@ -909,7 +1035,8 @@ fn back(
 mod tests {
     use super::*;
 
-    use falatide_core::{Direction, path::stops};
+    use crate::laid;
+    use falatide_core::{Direction, Lang, path::stops};
 
     #[test]
     fn the_game_opens_where_the_next_stage_is() {
@@ -1150,5 +1277,60 @@ mod tests {
                     .all(|g| !tr(&book, key(g, true)).is_empty() && !tr(&book, key(g, false)).is_empty())
             );
         }
+    }
+
+    /// Every place in every language, for somebody who begins, who is half way, who may take the exam and who has passed
+    /// it, with old words to repeat and without.
+    #[test]
+    fn the_whole_page_is_seen_on_every_screen() {
+        let long_ago = falatide_core::progress::Now { secs: 1_000_000, day: 11 };
+        let mut bad = Vec::new();
+        for (screen, holes) in laid::SCREENS {
+            let mut app = laid::app(screen, holes);
+            let sides = Sides::of(screen, holes);
+            for (n, from) in Lang::ALL.into_iter().enumerate() {
+                let to = Lang::ALL.into_iter().rev().find(|l| Direction::new(from, *l).is_some()).unwrap();
+                for state in 0..6 {
+                    let mut book = Book::open(&Args { auto: true, ..default() });
+                    (book.save.settings.from, book.save.settings.to) = (from, to);
+                    let all = all_stops(book.direction());
+                    let done = [0, all.len() / 2, all.len(), all.len(), all.len(), all.len()][state];
+                    for stop in &all[..done] {
+                        (0..STAGES).for_each(|s| _ = book.save.journey_mut().finish(stop.id, s));
+                        book.save.journey_mut().passed.insert(stop.id.into(), 90);
+                    }
+                    if matches!(state, 1 | 5) {
+                        for w in a1().units.iter().flat_map(|u| &u.words).take(60) {
+                            book.save.journey_mut().learn(&w.id, falatide_core::fsrs::Grade::Good, long_ago);
+                        }
+                        book.save.journey_mut().repeats.stages = 9;
+                    }
+                    book.save.journey_mut().exam = (state > 3).then_some(80);
+                    let exam = if state == 2 { Exam::Rest } else { Exam::Open };
+                    // Every other one, and all of them in some language.
+                    for chapter in (0..PLACES.len()).filter(|c| (c + n + state) % 2 == 0 || state == 3 && *c == n) {
+                        let mine: Vec<usize> =
+                            (0..all.len()).filter(|i| super::chapter(all[*i].id) == chapter).collect();
+                        let asks = (state == 3 && chapter == n).then_some(Goal::Exam);
+                        let page = Page { chapter, stop: mine[(chapter + state + n) % mine.len()], asks };
+                        let e = app.world_mut().spawn((Free, crate::frame::whole(AlignItems::Stretch))).id();
+                        let e = app.world_mut().spawn((panel(), ChildOf(e))).id();
+                        let fonts = Fonts { bold: default(), text: default() };
+                        let looks = (&fonts, &Pictures::blank(), &Signs::default());
+                        let here = Here::at("harbour");
+                        let mut commands = app.world_mut().commands();
+                        lay(&mut commands, e, looks, &book, &here, None, exam, &page, sides, 0.0);
+                        (0..2).for_each(|_| app.update());
+                        let what = format!("{screen} {} {from:?} {state} {}", holes.top, PLACES[chapter]);
+                        let found = laid::cut_off(&mut app, screen, holes);
+                        let found = found.into_iter().chain(laid::words_cut_off(&mut app, screen, holes));
+                        bad.extend(found.map(|b| format!("{what}: {b}")));
+                        laid::clear(&mut app);
+                    }
+                }
+            }
+        }
+        let some: Vec<_> = bad.iter().step_by(bad.len() / 40 + 1).cloned().collect();
+        assert!(bad.is_empty(), "{}\n{}", bad.len(), some.join("\n"));
     }
 }
