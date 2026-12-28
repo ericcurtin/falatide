@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # try-iphone.sh ZIP FOLDER: starts the game in the iPhone simulator of this Mac, takes a picture of the title, of the
-# first round and of its result, and looks for a crash. Pictures and logs go to FOLDER.
+# first round, of its result and of a round sideways, and looks for a crash. Pictures and logs go to FOLDER.
 set -eu
 zip=$1
 mkdir -p "$2"
@@ -89,6 +89,19 @@ again next 1
 start result --from en --to pt --page result
 shows result
 again result 10
+
+# Nothing can turn this phone from outside, but a copy that knows no upright picture starts sideways.
+app=$work/Falatide.app
+plutil -replace UISupportedInterfaceOrientations -json '["UIInterfaceOrientationLandscapeRight"]' "$app/Info.plist"
+codesign --force --sign - "$app"
+xcrun simctl install "$phone" "$app"
+start side --from en --to pt --unit u01 --stage 1 --auto
+shows side
+again side 15
+# The picture may be that of the upright phone.
+high=$(sips -g pixelHeight "$out/side.png" | awk 'END { print $2 }')
+wide=$(sips -g pixelWidth "$out/side.png" | awk 'END { print $2 }')
+if [ "$high" -gt "$wide" ]; then sips --rotate 270 "$out/side.png" >/dev/null; fi
 
 if grep -hE 'panicked at|fatal runtime error' "$out/log.txt" "$out"/*.err; then fail "it says that it broke"; fi
 if [ -n "$(find ~/Library/Logs/DiagnosticReports -name 'falatide*' -newer "$work")" ]; then fail "there is a crash report"; fi
