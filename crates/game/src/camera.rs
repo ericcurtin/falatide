@@ -188,6 +188,9 @@ fn spawn(
     let size = room(screen, &args);
     let mut image = Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None);
     image.sampler = ImageSampler::linear();
+    // It is drawn anew each time, so the engine needs neither the black one that it begins with nor what was there before
+    // the window got another size.
+    (image.data, image.copy_on_resize) = (None, false);
     let picture = images.add(image);
     commands.spawn((
         Eye,

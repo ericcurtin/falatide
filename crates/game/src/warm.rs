@@ -19,6 +19,7 @@ use bevy::{
     },
     shader::ShaderCacheError,
     tasks::AsyncComputeTaskPool,
+    text::FontAtlasSet,
 };
 use std::{
     collections::HashMap,
@@ -176,7 +177,7 @@ impl Plugin for WarmPlugin {
             .init_resource::<Done>()
             .add_systems(Startup, (paper, cover, know))
             .add_systems(Update, (lift, swell))
-            .add_systems(Update, (show.run_if(resource_added::<Built>), write));
+            .add_systems(Update, (show.run_if(resource_added::<Built>), write, let_go));
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
             render.insert_resource(shaders).add_systems(Render, count);
         }
@@ -358,9 +359,81 @@ fn write(
     }
 }
 
+/// The engine keeps a copy of every sheet of letters, to write more of them into it. Now all are there, on the graphics card,
+/// so the copies can go. Should another letter be asked for all the same, the engine finds no room in such a sheet and
+/// begins a new one. What has changed while the mist lifted may still be on its way to the card and is left alone.
+fn let_go(
+    (ready, lifted): (Option<Res<Ready>>, Option<Res<Lifted>>),
+    sheets: Res<FontAtlasSet>,
+    mut images: ResMut<Assets<Image>>,
+    mut full: Local<HashMap<AssetId<Image>, usize>>,
+) {
+    let all = || sheets.values().flatten().map(|s| (s.texture.id(), s.glyph_to_atlas_index.len()));
+    if ready.is_some_and(|r| r.is_added()) {
+        *full = all().collect();
+    }
+    if lifted.is_some_and(|l| l.is_added()) {
+        for (sheet, _) in all().filter(|(sheet, n)| full.get(sheet) == Some(n)) {
+            if let Some(image) = images.get_mut_untracked(sheet) {
+                image.data = None;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::{
+        asset::RenderAssetUsages,
+        render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+        text::{FontAtlas, FontAtlasKey, FontHinting, FontSmoothing, GlyphCacheKey},
+    };
+
+    #[test]
+    fn sheets_without_a_copy_take_no_letter_and_break_nothing() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default())).init_asset::<Image>();
+        app.init_resource::<FontAtlasSet>().add_systems(Update, let_go);
+        let size = Extent3d { width: 20, height: 30, depth_or_array_layers: 1 };
+        let (form, kept) = (TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::MAIN_WORLD);
+        let letter = Image::new_fill(size, TextureDimension::D2, &[255; 4], form, kept);
+        let add = |app: &mut App, sheet: usize, glyph_id: u16| {
+            app.world_mut().resource_scope(|world, mut images: Mut<Assets<Image>>| {
+                let mut sheets = world.resource_mut::<FontAtlasSet>();
+                let sheet = sheets.values_mut().flatten().nth(sheet).unwrap();
+                sheet.add_glyph(&mut images, GlyphCacheKey { glyph_id }, &letter, Vec2::ZERO, true).is_ok()
+            })
+        };
+        let copies = |app: &App| {
+            let images = app.world().resource::<Assets<Image>>();
+            let sheets = app.world().resource::<FontAtlasSet>();
+            sheets.values().flatten().map(|s| images.get(&s.texture).unwrap().data.is_some()).collect::<Vec<_>>()
+        };
+        let sheets: Vec<_> = {
+            let mut images = app.world_mut().resource_mut::<Assets<Image>>();
+            (0..2).map(|_| FontAtlas::new(&mut images, UVec2::splat(512), FontSmoothing::AntiAliased)).collect()
+        };
+        let key = FontAtlasKey {
+            id: 0,
+            index: 0,
+            font_size_bits: 0,
+            variations_hash: 0,
+            hinting: FontHinting::default(),
+            font_smoothing: FontSmoothing::AntiAliased,
+        };
+        app.world_mut().resource_mut::<FontAtlasSet>().insert(key, sheets);
+        assert!(add(&mut app, 0, 1) && add(&mut app, 1, 2));
+        app.insert_resource(Ready);
+        app.update();
+        assert_eq!(copies(&app), [true, true]);
+        assert!(add(&mut app, 1, 3), "a late one");
+        app.insert_resource(Lifted);
+        app.update();
+        assert_eq!(copies(&app), [false, true], "only what is surely on the card");
+        assert!(!add(&mut app, 0, 4), "the engine goes on to the next sheet");
+        assert!(add(&mut app, 1, 4));
+    }
 
     #[test]
     fn nothing_opens_while_something_is_missing() {
