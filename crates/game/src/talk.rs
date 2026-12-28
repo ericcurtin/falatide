@@ -392,6 +392,9 @@ fn letters(text: &str, all: [(usize, f32); 3]) -> f32 {
     all.iter().find(|(most, _)| count <= *most).unwrap_or(&all[2]).1
 }
 
+/// How wide a bubble may be.
+const WIDE: f32 = 346.0;
+
 /// The bubble of the one who speaks, with their name on it.
 pub fn speak(
     commands: &mut Commands,
@@ -405,7 +408,7 @@ pub fn speak(
 ) {
     let key = format!("who.{who:?}").to_lowercase();
     let name = content::interface(&key, book.from()).unwrap_or_default().split(',').next().unwrap_or_default();
-    let place = Node { position_type: PositionType::Absolute, max_width: px(346), ..default() };
+    let place = Node { position_type: PositionType::Absolute, max_width: px(WIDE), ..default() };
     commands
         .spawn((
             Only(Scene::Round),
@@ -786,6 +789,15 @@ fn meanings(
     }
 }
 
+/// Where a bubble begins that stands to the right of all heads, which end where `ends` says, and how wide it may be.
+/// None if there is too little room.
+fn past_heads(ends: &[(bool, f32)], edge: f32) -> Option<(f32, f32)> {
+    const LEAST: f32 = 250.0;
+    let left = ends.iter().map(|e| e.1).fold(0.0, f32::max) + 14.0;
+    let wide = (edge - 10.0 - left).min(WIDE);
+    (wide >= LEAST).then_some((left, wide))
+}
+
 /// The bubble stays above the head of the one who speaks.
 fn follow(
     ui: Res<UiScale>,
@@ -806,6 +818,30 @@ fn follow(
         let size = size.size() * size.inverse_scale_factor();
         let screen = w.size() / ui.0;
         let top = insets.top / w.scale_factor() / ui.0 + 20.0;
+        // Held sideways a phone has no room above a head, but beside it.
+        if labels::is_low(screen) && head.y - size.y - 14.0 < top {
+            let side = eye.1.right().as_vec3() * 0.30;
+            let ends = people.iter().filter_map(|p| {
+                let head = here.stand(p.second, p.who).translation + Vec3::Y * (tall(p.who) - 0.26);
+                Some((p.second, on_screen(head + side, eye, w.size())?.x / ui.0))
+            });
+            let ends: Vec<(bool, f32)> = ends.collect();
+            let free = insets.units(w, ui.0);
+            if let Some((left, wide)) = past_heads(&ends, screen.x - free.right) {
+                (node.left, node.top, node.max_width) = (px(left), px(top), px(wide));
+                // It points at who speaks, unless somebody else stands between.
+                let last = ends.iter().max_by(|a, b| a.1.total_cmp(&b.1)).is_some_and(|e| e.0 == s.second);
+                for c in children {
+                    if let Ok(mut tail) = tails.get_mut(*c) {
+                        (tail.left, tail.top, tail.bottom) = match last {
+                            true => (px(-8), px((head.y + 40.0 - top).clamp(24.0, (size.y - 48.0).max(24.0))), auto()),
+                            false => (px(26), auto(), px(-8)),
+                        };
+                    }
+                }
+                continue;
+            }
+        }
         let left = (head.x - size.x * 0.5).clamp(10.0, (screen.x - size.x - 10.0).max(10.0));
         (node.left, node.top) = (px(left), px((head.y - size.y - 14.0).max(top)));
         for c in children {
@@ -868,6 +904,30 @@ mod tests {
                     }
                 }
                 assert_eq!(at.id, end.id, "{}", u.id);
+            }
+        }
+    }
+
+    #[test]
+    fn a_phone_held_sideways_has_room_beside_all_heads() {
+        let hole = Insets::new([47.0, 0.0, 47.0, 21.0]);
+        for (wide, free) in [(693.0, Insets::default()), (867.0, Insets::default()), (844.0, hole)] {
+            for place in ["harbour", "market"] {
+                let here = Here::at(place);
+                for (first, second) in [(Who::Marta, None), (Who::Marta, Some(Who::Teo)), (Who::Teo, Some(Who::Lia))] {
+                    for voice in [Some(first), second].into_iter().flatten() {
+                        let roles = Roles { first, second, voice: Some(voice) };
+                        let shot = view(&here, roles, wide / 390.0, 1.0);
+                        let end = |(second, who)| {
+                            let head = here.stand(second, who).translation + Vec3::Y * (tall(who) - 0.26);
+                            let seen = shot.sees(head + shot.turn() * Vec3::X * 0.30, wide / 390.0).unwrap();
+                            (second, (seen.x + 1.0) / 2.0 * wide)
+                        };
+                        let ends: Vec<_> = roles.all().into_iter().map(end).collect();
+                        let found = past_heads(&ends, wide - free.right);
+                        assert!(found.is_some(), "{wide} {place} {first:?} {second:?} {voice:?}: {ends:?}");
+                    }
+                }
             }
         }
     }
