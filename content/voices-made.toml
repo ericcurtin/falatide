@@ -2,7 +2,7 @@
 # Who speaks in the voice packs, measured by `cargo xtask voices pack`.
 
 [br]
-sha256 = "5ef0b0e25ddde2fc0a3c9cbff6dab5117e383380e4b97751bf6d4c00258e0c82"
+sha256 = "b356b03da05ab01eafe695b8cbc646629bee549b04fb4ba22d67d5e964cd662d"
 
 [br.cast.bruno]
 voice = "cadu"
@@ -22,12 +22,12 @@ hz = 162.7
 [br.cast.bruno.least_sure]
 clip = "u13-l18~"
 percent = 98.9
-pack = "5ef0b0e25ddde2fc0a3c9cbff6dab5117e383380e4b97751bf6d4c00258e0c82"
+pack = "b356b03da05ab01eafe695b8cbc646629bee549b04fb4ba22d67d5e964cd662d"
 
 [br.cast.lia]
 voice = "Liana Leite"
 sex = "female"
-clips = 970
+clips = 969
 needed = 1788
 pitch = 230.8
 
@@ -42,7 +42,7 @@ hz = 299.4
 [br.cast.lia.least_sure]
 clip = "in"
 percent = 95.9
-pack = "5ef0b0e25ddde2fc0a3c9cbff6dab5117e383380e4b97751bf6d4c00258e0c82"
+pack = "b356b03da05ab01eafe695b8cbc646629bee549b04fb4ba22d67d5e964cd662d"
 
 [br.cast.nuno]
 voice = "faber"
@@ -56,13 +56,28 @@ clip = "u08-l27"
 hz = 124.7
 
 [br.cast.nuno.highest]
-clip = "u21-l28~"
+clip = "u21-l03"
 hz = 165.7
 
 [br.cast.nuno.least_sure]
 clip = "u17-l16~"
 percent = 95.0
-pack = "5ef0b0e25ddde2fc0a3c9cbff6dab5117e383380e4b97751bf6d4c00258e0c82"
+pack = "b356b03da05ab01eafe695b8cbc646629bee549b04fb4ba22d67d5e964cd662d"
+
+[br.cast.you]
+voice = "Dey Andriotti"
+sex = "female"
+clips = 37
+needed = 794
+pitch = 173.1
+
+[br.cast.you.lowest]
+clip = "u02-n3"
+hz = 148.9
+
+[br.cast.you.highest]
+clip = "u02-n2"
+hz = 202.9
 
 [en]
 sha256 = "426931e34b111358afb3a63752c75ed14c089d3eb482af2faae0b9bd738356b6"
@@ -203,7 +218,7 @@ clip = "u05-l01~"
 hz = 237.1
 
 [es]
-sha256 = "ae9c898dc8b0218c7021b3d9db228706ec6df592274ff6d3b6d0026b67d534f9"
+sha256 = "79b501c139c638c800243abcdfb70cea79ef7307f6b1b3230f9943c69501cbf7"
 
 [es.cast.bruno]
 voice = "davefx"
@@ -223,12 +238,12 @@ hz = 154.3
 [es.cast.bruno.least_sure]
 clip = "u17-l05~"
 percent = 99.5
-pack = "ae9c898dc8b0218c7021b3d9db228706ec6df592274ff6d3b6d0026b67d534f9"
+pack = "79b501c139c638c800243abcdfb70cea79ef7307f6b1b3230f9943c69501cbf7"
 
 [es.cast.lia]
 voice = "Sharvard woman"
 sex = "female"
-clips = 950
+clips = 951
 needed = 1788
 pitch = 178.3
 
@@ -243,7 +258,62 @@ hz = 234.0
 [es.cast.lia.least_sure]
 clip = "paper"
 percent = 95.3
-pack = "ae9c898dc8b0218c7021b3d9db228706ec6df592274ff6d3b6d0026b67d534f9"
+pack = "79b501c139c638c800243abcdfb70cea79ef7307f6b1b3230f9943c69501cbf7"
+
+[es.cast.nuno]
+voice = "Tux"
+sex = "male"
+clips = 5
+needed = 300
+pitch = 123.3
+
+[es.cast.nuno.lowest]
+clip = "u23-n2"
+hz = 117.0
+
+[es.cast.nuno.highest]
+clip = "u21-n1"
+hz = 127.6
+
+[es.cast.nuno.least_sure]
+clip = "u21-n1"
+percent = 99.6
+pack = "79b501c139c638c800243abcdfb70cea79ef7307f6b1b3230f9943c69501cbf7"
+
+[es.cast.teo]
+voice = "Carlos Uer"
+sex = "male"
+clips = 6
+needed = 242
+pitch = 130.35
+
+[es.cast.teo.lowest]
+clip = "u23-n1"
+hz = 126.5
+
+[es.cast.teo.highest]
+clip = "u07-n2"
+hz = 152.8
+
+[es.cast.teo.least_sure]
+clip = "u10-n2"
+percent = 98.9
+pack = "79b501c139c638c800243abcdfb70cea79ef7307f6b1b3230f9943c69501cbf7"
+
+[es.cast.you]
+voice = "DreamVoz"
+sex = "female"
+clips = 46
+needed = 794
+pitch = 191.9
+
+[es.cast.you.lowest]
+clip = "u10-n3"
+hz = 176.0
+
+[es.cast.you.highest]
+clip = "u09-n1"
+hz = 228.3
 
 [pt]
 sha256 = "cd1844d3e0999a94369edc52a80e7b71f74fd696923ef3167ace025ab3ba3f73"

@@ -50,6 +50,20 @@ source = "LibriTTS-R speaker 4992, https://www.openslr.org/141/"
 licence = "CC BY 4.0"
 model = "Sopro V2 turbo, Apache-2.0"
 
+[rosa.br]
+voice = "Rachel Moraes"
+sex = "female"
+source = "LibriVox reader 12670, https://librivox.org/reader/12670"
+licence = "public domain"
+model = "Qwen3-TTS 1.7B Base, Apache-2.0"
+
+[rosa.es]
+voice = "Mongope"
+sex = "female"
+source = "LibriVox reader 10246, https://librivox.org/reader/10246"
+licence = "public domain"
+model = "Qwen3-TTS 1.7B Base, Apache-2.0"
+
 [marta]
 sex = "female"
 
@@ -66,6 +80,20 @@ sex = "female"
 source = "Open Home Foundation voice datasets, hu_HU-anna, https://github.com/OHF-Voice/voice-datasets"
 licence = "CC0-1.0"
 model = "Sopro V2 turbo, Apache-2.0"
+
+[marta.br]
+voice = "brianna"
+sex = "female"
+source = "LibriVox reader 11995, https://librivox.org/reader/11995"
+licence = "public domain"
+model = "Qwen3-TTS 1.7B Base, Apache-2.0"
+
+[marta.es]
+voice = "Nessi"
+sex = "female"
+source = "LibriVox reader 407, https://librivox.org/reader/407"
+licence = "public domain"
+model = "Qwen3-TTS 1.7B Base, Apache-2.0"
 
 [nuno]
 sex = "male"
@@ -91,6 +119,13 @@ source = "Open Home Foundation voice datasets, pt_BR-faber, https://github.com/O
 licence = "CC0-1.0"
 model = "Piper, voice under the same licence"
 
+[nuno.es]
+voice = "Tux"
+sex = "male"
+source = "LibriVox reader 3946, https://librivox.org/reader/3946"
+licence = "public domain"
+model = "Qwen3-TTS 1.7B Base, Apache-2.0"
+
 [teo]
 sex = "male"
 
@@ -107,6 +142,20 @@ sex = "male"
 source = "Open Home Foundation voice datasets, nl_NL-pim, https://github.com/OHF-Voice/voice-datasets"
 licence = "CC0-1.0"
 model = "Sopro V2 turbo, Apache-2.0"
+
+[teo.br]
+voice = "Miramontes"
+sex = "male"
+source = "LibriVox reader 5677, https://librivox.org/reader/5677"
+licence = "public domain"
+model = "Qwen3-TTS 1.7B Base, Apache-2.0"
+
+[teo.es]
+voice = "Carlos Uer"
+sex = "male"
+source = "LibriVox reader 1512, https://librivox.org/reader/1512"
+licence = "public domain"
+model = "Qwen3-TTS 1.7B Base, Apache-2.0"
 
 [bruno]
 sex = "male"
@@ -155,3 +204,17 @@ sex = "female"
 source = "LibriTTS-R speaker 2961, https://www.openslr.org/141/"
 licence = "CC BY 4.0"
 model = "Sopro V2 turbo, Apache-2.0"
+
+[you.br]
+voice = "Dey Andriotti"
+sex = "female"
+source = "LibriVox reader 13069, https://librivox.org/reader/13069"
+licence = "public domain"
+model = "Qwen3-TTS 1.7B Base, Apache-2.0"
+
+[you.es]
+voice = "DreamVoz"
+sex = "female"
+source = "LibriVox reader 6447, https://librivox.org/reader/6447"
+licence = "public domain"
+model = "Qwen3-TTS 1.7B Base, Apache-2.0"
