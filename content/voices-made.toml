@@ -2,14 +2,14 @@
 # Who speaks in the voice packs, measured by `cargo xtask voices pack`.
 
 [br]
-sha256 = "19748e65546e6d06b7312ae5705e6d5e37706fdcd58d3aa3e174804a610fc0cc"
+sha256 = "15b04f099dad4c4d4fe92a6738cf6d191534a7dc50c6706ba5cd7c09f7a8893c"
 
 [br.cast.bruno]
 voice = "cadu"
 sex = "male"
-clips = 216
+clips = 220
 needed = 222
-pitch = 135.9
+pitch = 136.0
 
 [br.cast.bruno.lowest]
 clip = "u20-l25"
@@ -22,7 +22,7 @@ hz = 162.7
 [br.cast.bruno.least_sure]
 clip = "u13-l18~"
 percent = 98.9
-pack = "19748e65546e6d06b7312ae5705e6d5e37706fdcd58d3aa3e174804a610fc0cc"
+pack = "15b04f099dad4c4d4fe92a6738cf6d191534a7dc50c6706ba5cd7c09f7a8893c"
 
 [br.cast.lia]
 voice = "Liana Leite"
@@ -42,7 +42,7 @@ hz = 299.4
 [br.cast.lia.least_sure]
 clip = "in"
 percent = 95.9
-pack = "19748e65546e6d06b7312ae5705e6d5e37706fdcd58d3aa3e174804a610fc0cc"
+pack = "15b04f099dad4c4d4fe92a6738cf6d191534a7dc50c6706ba5cd7c09f7a8893c"
 
 [br.cast.marta]
 voice = "brianna"
@@ -62,12 +62,12 @@ hz = 232.7
 [br.cast.marta.least_sure]
 clip = "u03-l13"
 percent = 99.1
-pack = "19748e65546e6d06b7312ae5705e6d5e37706fdcd58d3aa3e174804a610fc0cc"
+pack = "15b04f099dad4c4d4fe92a6738cf6d191534a7dc50c6706ba5cd7c09f7a8893c"
 
 [br.cast.nuno]
 voice = "faber"
 sex = "male"
-clips = 298
+clips = 300
 needed = 300
 pitch = 150.3
 
@@ -82,14 +82,14 @@ hz = 165.7
 [br.cast.nuno.least_sure]
 clip = "u17-l16~"
 percent = 95.0
-pack = "19748e65546e6d06b7312ae5705e6d5e37706fdcd58d3aa3e174804a610fc0cc"
+pack = "15b04f099dad4c4d4fe92a6738cf6d191534a7dc50c6706ba5cd7c09f7a8893c"
 
 [br.cast.rosa]
 voice = "Rachel Moraes"
 sex = "female"
-clips = 197
+clips = 198
 needed = 396
-pitch = 172.6
+pitch = 172.65
 
 [br.cast.rosa.lowest]
 clip = "u10-l13"
@@ -102,7 +102,7 @@ hz = 220.9
 [br.cast.rosa.least_sure]
 clip = "u01-l12"
 percent = 95.6
-pack = "19748e65546e6d06b7312ae5705e6d5e37706fdcd58d3aa3e174804a610fc0cc"
+pack = "15b04f099dad4c4d4fe92a6738cf6d191534a7dc50c6706ba5cd7c09f7a8893c"
 
 [br.cast.teo]
 voice = "Miramontes"
@@ -122,14 +122,14 @@ hz = 146.5
 [br.cast.teo.least_sure]
 clip = "u24-l26"
 percent = 99.2
-pack = "19748e65546e6d06b7312ae5705e6d5e37706fdcd58d3aa3e174804a610fc0cc"
+pack = "15b04f099dad4c4d4fe92a6738cf6d191534a7dc50c6706ba5cd7c09f7a8893c"
 
 [br.cast.you]
 voice = "Dey Andriotti"
 sex = "female"
-clips = 396
+clips = 397
 needed = 794
-pitch = 177.70001
+pitch = 177.6
 
 [br.cast.you.lowest]
 clip = "u01-t-b1"
@@ -278,18 +278,18 @@ clip = "u05-l01~"
 hz = 237.1
 
 [es]
-sha256 = "a4f78b7ada1079001b529e93cc7b8883c619d60ee943c7afe1a5ca4dd6830bc0"
+sha256 = "332a894fe3ca969d2fdc0191f472edc02a02aed94c21642213795b6b94a6c12d"
 
 [es.cast.bruno]
 voice = "davefx"
 sex = "male"
-clips = 220
+clips = 221
 needed = 222
 pitch = 119.9
 
 [es.cast.bruno.lowest]
-clip = "u04-l03"
-hz = 93.2
+clip = "u16-l23"
+hz = 100.4
 
 [es.cast.bruno.highest]
 clip = "u04-t-c~"
@@ -298,7 +298,7 @@ hz = 154.3
 [es.cast.bruno.least_sure]
 clip = "u17-l05~"
 percent = 99.5
-pack = "a4f78b7ada1079001b529e93cc7b8883c619d60ee943c7afe1a5ca4dd6830bc0"
+pack = "332a894fe3ca969d2fdc0191f472edc02a02aed94c21642213795b6b94a6c12d"
 
 [es.cast.lia]
 voice = "Sharvard woman"
@@ -318,7 +318,7 @@ hz = 234.0
 [es.cast.lia.least_sure]
 clip = "paper"
 percent = 95.3
-pack = "a4f78b7ada1079001b529e93cc7b8883c619d60ee943c7afe1a5ca4dd6830bc0"
+pack = "332a894fe3ca969d2fdc0191f472edc02a02aed94c21642213795b6b94a6c12d"
 
 [es.cast.marta]
 voice = "Nessi"
@@ -338,7 +338,7 @@ hz = 265.9
 [es.cast.marta.least_sure]
 clip = "u02-l25"
 percent = 98.2
-pack = "a4f78b7ada1079001b529e93cc7b8883c619d60ee943c7afe1a5ca4dd6830bc0"
+pack = "332a894fe3ca969d2fdc0191f472edc02a02aed94c21642213795b6b94a6c12d"
 
 [es.cast.nuno]
 voice = "Tux"
@@ -358,7 +358,7 @@ hz = 150.0
 [es.cast.nuno.least_sure]
 clip = "u23-l29"
 percent = 98.1
-pack = "a4f78b7ada1079001b529e93cc7b8883c619d60ee943c7afe1a5ca4dd6830bc0"
+pack = "332a894fe3ca969d2fdc0191f472edc02a02aed94c21642213795b6b94a6c12d"
 
 [es.cast.rosa]
 voice = "Mongope"
@@ -378,7 +378,7 @@ hz = 250.4
 [es.cast.rosa.least_sure]
 clip = "u21-l21"
 percent = 96.8
-pack = "a4f78b7ada1079001b529e93cc7b8883c619d60ee943c7afe1a5ca4dd6830bc0"
+pack = "332a894fe3ca969d2fdc0191f472edc02a02aed94c21642213795b6b94a6c12d"
 
 [es.cast.teo]
 voice = "Carlos Uer"
@@ -398,12 +398,12 @@ hz = 166.4
 [es.cast.teo.least_sure]
 clip = "u13-l17"
 percent = 95.4
-pack = "a4f78b7ada1079001b529e93cc7b8883c619d60ee943c7afe1a5ca4dd6830bc0"
+pack = "332a894fe3ca969d2fdc0191f472edc02a02aed94c21642213795b6b94a6c12d"
 
 [es.cast.you]
 voice = "DreamVoz"
 sex = "female"
-clips = 396
+clips = 397
 needed = 794
 pitch = 190.7
 
@@ -490,7 +490,7 @@ clip = "u08-l18"
 hz = 106.0
 
 [pt.cast.nuno.highest]
-clip = "u13-l03~"
+clip = "u04-l24~"
 hz = 165.7
 
 [pt.cast.nuno.least_sure]
