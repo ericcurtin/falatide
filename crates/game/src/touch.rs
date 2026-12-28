@@ -226,23 +226,14 @@ fn hang(
             let k = (r.size() * Vec2::new(0.90, 0.84) / size).min_element().min(1.0);
             place.scale = Vec2::splat(k);
         }
-        let middle = match tag.hangs {
-            Hangs::Inside => r.center(),
-            Hangs::Over => Vec2::new(r.center().x, r.min.y - 3.0 - size.y / 2.0),
-            Hangs::Corner => r.max - size / 2.0,
-            Hangs::Below => Vec2::new(r.center().x, r.max.y + 1.0 + size.y / 2.0),
-        };
+        let middle = hung(tag.hangs, r, size);
         // Its sign belongs to it, and needs its place too.
         let sign = reach(judged);
         let (middle, size) = (middle + Vec2::new(sign, -sign) / 2.0, size + sign);
         // What is written on a board stays there. Its place is off holes and bars already.
         let free = if tag.hangs == Hangs::Inside { Insets::default().inside(screen, 6.0) } else { free };
         let least = free.min + size / 2.0;
-        let mut middle = middle.clamp(least, (free.max - size / 2.0).max(least));
-        // A name below its thing stays off the buttons, and lies on the thing instead.
-        if tag.hangs == Hangs::Below && !Rect::from_center_size(middle, size).intersect(keep).is_empty() {
-            middle.y = middle.y.min(keep.min.y - 3.0 - size.y / 2.0);
-        }
+        let middle = middle.clamp(least, (free.max - size / 2.0).max(least));
         there.push((e, Rect::from_center_size(middle, size), tag.hangs));
         own.push((e, r));
         // Nothing is known about its size in the first frame, and what is still on its way has no name.
@@ -252,6 +243,7 @@ fn hang(
         seen.set_if_neq(if there { Visibility::Inherited } else { Visibility::Hidden });
     }
     apart(&mut there);
+    level(&mut there, keep, free);
     let faces: Vec<Rect> = people
         .iter()
         .filter_map(|(p, at)| {
@@ -260,11 +252,73 @@ fn hang(
         })
         .collect();
     off_faces(&mut there, &faces, &own, free);
+    off_buttons(&mut there, keep);
     for (e, r, hangs) in there {
         // Those further away were moved up.
         let down = if hangs == Hangs::Inside { 0.0 } else { (free.min.y - r.min.y).max(0.0) };
         if let Ok((_, _, _, mut place, _, judged)) = tags.get_mut(e) {
             place.translation = Val2::px(r.min.x, r.min.y + down + reach(judged));
+        }
+    }
+}
+
+/// The middle of a name of this size at its thing.
+fn hung(hangs: Hangs, r: Rect, size: Vec2) -> Vec2 {
+    match hangs {
+        Hangs::Inside => r.center(),
+        Hangs::Over => Vec2::new(r.center().x, r.min.y - 3.0 - size.y / 2.0),
+        Hangs::Corner => r.max - size / 2.0,
+        Hangs::Below => Vec2::new(r.center().x, r.max.y + 1.0 + size.y / 2.0),
+    }
+}
+
+/// A name over its thing goes aside where the buttons are.
+fn off_buttons(all: &mut [(Entity, Rect, Hangs)], keep: labels::Keep) {
+    for (_, r, _) in all.iter_mut().filter(|a| a.2 == Hangs::Over && keep.hits(a.1)) {
+        let aside = Vec2::X * (keep.past(*r) + 3.0);
+        (r.min, r.max) = (r.min + aside, r.max + aside);
+    }
+}
+
+/// Names below their things stay beside the buttons and off each other, and all of them on the screen. One that would
+/// be too far from its thing lies on it instead.
+fn level(all: &mut [(Entity, Rect, Hangs)], keep: labels::Keep, free: Rect) {
+    const FAR: f32 = 96.0;
+    const ROWS: f32 = 72.0;
+    let shift = |r: &mut Rect, by: Vec2| (r.min, r.max) = (r.min + by, r.max + by);
+    let below: Vec<usize> = (0..all.len()).filter(|n| all[*n].2 == Hangs::Below).collect();
+    let home: Vec<f32> = all.iter().map(|a| a.1.center().x).collect();
+    for _ in 0..16 {
+        for (n, i) in below.iter().copied().enumerate() {
+            let past = keep.past(all[i].1);
+            if past > 0.0 {
+                if all[i].1.center().x + past - home[i] < FAR {
+                    shift(&mut all[i].1, Vec2::X * (past + 3.0));
+                } else {
+                    let up = all[i].1.max.y - keep.three.min.y + 3.0;
+                    shift(&mut all[i].1, Vec2::NEG_Y * up);
+                }
+            }
+            for k in below[..n].iter().copied() {
+                let both = all[i].1.inflate(1.5).intersect(all[k].1);
+                if both.is_empty() {
+                    continue;
+                }
+                // Names of two rows go aside only where that is a small way, else the one behind goes up.
+                let down = all[i].1.center().y - all[k].1.center().y;
+                if down.abs() >= 20.0 && both.width() >= ROWS {
+                    let behind = if down > 0.0 { k } else { i };
+                    shift(&mut all[behind].1, Vec2::NEG_Y * both.height());
+                    continue;
+                }
+                let way = (all[i].1.center().x - all[k].1.center().x).signum() * both.width() / 2.0;
+                shift(&mut all[i].1, Vec2::X * way);
+                shift(&mut all[k].1, Vec2::X * -way);
+            }
+        }
+        for i in below.iter().copied() {
+            let over = (all[i].1.max.x - free.max.x).max(0.0) - (free.min.x - all[i].1.min.x).max(0.0);
+            shift(&mut all[i].1, Vec2::X * -over);
         }
     }
 }
@@ -331,6 +385,99 @@ fn off_faces(all: &mut [(Entity, Rect, Hangs)], faces: &[Rect], things: &[(Entit
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Phones held sideways and the windows of computers, in units of the interface.
+    const WIDE: [Vec2; 9] = [
+        Vec2::new(611.0, 390.0),
+        Vec2::new(693.0, 390.0),
+        Vec2::new(867.0, 390.0),
+        Vec2::new(921.0, 638.0),
+        Vec2::new(1152.0, 602.0),
+        Vec2::new(1229.0, 606.0),
+        Vec2::new(1280.0, 700.0),
+        Vec2::new(1280.0, 800.0),
+        Vec2::new(1458.0, 820.0),
+    ];
+
+    /// Four things of the crab, and what lies on a counter: the longest names below them, in one or two rows.
+    #[test]
+    fn names_below_things_have_room_on_every_wide_screen() {
+        use crate::{person, stage::Here, table};
+        let e = World::new().spawn_empty().id();
+        let mut bad = Vec::new();
+        for screen in WIDE {
+            let shape = screen.x / screen.y;
+            let (keep, free) = (labels::buttons(screen, Insets::default()), Insets::default().inside(screen, 6.0));
+            for here in ["harbour", "market"].map(Here::at) {
+                let people = [(false, falatide_core::content::Who::Bruno), (true, falatide_core::content::Who::Lia)];
+                for (spots, scale, size, named) in [
+                    (table::four(&here).to_vec(), table::LARGE, Vec2::new(0.26, 0.36), vec![0, 1, 2, 3]),
+                    (table::places(&here, 8), 1.0, Vec2::new(0.24, 0.40), vec![4, 5]),
+                    (table::places(&here, 8), 1.0, Vec2::new(0.24, 0.40), vec![4, 7]),
+                    (table::places(&here, 8), 1.0, Vec2::new(0.24, 0.40), vec![0, 1]),
+                ] {
+                    let shot = table::flatter(&here, &people, (shape, 0.0), &spots, size, f32::MAX)[1];
+                    let shot = table::past_buttons(shot, screen, Insets::default(), &spots, size);
+                    let on = |p: Vec3| shot.sees(p, shape).map(|s| Vec2::new(s.x + 1.0, 1.0 - s.y) / 2.0 * screen);
+                    let rect = |at: Vec3, half: Vec2| {
+                        let middle = on(at).unwrap();
+                        let metre = on(at + shot.turn() * Vec3::X).unwrap().x - middle.x;
+                        Rect::from_center_half_size(middle, half * metre)
+                    };
+                    let faces: Vec<Rect> = people
+                        .iter()
+                        .map(|(second, who)| {
+                            let at = here.stand(*second, *who).translation + Vec3::Y * (person::tall(*who) - 0.33);
+                            rect(at, Vec2::new(0.21, 0.24))
+                        })
+                        .collect();
+                    for mix in 0..1 << named.len() {
+                        let mut all: Vec<_> = named
+                            .iter()
+                            .enumerate()
+                            .map(|(n, i)| {
+                                let half = 0.15 * scale;
+                                let r = rect(spots[*i] + Vec3::Y * half, Vec2::splat(half));
+                                let size =
+                                    Vec2::new(labels::WIDEST - 14.0, if mix >> n & 1 == 1 { 55.0 } else { 33.0 });
+                                let least = free.min + size / 2.0;
+                                let middle = hung(Hangs::Below, r, size).clamp(least, free.max - size / 2.0);
+                                (e, Rect::from_center_size(middle, size), Hangs::Below)
+                            })
+                            .collect();
+                        apart(&mut all);
+                        level(&mut all, keep, free);
+                        for (n, (_, r, _)) in all.iter().enumerate() {
+                            let out = !(free.inflate(1.0).contains(r.min) && free.inflate(1.0).contains(r.max));
+                            let on = all[..n].iter().any(|o| o.1.intersect(*r).size().min_element() > 2.0);
+                            let face = faces.iter().any(|f| f.intersect(*r).size().min_element() > 2.0);
+                            if out || on || face || keep.hits(*r) {
+                                let what =
+                                    [(out, "out"), (on, "on name"), (face, "on face"), (keep.hits(*r), "on buttons")];
+                                let what: Vec<_> = what.iter().filter(|w| w.0).map(|w| w.1).collect();
+                                bad.push(format!("{screen} {} {named:?} {mix}: {what:?} {r:?}", here.place));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{}\n{}", bad.len(), bad[..bad.len().min(24)].join("\n"));
+    }
+
+    #[test]
+    fn a_name_over_its_thing_never_lies_on_the_buttons() {
+        let e = World::new().spawn_empty().id();
+        for screen in WIDE {
+            let keep = labels::buttons(screen, Insets::default());
+            for x in 0..12 {
+                let at = Vec2::new(90.0 + x as f32 * 20.0, screen.y - 60.0);
+                let mut all = [(e, Rect::from_center_size(at, Vec2::new(162.0, 67.0)), Hangs::Over)];
+                off_buttons(&mut all, keep);
+                assert!(!keep.hits(all[0].1) && all[0].1.max.x < screen.x, "{screen} {x}: {:?}", all[0].1);
+            }
+        }
+    }
 
     #[test]
     fn a_name_never_covers_a_face() {

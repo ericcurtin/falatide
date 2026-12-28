@@ -106,22 +106,30 @@ pub const NUNO: f32 = 0.46;
 /// The table with what lies on it, and the faces behind it, as large as the screen allows. Each of the spots
 /// needs room to both sides and up.
 pub fn shot(here: &Here, running: &Running, spots: &[Vec3], size: Vec2) -> [Shot; 2] {
+    let screen = running.screen();
     let all = flatter(here, &running.roles.all(), (running.shape, running.free.top), spots, size, f32::MAX);
-    running.low.map_or(all, |free| [past_buttons(all[1], running.shape, free, spots, size); 2])
+    if labels::aside(screen).is_none() {
+        return all;
+    }
+    [past_buttons(all[1], screen, running.free, spots, size); 2]
 }
 
-/// On a phone held sideways the front of the table stands beside the three buttons, and not behind them.
-fn past_buttons(shot: Shot, shape: f32, free: Insets, spots: &[Vec3], size: Vec2) -> Shot {
-    let screen = Vec2::new(390.0 * shape, 390.0);
+/// On a wide screen the front of the table stands beside the buttons and the dots, and not behind them.
+pub fn past_buttons(shot: Shot, screen: Vec2, free: Insets, spots: &[Vec3], size: Vec2) -> Shot {
+    let shape = screen.x / screen.y;
     let keep = labels::buttons(screen, free);
     let on = |p: Vec3| shot.sees(p, shape).map(|s| Vec2::new(s.x + 1.0, 1.0 - s.y) / 2.0 * screen);
     let side = |k: f32| spots.iter().filter_map(move |s| on(*s + Vec3::X * size.x * k));
-    let least = side(-1.0).filter(|p| p.y > keep.min.y).map(|p| p.x).fold(f32::MAX, f32::min);
+    // What stands there reaches a little lower than its place.
+    let own = |p: Vec2| Rect::new(p.x, p.y - 4.0, screen.x, p.y + 12.0);
+    let least = side(-1.0).map(|p| keep.past(own(p)) + 4.0).fold(0.0, f32::max);
     let most = side(1.0).map(|p| p.x).fold(0.0, f32::max);
-    let need = (keep.min.x + labels::THREE + 4.0 - least).min(screen.x - free.right - 8.0 - most);
-    let unit = spots.last().and_then(|s| Some(on(*s + Vec3::X)?.x - on(*s)?.x));
+    let need = if least > 4.0 { least.min(screen.x - free.right - 8.0 - most) } else { 0.0 };
+    // Across the picture, whatever turns it. What is far away needs more of it.
+    let right = shot.turn() * Vec3::X;
+    let unit = spots.iter().filter_map(|s| Some(on(*s + right)?.x - on(*s)?.x)).min_by(f32::total_cmp);
     match unit {
-        Some(unit) if need > 0.0 => Shot { at: shot.at - Vec3::X * need / unit, ..shot },
+        Some(unit) if need > 0.0 => Shot { at: shot.at - right * need / unit, ..shot },
         _ => shot,
     }
 }
@@ -213,7 +221,7 @@ mod tests {
             let size = crate::boards::REACH;
             let people = [(false, Who::Teo), (true, Who::Lia)];
             let shot = flatter(&here, &people, (wide / 390.0, 0.0), &spots, size, f32::MAX)[1];
-            let shot = past_buttons(shot, wide / 390.0, free, &spots, size);
+            let shot = past_buttons(shot, screen, free, &spots, size);
             for s in spots {
                 let at = |x: f32| shot.sees(s + Vec3::X * x, wide / 390.0).map(|p| (p + 1.0) / 2.0 * screen).unwrap();
                 let own = Vec2::new(at(-0.36).x, at(0.36).x);

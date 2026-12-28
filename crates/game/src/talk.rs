@@ -73,6 +73,8 @@ struct Chat {
     crown: Option<(f32, f32)>,
     /// Seconds to read that line.
     more: f32,
+    /// The letters are smaller, for else there is no room for that line.
+    small: bool,
 }
 
 impl Chat {
@@ -209,25 +211,37 @@ fn rows(text: &str, size: f32, wide: f32) -> f32 {
     (text.chars().count() as f32 * size * 0.55 / wide).ceil().max(1.0) * size * 1.2
 }
 
+/// How large the letters of a line and of a choice are.
+type Sizes = [[(usize, f32); 3]; 2];
+
 /// How high the bubble of a line and its meaning is, with the name on it.
-fn bubble(line: &str, meaning: &str) -> f32 {
-    let inner = WIDE - 38.0;
-    12.0 + 33.0 + rows(line, letters(line, LINE), inner) + rows(meaning, 15.0, inner)
+fn bubble(line: &str, meaning: &str, wide: f32, sizes: [(usize, f32); 3]) -> f32 {
+    let inner = wide - 38.0;
+    12.0 + 33.0 + rows(line, letters(line, sizes), inner) + rows(meaning, 15.0, inner)
 }
 
 /// How high the bubbles of all choices are, with their meanings.
-fn choices(all: &[(&str, &str)]) -> f32 {
-    let inner = 352.0 - 82.0;
-    all.iter().map(|(t, m)| 30.0 + rows(t, letters(t, CHOICE), inner) + rows(m, 15.0, inner)).sum()
+fn choices(all: &[(&str, &str)], wide: f32, sizes: [(usize, f32); 3]) -> f32 {
+    let inner = wide - 82.0;
+    all.iter().map(|(t, m)| 30.0 + rows(t, letters(t, sizes), inner) + rows(m, 15.0, inner)).sum()
 }
 
-/// What the bubbles of a step need: that of who speaks, and those of the player.
-fn needs(ask: &TalkAsk, book: &Book) -> (f32, f32) {
+/// What the bubbles of a step need: that of who speaks, and those of the player, if they may be so wide.
+fn needs(ask: &TalkAsk, book: &Book, wide: [f32; 2], sizes: Sizes) -> (f32, f32) {
     let (to, from) = (book.to(), book.from());
     let text = ask.step.text();
     let all: Vec<_> = ask.choices.iter().map(|c| c.choice.text()).collect();
     let all: Vec<(&str, &str)> = all.iter().map(|t| (t.get(to), t.get(from))).collect();
-    (bubble(text.get(to), text.get(from)), choices(&all))
+    (bubble(text.get(to), text.get(from), wide[0], sizes[0]), choices(&all, wide[1], sizes[1]))
+}
+
+/// Held sideways a phone has a line about what there is to do between the bubble and the choices: how much is free there.
+fn between(ask: &TalkAsk, book: &Book, screen: Vec2, free: Insets, sizes: Sizes) -> f32 {
+    let across = screen.x - free.left - free.right;
+    // Beside the head, and beside the buttons.
+    let wide = [(across - 292.0).clamp(300.0, BROAD), (across - 342.0).min(400.0)];
+    let (bubble, choices) = needs(ask, book, wide, sizes);
+    screen.y - free.bottom - 12.0 - choices - (free.top + 8.0 + bubble)
 }
 
 /// Where the head goes so that a line about what there is to do has room over the bubble, and does not lie on
@@ -323,7 +337,9 @@ fn asked(
     let crown = screen.zip(step_of(&running)).map(|(s, ask)| room(&running, &book, &ask, s));
     let more = if why { READS } else { 0.0 };
     let (help, said, gave) = (chat.help, chat.said, chat.gave);
-    *chat = Chat { beat: Beat::Comes, knows, help, said, gave, crown, more, ..default() };
+    let small = step_of(&running)
+        .is_some_and(|ask| running.low.is_some() && between(&ask, &book, running.screen(), running.free, USUAL) < 46.0);
+    *chat = Chat { beat: Beat::Comes, knows, help, said, gave, crown, more, small, ..default() };
     running.comes = f32::MAX;
     chat.aim(&mut gaze, &here, &running, 1.0);
 }
@@ -332,7 +348,7 @@ fn asked(
 const READS: f32 = 2.5;
 
 fn room(running: &Running, book: &Book, ask: &TalkAsk, screen: Vec2) -> (f32, f32) {
-    lower(screen, running.free, running.roles.second.is_some(), needs(ask, book))
+    lower(screen, running.free, running.roles.second.is_some(), needs(ask, book, [WIDE, 352.0], USUAL))
 }
 
 /// Who asks what there is to do gets it over the bubble too.
@@ -394,7 +410,8 @@ fn beat(
             say.write(Say { lang: book.to(), id: ask.clip.clone(), slow: book.save.settings.slow });
             (running.clip, running.next) = (Some(ask.clip.clone()), false);
             let second = running.roles.taker().0;
-            speak(&mut commands, &fonts, &book, ask.step.who, second, line, meaning, false);
+            let sizes = if c.small { SMALL } else { USUAL };
+            speak(&mut commands, &fonts, &book, (ask.step.who, second), (line, meaning), false, sizes[0]);
             let how = manner(ask.step, c.said == 0, c.gave);
             acts(&mut people, &here, running.roles, how);
             c.names = shows::named(&ask.step.en);
@@ -511,8 +528,11 @@ fn acts(people: &mut Query<&mut Person>, here: &Here, roles: Roles, how: Manner)
 
 /// How large the letters of a text are. All of them are prepared in `warm.rs`.
 /// So large are the letters of a line, and of a choice, up to so many of them.
-const LINE: [(usize, f32); 3] = [(24, 25.0), (68, 21.0), (0, 18.0)];
+pub const LINE: [(usize, f32); 3] = [(24, 25.0), (68, 21.0), (0, 18.0)];
 const CHOICE: [(usize, f32); 3] = [(44, 21.0), (0, 18.0), (0, 18.0)];
+const USUAL: Sizes = [LINE, CHOICE];
+/// The same where there is little room.
+const SMALL: Sizes = [[(24, 21.0), (0, 18.0), (0, 18.0)], [(0, 18.0); 3]];
 
 fn letters(text: &str, all: [(usize, f32); 3]) -> f32 {
     let count = text.chars().count();
@@ -521,17 +541,18 @@ fn letters(text: &str, all: [(usize, f32); 3]) -> f32 {
 
 /// How wide a bubble may be.
 const WIDE: f32 = 346.0;
+/// The same beside the heads on a phone held sideways, where it should not be high.
+const BROAD: f32 = 480.0;
 
 /// The bubble of the one who speaks, with their name on it.
 pub fn speak(
     commands: &mut Commands,
     fonts: &Fonts,
     book: &Book,
-    who: content::Who,
-    second: bool,
-    text: &str,
-    meaning: &str,
+    (who, second): (content::Who, bool),
+    (text, meaning): (&str, &str),
     seen: bool,
+    sizes: [(usize, f32); 3],
 ) {
     let key = format!("who.{who:?}").to_lowercase();
     let name = content::interface(&key, book.from()).unwrap_or_default().split(',').next().unwrap_or_default();
@@ -576,7 +597,7 @@ pub fn speak(
                 },
             ))
             .with_children(|p| {
-                let size = letters(text, LINE);
+                let size = letters(text, sizes);
                 p.spawn(label(ui::whole(text), &fonts.bold, size, ink));
                 p.spawn((
                     Meaning(None),
@@ -628,6 +649,7 @@ fn offer(
     screen: Vec2,
 ) {
     let (wide, low) = (running.shape > 1.2, labels::is_low(screen));
+    let sizes = if chat.small { SMALL } else { USUAL }[1];
     // Beside the buttons, and with all of it in the picture.
     let free = running.free;
     let edge = screen.x - free.right;
@@ -671,14 +693,22 @@ fn offer(
                 for (i, c) in ask.choices.iter().enumerate() {
                     let text = c.choice.text();
                     let hears = hears(&book.save, &c.clip);
-                    one(p, fonts, i, (text.get(book.to()), text.get(book.from())), hears, new(i));
+                    one(p, fonts, i, (text.get(book.to()), text.get(book.from())), hears, new(i), sizes);
                 }
             });
         },
     );
 }
 
-fn one(p: &mut ChildSpawnerCommands, fonts: &Fonts, i: usize, (text, meaning): (&str, &str), hears: bool, new: bool) {
+fn one(
+    p: &mut ChildSpawnerCommands,
+    fonts: &Fonts,
+    i: usize,
+    (text, meaning): (&str, &str),
+    hears: bool,
+    new: bool,
+    sizes: [(usize, f32); 3],
+) {
     p.spawn((
         (Offer(i), Covers("choice"), Item),
         Tap::default(),
@@ -724,7 +754,7 @@ fn one(p: &mut ChildSpawnerCommands, fonts: &Fonts, i: usize, (text, meaning): (
         }
         let texts = Node { flex_direction: FlexDirection::Column, flex_shrink: 1.0, row_gap: px(1), ..default() };
         p.spawn((texts, Pickable::IGNORE)).with_children(|p| {
-            p.spawn((Ink(i), label(ui::whole(text), &fonts.bold, letters(text, CHOICE), INK)));
+            p.spawn((Ink(i), label(ui::whole(text), &fonts.bold, letters(text, sizes), INK)));
             p.spawn((
                 Ink(i),
                 Meaning(Some(i)),
@@ -926,7 +956,7 @@ fn past_heads(ends: &[(bool, f32)], edge: f32) -> Option<(f32, f32)> {
     // Two behind a counter leave about 244 on the narrowest phone, and the eye never stands quite still.
     const LEAST: f32 = 220.0;
     let left = ends.iter().map(|e| e.1).fold(0.0, f32::max) + 14.0;
-    let wide = (edge - 10.0 - left).min(WIDE);
+    let wide = (edge - 10.0 - left).min(BROAD);
     (wide >= LEAST).then_some((left, wide))
 }
 
@@ -1107,7 +1137,7 @@ mod tests {
             for step in a1().units.iter().flat_map(|u| &u.talk.steps) {
                 let choices = step.choices.iter().map(|choice| TalkChoice { choice, clip: String::new() }).collect();
                 let ask = TalkAsk { step, clip: String::new(), choices };
-                let needs = needs(&ask, &book);
+                let needs = needs(&ask, &book, [WIDE, 352.0], USUAL);
                 // Many are as high as others.
                 if !known.insert((needs.0 as i32, needs.1 as i32)) {
                     continue;
@@ -1141,7 +1171,7 @@ mod tests {
                         if needs.1 > 0.0 {
                             all.push(part("choice", Rect::new(26.0, low - needs.1, 378.0, low)));
                         }
-                        all.push(part("buttons", labels::buttons(screen, free)));
+                        all.push(part("buttons", labels::buttons(screen, free).three));
                         let size = Vec2::new(300.0, how::high(screen));
                         let at = how::best(&all, size, free.inside(screen, how::EDGE), how::LONG);
                         let own = Rect::from_corners(at, at + size);

@@ -234,7 +234,7 @@ fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, key: &str, talk: O
     let look = (Moves::up(0.1), ui::unseen(), paper(INK), GlobalZIndex(3), Visibility::Hidden);
     commands
         .spawn((OfTask, How { why, ..default() }, Covers("how"), look, node))
-        .with_child((label(text, &fonts.bold, size, PAPER), TextLayout::justify(Justify::Center)));
+        .with_child((label(ui::whole(&text), &fonts.bold, size, PAPER), TextLayout::justify(Justify::Center)));
 }
 
 /// Once something was right the line is not needed any more, nor is that kind of round new.

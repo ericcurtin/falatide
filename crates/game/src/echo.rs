@@ -158,7 +158,8 @@ fn beat(
                 e.said = true;
                 let who = running.roles.voice;
                 let second = running.roles.taker().0;
-                talk::speak(&mut commands, &fonts, &book, who.unwrap_or(Who::You), second, words, meaning, true);
+                let speaker = (who.unwrap_or(Who::You), second);
+                talk::speak(&mut commands, &fonts, &book, speaker, (words, meaning), true, talk::LINE);
                 say.write(clip(book.save.settings.slow));
                 for mut p in &mut people {
                     (p.speaks, p.mood, p.look) = (Some(p.who) == who, Mood::Glad, None);

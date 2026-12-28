@@ -5,7 +5,7 @@
 use crate::{
     args::Args,
     book::Book,
-    camera::{Eye, Gaze, Shot, on_screen},
+    camera::{Eye, Gaze, Lean, Shot, on_screen},
     faults::Covers,
     focus::Item,
     frame::{Asked, Came, Exercise, Give, Helped, OfTask, Question, Running, Step},
@@ -15,6 +15,7 @@ use crate::{
     paint::Colour,
     person::Person,
     stage::{Here, spring},
+    table,
     things::Toys,
     ui::{CORAL, Fonts, INK, PAPER, SEA, SUN, Tap, label, paper, press},
     verdict::ByColour,
@@ -62,6 +63,8 @@ struct Tag {
     spot: Rect,
 }
 
+/// The view of a wide screen.
+const WIDE: Shot = Shot::new(Vec3::new(0.0, 0.74, 0.75), 7.6, 0.0, 0.37);
 const DRIFT: f32 = 11.0;
 /// Where bottles come up: across and towards the viewer.
 // Two columns of two. With these places and the view of a round every label finds room, also the longest
@@ -113,9 +116,11 @@ fn asked(
         Some(free) => [gaze.lean[1].before(low_shot(running.shape, free)); 2],
         None => [
             Shot::new(Vec3::new(0.0, 0.374, 0.913), 5.587, 0.0, 0.40),
-            Shot::new(Vec3::new(0.0, 0.74, 0.75), 7.6, 0.0, 0.37),
+            wide_shot(running.screen(), running.free, gaze.lean[1]),
         ],
     };
+    let screen = running.screen();
+    let wide = labels::widest(screen, labels::buttons(screen, running.free));
     for lane in 0..LANES.len() {
         toys.piece(&mut commands, "bottle", Transform::from_xyz(0.0, -3.0, 0.0))
             .insert((OfTask, Bottle { lane, own: lane as f32 * 1.7, taken_from: None, sinks: None }));
@@ -129,7 +134,7 @@ fn asked(
                     position_type: PositionType::Absolute,
                     left: px(0),
                     top: px(0),
-                    max_width: px(labels::WIDEST),
+                    max_width: px(wide),
                     padding: UiRect::axes(px(14), px(8)),
                     border_radius: BorderRadius::all(px(16)),
                     ..default()
@@ -142,11 +147,23 @@ fn asked(
 
 /// The view of a phone held sideways, with the bottles in the middle of what the buttons leave free.
 fn low_shot(shape: f32, free: Insets) -> Shot {
-    let shot = Shot::new(Vec3::new(0.0, 0.62, 0.75), 8.4, 0.0, 0.60);
     let screen = Vec2::new(390.0 * shape, 390.0);
+    let shot = Shot::new(Vec3::new(0.0, 0.62, 0.75), 8.4, 0.0, 0.60);
     let far = labels::middle(screen, labels::buttons(screen, free)) - screen.x / 2.0;
     let across = |x: f32| shot.sees(POOL + Vec3::X * x, shape).map_or(0.0, |s| s.x) * screen.x / 2.0;
     Shot { at: shot.at - Vec3::X * far / across(1.0).max(1.0), ..shot }
+}
+
+/// The view of a wide screen, for a piece that turns the eye like this: as far aside as the bottles need to be off the
+/// buttons and the dots.
+fn wide_shot(screen: Vec2, free: Insets, lean: Lean) -> Shot {
+    const HALF: f32 = 0.46;
+    // The lower side of the two in front, where they are at the end.
+    let front = [LANES[2], LANES[3]].map(|l| POOL + Vec3::new(l.x, -0.24, l.y + 0.22));
+    let shot = lean.of(WIDE);
+    // Seen too flatly in a low window, a label of the front row has no room below the back one.
+    let shot = Shot { pitch: if screen.y < 700.0 { shot.pitch.max(0.34) } else { shot.pitch }, ..shot };
+    lean.before(table::past_buttons(shot, screen, free, &front, Vec2::splat(HALF)))
 }
 
 /// How a bottle lies: across, so that each looks like one and leaves room for its label.
@@ -239,6 +256,7 @@ fn tags(
     insets: Res<Insets>,
     mut looks: Commands,
     mut looked: Local<(usize, usize)>,
+    mut last: Local<[Option<usize>; LANES.len()]>,
 ) {
     let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
     let Some((options, right, target)) = pick(game.question.as_ref()) else { return };
@@ -255,7 +273,11 @@ fn tags(
         }
     }
     tags.iter().for_each(|(t, _, _, size, ..)| sizes[t.lane] = size.size() * size.inverse_scale_factor());
-    let spots = labels::above(&places, &sizes, keep, screen, free);
+    // While they come up nothing is settled.
+    if game.t < 1.0 {
+        *last = default();
+    }
+    let spots = labels::above(&places, &sizes, keep, screen, free, &mut *last);
     for (mut tag, mut seen, mut back, _, mut move_, children) in &mut tags {
         let answer = tag.lane == right;
         let (show, colour, ink) = match *fate {
@@ -436,7 +458,7 @@ mod tests {
                     })
                     .collect();
                 for size in [Vec2::new(120.0, 41.0), Vec2::new(labels::WIDEST, 41.0), Vec2::new(labels::WIDEST, 67.0)] {
-                    let spots = labels::above(&bottles, &[size; 4], keep, screen, free);
+                    let spots = labels::above(&bottles, &[size; 4], keep, screen, free, &mut [None; 4]);
                     let faults = labels::faults(&bottles, &spots, keep, screen);
                     assert!(faults.is_empty(), "{wide} {t} {size}: {faults:?} {bottles:?} {spots:?}");
                     assert!(
@@ -446,5 +468,64 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The windows of computers, in units of the interface, whatever piece turns the eye, for as long as bottles float.
+    #[test]
+    fn every_label_has_room_in_the_window_of_a_computer() {
+        use crate::pieces;
+        let windows =
+            [(921.0, 588.0), (921.0, 638.0), (1152.0, 602.0), (1229.0, 606.0), (1280.0, 700.0), (1280.0, 800.0)];
+        let all = [Vec2::new(110.0, 41.0), Vec2::new(labels::WIDEST, 41.0), Vec2::new(labels::WIDEST, 67.0)];
+        let pieces = pieces::of("harbour");
+        let (mut bad, mut hops, mut count, mut most_moves) = (Vec::new(), 0, 0, 0);
+        for (w, h) in windows.into_iter().chain([(1920.0, 1080.0)]) {
+            let unit: f32 = if h < 600.0 { h / 390.0 } else { (h / 820.0f32).max(1.0) };
+            let (screen, shape) = (Vec2::new(w, h) / unit, w / h);
+            let (low, keep) = (labels::is_low(screen), labels::buttons(screen, Insets::default()));
+            let most = Vec2::new(labels::widest(screen, keep), 99.0);
+            let leans = pieces.iter().map(|p| p.leans[1]).filter(|l| *l != Lean::NONE && !low);
+            for lean in leans.chain([Lean::NONE]) {
+                let shot = if low {
+                    low_shot(shape, Insets::default())
+                } else {
+                    lean.of(wide_shot(screen, Insets::default(), lean))
+                };
+                let turn = shot.turn() * Vec3::X;
+                let on = |at: Vec3| shot.sees(at, shape).map(|s| Vec2::new(s.x + 1.0, 1.0 - s.y) / 2.0 * screen);
+                let times = (0..80).map(|i| (1.0 + i as f32 * (DRIFT - 1.0) / 79.0, i as f32 * (DRIFT - 1.0) / 79.0));
+                let floating: Vec<(f32, Vec<Rect>)> = times
+                    .map(|(t, clock)| {
+                        let seen = (0..4).filter_map(|lane| {
+                            let own = lane as f32 * 1.7;
+                            let place = Transform::from_translation(floats(lane, own, t, clock, low))
+                                .with_rotation(lies(lane, own, clock))
+                                .with_scale(Vec3::splat(BOTTLE));
+                            labels::seen(&place, turn, on)
+                        });
+                        (t, seen.collect())
+                    })
+                    .collect();
+                for mix in 0..81 {
+                    let sizes = [1, 3, 9, 27].map(|k| all[mix / k % 3].min(most));
+                    let (mut last, mut before, mut moves) = ([None; 4], [None; 4], 0);
+                    for (t, bottles) in &floating {
+                        assert_eq!(bottles.len(), 4, "{screen}");
+                        let spots = labels::above(bottles, &sizes, keep, screen, Insets::default(), &mut last);
+                        let faults = labels::faults(bottles, &spots, keep, screen);
+                        if !faults.is_empty() {
+                            bad.push(format!("{w} x {h}, {lean:?}, {t} s, {mix}: {faults:?}"));
+                        }
+                        moves += (0..4).filter(|i| before[*i].is_some() && before[*i] != last[*i]).count();
+                        before = last;
+                    }
+                    most_moves = most_moves.max(moves);
+                    hops += moves;
+                    count += 1;
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{}\n{}", bad.len(), bad[..bad.len().min(12)].join("\n"));
+        assert!(most_moves < 6 && hops < count, "the labels move {hops} times in {count} tasks, at most {most_moves}");
     }
 }

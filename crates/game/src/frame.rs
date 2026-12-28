@@ -849,6 +849,9 @@ const IN_A_ROW: usize = 14;
 const ARROW: f32 = 36.0;
 const AFTER: f32 = 6.0;
 
+/// How wide the arrow and the dots are on every other wide screen.
+pub const DOTS: f32 = ARROW + AFTER + 330.0;
+
 /// Where what lies at the bottom of a phone held sideways ends, seen from the left.
 pub const LOW_END: f32 = labels::LEFT + ARROW + AFTER + LOW_ROW + 0.5;
 
@@ -2290,7 +2293,9 @@ mod tests {
 
     #[test]
     fn a_word_with_hyphens_is_not_broken() {
-        assert_eq!(ui::whole("é cor-de-rosa - sim-"), "é cor-\u{2060}de-\u{2060}rosa - sim-");
+        assert_eq!(ui::whole("é cor-de-rosa - sim-"), "é cor-\u{2060}de-\u{2060}rosa -\u{2005}\u{2060}sim-");
+        assert_eq!(ui::whole("The boat is eleven years old."), "The boat is eleven years\u{2005}\u{2060}old.");
+        assert_eq!(ui::whole("Good afternoon!"), "Good afternoon!");
     }
 
     #[test]

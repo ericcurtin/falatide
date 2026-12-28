@@ -237,9 +237,18 @@ pub fn font(f: &Handle<Font>, size: f32) -> TextFont {
 }
 
 /// Keeps words such as "cor-de-rosa" on one line. The font has no hyphen that never breaks, so a joiner that nobody sees
-/// follows each.
+/// follows each. A short word at the end takes the one before it along, so that it never stands alone on a line: with a
+/// space and a joiner, for a line may still end at the usual space that never breaks.
 pub fn whole(text: &str) -> String {
+    const SHORT: usize = 8;
     let mut out = String::with_capacity(text.len() + 8);
+    let last = text.rfind(' ').filter(|i| {
+        let (before, end) = (&text[..*i], text[*i + 1..].chars().count());
+        // Two words that are long together may need a line each.
+        let near = before.rsplit(' ').next().unwrap_or(before).chars().count();
+        before.contains(' ') && end <= SHORT && end + near <= 2 * SHORT
+    });
+    let text = &last.map_or(text.to_string(), |i| format!("{}\u{2005}\u{2060}{}", &text[..i], &text[i + 1..]));
     let mut all = text.chars().peekable();
     while let Some(c) = all.next() {
         out.push(c);

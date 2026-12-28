@@ -36,7 +36,7 @@ pub const PLAIN: [f32; 3] = [19.0, 17.0, 15.0];
 const LETTERS: &str = "abcdefghijklm nopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\
     \u{e1}\u{e0}\u{e2}\u{e3}\u{e7}\u{e9}\u{ea}\u{ed}\u{f3}\u{f4}\u{f5}\u{fa}\u{fc}\u{f1}\u{c1}\u{c0}\u{c9}\u{ca}\u{cd}\u{d3}\u{da}\u{d1}\
     .,:;!?\u{bf}\u{a1}'\u{2019}\"\u{ab}\u{bb}()-+/%\u{b7}\u{203a}\u{20ac}\u{2026}\
-    \u{201c}\u{201d}=\u{2013}\u{ba}\u{aa}@";
+    \u{201c}\u{201d}=\u{2013}\u{ba}\u{aa}@\u{2005}";
 /// Letters for one picture. Each picture with new letters sends their whole texture to the card again, but to draw all of
 /// a size at once makes such long pictures that the shaders wait for them, and the mist lifts later (28 Dec: 2.4 s
 /// instead of 2.1 after the start, on six slow cores).
@@ -394,5 +394,8 @@ mod tests {
         let odd: std::collections::BTreeSet<char> = all.chars().filter(|c| !LETTERS.contains(*c)).collect();
         let odd: String = odd.into_iter().filter(|c| !" {}[]|_\\~#*".contains(*c)).collect();
         assert!(odd.is_empty(), "{odd}");
+        // What keeps words on one line is a letter too.
+        let kept = crate::ui::whole("The boat is eleven years old.");
+        assert!(kept.contains('\u{2005}') && kept.chars().all(|c| c == '\u{2060}' || LETTERS.contains(c)), "{kept:?}");
     }
 }
