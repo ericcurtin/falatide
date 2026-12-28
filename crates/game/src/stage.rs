@@ -156,6 +156,43 @@ impl Here {
         here
     }
 
+    /// Rosa's house with the marks of its file, which tests do not have.
+    #[cfg(test)]
+    pub fn house() -> Self {
+        let mut here = Here::at("house");
+        for (name, at) in [
+            ("spot-a", [-0.38, 0.03, 0.36]),
+            ("spot-b", [0.52, 0.03, 0.32]),
+            ("slot-1", [-0.63, 0.64, 0.97]),
+            ("slot-2", [-0.21, 0.64, 0.97]),
+            ("slot-3", [0.21, 0.64, 0.97]),
+            ("slot-4", [0.63, 0.64, 0.97]),
+            ("slot-5", [-0.63, 0.64, 1.39]),
+            ("slot-6", [-0.21, 0.64, 1.39]),
+            ("slot-7", [0.21, 0.64, 1.39]),
+            ("slot-8", [0.63, 0.64, 1.39]),
+            ("tray", [0.0, 0.64, 1.85]),
+            ("find-1", [-0.95, 0.61, -2.38]),
+            ("find-2", [0.08, 0.15, -1.4]),
+            ("find-3", [1.62, 0.96, -2.7]),
+            ("find-4", [-1.05, 2.98, -1.55]),
+            ("find-5", [0.3, 2.485, -1.2]),
+            ("find-6", [0.15, 4.62, -1.7]),
+            ("find-7", [-0.9, 0.645, 1.4]),
+            ("find-8", [-1.15, 0.16, -0.95]),
+            ("find-9", [1.55, 0.14, -1.0]),
+            ("find-10", [-0.75, 0.03, 2.75]),
+        ] {
+            here.marks.insert(name.into(), Transform::from_translation(at.into()).with_scale(Vec3::ZERO));
+        }
+        let wide = [
+            Shot::new(Vec3::new(0.0, 2.9, -0.6), 11.9, 0.05, 0.10),
+            Shot::new(Vec3::new(0.0, 2.7, -0.6), 12.0, 0.05, 0.10),
+        ];
+        here.shots.insert("wide".into(), wide);
+        here
+    }
+
     /// Its files carry no marks, so they are here.
     fn harbour(&mut self) {
         let at = |x: f32, y: f32, z: f32, turn: f32| {

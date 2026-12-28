@@ -32,6 +32,12 @@ struct Thing(usize);
 const HIGH: f32 = 0.30;
 /// So many things are there at most on an upright and on a wide screen. Fewer can be larger.
 const MOST: [usize; 2] = [6, 8];
+/// In a low picture a house of three floors is so far away that its things are too small. There the ground floor and the
+/// table are enough, up to this height, with so many things.
+const GROUND: f32 = 1.5;
+/// From so near the wall beside the kitchen hides what stands further back.
+const BACK: f32 = -2.5;
+const FEW: usize = 6;
 /// Beside what fits the place, so that a finger finds them.
 const LARGE: f32 = 1.3;
 
@@ -52,6 +58,16 @@ fn find(running: &Running) -> Option<(&'static Word, &[&'static Word])> {
         Task::Find { word, among } => Some((word, among)),
         _ => None,
     }
+}
+
+/// Whether only the ground floor of a place is seen.
+fn is_ground(here: &Here, screen: Vec2) -> bool {
+    here.place == "house" && labels::aside(screen).is_some() && screen.y < 700.0
+}
+
+/// How many things are there at most.
+fn most(here: &Here, screen: Vec2) -> usize {
+    if is_ground(here, screen) { FEW } else { MOST[usize::from(screen.x > screen.y * 1.2)] }
 }
 
 /// Which of the things are shown: the right one, and as many of the others as there is room for.
@@ -203,7 +219,9 @@ fn look(
     let nipper = nipper.into_iter().flat_map(|at| [-0.22, 0.22].map(|x| at + Vec3::new(x, 0.2, 0.0)));
     let bodies: Vec<Vec3> = people.iter().copied().flat_map(body).chain(nipper).collect();
     // The table is one more place for things, so that the eye can come nearer.
-    let finds = here.finds().into_iter().chain(eight(here).map(|p| (p, 1.0))).collect::<Vec<_>>();
+    let finds = here.finds().into_iter().chain(eight(here).map(|p| (p, 1.0)));
+    let ground = is_ground(here, screen);
+    let finds = finds.filter(|p| !ground || p.0.y < GROUND && p.0.z > BACK).collect::<Vec<_>>();
     let own = here.shot("wide")[usize::from(screen.x > screen.y * 1.2)];
     // From a little higher, so that what is further away does not hide behind what is near.
     let shot = Shot { pitch: own.pitch.max(here.steepest().unwrap_or(HIGH).min(HIGH)), ..own };
@@ -242,7 +260,7 @@ fn asked(
     }
     let Some((word, among)) = find(&running) else { return };
     let shape = running.shape;
-    let shown = shown(among, word, MOST[usize::from(shape > 1.2)]);
+    let shown = shown(among, word, most(&here, running.screen()));
     let count = shown.len();
     let view = || look(&here, &running.roles.all(), running.roles.taker(), count, (running.screen(), running.free));
     // It takes a while to work out, and is the same for a whole round.
@@ -468,5 +486,40 @@ mod tests {
             }
         }
         found.none();
+    }
+
+    /// With the marks of the house: held sideways and in low windows its things are large, and names have a place.
+    #[test]
+    fn the_things_of_the_house_are_large_in_a_low_picture() {
+        let (here, all) = (Here::house(), names::words());
+        let people = [(false, Who::Rosa), (true, Who::Lia)];
+        let mut found = names::Found::default();
+        for (screen, holes) in names::SCREENS.into_iter().filter(|s| is_ground(&here, s.0)) {
+            let (shot, finds) = look(&here, &people, people[1], most(&here, screen), (screen, holes));
+            assert!(finds.len() == FEW && finds.iter().all(|p| p.0.y < GROUND && p.0.z > BACK), "{screen}: {finds:?}");
+            for (at, size) in &finds {
+                let wide = 0.30 * size / shot.across(*at, screen.x / screen.y) * screen.y;
+                assert!(wide > 50.0, "{screen} {at}: {wide}");
+            }
+            let scene = names::Scene::new(&here, &people, shot, screen, holes);
+            let things: Vec<_> = finds.iter().map(|(at, size)| (*at, 0.15 * size)).collect();
+            for (to, words) in &all {
+                for (n, wrong) in (0..FEW).flat_map(|n| words.iter().map(move |w| (n, w))) {
+                    for right in [(n + 1) % FEW, (n + 3) % FEW] {
+                        for (answer, meaning) in [&words[0], &words[2]] {
+                            let bubble = scene.bubble(answer, meaning, people[1]);
+                            let both = format!("{}\n{}", wrong.0, wrong.1);
+                            let named = [(n, both, Hangs::Over), (right, String::new(), Hangs::Tick)];
+                            found.look(&scene, &things, &named, bubble, &format!("{screen} {to:?} {n}"));
+                        }
+                    }
+                }
+            }
+        }
+        found.none();
+        // Upright, and where there is more height, all floors are seen.
+        for screen in [Vec2::new(390.0, 845.0), Vec2::new(1280.0, 800.0)] {
+            assert!(!is_ground(&here, screen) && !is_ground(&Here::at("cafe"), Vec2::new(693.0, 390.0)), "{screen}");
+        }
     }
 }
