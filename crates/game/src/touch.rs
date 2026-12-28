@@ -181,14 +181,16 @@ pub fn name(commands: &mut Commands, fonts: &Fonts, tag: Nametag, text: &str, ba
             left: px(0),
             top: px(0),
             max_width: px(if inside { labels::WIDEST } else { labels::WIDEST - 14.0 }),
-            padding: if inside { UiRect::ZERO } else { UiRect::axes(px(12), px(6)) },
+            padding: if inside { UiRect::ZERO } else { UiRect::axes(px(10), px(4)) },
+            border: if inside { UiRect::ZERO } else { UiRect::all(px(2)) },
             border_radius: BorderRadius::all(px(14)),
             ..default()
         },
         Visibility::Hidden,
     ));
     if !inside {
-        e.insert((crate::ui::paper(back), ByColour));
+        // The light edge keeps it apart from a cloth or a thing of the same colour.
+        e.insert((crate::ui::paper(back), BorderColor::all(PAPER), ByColour));
     }
     e.with_child((label(text, &fonts.bold, size, ink), TextLayout::justify(Justify::Center)));
     e.id()
