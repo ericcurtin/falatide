@@ -163,7 +163,7 @@ pub fn four(here: &Here) -> [Vec3; 4] {
 }
 
 /// How much higher the row behind stands, as high as the piece `step`.
-const STEP: f32 = 0.32;
+pub const STEP: f32 = 0.32;
 
 /// A step for the row behind, so that nothing hides behind something else.
 pub fn step(commands: &mut Commands, toys: &Toys, here: &Here) {

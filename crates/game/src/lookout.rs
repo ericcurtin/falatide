@@ -9,7 +9,7 @@ use crate::{
     hands,
     person::{Person, tall},
     stage::Here,
-    table::{Prop, four},
+    table::{self, Prop, four},
     things::{Bounce, Flies, Toys},
     touch::{Hangs, Nametag, Touchable, Touched, name},
     ui::{CORAL, Fonts, INK, PAPER, SEA},
@@ -134,6 +134,11 @@ fn frame(
     sized(&all)
 }
 
+/// Whether something stands in the row behind of the table, which is as high as the step.
+fn on_step(here: &Here, finds: &[(Vec3, f32)]) -> bool {
+    finds.iter().any(|f| four(here)[..2].contains(&f.0))
+}
+
 fn asked(
     on: On<Asked>,
     mut commands: Commands,
@@ -171,6 +176,9 @@ fn asked(
     }
     let Some((_, (shot, finds))) = last.clone() else { return };
     gaze.want = [shot; 2];
+    if on_step(&here, &finds) {
+        table::step(&mut commands, &toys, &here);
+    }
     let order = spots(count, finds.len(), running.at);
     for (n, spot) in shown.into_iter().zip(order) {
         let word = among[n];
@@ -271,6 +279,18 @@ mod tests {
             // At 390 points across, a finger needs about 44.
             let least = seen.iter().map(|p| 0.30 * p.1 / near.across(p.0, shape) * 390.0).fold(f32::MAX, f32::min);
             assert!(least > 44.0, "{shape}: {least}");
+        }
+    }
+
+    #[test]
+    fn things_stand_on_the_table_or_on_its_step() {
+        for place in crate::stage::PLACES {
+            let here = Here::at(place);
+            for at in four(&here) {
+                let under = here.slot(0).y + if on_step(&here, &[(at, 1.0)]) { table::STEP } else { 0.0 };
+                assert!((at.y - under).abs() < 0.001, "{place}: {at} over {under}");
+            }
+            assert!(!on_step(&here, &here.finds()), "{place}");
         }
     }
 
