@@ -2,7 +2,7 @@
 # Who speaks in the voice packs, measured by `cargo xtask voices pack`.
 
 [br]
-sha256 = "e3c5975b27149c4e7653fbdd1a70744d4a37666eadb3bc026698ad6b32d57d59"
+sha256 = "5ef0b0e25ddde2fc0a3c9cbff6dab5117e383380e4b97751bf6d4c00258e0c82"
 
 [br.cast.bruno]
 voice = "cadu"
@@ -22,14 +22,14 @@ hz = 162.7
 [br.cast.bruno.least_sure]
 clip = "u13-l18~"
 percent = 98.9
-pack = "e3c5975b27149c4e7653fbdd1a70744d4a37666eadb3bc026698ad6b32d57d59"
+pack = "5ef0b0e25ddde2fc0a3c9cbff6dab5117e383380e4b97751bf6d4c00258e0c82"
 
 [br.cast.lia]
 voice = "Liana Leite"
 sex = "female"
-clips = 746
+clips = 970
 needed = 1788
-pitch = 230.70001
+pitch = 230.8
 
 [br.cast.lia.lowest]
 clip = "blond"
@@ -42,7 +42,7 @@ hz = 299.4
 [br.cast.lia.least_sure]
 clip = "in"
 percent = 95.9
-pack = "e3c5975b27149c4e7653fbdd1a70744d4a37666eadb3bc026698ad6b32d57d59"
+pack = "5ef0b0e25ddde2fc0a3c9cbff6dab5117e383380e4b97751bf6d4c00258e0c82"
 
 [br.cast.nuno]
 voice = "faber"
@@ -62,7 +62,7 @@ hz = 165.7
 [br.cast.nuno.least_sure]
 clip = "u17-l16~"
 percent = 95.0
-pack = "e3c5975b27149c4e7653fbdd1a70744d4a37666eadb3bc026698ad6b32d57d59"
+pack = "5ef0b0e25ddde2fc0a3c9cbff6dab5117e383380e4b97751bf6d4c00258e0c82"
 
 [en]
 sha256 = "426931e34b111358afb3a63752c75ed14c089d3eb482af2faae0b9bd738356b6"
@@ -203,7 +203,7 @@ clip = "u05-l01~"
 hz = 237.1
 
 [es]
-sha256 = "7b852d4e987bc39a79f8eaba74e3d28ee4b5ef210e19b0c794923f00177ee571"
+sha256 = "ae9c898dc8b0218c7021b3d9db228706ec6df592274ff6d3b6d0026b67d534f9"
 
 [es.cast.bruno]
 voice = "davefx"
@@ -223,27 +223,27 @@ hz = 154.3
 [es.cast.bruno.least_sure]
 clip = "u17-l05~"
 percent = 99.5
-pack = "7b852d4e987bc39a79f8eaba74e3d28ee4b5ef210e19b0c794923f00177ee571"
+pack = "ae9c898dc8b0218c7021b3d9db228706ec6df592274ff6d3b6d0026b67d534f9"
 
 [es.cast.lia]
 voice = "Sharvard woman"
 sex = "female"
-clips = 254
+clips = 950
 needed = 1788
-pitch = 172.0
+pitch = 178.3
 
 [es.cast.lia.lowest]
-clip = "street"
-hz = 153.6
+clip = "to-remember"
+hz = 152.7
 
 [es.cast.lia.highest]
-clip = "passport~"
-hz = 225.4
+clip = "u07-l07"
+hz = 234.0
 
 [es.cast.lia.least_sure]
-clip = "from~"
-percent = 95.9
-pack = "7b852d4e987bc39a79f8eaba74e3d28ee4b5ef210e19b0c794923f00177ee571"
+clip = "paper"
+percent = 95.3
+pack = "ae9c898dc8b0218c7021b3d9db228706ec6df592274ff6d3b6d0026b67d534f9"
 
 [pt]
 sha256 = "cd1844d3e0999a94369edc52a80e7b71f74fd696923ef3167ace025ab3ba3f73"
