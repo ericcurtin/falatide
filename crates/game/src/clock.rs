@@ -8,7 +8,7 @@ use crate::{
     music::Music,
     paint::Colour,
     stage::Built,
-    voice::{Effect, Say},
+    voice::{Effect, Effects, Say},
     warm::Lifted,
     watch::{self, Watch},
 };
@@ -68,7 +68,7 @@ fn stock(
     images: Res<Assets<Image>>,
     letters: Res<FontAtlasSet>,
     sounds: Res<Assets<AudioSource>>,
-    music: Option<Res<Music>>,
+    (music, long): (Option<Res<Music>>, Option<Res<Effects>>),
     mut wait: Local<f32>,
 ) {
     *wait -= time.delta_secs();
@@ -89,15 +89,16 @@ fn stock(
     let large: Vec<_> = large.iter().take(8).map(|(b, s)| format!("{}x{} {:.1}", s.width, s.height, mb(*b))).collect();
     let letters: Vec<_> = letters.iter().flat_map(|(_, all)| all).filter_map(|a| images.get(&a.texture)).collect();
     info!(
-        "memory at {:.0} s: {} pictures {:.1} MB, kept twice {:.1} MB; {} sheets of letters {:.1} MB; sounds {:.1} MB; music {:.1} MB; largest: {}",
+        "memory at {:.0} s: {} pictures {:.1} MB, kept twice {:.1} MB; {} sheets of letters {:.1} MB; sounds {:.1} MB; music {:.1} MB, {:.1} ms of work for a second of a layer; largest: {}",
         time.elapsed_secs(),
         all.len(),
         mb(all.iter().map(|a| a.0).sum()),
         mb(all.iter().map(|a| a.1).sum()),
         letters.len(),
         mb(letters.iter().map(|i| size(i)).sum()),
-        mb(sounds.iter().map(|(_, s)| s.bytes.len()).sum()),
-        mb(music.map_or(0, |m| m.held())),
+        mb(sounds.iter().map(|(_, s)| s.bytes.len()).sum::<usize>() + long.map_or(0, |l| l.held())),
+        mb(music.as_ref().map_or(0, |m| m.held())),
+        music.map_or(0.0, |m| m.cost()),
         large.join(", ")
     );
 }

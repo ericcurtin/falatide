@@ -939,6 +939,8 @@ fn sway(
     let want = if title { BELOW_THE_LINE } else { 0.0 };
     let now = low.unwrap_or(want);
     let now = now + (want - now) * (time.delta_secs() * 1.2).min(1.0);
+    // They arrive, or they would have a new place in every picture for ever.
+    let now = if (want - now).abs() < 0.01 { want } else { now };
     *low = Some(now);
     for (name, s, rest, mut place, begins) in &mut all {
         let much = begins.map_or(1.0, |b| b.grown);

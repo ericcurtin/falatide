@@ -8,6 +8,7 @@
 use crate::{
     args::Args,
     frame::Exercise,
+    paint::Paint,
     ui::Fonts,
     warm::{BOLD, Letters, NAME, PLAIN},
 };
@@ -31,7 +32,7 @@ impl Plugin for LettersPlugin {
             app.init_resource::<Known>().add_systems(PostUpdate, around);
         }
         if cfg!(debug_assertions) {
-            app.add_systems(Last, (sizes, late.after(sizes), course));
+            app.add_systems(Last, (sizes, late.after(sizes), course, paints));
         }
     }
 }
@@ -108,6 +109,16 @@ impl Row {
         self.long = if asked > self.asked { self.long + 1 } else { 0 };
         self.asked = asked;
         self.long > most
+    }
+}
+
+/// Pictures in a row in which a paint may change. A colour that spreads, or a thing on its way home, needs some seconds.
+const SPREADS: usize = 1200;
+
+fn paints(mut news: MessageReader<AssetEvent<Paint>>, mut row: Local<Row>, mut count: Local<usize>) {
+    *count += news.read().filter(|n| matches!(n, AssetEvent::Modified { .. })).count();
+    if row.is_too_long(*count, SPREADS) {
+        stop("some paint is new in every picture");
     }
 }
 

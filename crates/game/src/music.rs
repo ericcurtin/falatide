@@ -57,6 +57,10 @@ impl Music {
     pub fn held(&self) -> usize {
         self.band.held()
     }
+
+    pub fn cost(&self) -> f32 {
+        self.band.cost()
+    }
 }
 
 pub struct MusicPlugin;

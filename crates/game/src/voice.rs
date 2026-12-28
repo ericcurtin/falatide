@@ -111,6 +111,11 @@ impl Effects {
         self.all.iter().find(|(k, _)| *k == e).map(|(_, h)| h)
     }
 
+    /// Bytes of the long one that is there.
+    pub fn held(&self) -> usize {
+        self.long.as_ref().map_or(0, |l| l.1.bytes.len())
+    }
+
     /// The water of the fountain, a loop, or the record of the gramophone, where they are.
     pub fn long(&self, name: &str) -> Option<&AudioSource> {
         self.long.as_ref().filter(|l| l.0 == name).map(|l| &l.1)

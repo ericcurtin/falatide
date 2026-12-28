@@ -38,7 +38,8 @@ const LETTERS: &str = "abcdefghijklm nopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123
     .,:;!?\u{bf}\u{a1}'\u{2019}\"\u{ab}\u{bb}()-+/%\u{b7}\u{203a}\u{20ac}\u{2026}\
     \u{201c}\u{201d}=\u{2013}\u{ba}\u{aa}@";
 /// Letters for one picture. Each picture with new letters sends their whole texture to the card again, but to draw all of
-/// a size at once takes longer than a picture has. The mist waits for other things much longer.
+/// a size at once makes such long pictures that the shaders wait for them, and the mist lifts later (28 Dec: 2.4 s
+/// instead of 2.1 after the start, on six slow cores).
 const FEW: usize = 40;
 /// Pictures in which the small things stay before the eye. Shaders are prepared beside the game and need a while.
 const STAY: u32 = 90;

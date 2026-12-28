@@ -6,7 +6,7 @@ use crate::{
     camera::{Gaze, Lean, Shot},
     cards,
     frame::{Running, Scene, Step},
-    paint::{Colour, Paint, Paints},
+    paint::{Colour, Paint, Paints, WAVES},
     stage::{Here, PLACES, chapter},
 };
 use bevy::prelude::*;
@@ -365,6 +365,7 @@ fn paint(
     mut meshes: Query<&mut MeshMaterial3d<Paint>>,
 ) {
     let Some(all) = all else { return };
+    let (waves, circle) = paints.get(&all.things).map_or(([Vec4::ZERO; WAVES], NOWHERE), |p| (p.waves, p.circle));
     for (e, mut part, mut now) in &mut parts {
         let whole = colour.whole(part.piece);
         let grown = if whole { (part.grown + time.delta_secs() * 0.8).min(1.0) } else { 0.0 };
@@ -379,9 +380,11 @@ fn paint(
             part.returns = *now != part.home;
         }
         let near = now.translation.distance(part.home.translation) < 0.02;
+        // As long as nothing of it has its colour, it is grey wherever it is.
+        let grey = waves[part.piece].w <= 0.0 && circle.w <= 0.0;
         let to = if whole {
             all.alive.clone()
-        } else if near {
+        } else if near || grey {
             all.things.clone()
         } else {
             let mut own = paints.get(&all.things).cloned().unwrap_or_else(Paint::grey);
@@ -591,6 +594,7 @@ mod tests {
         assert_eq!(paint, all.things);
         let (paint, away) = at(&mut app, 0.5, raft);
         assert!(paint != all.things && paint != all.alive && (away - there).abs() < 1e-3, "{there} {away}");
+        assert_eq!(at(&mut app, 0.0, raft).0, all.things, "without a colour it is like all others");
         assert_eq!(at(&mut app, 0.5, home).0, all.things);
         assert_eq!(at(&mut app, 1.0, raft).0, all.alive);
         assert_eq!(at(&mut app, 1.0, home).0, all.alive);

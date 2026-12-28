@@ -12,7 +12,7 @@ use std::{
         atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::*},
     },
     thread::{self, Thread},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 /// Moments a second. All layers have this rate.
@@ -88,6 +88,8 @@ pub struct Band {
     /// How often something was not there in time.
     gaps: AtomicU32,
     resting: AtomicBool,
+    /// Microseconds of decoding, and the moments that came out of it.
+    worked: [AtomicU64; 2],
 }
 
 impl Band {
@@ -101,6 +103,12 @@ impl Band {
     /// Bytes of all that is decoded and kept.
     pub fn held(&self) -> usize {
         self.parts.iter().flat_map(|p| &p.pieces).filter_map(|p| p.get()).map(|p| p.len() * 2).sum()
+    }
+
+    /// Milliseconds of work for each second of a layer.
+    pub fn cost(&self) -> f32 {
+        let [spent, made] = [0, 1].map(|i| self.worked[i].load(Relaxed) as f32);
+        if made > 0.0 { spent / 1000.0 / (made / RATE as f32) } else { 0.0 }
     }
 
     pub fn gaps(&self) -> u32 {
@@ -202,7 +210,7 @@ impl Filler {
     fn decode(&mut self, layer: usize, piece: usize) {
         let part = &self.band.parts[layer];
         let Some(bytes) = &self.files[layer] else { return };
-        let start = piece as u64 * PIECE;
+        let (start, began) = (piece as u64 * PIECE, Instant::now());
         if self.open[layer].as_ref().is_none_or(|(_, next)| *next != piece) {
             self.open[layer] = Stream::new(bytes, start).map(|s| (s, piece));
         }
@@ -214,6 +222,8 @@ impl Filler {
             all.extend(&both[..part.channels.min(2)]);
         }
         let _ = part.pieces[piece].set(all.into());
+        self.band.worked[0].fetch_add(began.elapsed().as_micros() as u64, Relaxed);
+        self.band.worked[1].fetch_add(moments as u64, Relaxed);
         *next = (piece + 1) % part.pieces.len();
         if part.pieces.iter().all(|p| p.get().is_some()) {
             // It is all there now, and the file is not needed any more.
@@ -276,8 +286,13 @@ fn gather(files: Vec<Bytes>) -> Option<(Arc<Band>, Filler)> {
             wanted: AtomicBool::new(false),
         });
     }
-    let band =
-        Arc::new(Band { parts, played: AtomicU64::new(0), gaps: AtomicU32::new(0), resting: AtomicBool::new(false) });
+    let band = Arc::new(Band {
+        parts,
+        played: AtomicU64::new(0),
+        gaps: AtomicU32::new(0),
+        resting: AtomicBool::new(false),
+        worked: Default::default(),
+    });
     let open = files.iter().map(|_| None).collect();
     Some((band.clone(), Filler { band, files: files.into_iter().map(Some).collect(), open }))
 }
