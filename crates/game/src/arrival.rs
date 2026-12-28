@@ -42,6 +42,12 @@ pub enum Asking {
     Voices,
 }
 
+impl Asking {
+    fn is_a_card(self) -> bool {
+        matches!(self, Asking::Settings | Asking::Plan | Asking::Voices)
+    }
+}
+
 /// The lower half of the page, filled anew for every question.
 #[derive(Component)]
 struct Panel;
@@ -109,7 +115,7 @@ impl Plugin for ArrivalPlugin {
             .add_systems(
                 Update,
                 // Nobody can go on before there is something to see.
-                (voices, choose, fill, switches, forecast, ebb)
+                (voices, choose, fill, makes_room, switches, forecast, ebb)
                     .chain()
                     .after(download::Rows)
                     .run_if(in_state(Scene::Arrival))
@@ -193,7 +199,7 @@ fn arrival(
         let tall = Node {
             align_items: AlignItems::Center,
             align_self: AlignSelf::Center,
-            margin: UiRect::top(px(34)),
+            margin: UiRect::top(px(ABOVE)),
             ..title.clone()
         };
         let wide = Node { align_items: AlignItems::Start, margin: UiRect::new(px(44), px(0), px(34), px(0)), ..title };
@@ -209,21 +215,26 @@ fn arrival(
         let tall = Node {
             align_items: AlignItems::Center,
             align_self: AlignSelf::Center,
-            margin: UiRect::bottom(px(26)),
+            // It stays at the bottom, also where a large card hides the title.
+            margin: UiRect::new(px(0), px(0), auto(), px(26)),
+            flex_shrink: 0.0,
             ..part.clone()
         };
         let wide = Node {
             align_items: AlignItems::Start,
             align_self: AlignSelf::Start,
-            margin: UiRect::new(px(44), px(0), px(0), px(40)),
+            margin: UiRect::new(px(44), px(0), auto(), px(BELOW)),
+            flex_shrink: 0.0,
             ..part.clone()
         };
-        // It stays at the bottom, also where a large card hides the title.
         let low = Some(Node { margin: UiRect::new(px(LEFT), px(0), auto(), px(12)), ..wide.clone() });
         p.spawn((Panel, tall.clone(), Fits { tall, wide, low }, Pickable::IGNORE));
     });
 }
 
+/// So far from the edges of the screen the title and the buttons are, at most.
+const ABOVE: f32 = 34.0;
+const BELOW: f32 = 40.0;
 /// How wide the large buttons are, and how far from the edge of a low screen.
 const WIDE: f32 = 318.0;
 const LEFT: f32 = 24.0;
@@ -423,11 +434,12 @@ fn fill(
     panels: Query<(Entity, Ref<Panel>)>,
     mut slogans: Query<(&mut Text, &mut BackgroundColor), With<Slogan>>,
     here: Res<Here>,
-    (windows, ui): (Query<&Window, With<PrimaryWindow>>, Res<UiScale>),
+    (windows, ui, insets): (Query<&Window, With<PrimaryWindow>>, Res<UiScale>, Res<Insets>),
     mut titles: Query<&mut Fits, With<Title>>,
     mut was: Local<(bool, bool)>,
 ) {
     let screen = windows.single().map_or(Vec2::new(390.0, 845.0), |w| w.size() / ui.0);
+    let free = windows.single().map_or_else(|_| Insets::default(), |w| insets.units(w, ui.0));
     let low = is_low(screen);
     // In a low window of a computer the line reaches down to the roofs too.
     let roofs = low || screen.x > screen.y * 1.2 && screen.y < ROOFS;
@@ -463,25 +475,46 @@ fn fill(
                         pill(p, &fonts, tr(&book, "settings"), 15.0, late(3), Choice::Settings);
                     });
                 }
-                Asking::Settings => beside(p, low, |p| {
-                    p.spawn((Moves::up(wait), card(8.0, low))).with_children(|p| {
-                        Switch::ALL.into_iter().for_each(|s| row(p, &fonts, tr(&book, s.key()), s));
-                        download::row(p, On::Settings);
-                        p.spawn(label(format!("Falatide {}", crate::VERSION), &fonts.text, 15.0, QUIET));
+                Asking::Settings => below(p, |p| {
+                    // The smallest phones have just room for all of it.
+                    let high = if screen.y - free.top - free.bottom < 612.0 { 43.0 } else { 50.0 };
+                    // Held sideways a phone shows the voices beside the switches.
+                    p.spawn((Moves::up(wait), card(8.0, low.then_some(Val::Auto)))).with_children(|p| {
+                        let half = Node { flex_direction: FlexDirection::Column, ..default() };
+                        let most = screen.x - free.left - free.right - LEFT - 12.0;
+                        let left = (most - 2.0 * 22.0 - 28.0 - VOICES).min(HALF);
+                        let half = Node { width: if low { px(left) } else { percent(100) }, flex_shrink: 0.0, ..half };
+                        p.spawn((half, Pickable::IGNORE)).with_children(|p| {
+                            Switch::ALL.into_iter().for_each(|s| row(p, &fonts, tr(&book, s.key()), s, high));
+                        });
+                        download::row(p, On::Settings, if low { px(VOICES) } else { percent(100) });
+                        let version = label(format!("Falatide {}", crate::VERSION), &fonts.text, 15.0, QUIET);
+                        if !low {
+                            p.spawn(version);
+                        }
                     });
                     let pair = format!("{} \u{203a} {}", book.from().name(), book.to().name());
                     under(p, |p| {
-                        pill(p, &fonts, &pair, 15.0, late(1), Choice::Change);
-                        close(p, &fonts, tr(&book, "close"), late(2), low);
+                        if low {
+                            close(p, &fonts, tr(&book, "close"), late(1), low);
+                            pill(p, &fonts, &pair, 15.0, late(2), Choice::Change);
+                            let version = label(format!("Falatide {}", crate::VERSION), &fonts.text, 15.0, INK);
+                            p.spawn((Moves::up(late(2)), ui::unseen(), version));
+                        } else {
+                            pill(p, &fonts, &pair, 15.0, late(1), Choice::Change);
+                            close(p, &fonts, tr(&book, "close"), late(2), low);
+                        }
                     });
                 }),
                 // Held sideways a phone shows what is chosen and what that means side by side.
-                Asking::Plan => beside(p, false, |p| {
-                    p.spawn((Moves::up(wait), card(18.0, low))).with_children(|p| plan_page(p, &fonts, &book, low));
+                Asking::Plan => below(p, |p| {
+                    let wide = low.then(|| px((screen.x - free.left - free.right - LEFT - 12.0).min(640.0)));
+                    p.spawn((Moves::up(wait), card(18.0, wide))).with_children(|p| plan_page(p, &fonts, &book, low));
                     under(p, |p| close(p, &fonts, tr(&book, "close"), late(1), low));
                 }),
                 Asking::Voices => {
-                    p.spawn((Moves::up(wait), card(14.0, false))).with_children(|p| download::row(p, On::Title));
+                    p.spawn((Moves::up(wait), card(14.0, None)))
+                        .with_children(|p| download::row(p, On::Title, percent(100)));
                 }
                 Asking::Speaks => {
                     for (n, l) in Lang::ALL.into_iter().enumerate() {
@@ -508,23 +541,54 @@ fn fill(
 /// Up to this height the line of the title page lies over roofs, in units of the interface.
 const ROOFS: f32 = 810.0;
 
-/// A card and its buttons: side by side on a phone held sideways, and one below the other everywhere else.
-fn beside(p: &mut ChildSpawnerCommands, low: bool, fill: impl FnOnce(&mut ChildSpawnerCommands)) {
-    let all = Node {
-        flex_direction: if low { FlexDirection::Row } else { FlexDirection::Column },
-        align_items: if low { AlignItems::End } else { AlignItems::Start },
-        column_gap: px(12),
-        row_gap: px(11),
-        ..default()
-    };
+/// How wide the switches and the voices are at most, side by side.
+const HALF: f32 = 286.0;
+const VOICES: f32 = 246.0;
+
+/// A card and its buttons, one below the other.
+fn below(p: &mut ChildSpawnerCommands, fill: impl FnOnce(&mut ChildSpawnerCommands)) {
+    let all =
+        Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Start, row_gap: px(11), ..default() };
     p.spawn((all, Pickable::IGNORE)).with_children(fill);
 }
 
+/// The buttons below a card. Held sideways a phone has them in a row.
 fn under(p: &mut ChildSpawnerCommands, fill: impl FnOnce(&mut ChildSpawnerCommands)) {
     let node = |align_items| Node { flex_direction: FlexDirection::Column, align_items, row_gap: px(11), ..default() };
     let (tall, wide) = (node(AlignItems::Center), node(AlignItems::Start));
     let tall = Node { align_self: AlignSelf::Center, ..tall };
-    p.spawn((tall.clone(), Fits { tall, wide, low: None }, Pickable::IGNORE)).with_children(fill);
+    let low =
+        Node { flex_direction: FlexDirection::Row, align_items: AlignItems::Center, column_gap: px(12), ..default() };
+    p.spawn((tall.clone(), Fits { tall, wide, low: Some(low) }, Pickable::IGNORE)).with_children(fill);
+}
+
+/// The title goes where a card needs its room, on whatever screen, or the way out of the card would be cut off.
+fn makes_room(
+    asking: Res<Asking>,
+    pages: Query<(&Children, &ComputedNode, &Node), (With<Free>, Without<Title>)>,
+    mut titles: Query<(&mut Fits, &ComputedNode), With<Title>>,
+    panels: Query<&ComputedNode, With<Panel>>,
+    mut high: Local<f32>,
+) {
+    if !asking.is_a_card() {
+        return;
+    }
+    for (parts, page, node) in &pages {
+        let Some(panel) = parts.iter().find_map(|e| panels.get(e).ok()) else { continue };
+        let Some(title) = parts.iter().find(|e| titles.contains(*e)) else { continue };
+        let Ok((mut fits, title)) = titles.get_mut(title) else { continue };
+        let units = |n: &ComputedNode| n.size().y * n.inverse_scale_factor();
+        if units(title) > 1.0 {
+            *high = units(title);
+        }
+        let bar = |v: Val| if let Val::Px(x) = v { x } else { 0.0 };
+        let room = units(page) - bar(node.padding.top) - bar(node.padding.bottom) - ABOVE - BELOW;
+        let want = if units(panel) + *high + 8.0 > room { Display::None } else { Display::Flex };
+        // A low screen has none beside a large card anyway.
+        if want == Display::None && fits.tall.display != want {
+            (fits.tall.display, fits.wide.display) = (want, want);
+        }
+    }
 }
 
 fn close(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, wait: f32, low: bool) {
@@ -535,13 +599,15 @@ fn close(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, wait: f32, low
     }
 }
 
-fn card(above: f32, low: bool) -> impl Bundle {
+/// A card. Held sideways a phone has its halves side by side, and it is so `wide`.
+fn card(above: f32, wide: Option<Val>) -> impl Bundle {
+    let low = wide.is_some();
     (
         ui::unseen(),
         paper_button(PAPER),
         Node {
-            width: px(if low && above > 10.0 { 640 } else { 330 }),
-            flex_direction: if low && above > 10.0 { FlexDirection::Row } else { FlexDirection::Column },
+            width: wide.unwrap_or(px(330)),
+            flex_direction: if low { FlexDirection::Row } else { FlexDirection::Column },
             column_gap: px(28),
             padding: UiRect::axes(px(22), px(if low { above.min(12.0) } else { above })),
             row_gap: px(if above <= 10.0 {
@@ -677,13 +743,13 @@ fn forecast(
 }
 
 /// A setting: its name, and a switch at the end of the line.
-fn row(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, switch: Switch) {
+fn row(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, switch: Switch, high: f32) {
     p.spawn((
         Choice::Turn(switch),
         Tap::default(),
         UiTransform::default(),
         Node {
-            min_height: px(50),
+            min_height: px(high),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::SpaceBetween,
             ..default()
@@ -748,6 +814,7 @@ fn pill(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, size: f32, wait
 mod tests {
     use super::*;
     use crate::args::Args;
+    use crate::laid;
     use falatide_core::progress::Day;
 
     #[test]
@@ -933,6 +1000,67 @@ mod tests {
         assert_eq!(
             all,
             ["I speak English", "Eu falo português (Portugal)", "Eu falo português (Brasil)", "Hablo español"]
+        );
+    }
+
+    /// With everything that can be said about voices, in every language and on every screen.
+    #[test]
+    fn the_way_out_of_every_card_is_seen_whole() {
+        let mut bad = Vec::new();
+        for (screen, holes) in laid::SCREENS {
+            let mut app = laid::app(screen, holes);
+            download::fills(&mut app);
+            app.insert_resource(Here::at("cafe"));
+            app.init_resource::<Asking>().init_resource::<Resting>().init_resource::<Gaze>().init_resource::<Colour>();
+            app.init_resource::<Promise>().insert_resource(Args { auto: true, ..default() });
+            app.insert_resource(Book::open(&Args { auto: true, ..default() }));
+            app.add_systems(Startup, arrival);
+            app.add_systems(Update, (fill, makes_room, forecast).chain());
+            app.update();
+            for from in Lang::ALL {
+                let to = others(from).max_by_key(|l| l.name().len()).unwrap();
+                let mut book = app.world_mut().resource_mut::<Book>();
+                (book.save.settings.from, book.save.settings.to) = (from, to);
+                let mut n = 0;
+                while let Some(voices) = download::show(&mut app, n) {
+                    n += 1;
+                    for asking in [Asking::Settings, Asking::Plan, Asking::Voices] {
+                        // The plan says nothing about voices, and without anything to say nobody is asked.
+                        if asking == Asking::Plan && n > 1 || asking == Asking::Voices && n == 1 {
+                            continue;
+                        }
+                        *app.world_mut().resource_mut::<Asking>() = asking;
+                        // The title goes once the card has its size, and that has it once the voices are in it.
+                        (0..6).for_each(|_| app.update());
+                        let title =
+                            app.world_mut().query_filtered::<Entity, With<Title>>().single(app.world()).unwrap();
+                        let panel =
+                            app.world_mut().query_filtered::<Entity, With<Panel>>().single(app.world()).unwrap();
+                        let (title, panel) = (laid::rect(&app, title), laid::rect(&app, panel));
+                        let what = format!("{screen} {} {from:?} {asking:?} {voices}", holes.top);
+                        let free = holes.inside(screen, 0.0).inflate(0.5);
+                        if !free.contains(panel.min) || !free.contains(panel.max) {
+                            bad.push(format!("{what}: the card {panel:?} is cut off"));
+                        }
+                        if panel.max.y < free.max.y - 50.0 {
+                            bad.push(format!("{what}: the card ends at {}, far from the bottom", panel.max.y));
+                        }
+                        if title.height() > 1.0 && title.max.y > panel.min.y {
+                            bad.push(format!(
+                                "{what}: the title ends at {} and the card begins at {}",
+                                title.max.y, panel.min.y
+                            ));
+                        }
+                        bad.extend(laid::cut_off(&mut app, screen, holes).into_iter().map(|b| format!("{what}: {b}")));
+                    }
+                }
+            }
+        }
+        assert!(
+            bad.is_empty(),
+            "{}\n{}",
+            bad.len(),
+            bad.iter().step_by(bad.len() / 30 + 1).cloned().collect::<Vec<_>>().join("\n")
         );
     }
 }

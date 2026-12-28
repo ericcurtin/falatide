@@ -155,6 +155,12 @@ fn load(mut commands: Commands, server: Res<AssetServer>) {
 }
 
 /// One unit is a 390th of the shorter side of a phone, and grows more slowly on big screens.
+/// What gives pages their place on a screen, for tests.
+#[cfg(test)]
+pub fn pages(app: &mut App) {
+    app.add_systems(Update, (free, fit));
+}
+
 fn scale(windows: Query<&Window, (With<PrimaryWindow>, Changed<Window>)>, mut ui: ResMut<UiScale>) {
     let Ok(w) = windows.single() else { return };
     let short = w.width().min(w.height());

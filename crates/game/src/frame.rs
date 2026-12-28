@@ -2534,4 +2534,38 @@ mod tests {
         assert!(told(Note::Order).starts_with("Tenho sede!"));
         assert_eq!(told(Note::Group("food".into())), "The other three: food");
     }
+
+    /// Every page about how the language works, with its button to go on.
+    #[test]
+    fn a_page_about_the_language_is_seen_whole() {
+        let mut bad = Vec::new();
+        for (screen, holes) in crate::laid::SCREENS {
+            let mut app = crate::laid::app(screen, holes);
+            let (wide, low) = (screen.x > screen.y * 1.2, labels::is_low(screen));
+            for direction in falatide_core::Direction::all() {
+                let mut book = Book::open(&Args { auto: true, ..default() });
+                (book.save.settings.from, book.save.settings.to) = (direction.from(), direction.to());
+                for point in a1().tips.iter().filter(|t| t.0 == direction.to()).map(|t| t.1.id.as_str()) {
+                    let fonts = Fonts { bold: default(), text: default() };
+                    let shape = (wide, low, screen.y < 760.0);
+                    let mut commands = app.world_mut().commands();
+                    if !tip(&mut commands, &fonts, &book, point, shape, is_under(screen.x, holes)) {
+                        continue;
+                    }
+                    (0..2).for_each(|_| app.update());
+                    let what = format!("{screen} {} {} {}", holes.top, direction.key(), point);
+                    bad.extend(
+                        crate::laid::cut_off(&mut app, screen, holes).into_iter().map(|b| format!("{what}: {b}")),
+                    );
+                    crate::laid::clear(&mut app);
+                }
+            }
+        }
+        assert!(
+            bad.is_empty(),
+            "{}\n{}",
+            bad.len(),
+            bad.iter().step_by(bad.len() / 30 + 1).cloned().collect::<Vec<_>>().join("\n")
+        );
+    }
 }

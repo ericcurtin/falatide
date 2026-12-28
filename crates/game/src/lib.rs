@@ -30,6 +30,8 @@ mod how;
 mod insets;
 mod keyboard;
 mod labels;
+#[cfg(test)]
+mod laid;
 mod leave;
 mod letter;
 mod letters;

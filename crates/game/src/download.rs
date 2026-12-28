@@ -42,6 +42,9 @@ enum Here {
 
 #[derive(Resource, Default)]
 pub struct Voices {
+    /// What a test wants to see.
+    #[cfg(test)]
+    shown: Option<(View, usize)>,
     here: Arc<[AtomicU8; 4]>,
     job: Option<(Lang, Download)>,
     /// What ended the last one.
@@ -124,7 +127,20 @@ impl Voices {
         !matches!(self.view(book.to()), View::Nothing | View::Done)
     }
 
+    /// How many units have voices in the program.
+    fn units(&self, lang: Lang) -> usize {
+        #[cfg(test)]
+        if let Some((_, units)) = self.shown {
+            return units;
+        }
+        inside(lang).unwrap_or(0)
+    }
+
     fn view(&self, lang: Lang) -> View {
+        #[cfg(test)]
+        if let Some((view, _)) = self.shown {
+            return view;
+        }
         if remote(lang).is_none() {
             return View::Nothing;
         }
@@ -320,16 +336,10 @@ fn offer(units: usize) -> &'static str {
 }
 
 /// Says that more voices can be had, when that is so. The rest happens by itself.
-pub fn row(p: &mut ChildSpawnerCommands, on: On) {
+pub fn row(p: &mut ChildSpawnerCommands, on: On, width: Val) {
     p.spawn((
         Row { view: View::Nothing, on },
-        Node {
-            width: percent(100),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(8),
-            display: Display::None,
-            ..default()
-        },
+        Node { width, flex_direction: FlexDirection::Column, row_gap: px(8), display: Display::None, ..default() },
         Pickable::IGNORE,
     ));
 }
@@ -359,7 +369,7 @@ fn fill(
         node.display = if empty { Display::None } else { Display::Flex };
         node.margin = UiRect::vertical(px(8));
         let all = mb(remote(lang).map_or(0, |r| r.bytes));
-        let units = inside(lang).unwrap_or(0);
+        let units = voices.units(lang);
         let say = |key: &str| tr(&book, key).replace("{n}", &all).replace("{units}", &units.to_string());
         commands.entity(e).despawn_related::<Children>().with_children(|p| {
             if view != View::Nothing {
@@ -478,6 +488,24 @@ fn count(
             t.0 = now;
         }
     }
+}
+
+/// What puts something into a row, for tests that look how large it gets.
+#[cfg(test)]
+pub fn fills(app: &mut App) {
+    app.init_resource::<Voices>().add_systems(Update, fill);
+}
+
+/// Shows the next thing that a row can say, and tells which, or nothing after the last one.
+#[cfg(test)]
+pub fn show(app: &mut App, n: usize) -> Option<String> {
+    use Trouble::*;
+    let failed = [Network, Gone, Damaged, Space, Disk].map(|t| (View::Failed(t), 9));
+    let all = [View::Nothing, View::Newer, View::Loading, View::Waiting, View::Checking, View::Done].map(|v| (v, 9));
+    let offers = [(View::Offer, 0), (View::Offer, 1), (View::Offer, 9)];
+    let shown = *all.iter().chain(&offers).chain(&failed).nth(n)?;
+    app.insert_resource(Voices { shown: Some(shown), ..default() });
+    Some(format!("{shown:?}"))
 }
 
 #[cfg(test)]

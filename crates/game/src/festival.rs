@@ -377,7 +377,7 @@ fn card(wide: bool) -> Node {
 pub fn ask_for_voices(commands: &mut Commands, wide: bool) {
     commands.spawn((Only(Scene::Festival), Free, below(wide), Pickable::IGNORE)).with_children(|p| {
         p.spawn((Moves::up(0.1), ui::unseen(), paper(PAPER), card(wide)))
-            .with_children(|p| download::row(p, On::Festival));
+            .with_children(|p| download::row(p, On::Festival, percent(100)));
     });
 }
 
@@ -604,5 +604,32 @@ mod tests {
         assert_eq!(result(&book, &passed, false), None);
         let test = result(&book, &End { listened: false, ..passed }, false).unwrap();
         assert!(test.starts_with("Listening was not tested"), "{test}");
+    }
+
+    /// Whatever there is to say about the voices after a round, its answer is seen.
+    #[test]
+    fn the_answer_about_the_voices_is_seen_whole() {
+        let mut bad = Vec::new();
+        for (screen, holes) in crate::laid::SCREENS {
+            let mut app = crate::laid::app(screen, holes);
+            download::fills(&mut app);
+            app.insert_resource(Book::open(&Args { auto: true, ..default() }));
+            for from in falatide_core::Lang::ALL {
+                app.world_mut().resource_mut::<Book>().save.settings.from = from;
+                // Without anything to say nobody is asked.
+                let mut n = 1;
+                while let Some(voices) = download::show(&mut app, n) {
+                    n += 1;
+                    ask_for_voices(&mut app.world_mut().commands(), screen.x > screen.y * 1.2);
+                    (0..4).for_each(|_| app.update());
+                    let what = format!("{screen} {} {from:?} {voices}", holes.top);
+                    bad.extend(
+                        crate::laid::cut_off(&mut app, screen, holes).into_iter().map(|b| format!("{what}: {b}")),
+                    );
+                    crate::laid::clear(&mut app);
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{}\n{}", bad.len(), bad[..bad.len().min(24)].join("\n"));
     }
 }
