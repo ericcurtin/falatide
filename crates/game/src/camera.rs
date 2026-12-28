@@ -80,6 +80,11 @@ impl Gaze {
         let shot = Shot { yaw: shot.yaw + lean.yaw, pitch: shot.pitch + lean.pitch, ..shot };
         self.want = [lean.before(shot.put(at, spot, deep, shape)); 2];
     }
+
+    /// Where it will look from in the end on an upright screen, with what turns it for the piece that is won.
+    pub fn goal(&self) -> Shot {
+        self.lean[0].of(self.want[0])
+    }
 }
 
 impl Default for Gaze {

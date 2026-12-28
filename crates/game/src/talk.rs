@@ -442,6 +442,11 @@ fn beat(
 const BESIDE: [[Vec2; 2]; 2] =
     [[Vec2::new(-0.70, -0.14), Vec2::new(-0.70, 0.12)], [Vec2::new(-0.80, -0.20), Vec2::new(-0.80, 0.10)]];
 
+/// Where a thing stands so that it is seen at this spot.
+fn beside(shot: &Shot, spot: Vec2, shape: f32) -> Vec3 {
+    shot.place(spot, shot.away * 0.88, shape) - Vec3::Y * 0.13
+}
+
 /// A thing comes as its name is said, out of the hands of who gives it.
 fn show(
     mut commands: Commands,
@@ -465,8 +470,9 @@ fn show(
     let wide = usize::from(running.shape > 1.2);
     let Some(spot) = BESIDE[wide].get(c.shown) else { return };
     c.shown += 1;
-    let shot = gaze.want[wide];
-    let to = Transform::from_translation(shot.place(*spot, shot.away * 0.88, running.shape) - Vec3::Y * 0.13)
+    // On an upright screen there is little room beside a head. On a wide one the counter of the café has a machine there.
+    let shot = if wide == 1 { gaze.want[1] } else { gaze.goal() };
+    let to = Transform::from_translation(beside(&shot, *spot, running.shape))
         .with_rotation(Quat::from_rotation_y(shot.yaw))
         .with_scale(Vec3::splat(0.82));
     let (second, who) = running.roles.taker();
@@ -1058,6 +1064,29 @@ mod tests {
                         let ends: Vec<_> = roles.all().into_iter().map(end).collect();
                         let found = past_heads(&ends, wide - free.right);
                         assert!(found.is_some(), "{wide} {place} {first:?} {second:?} {voice:?}: {ends:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whatever turns the eye for the piece that is won in a talk.
+    #[test]
+    fn things_that_are_talked_about_stand_beside_the_head() {
+        for place in crate::stage::PLACES {
+            let here = Here::at(place);
+            for (n, piece) in crate::pieces::of(place).iter().enumerate().filter(|(n, _)| n % 8 == 4) {
+                for shape in [390.0 / 845.0, 390.0 / 693.0] {
+                    let roles = Roles { first: crate::stage::host(place), second: None, voice: None };
+                    let mut gaze = Gaze { lean: piece.leans, ..default() };
+                    let (shot, head, spot, deep) = posed(&here, roles, shape, CROWN);
+                    gaze.hold(shot, head, spot, deep, shape);
+                    let eye = gaze.goal();
+                    let crown = eye.sees(head, shape).unwrap();
+                    assert!(crown.distance(spot) < 0.01, "{place} {}: {crown}", n + 1);
+                    for spot in BESIDE[0] {
+                        let at = eye.sees(beside(&eye, spot, shape), shape).unwrap();
+                        assert!((at.x - spot.x).abs() < 0.05 && at.y < spot.y, "{place} {}: {at}", n + 1);
                     }
                 }
             }
