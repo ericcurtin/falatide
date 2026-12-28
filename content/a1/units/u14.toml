@@ -100,7 +100,7 @@ steps = [
     { go = "b", en = "OK. I'm going to the station, please.", pt = "Está bem. Vou para a estação, por favor.", br = "Está bem. Eu vou para a estação, por favor.", es = "Vale. Voy a la estación, por favor." },
     { go = "f", en = "I'm going to take a taxi.", pt = "Vou apanhar um táxi.", br = "Eu vou pegar um táxi.", es = "Voy a coger un taxi." },
   ] },
-  { id = "d", who = "nuno", en = "Here you are. And the crab behind you? Is it going too?", pt = "Aqui está. E o caranguejo atrás de ti? Também vai?", br = "Aqui está. E o caranguejo atrás de você? Ele também vai?", es = "Aquí tienes. ¿Y el cangrejo detrás de ti? ¿También va?", choices = [
+  { id = "d", who = "nuno", en = "Here you are. And the crab behind you? Is it going too?", pt = "Aqui está. E o caranguejo atrás de ti? Também vai?", br = "Aqui está. E o caranguejo atrás de você? Ele também vai?", es = "Aquí tienes. ¿Y el cangrejo que está detrás de ti? ¿También viene?", choices = [
     { go = "g", en = "Yes. A ticket for the crab too, please.", pt = "Vai. Um bilhete para o caranguejo também, por favor.", br = "Vai. Uma passagem para o caranguejo também, por favor.", es = "Sí. Un billete para el cangrejo también, por favor." },
     { go = "h", en = "No! It isn't my crab.", pt = "Não! O caranguejo não é meu.", br = "Não! O caranguejo não é meu.", es = "¡No! El cangrejo no es mío." },
   ] },

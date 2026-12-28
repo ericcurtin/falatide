@@ -98,7 +98,7 @@ steps = [
   ] },
   { id = "c", who = "lia", en = "You? No, no. I'm the boss, the teacher and the cook. I start at nine and finish at ten.", pt = "Tu? Não, não. Eu sou a chefe, a professora e a cozinheira. Começo às nove e acabo às dez.", br = "Você? Não, não. Eu sou a chefe, a professora e a cozinheira. Começo às nove e termino às dez.", es = "¿Tú? No, no. Yo soy la jefa, la profesora y la cocinera. Empiezo a las nueve y termino a las diez.", choices = [
     { go = "b", en = "Sorry, teacher! It's my first day.", pt = "Desculpe, professora! Hoje é o meu primeiro dia.", br = "Desculpe, professora! Hoje é o meu primeiro dia.", es = "¡Perdón, profesora! Hoy es mi primer día." },
-    { go = "i", en = "That's a lot of work! Do you need help?", pt = "É muito trabalho! Precisas de ajuda?", br = "É muito trabalho! Você precisa de ajuda?", es = "¡Es mucho trabajo! ¿Necesitas ayuda?" },
+    { go = "i", en = "That's a lot of work! Who helps you?", pt = "É muito trabalho! Quem te ajuda?", br = "É muito trabalho! Quem ajuda você?", es = "¡Es mucho trabajo! ¿Quién te ayuda?" },
   ] },
   { id = "d", who = "lia", en = "Very good. Now write on the blackboard: Lia is a very good teacher.", pt = "Muito bem. Agora escreve no quadro: a Lia é muito boa professora.", br = "Muito bem. Agora escreva no quadro: a Lia é uma professora muito boa.", es = "Muy bien. Ahora escribe en la pizarra: Lia es muy buena profesora.", choices = [
     { go = "g", en = "Lia is a very, very good teacher.", pt = "A Lia é muito, muito boa professora.", br = "A Lia é uma professora muito, muito boa.", es = "Lia es muy, muy buena profesora." },

@@ -113,7 +113,7 @@ steps = [
   ] },
   { id = "f", who = "rosa", en = "Without sugar? Oh dear! It's very, very bad!", pt = "Sem açúcar? Ai, ai, ai! É muito, muito mau!", br = "Sem açúcar? Ai, ai, ai! É muito, muito ruim!", es = "¿Sin azúcar? ¡Ay, ay, ay! ¡Está muy, muy malo!", ending = "odd" },
   { id = "g", who = "rosa", en = "No, no, I'm not very hungry. Bruno! Five ice creams and a coffee, please!", pt = "Não, não, não tenho muita fome. Bruno! Cinco gelados e um café, por favor!", br = "Não, não, não estou com muita fome. Bruno! Cinco sorvetes e um café, por favor!", es = "No, no, no tengo mucha hambre. ¡Bruno! ¡Cinco helados y un café, por favor!", ending = "fine" },
-  { id = "h", who = "rosa", en = "Four! Good... Oh! Now I have zero soups and you have three. Sorry!", pt = "Quatro! Que bom... Ah! Agora eu tenho zero sopas e tu tens três. Desculpa!", br = "Quatro! Que bom... Ah! Agora eu tenho zero sopas e você tem três. Desculpa!", es = "¡Cuatro! Qué bien... ¡Ay! Ahora yo tengo cero sopas y tú tienes tres. ¡Perdona!", ending = "odd" },
+  { id = "h", who = "rosa", en = "Four! Good... Oh! Now you have four soups, and I have one!", pt = "Quatro! Que bom... Ah! Agora tu tens quatro sopas e eu tenho uma!", br = "Quatro! Que bom... Ah! Agora você tem quatro sopas e eu tenho uma!", es = "¡Cuatro! Qué bien... ¡Ay! ¡Ahora tú tienes cuatro sopas y yo tengo una!", ending = "odd" },
   { id = "i", who = "rosa", en = "Good! The fish is for Teo, and the cake is for you and me.", pt = "Que bom! O peixe é para o Teo, e o bolo é para nós.", br = "Que bom! O peixe é para o Teo, e o bolo é para nós.", es = "¡Qué bien! El pescado es para Teo y el pastel es para ti y para mí.", ending = "great" },
 ]
 

@@ -99,7 +99,7 @@ steps = [
     { go = "d", en = "No problem! Where do we meet?", pt = "Não há problema! Onde nos encontramos?", br = "Sem problema! Onde a gente se encontra?", es = "¡No hay problema! ¿Dónde quedamos?" },
     { go = "e", en = "Why four minutes?", pt = "Porquê quatro minutos?", br = "Por que quatro minutos?", es = "¿Por qué cuatro minutos?" },
   ] },
-  { id = "c", who = "nuno", en = "OK. Tomorrow at ten, at the harbour?", pt = "Está bem. Amanhã às dez, no porto?", br = "Está bem. Amanhã às dez, no porto?", es = "Vale. ¿Mañana a las diez, en el puerto?", choices = [
+  { id = "c", who = "nuno", en = "OK. Tomorrow at four minutes past ten, at the harbour?", pt = "Está bem. Amanhã às dez e quatro, no porto?", br = "Está bem. Amanhã às dez e quatro, no porto?", es = "Vale. ¿Mañana a las diez y cuatro, en el puerto?", choices = [
     { go = "d", en = "Good idea! Where at the harbour?", pt = "Boa ideia! Em que sítio do porto?", br = "Boa ideia! Em que lugar do porto?", es = "¡Buena idea! ¿En qué parte del puerto?" },
     { go = "f", en = "Sorry, can you say it again, slowly?", pt = "Desculpa, podes repetir, devagar?", br = "Desculpa, você pode repetir, devagar?", es = "Perdona, ¿puedes repetirlo, despacio?" },
   ] },
@@ -111,7 +111,7 @@ steps = [
     { go = "d", en = "Fine! And where do we meet?", pt = "Está bem! E onde nos encontramos?", br = "Está bem! E onde a gente se encontra?", es = "¡Vale! ¿Y dónde quedamos?" },
     { go = "i", en = "Can you call me later?", pt = "Podes ligar-me mais tarde?", br = "Você pode me ligar mais tarde?", es = "¿Puedes llamarme más tarde?" },
   ] },
-  { id = "f", who = "nuno", en = "Of course. Tomorrow. At ten. At the harbour.", pt = "Claro. Amanhã. Às dez. No porto.", br = "Claro. Amanhã. Às dez. No porto.", es = "Claro. Mañana. A las diez. En el puerto.", choices = [
+  { id = "f", who = "nuno", en = "Of course. Tomorrow. At four minutes past ten. At the harbour.", pt = "Claro. Amanhã. Às dez e quatro. No porto.", br = "Claro. Amanhã. Às dez e quatro. No porto.", es = "Claro. Mañana. A las diez y cuatro. En el puerto.", choices = [
     { go = "d", en = "Thank you! Where do I find you?", pt = "Perfeito! Onde te encontro?", br = "Agora entendi! Onde eu te encontro?", es = "¡Gracias! ¿Dónde te encuentro?" },
     { go = "i", en = "Ten is very early. Later, please!", pt = "Às dez é muito cedo. Mais tarde, por favor!", br = "Às dez é muito cedo. Mais tarde, por favor!", es = "Las diez es muy pronto. ¡Más tarde, por favor!" },
   ] },

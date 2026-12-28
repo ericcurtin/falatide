@@ -99,7 +99,7 @@ steps = [
   ] },
   { id = "c", who = "teo", en = "Flowers! I don't sell flowers, but the fish like flowers very much.", pt = "Flores! Não vendo flores, mas os peixes gostam muito de flores.", br = "Flores! Eu não vendo flores, mas os peixes gostam muito de flores.", es = "¡Flores! No vendo flores, pero a los peces les gustan mucho las flores.", choices = [
     { go = "f", en = "How many flowers do the fish need?", pt = "De quantas flores precisam os peixes?", br = "De quantas flores os peixes precisam?", es = "¿Cuántas flores necesitan los peces?" },
-    { go = "b", en = "Good! And how much are the sardines?", pt = "Que bom! E quanto custam as sardinhas?", br = "Que bom! E quanto custam as sardinhas?", es = "¡Qué bien! ¿Y cuánto cuestan las sardinas?" },
+    { go = "b", en = "Good! And half a kilo of sardines for me, please.", pt = "Que bom! E meio quilo de sardinhas para mim, por favor.", br = "Que bom! E meio quilo de sardinhas para mim, por favor.", es = "¡Qué bien! Y medio kilo de sardinas para mí, por favor." },
   ] },
   { id = "d", who = "teo", en = "Very good! That's eight euros. Do you need a bag?", pt = "Muito bem! São oito euros. Precisas de um saco?", br = "Muito bem! São oito euros. Você precisa de uma sacola?", es = "¡Muy bien! Son ocho euros. ¿Necesitas una bolsa?", choices = [
     { go = "g", en = "Yes, a big bag, please.", pt = "Sim, um saco grande, por favor.", br = "Sim, uma sacola grande, por favor.", es = "Sí, una bolsa grande, por favor." },

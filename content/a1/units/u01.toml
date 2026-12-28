@@ -88,7 +88,7 @@ steps = [
   ] },
   { id = "d", who = "lia", en = "I'm Lia! It's good to see you!", pt = "Eu sou a Lia! Que bom ver-te!", br = "Eu sou a Lia! Que bom te ver!", es = "¡Yo soy Lia! ¡Qué bien verte!", ending = "great" },
   { id = "e", who = "lia", en = "Goodbye? No! Hello!", pt = "Adeus? Não! Olá!", br = "Tchau? Não! Oi!", es = "¿Adiós? ¡No! ¡Hola!", choices = [
-    { go = "d", en = "Hello! How are you?", pt = "Olá! Como estás?", br = "Oi! Como você está?", es = "¡Hola! ¿Cómo estás?" },
+    { go = "d", en = "Hello! What is your name?", pt = "Olá! Como te chamas?", br = "Oi! Qual é o seu nome?", es = "¡Hola! ¿Cómo te llamas?" },
     { go = "g", en = "Good night!", pt = "Boa noite!", br = "Boa noite!", es = "¡Buenas noches!" },
   ] },
   { id = "f", who = "lia", en = "Crab and Crab! Nice to meet you!", pt = "Caranguejo e Caranguejo! Muito prazer!", br = "Caranguejo e Caranguejo! Muito prazer!", es = "¡Cangrejo y Cangrejo! ¡Mucho gusto!", ending = "odd" },
