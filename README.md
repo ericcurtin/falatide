@@ -28,7 +28,7 @@ internet for nothing else and sends nothing about you.
 > man's for men, and every recording is measured for that before a release. 20 of 4,034 recordings are missing in
 > European Portuguese and 6 in English. In Brazilian Portuguese and Spanish Lia, modelled on native
 > speakers, says all words but a few and her lines of the whole course, and Bruno and, in Brazil, Nuno theirs; the others speak in the
-> first three units and the announcements, and the rest is in work. What has no recording is shown as text. The voices are
+> first nine units and the announcements, and the rest is in work. What has no recording is shown as text. The voices are
 > generated; most of the Portuguese ones are modelled on speakers of other languages. No person has listened to all
 > recordings, and no native speaker has reviewed the course yet.
 >
