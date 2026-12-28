@@ -434,6 +434,7 @@ fn beat(
                 if c.t > 1.4 {
                     c.beat = Beat::Rest;
                     running.clip = None;
+                    running.pictured = true;
                     commands.trigger(TakePicture(ending));
                 }
                 return;

@@ -6,7 +6,7 @@ use crate::{
     args::Args,
     book::Book,
     camera::{Gaze, Shot},
-    frame::{Exercise, GoOn, Only, Out, Running, Scene, Step, big_button, hop, lamps, tr},
+    frame::{Exercise, GoOn, Only, Out, Running, Scene, Step, Turned, big_button, hop, lamps, tr},
     insets::Insets,
     labels,
     paint::Colour,
@@ -39,6 +39,10 @@ struct Photo {
 /// White for a moment, as the picture is taken.
 #[derive(Component)]
 struct Flash(f32);
+
+/// Belongs to the picture, and is laid out anew when the window changes its size.
+#[derive(Component)]
+struct Paper;
 
 /// The picture lands on the screen.
 #[derive(Component)]
@@ -78,6 +82,7 @@ pub struct PhotoPlugin;
 impl Plugin for PhotoPlugin {
     fn build(&self, app: &mut App) {
         app.add_observer(begin)
+            .add_observer(turned)
             .add_systems(Update, (take, go_on).chain().run_if(resource_exists::<Photo>))
             .add_systems(Update, (flash, lands, peeps))
             .add_systems(OnExit(Exercise::Talk), |mut commands: Commands, crabs: Query<Entity, With<Nipper>>| {
@@ -275,24 +280,59 @@ fn take(
         Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
         Pickable::IGNORE,
     ));
-    paper(&mut commands, &fonts, &book, &running, p.ending, screen, bars);
-    if let Some((second, who)) = wanted.iter().find(|w| w.1 == Who::You) {
+    develop(&mut commands, (&fonts, &book, &running, &here), &toys, p.ending, gaze.want[0], (screen, bars));
+}
+
+/// The paper with the picture in it, seen from `shot`, and who peeps into it.
+fn develop(
+    commands: &mut Commands,
+    (fonts, book, running, here): (&Fonts, &Book, &Running, &Here),
+    toys: &Toys,
+    ending: Ending,
+    shot: Shot,
+    (screen, bars): (Vec2, Vec2),
+) {
+    paper(commands, fonts, book, running, ending, screen, bars);
+    if let Some((second, who)) = in_picture(ending, running).iter().find(|w| w.1 == Who::You) {
         // Nobody has seen themselves here before.
-        let win = window(screen, bars, &last(&running, &book));
+        let win = window(screen, bars, &last(running, book));
         let at = here.stand(*second, *who).translation + Vec3::Y * 0.6;
-        let across = gaze.want[0].sees(at, running.shape).map_or(win.center().x, |s| s.x);
-        name_tag(&mut commands, &fonts, tr(&book, "who.you"), Vec2::new(across, win.min.y), screen);
+        let across = shot.sees(at, running.shape).map_or(win.center().x, |s| s.x);
+        name_tag(commands, fonts, tr(book, "who.you"), Vec2::new(across, win.min.y), screen);
     }
-    if p.ending == Ending::Odd {
-        let shot = gaze.want[0];
-        let win = window(screen, bars, &last(&running, &book));
+    if ending == Ending::Odd {
+        let win = window(screen, bars, &last(running, book));
         // Close to the lens, in the free corner.
         let spot = Vec2::new(win.min.x + win.width() * 0.77, win.min.y + win.height() * 0.05);
         let home = shot.place(spot, 1.25, running.shape);
         let at = Transform::from_translation(home - Vec3::Y * 0.5)
             .with_rotation(Quat::from_rotation_y(shot.yaw - 0.25))
             .with_scale(Vec3::splat(0.29));
-        toys.piece(&mut commands, "crab", at).insert((Only(Scene::Round), Peeps { home, t: 0.0 }));
+        toys.piece(commands, "crab", at).insert((Only(Scene::Round), Paper, Peeps { home, t: 0.0 }));
+    }
+}
+
+/// A phone was turned, or somebody pulled at the window.
+fn turned(
+    _: On<Turned>,
+    mut commands: Commands,
+    photo: Option<Res<Photo>>,
+    running: Res<Running>,
+    (fonts, book, here): (Res<Fonts>, Res<Book>, Res<Here>),
+    toys: Toys,
+    mut gaze: ResMut<Gaze>,
+    (ui, insets): (Res<UiScale>, Res<Insets>),
+    windows: Query<&Window, With<PrimaryWindow>>,
+    old: Query<Entity, With<Paper>>,
+) {
+    let (Some(photo), Ok(w)) = (photo, windows.single()) else { return };
+    let (screen, bars) = screen(w, &ui, &insets);
+    let win = window(screen, bars, &last(&running, &book));
+    let shot = compose(&here, &in_picture(photo.ending, &running), win, photo.ending == Ending::Odd, running.shape);
+    gaze.want = [shot; 2];
+    if photo.taken.is_some() {
+        old.iter().for_each(|e| commands.entity(e).try_despawn());
+        develop(&mut commands, (&fonts, &book, &running, &here), &toys, photo.ending, shot, (screen, bars));
     }
 }
 
@@ -308,7 +348,7 @@ fn name_tag(commands: &mut Commands, fonts: &Fonts, name: &str, at: Vec2, screen
         ..default()
     };
     let tag = Node { padding: UiRect::axes(px(11), px(3)), border_radius: BorderRadius::all(px(12)), ..default() };
-    commands.spawn((Only(Scene::Round), row, GlobalZIndex(6), Pickable::IGNORE)).with_children(|p| {
+    commands.spawn((Only(Scene::Round), Paper, row, GlobalZIndex(6), Pickable::IGNORE)).with_children(|p| {
         p.spawn((BackgroundColor(SUN), tag, Pickable::IGNORE)).with_child(label(name, &fonts.bold, 15.0, INK));
     });
 }
@@ -348,7 +388,7 @@ fn paper(
         align_items: if low { AlignItems::Start } else { AlignItems::Center },
         ..default()
     };
-    commands.spawn((Only(Scene::Round), whole, GlobalZIndex(5), Pickable::IGNORE)).with_children(|p| {
+    commands.spawn((Only(Scene::Round), Paper, whole, GlobalZIndex(5), Pickable::IGNORE)).with_children(|p| {
         p.spawn((
             Lands(0.0),
             UiTransform::default(),
@@ -414,7 +454,7 @@ fn paper(
             row_gap: px(6),
             ..default()
         };
-        commands.spawn((Only(Scene::Round), beside, GlobalZIndex(6), Pickable::IGNORE)).with_children(|p| {
+        commands.spawn((Only(Scene::Round), Paper, beside, GlobalZIndex(6), Pickable::IGNORE)).with_children(|p| {
             endings_seen(p, fonts, book, &all, &ask.step.id, COLUMN - 14.0);
             p.spawn(Node { height: px(14), ..default() });
             big_button(p, fonts, tr(book, "go-on"), 1.3);
@@ -428,12 +468,12 @@ fn paper(
         justify_content: JustifyContent::Center,
         ..default()
     };
-    commands.spawn((Only(Scene::Round), crate::ui::Free, below, GlobalZIndex(6), Pickable::IGNORE)).with_children(
-        |p| {
+    commands
+        .spawn((Only(Scene::Round), Paper, crate::ui::Free, below, GlobalZIndex(6), Pickable::IGNORE))
+        .with_children(|p| {
             p.spawn((Node { margin: UiRect::bottom(px(26)), ..default() }, Pickable::IGNORE))
                 .with_children(|p| big_button(p, fonts, tr(book, "go-on"), 1.3));
-        },
-    );
+        });
 }
 
 /// The endings of a talk, `here` the one that was just reached, and how many of them have been seen.

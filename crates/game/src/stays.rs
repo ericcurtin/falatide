@@ -17,6 +17,7 @@ use crate::{
     paint::{self, Colour},
     person::Cast,
     stage::{self, Built, Here, PLACES, Trip, chapter},
+    talk::{self, Spoken},
     things::Things,
     ui::Fonts,
     voice::{Effect, Say, Unheard},
@@ -34,7 +35,7 @@ use bevy::{
     window::PrimaryWindow,
 };
 use falatide_core::{
-    content::asked,
+    content::{Who, asked},
     path::CHECKPOINT,
     play::{Answer, Moment, Play, Said},
     progress::Save,
@@ -316,6 +317,11 @@ impl Player {
         panic!("{goal:?} does not begin");
     }
 
+    /// How many bubbles of somebody who speaks there are.
+    fn said(&mut self) -> usize {
+        self.app.world_mut().query::<&Spoken>().iter(self.app.world()).count()
+    }
+
     fn rest(&mut self, pictures: usize) {
         (0..pictures).for_each(|_| self.picture());
     }
@@ -578,4 +584,38 @@ fn the_eye_goes_to_a_piece_that_no_round_shows() {
         p.rest(20);
         assert_eq!(p.get::<Colour>().shares()[stage + 1], 1.0);
     }
+}
+
+/// Somebody turns the phone while a line is said: it is said once more, and never stands there twice. While the picture of
+/// an ending is there nothing begins anew.
+#[test]
+fn nothing_that_was_said_stays_when_the_window_turns() {
+    let mut p = Player::new("turns", 100);
+    // The task is open and waits for its first answer.
+    assert!(!p.round(0));
+    let speaks = |p: &mut Player| {
+        let world = p.app.world_mut();
+        let (fonts, book) = (Fonts { bold: default(), text: default() }, world.resource::<Book>());
+        let (mut queue, save) = (bevy::ecs::world::CommandQueue::default(), &book.save.settings);
+        assert_ne!(save.from, save.to);
+        let mut commands = Commands::new(&mut queue, world);
+        talk::speak(&mut commands, &fonts, book, (Who::Lia, false), ("Olá!", "Hello!"), false, talk::LINE);
+        queue.apply(world);
+        p.said()
+    };
+    let turn = |p: &mut Player, wide: f32, high: f32| {
+        let mut all = p.app.world_mut().query::<&mut Window>();
+        all.single_mut(p.app.world_mut()).unwrap().resolution.set(wide, high);
+        p.rest(3);
+    };
+    assert_eq!(speaks(&mut p), 1);
+    p.rest(3);
+    assert_eq!(p.said(), 1, "it stays as long as nobody turns anything");
+    turn(&mut p, 500.0, 1000.0);
+    assert_eq!(p.said(), 0);
+    assert!(!p.round(0));
+    p.app.world_mut().resource_mut::<Running>().pictured = true;
+    assert_eq!(speaks(&mut p), 1);
+    turn(&mut p, 1000.0, 500.0);
+    assert_eq!((p.said(), p.get::<Running>().is_open(), p.get::<Running>().shape), (1, true, 2.0));
 }

@@ -26,6 +26,7 @@ use crate::{
     pictures::{Picture, Pictures},
     pieces,
     stage::{Built, Here, PLACES, Trip, chapter, host},
+    talk::{Named, Spoken},
     things::{Flies, Things},
     touch::{Touchable, covers},
     ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label, paper},
@@ -259,7 +260,13 @@ pub struct Running {
     looked: bool,
     /// In a talk somebody is about to say the next line.
     pub next: bool,
+    /// The picture of an ending is taken. It is laid out anew by itself when the window changes.
+    pub pictured: bool,
 }
+
+/// The window has another size while the picture of an ending is there.
+#[derive(Event)]
+pub struct Turned;
 
 impl Default for Running {
     fn default() -> Self {
@@ -297,6 +304,7 @@ impl Default for Running {
             before: 0.0,
             looked: false,
             next: false,
+            pictured: false,
         }
     }
 }
@@ -350,6 +358,15 @@ impl Running {
         if self.free.top > 10.0 && self.shape < 1.2 && tall(who) > 1.5 { "laugh" } else { act }
     }
 
+    /// Takes the size of the window for what is laid out now.
+    fn measures(&mut self, window: Option<&Window>, unit: f32, insets: &Insets) {
+        self.shape = window.map_or(0.44, |w| w.width() / w.height().max(1.0));
+        self.free = window.map_or_else(Insets::default, |w| insets.units(w, unit));
+        self.low = window.filter(|w| labels::is_low(w.size() / unit)).map(|_| self.free);
+        self.room = window.map_or(self.room, |w| w.size() / unit);
+        (self.size, self.turned) = (window.map_or(self.size, |w| w.size()), 0.0);
+    }
+
     /// Lays the task out once more, as when the screen was turned.
     pub fn anew(&mut self) {
         self.size = Vec2::ONE;
@@ -367,6 +384,7 @@ impl Running {
     fn open(&mut self, water: bool, hears: impl Fn(&str) -> bool, save: &Save) -> bool {
         (self.t, self.said, self.question, self.exercise) = (0.0, false, None, Exercise::None);
         (self.clip, self.own_help, self.own_ask, self.next) = (None, false, false, false);
+        self.pictured = false;
         (self.comes, self.stays, self.late) = (1.2, 1.9, 0.0);
         let Some(play) = &mut self.play else { return false };
         self.at = play.progress().0;
@@ -1336,7 +1354,7 @@ pub fn run(
     (mut scene, mut exercise, playing): (ResMut<NextState<Scene>>, ResMut<NextState<Exercise>>, Res<State<Exercise>>),
     mut say: MessageWriter<Say>,
     mut people: Query<&mut Person>,
-    old: Query<Entity, Or<(With<OfTask>, With<Bubble>)>>,
+    (old, said): (Query<Entity, Or<(With<OfTask>, With<Bubble>)>>, Query<Entity, Or<(With<Spoken>, With<Named>)>>),
     (windows, ui, insets): (Query<&Window, With<PrimaryWindow>>, Res<UiScale>, Res<Insets>),
     (pressed, keys): (Query<&Tap, With<GoOn>>, Res<ButtonInput<KeyCode>>),
     onward: Onward,
@@ -1370,6 +1388,13 @@ pub fn run(
     r.turned = if other { r.turned + time.delta_secs() } else { 0.0 };
     let open = matches!(r.step, Step::Coming | Step::Open | Step::Tip | Step::Meet);
     if r.turned > 0.3 && open && !on && !r.held {
+        if r.pictured {
+            r.measures(windows.single().ok(), ui.0, &insets);
+            commands.trigger(Turned);
+            return;
+        }
+        // It is said once more, and what was talked about comes once more.
+        said.iter().for_each(|e| commands.entity(e).try_despawn());
         on = true;
     }
     match r.step {
@@ -1451,12 +1476,7 @@ pub fn run(
             _ => None,
         }
         .unwrap_or_else(|| Roles::of(r.task(), host(here.place)));
-        r.shape = windows.single().map_or(0.44, |w| w.width() / w.height().max(1.0));
-        let low = windows.iter().find(|w| labels::is_low(w.size() / ui.0));
-        r.low = low.map(|w| insets.units(w, ui.0));
-        r.free = windows.single().map_or_else(|_| Insets::default(), |w| insets.units(w, ui.0));
-        r.room = windows.single().map_or(r.room, |w| w.size() / ui.0);
-        (r.size, r.turned) = (size, 0.0);
+        r.measures(windows.single().ok(), ui.0, &insets);
         cast.ask(r.roles.first, r.roles.second);
         people.iter_mut().for_each(|mut p| (p.look, p.mood) = (None, Mood::Calm));
         if first {
