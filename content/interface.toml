@@ -33,7 +33,7 @@
 "how.lookout" = { en = "Find what you hear.", pt = "Encontra o que ouves.", br = "Encontre o que você ouve.", es = "Encuentra lo que oyes." }
 "how.lookout.read" = { en = "Find what it says.", pt = "Encontra o que está escrito.", br = "Encontre o que está escrito.", es = "Encuentra lo que pone." }
 "how.causeway" = { en = "Lay the words in order before the water rises.", pt = "Põe as palavras por ordem antes que a água suba.", br = "Coloque as palavras em ordem antes que a água suba.", es = "Pon las palabras en orden antes de que suba el agua." }
-"how.causeway.table" = { en = "Lay the words in order.", pt = "Põe as palavras por ordem.", br = "Coloque as palavras em ordem.", es = "Pon las palabras en orden." }
+"how.causeway.table" = { en = "Lay the words in order.", pt = "Põe as palavras por ordem.", br = "Ponha as palavras em ordem.", es = "Pon las palabras en orden." }
 "how.counter" = { en = "Listen and fill the tray.", pt = "Ouve e enche o tabuleiro.", br = "Ouça e encha a bandeja.", es = "Escucha y llena la bandeja." }
 "how.counter.read" = { en = "Read the order and fill the tray.", pt = "Lê o pedido e enche o tabuleiro.", br = "Leia o pedido e encha a bandeja.", es = "Lee el pedido y llena la bandeja." }
 "how.odd" = { en = "Nipper swapped one. Which one does not belong?", pt = "A Pinça fez uma troca. Qual não pertence ao grupo?", br = "A Pinça fez uma troca. Qual não combina?", es = "Pinza ha dado el cambiazo. ¿Cuál no encaja?" }
@@ -44,10 +44,10 @@
 "how.letter.hear" = { en = "Listen, then choose.", pt = "Ouve e depois escolhe.", br = "Ouça e depois escolha.", es = "Escucha y luego elige." }
 "how.checkpoint" = { en = "A bit of everything. 75% opens the next place.", pt = "Um pouco de tudo. Com 75% abre-se o lugar seguinte.", br = "Um pouco de tudo. Com 75% o próximo lugar se abre.", es = "Un poco de todo. Con un 75 % se abre el siguiente lugar." }
 "how.silent" = { en = "No voices are playing. Read what they would say.", pt = "Não se ouvem vozes. Lê o que elas diriam.", br = "Não há vozes agora. Leia o que elas diriam.", es = "Ahora no se oyen las voces. Lee lo que dirían." }
-"how.missing" = { en = "Not everybody has a voice here yet. Read what they say.", pt = "Aqui nem todos têm voz ainda. Lê o que dizem.", br = "Aqui nem todos têm voz ainda. Leia o que dizem.", es = "Aquí aún no todos tienen voz. Lee lo que dicen." }
+"how.missing" = { en = "Some voices are still missing here. Read what they say.", pt = "Aqui ainda faltam algumas vozes. Lê o que dizem.", br = "Aqui ainda faltam algumas vozes. Leia o que dizem.", es = "Aquí aún faltan algunas voces. Lee lo que dicen." }
 "how.time" = { en = "The colour below shows how much time is left.", pt = "A cor em baixo mostra o tempo que falta.", br = "A cor embaixo mostra o tempo que falta.", es = "El color de abajo muestra el tiempo que queda." }
 "how.tide" = { en = "Words you have met before, from all over town.", pt = "Palavras que já conheces, de toda a vila.", br = "Palavras que você já conhece, de toda a cidade.", es = "Palabras que ya conoces, de todo el pueblo." }
-"tide.first" = { en = "These words would like to see you again.", pt = "Estas palavras gostavam de voltar a ver-te.", br = "Estas palavras gostariam de rever você.", es = "A estas palabras les gustaría volver a verte." }
+"tide.first" = { en = "These words missed you.", pt = "Estas palavras gostavam de voltar a ver-te.", br = "Estas palavras gostariam de rever você.", es = "A estas palabras les gustaría volver a verte." }
 "back.1" = { en = "The sea has brought you back!", pt = "O mar trouxe-te de volta. Que bom!", br = "O mar trouxe você de volta. Oba!", es = "¡El mar te ha traído de vuelta!" }
 "back.2" = { en = "Nipper says hello, with both claws.", pt = "A Pinça diz olá com as duas pinças.", br = "A Pinça acena com as duas pinças.", es = "Pinza te saluda con las dos pinzas." }
 "back.3" = { en = "What you have won is still here.", pt = "Tudo o que ganhaste continua aqui.", br = "O que você ganhou continua aqui.", es = "Todo lo que has ganado sigue aquí." }
@@ -184,7 +184,7 @@
 "group.packing" = { en = "things that hold things", pt = "recipientes", br = "recipientes", es = "recipientes" }
 "group.how-many" = { en = "how much", pt = "quanto", br = "quanto", es = "cuánto" }
 "group.shopping" = { en = "shopping", pt = "compras", br = "compras", es = "compras" }
-"group.state" = { en = "what state it is in", pt = "em que estado está", br = "em que estado está", es = "en qué estado está" }
+"group.state" = { en = "what state it is in", pt = "como uma coisa está", br = "como uma coisa está", es = "cómo está algo" }
 "group.colour" = { en = "colours", pt = "cores", br = "cores", es = "colores" }
 "group.clothes" = { en = "clothes", pt = "roupa", br = "roupas", es = "ropa" }
 "group.weather" = { en = "the weather", pt = "o tempo que faz", br = "o clima", es = "el tiempo que hace" }
