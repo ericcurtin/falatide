@@ -5,7 +5,7 @@
 use crate::{
     args::Args,
     book::Book,
-    camera::{Gaze, Shot},
+    camera::{Gaze, Lean, Shot},
     frame::{Exercise, GoOn, Only, Out, Running, Scene, Step, Turned, big_button, hop, lamps, tr},
     insets::Insets,
     labels,
@@ -190,8 +190,8 @@ fn begin(
     let all = in_picture(ending, &running);
     cast.ask(running.roles.first, all.iter().find(|p| p.0).map(|p| p.1));
     let (screen, bars) = screen(w, &ui, &insets);
-    gaze.want =
-        [compose(&here, &all, window(screen, bars, &last(&running, &book)), ending == Ending::Odd, running.shape); 2];
+    let win = window(screen, bars, &last(&running, &book));
+    gaze.want = exactly(compose(&here, &all, win, ending == Ending::Odd, running.shape), gaze.lean);
     // The place stands in it as it is.
     (colour.lamps_want, colour.dusk_want) = match ending {
         Ending::Great => (1.0, 0.62),
@@ -280,7 +280,31 @@ fn take(
         Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
         Pickable::IGNORE,
     ));
-    develop(&mut commands, (&fonts, &book, &running, &here), &toys, p.ending, gaze.want[0], (screen, bars));
+    develop(
+        &mut commands,
+        (&fonts, &book, &running, &here),
+        &toys,
+        p.ending,
+        seen(&gaze, running.shape),
+        (screen, bars),
+    );
+}
+
+/// The picture is made exactly like this, whatever turns the eye for the piece that is won.
+fn exactly(shot: Shot, lean: [Lean; 2]) -> [Shot; 2] {
+    lean.map(|l| l.before(shot))
+}
+
+/// From where the picture is seen in the end.
+fn seen(gaze: &Gaze, shape: f32) -> Shot {
+    let wide = usize::from(shape > 1.2);
+    gaze.lean[wide].of(gaze.want[wide])
+}
+
+/// Where the crab peeps in: close to the lens, in the free corner.
+fn corner(shot: &Shot, win: Rect, shape: f32) -> Vec3 {
+    let spot = Vec2::new(win.min.x + win.width() * 0.77, win.min.y + win.height() * 0.05);
+    shot.place(spot, 1.25, shape)
 }
 
 /// The paper with the picture in it, seen from `shot`, and who peeps into it.
@@ -302,9 +326,7 @@ fn develop(
     }
     if ending == Ending::Odd {
         let win = window(screen, bars, &last(running, book));
-        // Close to the lens, in the free corner.
-        let spot = Vec2::new(win.min.x + win.width() * 0.77, win.min.y + win.height() * 0.05);
-        let home = shot.place(spot, 1.25, running.shape);
+        let home = corner(&shot, win, running.shape);
         let at = Transform::from_translation(home - Vec3::Y * 0.5)
             .with_rotation(Quat::from_rotation_y(shot.yaw - 0.25))
             .with_scale(Vec3::splat(0.29));
@@ -329,7 +351,7 @@ fn turned(
     let (screen, bars) = screen(w, &ui, &insets);
     let win = window(screen, bars, &last(&running, &book));
     let shot = compose(&here, &in_picture(photo.ending, &running), win, photo.ending == Ending::Odd, running.shape);
-    gaze.want = [shot; 2];
+    gaze.want = exactly(shot, gaze.lean);
     if photo.taken.is_some() {
         old.iter().for_each(|e| commands.entity(e).try_despawn());
         develop(&mut commands, (&fonts, &book, &running, &here), &toys, photo.ending, shot, (screen, bars));
@@ -638,6 +660,38 @@ mod tests {
                     for y in [0.45, 0.8, 1.0] {
                         let seen = shot.sees(at + Vec3::Y * tall(who) * y, shape).unwrap();
                         assert!(win.contains(seen), "{who:?} {y}: {seen} {win:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whatever piece turns the eye, everybody is in the picture, and the crab in its corner.
+    #[test]
+    fn a_piece_that_turns_the_eye_moves_nobody_out_of_the_picture() {
+        let words = ("x".repeat(60), "x".repeat(60));
+        for screen in [Vec2::new(390.0, 845.0), Vec2::new(611.0, 390.0), Vec2::new(1280.0, 800.0)] {
+            let shape = screen.x / screen.y;
+            let win = window(screen, Vec2::ZERO, &words);
+            for place in crate::stage::PLACES {
+                let here = Here::at(place);
+                for piece in crate::pieces::of(place) {
+                    for people in [vec![(false, Who::Lia), (true, Who::You)], vec![(false, Who::Marta)]] {
+                        let crab = people.len() == 1;
+                        let shot = compose(&here, &people, win, crab, shape);
+                        let gaze = Gaze { want: exactly(shot, piece.leans), lean: piece.leans, ..default() };
+                        let eye = seen(&gaze, shape);
+                        for (second, who) in &people {
+                            let head = here.stand(*second, *who).translation + Vec3::Y * (tall(*who) - 0.3);
+                            assert!(win.contains(eye.sees(head, shape).unwrap()), "{screen} {place} {who:?}");
+                        }
+                        let home = corner(&eye, win, shape);
+                        // Half of the crab beside its middle.
+                        let ends = [-0.1, 0.1].map(|x| eye.sees(home + eye.turn() * Vec3::X * x, shape).unwrap());
+                        assert!(
+                            ends.iter().all(|e| win.inflate(0.02).contains(e.with_y(win.center().y))),
+                            "{ends:?} {win:?}"
+                        );
                     }
                 }
             }

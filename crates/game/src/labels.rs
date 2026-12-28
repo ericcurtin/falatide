@@ -204,6 +204,45 @@ pub fn faults(bottles: &[Rect], labels: &[Rect], keep: Keep, screen: Vec2) -> Ve
     out
 }
 
+/// How wide a text is in one row of bold letters, rather a little too much.
+fn long(text: &str, size: f32) -> f32 {
+    /// Of a to z, in hundredths of the size.
+    const WIDE: [u8; 26] =
+        [59, 64, 57, 64, 58, 40, 60, 63, 28, 28, 60, 28, 95, 63, 61, 64, 64, 44, 54, 40, 62, 58, 87, 58, 60, 53];
+    let one = |c: char| match c {
+        'a'..='z' => WIDE[(c as u8 - b'a') as usize],
+        'á' | 'à' | 'â' | 'ã' => WIDE[0],
+        'ç' => WIDE[2],
+        'é' | 'ê' => WIDE[4],
+        'í' => 34,
+        'ñ' => WIDE[13],
+        'ó' | 'ô' | 'õ' => WIDE[14],
+        'ú' | 'ü' => WIDE[20],
+        ' ' => 22,
+        '.' | ',' | '!' | '¡' | ':' | ';' | '\'' | '’' | '|' => 32,
+        '-' | '(' | ')' => 46,
+        'I' | 'J' => 60,
+        'M' | 'W' => 99,
+        _ => 74,
+    };
+    text.chars().map(|c| f32::from(one(c))).sum::<f32>() * size / 100.0 + 1.0
+}
+
+/// The rows of a label with so much room, and the size of its letters: each line in one row where it can be, with smaller
+/// letters if need be, or else in two that are about as long. So the paper is never wider than its words.
+pub fn rows(text: &str, room: f32) -> (String, f32) {
+    let usual = letters(text);
+    let fits = |text: &str, size: f32| text.lines().all(|l| long(l, size) <= room);
+    let two = |size: f32| {
+        let two = |l: &str| if long(l, size) > room { crate::arrival::halves(l) } else { l.to_string() };
+        text.lines().map(two).collect::<Vec<_>>().join("\n")
+    };
+    let one = || text.to_string();
+    let small = usual.min(18.0);
+    let all = [(one(), usual), (one(), small), (two(usual), usual), (two(small), small), (one(), 15.0)];
+    all.into_iter().find(|(rows, size)| fits(rows, *size)).unwrap_or_else(|| (two(15.0), 15.0))
+}
+
 /// The size of letters at which the longest word of a text fits into a label.
 pub fn letters(text: &str) -> f32 {
     let longest = text.split_whitespace().map(|w| w.chars().count()).max().unwrap_or(0);
@@ -287,5 +326,38 @@ mod tests {
     fn long_words_get_smaller_letters() {
         assert_eq!(letters("la oficina de correos"), 21.0);
         assert!(letters("congratulations") < 19.0);
+    }
+
+    /// Measured with the font: words, how wide they are with 21, and in how many rows they stand on a low window and on
+    /// a phone.
+    #[test]
+    fn a_label_is_no_wider_than_its_words() {
+        for (text, wide) in [
+            ("good morning", 142.8),
+            ("good afternoon", 158.7),
+            ("good night", 109.3),
+            ("nice to meet you", 169.5),
+            ("muito prazer", 131.9),
+            ("buenas tardes", 147.6),
+            ("see you later", 131.7),
+        ] {
+            let own = long(text, 21.0);
+            assert!((wide..wide * 1.06).contains(&own), "{text}: {own}");
+        }
+        assert_eq!(rows("good morning", 136.0), ("good morning".into(), 18.0));
+        assert_eq!(rows("good night", 136.0), ("good night".into(), 21.0));
+        assert_eq!(rows("good morning", 148.0), ("good morning".into(), 21.0));
+        assert_eq!(rows("nice to meet you", 136.0), ("nice to\nmeet you".into(), 21.0));
+        assert_eq!(rows("good morning\nbom dia", 136.0), ("good morning\nbom dia".into(), 18.0));
+        // Every word of the course, in each language, on the narrowest window and on a phone.
+        for room in [136.0, WIDEST - 28.0] {
+            for word in falatide_core::content::a1().words() {
+                for lang in falatide_core::Lang::ALL {
+                    let (all, size) = rows(word.text().get(lang), room);
+                    assert!(all.lines().count() <= 2, "{all:?}");
+                    assert!(all.lines().all(|l| long(l, size) <= room), "{all:?} {size} {room}");
+                }
+            }
+        }
     }
 }

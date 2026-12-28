@@ -2,6 +2,7 @@
 //! Lays pages out in tests, without a window and without the fonts, which only the finished game has.
 
 use crate::{
+    faults::Covers,
     insets::Insets,
     names::tests as names,
     ui::{self, Fonts, Tap},
@@ -61,11 +62,17 @@ impl Measure for Words {
     }
 }
 
-fn words(mut all: Query<(&Text, &TextFont, &mut ContentSize), Or<(Changed<Text>, Changed<TextFont>)>>) {
-    for (text, font, mut size) in &mut all {
+fn words(
+    mut all: Query<(&Text, &TextFont, Option<&Children>, &mut ContentSize), Or<(Changed<Text>, Changed<TextFont>)>>,
+    parts: Query<&TextSpan>,
+) {
+    for (text, font, more, mut size) in &mut all {
+        // Words of another colour are parts of their own.
+        let more = more.into_iter().flatten().filter_map(|e| parts.get(*e).ok()).map(|t| t.0.as_str());
+        let text: String = std::iter::once(text.0.as_str()).chain(more).collect();
         let FontSize::Px(high) = font.font_size else { continue };
         let word = |w: &str| w.chars().count() as f32 * high * 0.52;
-        let lines = text.0.lines().map(|l| l.split(' ').map(word).collect()).collect();
+        let lines = text.lines().map(|l| l.split(' ').map(word).collect()).collect();
         size.set(NodeMeasure::Custom(Box::new(Words(lines, high))));
     }
 }
@@ -119,8 +126,11 @@ pub fn rect(app: &App, e: Entity) -> Rect {
 pub fn cut_off(app: &mut App, screen: Vec2, holes: Insets) -> Vec<String> {
     let buttons: Vec<Entity> = app.world_mut().query_filtered::<Entity, With<Tap>>().iter(app.world()).collect();
     let free = holes.inside(screen, 0.0).inflate(0.5);
+    let papers: Vec<Entity> = app.world_mut().query_filtered::<Entity, With<Covers>>().iter(app.world()).collect();
+    let papers = papers.into_iter().map(|e| rect(app, e)).filter(|r| r.size().min_element() > 1.0);
+    let papers: Vec<Rect> = papers.filter(|r| !free.contains(r.min) || !free.contains(r.max)).collect();
     let all: Vec<Rect> = buttons.iter().map(|e| rect(app, *e)).filter(|r| r.size().min_element() > 1.0).collect();
-    let mut out: Vec<String> = Vec::new();
+    let mut out: Vec<String> = papers.into_iter().map(|r| format!("the paper {r:?} is cut off")).collect();
     if all.is_empty() {
         out.push("no button".into());
     }

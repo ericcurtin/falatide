@@ -66,6 +66,8 @@ struct Tag {
 /// The view of a wide screen.
 const WIDE: Shot = Shot::new(Vec3::new(0.0, 0.74, 0.75), 7.6, 0.0, 0.37);
 const DRIFT: f32 = 11.0;
+/// The paper of a label on both sides of its words.
+const AROUND: f32 = 28.0;
 /// Where bottles come up: across and towards the viewer.
 // Two columns of two. With these places and the view of a round every label finds room, also the longest
 // ones on the narrowest phone; `--long` checks it.
@@ -136,7 +138,7 @@ fn asked(
                     left: px(0),
                     top: px(0),
                     max_width: px(wide),
-                    padding: UiRect::axes(px(12), px(6)),
+                    padding: UiRect::axes(px(AROUND / 2.0 - 2.0), px(6)),
                     border: UiRect::all(px(2)),
                     border_radius: BorderRadius::all(px(16)),
                     ..default()
@@ -280,6 +282,7 @@ fn tags(
         *last = default();
     }
     let spots = labels::above(&places, &sizes, keep, screen, free, &mut *last);
+    let room = labels::widest(screen, keep) - AROUND;
     for (mut tag, mut seen, mut back, _, mut move_, children) in &mut tags {
         let answer = tag.lane == right;
         let (show, colour, ink) = match *fate {
@@ -298,11 +301,12 @@ fn tags(
             let other = if target { book.from() } else { book.to() };
             text += &options.get(tag.lane).map_or(String::new(), |o| format!("\n{}", o.text().get(other)));
         }
+        let (text, size) = labels::rows(&text, room);
         for c in children {
             if let Ok((mut t, mut c, mut f)) = texts.get_mut(*c) {
                 if t.0 != text {
-                    t.0 = text.clone();
-                    f.font_size = FontSize::Px(labels::letters(&text));
+                    t.0.clone_from(&text);
+                    f.font_size = FontSize::Px(size);
                 }
                 c.set_if_neq(TextColor(ink));
             }

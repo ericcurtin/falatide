@@ -1501,7 +1501,7 @@ pub fn run(
             &book,
             point,
             (r.shape > 1.2, low, high < 760.0),
-            is_under(r.shape * high, r.low.unwrap_or_default()),
+            (is_under(r.shape * high, r.free), r.shape * high - r.free.left - r.free.right),
         )
     {
         // Not every point is explained to everybody.
@@ -1717,6 +1717,11 @@ fn part(p: &mut ChildSpawnerCommands, fonts: &Fonts, part: &card::Part) {
 const LOW_CARD: f32 = 640.0;
 const LOW_SIDE: f32 = 12.0;
 
+/// How wide a card is there, with so much room for it: the narrowest low window has less than usual.
+fn low_card(across: f32) -> f32 {
+    LOW_CARD.min(across - 2.0 * LOW_SIDE)
+}
+
 /// Whether a phone held sideways has so little room beside a card that people stand below it.
 fn is_under(wide: f32, free: Insets) -> bool {
     wide - free.left - free.right - LOW_CARD - LOW_SIDE < 170.0
@@ -1762,7 +1767,8 @@ fn tip(
     book: &Book,
     point: &str,
     (wide, low, short): (bool, bool, bool),
-    under: bool,
+    // Below the card stand people, and it has so much room.
+    (under, across): (bool, f32),
 ) -> bool {
     let Some(note) = a1().note(point, book.direction()) else { return false };
     let all = Node {
@@ -1804,7 +1810,7 @@ fn tip(
                 ui::unseen(),
                 paper(PAPER),
                 Node {
-                    width: px(if low { LOW_CARD } else { 350.0 }),
+                    width: px(if low { low_card(across) } else { 350.0 }),
                     flex_direction: if low { FlexDirection::Row } else { FlexDirection::Column },
                     justify_content: JustifyContent::SpaceBetween,
                     padding: if low {
@@ -2603,14 +2609,21 @@ mod tests {
                     let fonts = Fonts { bold: default(), text: default() };
                     let shape = (wide, low, screen.y < 760.0);
                     let mut commands = app.world_mut().commands();
-                    if !tip(&mut commands, &fonts, &book, point, shape, is_under(screen.x, holes)) {
+                    if !tip(
+                        &mut commands,
+                        &fonts,
+                        &book,
+                        point,
+                        shape,
+                        (is_under(screen.x, holes), screen.x - holes.left - holes.right),
+                    ) {
                         continue;
                     }
                     (0..2).for_each(|_| app.update());
                     let what = format!("{screen} {} {} {}", holes.top, direction.key(), point);
-                    bad.extend(
-                        crate::laid::cut_off(&mut app, screen, holes).into_iter().map(|b| format!("{what}: {b}")),
-                    );
+                    let words = crate::laid::words_cut_off(&mut app, screen, holes);
+                    let found = crate::laid::cut_off(&mut app, screen, holes).into_iter().chain(words);
+                    bad.extend(found.map(|b| format!("{what}: {b}")));
                     crate::laid::clear(&mut app);
                 }
             }
