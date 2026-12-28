@@ -4,14 +4,14 @@
 use crate::{
     args::Args,
     book::Book,
-    camera::{Gaze, Shot},
+    camera::{self, Gaze, Shot, angle},
     frame::{Asked, Came, Exercise, Give, Helped, OfTask, Running},
     hands,
     insets::Insets,
     labels,
     person::{Person, tall},
     stage::Here,
-    table::{self, Prop, four},
+    table::{self, Prop, eight},
     things::{Bounce, Flies, Toys},
     touch::{Hangs, Nametag, Touchable, Touched, name, tick},
     ui::{CORAL, Fonts, INK},
@@ -86,10 +86,18 @@ fn frame(
     shot: Shot,
     finds: &[(Vec3, f32)],
     faces: &[Vec3],
+    bodies: &[Vec3],
     kept: &[Vec3],
     count: usize,
-    (shape, top): (f32, f32),
+    (screen, free): (Vec2, Insets),
 ) -> (Shot, Vec<(Vec3, f32)>) {
+    let shape = screen.x / screen.y;
+    let mut room = camera::free(shape, free.top);
+    if labels::aside(screen).is_none() {
+        // The buttons stand over the bar of a phone, and take more of a short screen.
+        let top = labels::buttons(screen, free).three.min.y - 8.0;
+        room.min.y = room.min.y.max(1.0 - 2.0 * top / screen.y);
+    }
     let sized = |all: &[(Vec3, f32)]| {
         let mut out = (shot, all.to_vec());
         // Larger things need a view from further away, which makes them smaller again: it settles at once.
@@ -99,33 +107,56 @@ fn frame(
                 [*at - aside, *at + aside, *at + Vec3::Y * 0.36 * *size]
             });
             let heads = faces.iter().map(|f| *f + Vec3::Y * 0.36);
-            let near = shot.fit(&edges.chain(heads).collect::<Vec<_>>(), shape, top);
+            let near = shot.fit_in(&edges.chain(heads).collect::<Vec<_>>(), shape, room);
             out = (near, all.iter().map(|(at, own)| (*at, size(&near, *at, *own, shape))).collect());
         }
         out
     };
-    let cost = |all: &[(Vec3, f32)]| {
+    // On a wide screen the picture may have to move for the buttons, and what counts is how it is seen then.
+    let shown = |all: &[(Vec3, f32)]| {
         let (shot, all) = sized(all);
-        // In metres at the depth of the first one.
-        let apart = |a: Vec3, b: Vec3| {
-            let seen = |p: Vec3| shot.sees(p, shape).unwrap_or(Vec2::splat(9.0)) * Vec2::new(shape, 1.0);
-            (seen(a) - seen(b)).abs().max_element() * shot.across(a, shape) / (2.0 * shape.min(1.0))
+        (beside_buttons(shot, &all, screen, free), all)
+    };
+    let buttons = labels::aside(screen).map(|_| labels::buttons(screen, free).all());
+    let up = (angle(shape) / 2.0).tan();
+    let cost = |all: &[(Vec3, f32)]| {
+        let (shot, all) = shown(all);
+        let (back, eye) = (shot.turn().inverse(), shot.eye());
+        // Where it is seen, in halves of the height, and how many metres such a half is there.
+        let seen = |p: Vec3| {
+            let own = back * (p - eye);
+            let half = (-own.z).max(0.2) * up;
+            (if own.z < -0.2 { own.xy() / half } else { Vec2::splat(9.0) }, half)
         };
-        let middle = |p: &(Vec3, f32)| p.0 + Vec3::Y * 0.15 * p.1;
-        let seen = faces.iter().filter_map(|f| shot.sees(*f, shape)).map(|s| s.y);
-        let heads = (shape < 1.2).then(|| seen.fold(f32::MAX, f32::min));
-        let hidden = all.iter().enumerate().map(|(i, p)| {
-            let half = 0.15 * p.1;
-            let faces = faces.iter().chain(kept).filter(|f| apart(middle(p), **f) < half + 0.24).count();
-            let near = |o: &(Vec3, f32)| {
-                let k = shot.across(p.0, shape) / shot.across(o.0, shape);
-                apart(middle(p), middle(o)) < half + 0.13 * o.1 * k
-            };
+        let of = |all: &[Vec3]| all.iter().map(|p| seen(*p).0).collect::<Vec<_>>();
+        let (heads, bodies, kept) = (of(faces), of(bodies), of(kept));
+        let things: Vec<_> = all.iter().map(|p| (seen(p.0 + Vec3::Y * 0.15 * p.1), seen(p.0).1, p.1)).collect();
+        let line = heads.iter().map(|s| s.y).fold(f32::MAX, f32::min);
+        let hidden = things.iter().enumerate().map(|(i, &((at, deep), low, size))| {
+            // In metres at the depth of this one.
+            let apart = |other: &Vec2| (at - *other).abs().max_element() * deep;
+            let half = 0.15 * size;
+            let faces = heads.iter().chain(&kept).filter(|f| apart(f) < half + 0.24).count();
+            // How much of it is before or behind somebody's clothes. A little does not matter.
+            let clear = bodies.iter().map(apart).fold(f32::MAX, f32::min);
+            let clothes = ((half + 0.21 - clear) / (2.0 * half)).clamp(0.0, 1.0);
+            let near = things[..i].iter().filter(|o| apart(&o.0.0) < half + 0.13 * o.2 * low / o.1).count();
             // On an upright screen the bubble is as wide as all the room above the heads.
-            let line = heads.map(|y| shot.sees(middle(p), shape).is_none_or(|s| s.y > y));
-            faces + all[..i].iter().filter(|o| near(o)).count() + usize::from(line == Some(true))
+            let high = shape < 1.2 && at.y > line;
+            let own = Rect::from_center_half_size(
+                Vec2::new(at.x / shape + 1.0, 1.0 - at.y) / 2.0 * screen,
+                Vec2::splat(half / deep / 2.0 * screen.y),
+            );
+            let lost = buttons.is_some_and(|all| {
+                own.min.x < 0.0
+                    || own.max.x > screen.x
+                    || all.iter().any(|b| b.intersect(own).size().min_element() > 4.0)
+            });
+            let others = near + usize::from(high);
+            (2 * (faces + usize::from(lost)) + others) as f32 + if clothes > 0.15 { clothes } else { 0.0 }
         });
-        hidden.sum::<usize>() as f32 * 100.0 + shot.away
+        // A little before some clothes is better than two metres further away, where people are small.
+        hidden.sum::<f32>() * 100.0 + 14.0 * shot.away
     };
     let mut all = finds.to_vec();
     while all.len() > count {
@@ -133,24 +164,53 @@ fn frame(
         let best = (0..all.len()).map(without).min_by(|a, b| cost(a).total_cmp(&cost(b)));
         all = best.unwrap_or_default();
     }
-    sized(&all)
+    // One that was left out early may suit better now.
+    let mut least = cost(&all);
+    for i in 0..all.len() {
+        for other in finds {
+            if all.contains(other) {
+                continue;
+            }
+            let own = std::mem::replace(&mut all[i], *other);
+            let now = cost(&all);
+            if now < least {
+                least = now;
+            } else {
+                all[i] = own;
+            }
+        }
+    }
+    shown(&all)
 }
 
-/// Whether something stands in the row behind of the table, which is as high as the step.
-fn on_step(here: &Here, finds: &[(Vec3, f32)]) -> bool {
-    finds.iter().any(|f| four(here)[..2].contains(&f.0))
-}
-
-/// Where the things stand in a place, and how they are seen. `head` is that of the one who speaks.
-fn view(here: &Here, faces: &[Vec3], head: Vec3, count: usize, (shape, top): (f32, f32)) -> (Shot, Vec<(Vec3, f32)>) {
+/// Where so many things stand in a place, how large, and from where all of them and the people are seen.
+fn look(
+    here: &Here,
+    people: &[(bool, Who)],
+    taker: (bool, Who),
+    count: usize,
+    (screen, free): (Vec2, Insets),
+) -> (Shot, Vec<(Vec3, f32)>) {
+    let face = |(second, who): (bool, Who)| here.stand(second, who).translation + Vec3::Y * (tall(who) - 0.34);
+    let faces: Vec<Vec3> = people.iter().copied().map(face).collect();
+    // Before somebody's clothes a small thing is only found by its outline.
+    let body = |(second, who): (bool, Who)| {
+        let feet = here.stand(second, who).translation;
+        (0..=4).map(move |i| feet + Vec3::Y * (0.2 + (tall(who) - 0.96) * i as f32 / 4.0))
+    };
+    // Nipper sits on the wall of the harbour, as wide as two.
+    let nipper = here.mark("nipper").filter(|_| here.place == "harbour").map(|m| m.translation);
+    let nipper = nipper.into_iter().flat_map(|at| [-0.22, 0.22].map(|x| at + Vec3::new(x, 0.2, 0.0)));
+    let bodies: Vec<Vec3> = people.iter().copied().flat_map(body).chain(nipper).collect();
     // The table is one more place for things, so that the eye can come nearer.
-    let finds = here.finds().into_iter().chain(four(here).map(|p| (p, 1.0))).collect::<Vec<_>>();
-    let own = here.shot("wide")[usize::from(shape > 1.2)];
+    let finds = here.finds().into_iter().chain(eight(here).map(|p| (p, 1.0))).collect::<Vec<_>>();
+    let own = here.shot("wide")[usize::from(screen.x > screen.y * 1.2)];
     // From a little higher, so that what is further away does not hide behind what is near.
     let shot = Shot { pitch: own.pitch.max(here.steepest().unwrap_or(HIGH).min(HIGH)), ..own };
     // Over the head of the one who speaks is the bubble.
+    let head = face(taker);
     let kept = [head + Vec3::Y * 0.72, head + Vec3::new(0.45, 0.72, 0.0)];
-    frame(shot, &finds, faces, &kept, count, (shape, top))
+    frame(shot, &finds, &faces, &bodies, &kept, count, (screen, free))
 }
 
 /// On a wide screen nothing stands behind the buttons. Where there is no room beside them, all is seen from further away.
@@ -184,20 +244,15 @@ fn asked(
     let shape = running.shape;
     let shown = shown(among, word, MOST[usize::from(shape > 1.2)]);
     let count = shown.len();
-    let face = |(second, who): (bool, Who)| here.stand(second, who).translation + Vec3::Y * (tall(who) - 0.34);
-    let faces: Vec<Vec3> = running.roles.all().into_iter().map(face).collect();
+    let view = || look(&here, &running.roles.all(), running.roles.taker(), count, (running.screen(), running.free));
     // It takes a while to work out, and is the same for a whole round.
-    let key = (here.place, count, faces.len(), shape.to_bits());
+    let key = (here.place, count, running.roles.all().len(), shape.to_bits());
     if last.as_ref().is_none_or(|l| l.0 != key) {
-        *last = Some((key, view(&here, &faces, face(running.roles.taker()), count, (shape, running.free.top))));
+        *last = Some((key, view()));
     }
     let Some((_, (shot, finds))) = last.clone() else { return };
-    // What turns the eye for a piece turns this view too.
-    let lean = gaze.lean[usize::from(shape > 1.2)];
-    gaze.want = [lean.before(beside_buttons(lean.of(shot), &finds, running.screen(), running.free)); 2];
-    if on_step(&here, &finds) {
-        table::step(&mut commands, &toys, &here);
-    }
+    // The piece that is won does not move the eye here, or some of the things would be behind the buttons.
+    gaze.want = gaze.lean.map(|l| l.before(shot));
     let order = spots(count, finds.len(), running.at);
     for (n, spot) in shown.into_iter().zip(order) {
         let word = among[n];
@@ -287,15 +342,15 @@ fn by_itself(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{camera::Lean, names::tests as names, pieces};
-    use std::collections::BTreeSet;
+    use crate::names::tests as names;
 
     #[test]
     fn the_eye_comes_nearer_but_keeps_all_in_view() {
         let here = Here::at("harbour");
         for shape in [0.44, 0.46, 1.6] {
             let shot = here.shot("wide")[usize::from(shape > 1.2)];
-            let (near, seen) = frame(shot, &here.finds(), &[Vec3::Y], &[], 8, (shape, 0.0));
+            let (near, seen) =
+                frame(shot, &here.finds(), &[Vec3::Y], &[], &[], 8, (Vec2::new(shape, 1.0) * 700.0, Insets::default()));
             assert_eq!(seen.len(), 8);
             assert!(seen.iter().all(|p| near.sees(p.0, shape).is_some_and(|s| s.x.abs() < 0.9)), "{shape}: {near:?}");
             // At 390 points across, a finger needs about 44.
@@ -305,14 +360,31 @@ mod tests {
     }
 
     #[test]
-    fn things_stand_on_the_table_or_on_its_step() {
+    fn things_stand_on_the_table() {
         for place in crate::stage::PLACES {
             let here = Here::at(place);
-            for at in four(&here) {
-                let under = here.slot(0).y + if on_step(&here, &[(at, 1.0)]) { table::STEP } else { 0.0 };
-                assert!((at.y - under).abs() < 0.001, "{place}: {at} over {under}");
-            }
-            assert!(!on_step(&here, &here.finds()), "{place}");
+            assert!(eight(&here).iter().all(|at| (at.y - here.slot(0).y).abs() < 0.001), "{place}");
+        }
+    }
+
+    #[test]
+    fn nothing_stands_before_somebodys_clothes() {
+        let body: Vec<Vec3> = (0..5).map(|i| Vec3::Y * (0.2 + 0.15 * i as f32)).collect();
+        let before = [Vec3::new(0.0, 0.1, 0.4), Vec3::new(0.1, 0.5, 0.4)];
+        let aside = [(0.8, 0.1), (0.8, 0.6), (1.4, 0.1), (1.4, 0.6)].map(|(x, y)| Vec3::new(x, y, 0.4));
+        let finds: Vec<(Vec3, f32)> = before.into_iter().chain(aside).map(|p| (p, 1.0)).collect();
+        for shape in [0.46, 1.6] {
+            let shot = Shot::new(Vec3::Y * 0.8, 6.0, 0.0, 0.3);
+            let (_, seen) = frame(
+                shot,
+                &finds,
+                &[Vec3::Y * 1.1],
+                &body,
+                &[],
+                4,
+                (Vec2::new(shape, 1.0) * 700.0, Insets::default()),
+            );
+            assert!(seen.iter().all(|p| p.0.x > 0.5), "{shape}: {seen:?}");
         }
     }
 
@@ -323,24 +395,21 @@ mod tests {
         {
             let (screen, shape) = (Vec2::new(x, y), x / y);
             let keep = labels::buttons(screen, Insets::default());
-            for place in falatide_core::content::a1().units.iter().map(|u| u.place.as_str()).collect::<BTreeSet<_>>() {
+            for place in crate::stage::PLACES {
                 let here = Here::at(place);
-                let faces = [(false, Who::Bruno), (true, Who::Lia)]
-                    .map(|(second, who)| here.stand(second, who).translation + Vec3::Y * (tall(who) - 0.34));
-                let (shot, finds) = view(&here, &faces, faces[0], 8, (shape, 0.0));
-                let leans = pieces::of(place).iter().map(|p| p.leans[1]).filter(|l| *l != Lean::NONE);
-                for lean in leans.chain([Lean::NONE]) {
-                    let shot = beside_buttons(lean.of(shot), &finds, screen, Insets::default());
-                    let on = |p: Vec3| shot.sees(p, shape).map(|s| Vec2::new(s.x + 1.0, 1.0 - s.y) / 2.0 * screen);
-                    for (at, size) in &finds {
-                        let middle = *at + Vec3::Y * 0.15 * *size;
-                        let Some(own) = on(middle) else { continue };
-                        let half = (on(middle + shot.turn() * Vec3::X).unwrap().x - own.x) * 0.15 * *size;
-                        let r = Rect::from_center_half_size(own, Vec2::splat(half));
-                        let hit = keep.all().iter().any(|k| k.intersect(r).size().min_element() > 4.0);
-                        if hit || r.min.x < 0.0 || r.max.x > screen.x {
-                            bad.push(format!("{screen} {place} {lean:?}: {r:?}"));
-                        }
+                let people = [(false, Who::Bruno), (true, Who::Lia)];
+                // Without its file a place has only the table, and there must be a choice.
+                let count = if here.finds().is_empty() { 4 } else { 8 };
+                let (shot, finds) = look(&here, &people, people[0], count, (screen, Insets::default()));
+                let on = |p: Vec3| shot.sees(p, shape).map(|s| Vec2::new(s.x + 1.0, 1.0 - s.y) / 2.0 * screen);
+                for (at, size) in &finds {
+                    let middle = *at + Vec3::Y * 0.15 * *size;
+                    let Some(own) = on(middle) else { continue };
+                    let half = (on(middle + shot.turn() * Vec3::X).unwrap().x - own.x) * 0.15 * *size;
+                    let r = Rect::from_center_half_size(own, Vec2::splat(half));
+                    let hit = keep.all().iter().any(|k| k.intersect(r).size().min_element() > 4.0);
+                    if hit || r.min.x < 0.0 || r.max.x > screen.x {
+                        bad.push(format!("{screen} {place}: {r:?}"));
                     }
                 }
             }
@@ -375,14 +444,13 @@ mod tests {
     fn no_name_lies_on_the_bubble_or_on_anything_else() {
         let (mut found, all) = (names::Found::default(), names::words());
         for (screen, holes) in names::SCREENS {
-            let shape = screen.x / screen.y;
-            let wide = shape > 1.2;
+            let wide = screen.x > screen.y * 1.2;
             for place in crate::stage::PLACES {
                 let here = Here::at(place);
                 let people = [(false, Who::Bruno), (true, Who::Lia)];
-                let faces = people.map(|(s, who)| here.stand(s, who).translation + Vec3::Y * (tall(who) - 0.34));
-                let (shot, finds) = view(&here, &faces, faces[0], MOST[usize::from(wide)], (shape, holes.top));
-                let shot = beside_buttons(shot, &finds, screen, holes);
+                // Without its file a place has only the table, and there must be a choice.
+                let count = if here.finds().is_empty() { 4 } else { MOST[usize::from(wide)] };
+                let (shot, finds) = look(&here, &people, people[0], count, (screen, holes));
                 let scene = names::Scene::new(&here, &people, shot, screen, holes);
                 let things: Vec<_> = finds.iter().map(|(at, size)| (*at, 0.15 * size)).collect();
                 for (to, words) in &all {

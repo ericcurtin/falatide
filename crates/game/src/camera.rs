@@ -403,7 +403,7 @@ pub const FREE: Rect = Rect { min: Vec2::new(-0.90, -0.64), max: Vec2::new(0.90,
 
 /// The same for a shape of the screen. On a low, wide one a bubble takes more of the height, and the buttons are in
 /// the corner. A camera hole and bars take `top` units of the interface.
-fn free(shape: f32, top: f32) -> Rect {
+pub fn free(shape: f32, top: f32) -> Rect {
     let mut free = if shape > 1.2 { Rect::new(-0.90, -0.90, 0.90, 0.56) } else { FREE };
     // The bubble stands below a camera hole, with room for three lines. The shorter side has 390 units.
     const BUBBLE: f32 = 108.0;

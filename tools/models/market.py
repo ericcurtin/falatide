@@ -577,9 +577,9 @@ SPOTS = {
     "find-4": Spot((0.3, -2.7, FLOOR), size=0.34),
     "find-5": Spot((0.92, -0.95, FLOOR + 0.035), size=0.34),
     "find-6": Spot((-0.45, 1.98, FLOOR), size=0.43),
-    "find-7": Spot((-0.62, STEPS_AT + 0.16, FLOOR + 0.187), size=0.48),
-    "find-8": Spot((-0.25, 4.62, TERRACE + 0.01), size=0.52),
-    "find-9": Spot((0.15, 5.37, TERRACE + 1.9), size=0.4),
+    "find-7": Spot((-0.3, -3.0, FLOOR + 0.01), size=0.34),
+    "find-8": Spot((0.7, 1.4, FLOOR + 0.015), size=0.34),
+    "find-9": Spot((-2.3, 0.6, FLOOR + 0.015), size=0.34),
     "find-10": Spot((0.1, 5.32, TERRACE + 0.55), size=0.36),
 }
 SHOTS = {

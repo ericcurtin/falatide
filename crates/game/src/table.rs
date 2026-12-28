@@ -170,8 +170,13 @@ pub fn four(here: &Here) -> [Vec3; 4] {
         .map(|(a, b, k, up, deep)| here.slot(a).lerp(here.slot(b), k) + Vec3::new(0.0, up, deep))
 }
 
+/// All the places of the table on its top, for somebody who takes only those that suit.
+pub fn eight(here: &Here) -> [Vec3; 8] {
+    std::array::from_fn(|i| here.slot(i) + Vec3::Z * if i < 4 { -0.02 } else { 0.18 })
+}
+
 /// How much higher the row behind stands, as high as the piece `step`.
-pub const STEP: f32 = 0.32;
+const STEP: f32 = 0.32;
 
 /// A step for the row behind, so that nothing hides behind something else.
 pub fn step(commands: &mut Commands, toys: &Toys, here: &Here) {

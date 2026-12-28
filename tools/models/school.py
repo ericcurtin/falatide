@@ -471,12 +471,12 @@ SPOTS = {
     "find-1": Spot((-1.12, -3.2, FLOOR), size=0.34),
     "find-2": Spot((1.3, -2.3, FLOOR), size=0.34),
     "find-3": Spot((0.2, -2.78, FLOOR), size=0.34),
-    "find-4": Spot((-1.84, -1.1, FLOOR), size=0.34),
+    "find-4": Spot((2.3, -2.2, FLOOR + 0.015), size=0.34),
     "find-5": Spot((1.28, -0.96, FLOOR), size=0.34),
-    "find-6": Spot((-0.04, 2.26, INSIDE + 0.487), size=0.44),
+    "find-6": Spot((0.7, -2.4, FLOOR + 0.02), size=0.34),
     "find-7": Spot((-1.48, 3.1, INSIDE + 0.487), size=0.47),
     "find-8": Spot((-2.28, Y1 - 0.2, INSIDE + 0.62), size=0.36),
-    "find-9": Spot((1.88, 4.4, FLOOR + 1.11), size=0.46),
+    "find-9": Spot((-1.5, -2.0, FLOOR), size=0.34),
     "find-10": Spot((1.28, 8.14, TOP + 0.55), size=0.56),
 }
 SHOTS = {

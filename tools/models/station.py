@@ -570,13 +570,13 @@ SPOTS = {
     "find-1": Spot((-1.0, -2.08, FLOOR + 0.04), size=0.34),
     "find-2": Spot((-0.1, -2.0, FLOOR + 0.04), size=0.34),
     "find-3": Spot((0.92, -1.38, FLOOR), size=0.34),
-    "find-4": Spot((-1.96, -0.4, FLOOR), size=0.35),
+    "find-4": Spot((-1.3, -2.0, FLOOR + 0.04), size=0.34),
     "find-5": Spot((-1.78, 0.42, FLOOR + 1.0), size=0.34),
     "find-6": Spot((1.75, 2.4, FLOOR), size=0.42),
-    "find-7": Spot((FOUNTAIN[0] - 0.4, FOUNTAIN[1] - 0.21 - 0.6, FLOOR + 0.45), size=0.38),
-    "find-8": Spot((-1.96, 6.18, FLOOR + 2.085), size=0.56),
-    "find-9": Spot((0.0, 6.18, FLOOR + 2.085), size=0.56),
-    "find-10": Spot((2.0, 6.18, FLOOR + 2.085), size=0.56),
+    "find-7": Spot((-1.9, -0.8, FLOOR + 0.005), size=0.34),
+    "find-8": Spot((1.3, 0.0, FLOOR), size=0.34),
+    "find-9": Spot((-0.7, -1.6, FLOOR + 0.005), size=0.34),
+    "find-10": Spot((0.7, 2.0, FLOOR + 0.015), size=0.34),
 }
 SHOTS = {
     "wide": (shot((0.0, 0.3, 2.2), 11.8, 0, 9), shot((0.3, 0.3, 1.95), 10.8, 2, 8)),

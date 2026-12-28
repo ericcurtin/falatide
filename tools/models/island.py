@@ -538,13 +538,13 @@ SPOTS = {
     **slots(TABLE[0], TABLE[1] + 0.21, T), "tray": Spot((TABLE[0], TABLE[1] - 0.45, T)),
     "find-1": Spot((0.8, -2.4, land(0.8, -2.4)), size=0.34),
     "find-2": Spot((-0.75, -2.5, land(-0.75, -2.5)), size=0.34),
-    "find-3": Spot((-1.84, -0.96, FLOOR), size=0.34),
+    "find-3": Spot((1.5, -1.2, FLOOR + 0.005), size=0.34),
     "find-4": Spot((2.0, 0.16, FLOOR), size=0.37),
-    "find-5": Spot((0.08, 2.12, land(0.08, 2.12)), size=0.44),
-    "find-6": Spot((-1.96, 2.82, land(-1.96, 2.82)), size=0.46),
+    "find-5": Spot((-1.9, -0.6, 0.465), size=0.34),
+    "find-6": Spot((0.9, 0.2, FLOOR + 0.005), size=0.34),
     "find-7": Spot((-1.12, 5.76, land(-1.12, 5.76)), size=0.56),
     "find-8": Spot((0.8, 8.42, land(0.8, 8.42)), size=0.56),
-    "find-9": Spot((1.76, 3.94, ROOM + 0.33), size=0.48),
+    "find-9": Spot((1.7, 1.4, FLOOR + 0.01), size=0.34),
     "find-10": Spot((3.2, 7.3, land(3.2, 7.3)), size=0.56),
 }
 SHOTS = {

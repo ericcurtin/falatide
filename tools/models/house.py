@@ -557,8 +557,8 @@ def parts():
 SPOTS = {
     "spot-a": Spot((-0.38, -0.36, 0.03), 0.08), "spot-b": Spot((0.52, -0.32, 0.03), -0.16),
     **slots(0.0, DESK + 0.24, DESKTOP), "tray": Spot((0.0, DESK - 0.43, DESKTOP)),
-    "find-1": Spot((-0.95, 2.38, FLOOR + 0.47)), "find-2": Spot((0.4, 2.5, FLOOR + 1.54)), "find-3": Spot((1.62, 2.7, FLOOR + 0.82)), "find-4": Spot((-1.05, 1.55, UP + 0.48)),
-    "find-5": Spot((0.72, 1.1, UP)), "find-6": Spot((0.15, 1.7, EAVES + 0.12)), "find-7": Spot((1.05, 1.85, EAVES + 0.52)), "find-8": Spot((-1.15, 0.95, FLOOR + 0.02)),
+    "find-1": Spot((-0.95, 2.38, FLOOR + 0.47)), "find-2": Spot((0.08, 1.4, FLOOR + 0.01)), "find-3": Spot((1.62, 2.7, FLOOR + 0.82)), "find-4": Spot((-1.05, 1.55, UP + 0.48)),
+    "find-5": Spot((0.3, 1.2, UP - 0.015)), "find-6": Spot((0.15, 1.7, EAVES + 0.12)), "find-7": Spot((-0.9, -1.4, 0.645)), "find-8": Spot((-1.15, 0.95, FLOOR + 0.02)),
     "find-9": Spot((1.55, 1.0, FLOOR)), "find-10": Spot((-0.75, -2.75, 0.03)),
 }
 SHOTS = {

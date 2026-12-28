@@ -573,7 +573,7 @@ def parts():
 SPOTS = {
     "spot-a": Spot((0.0, ROW + 0.72, FLOOR), 0.0), "spot-b": Spot((-0.62, ROW + 0.82, FLOOR), 0.12),
     **slots(0.0, ROW, TOP), "tray": Spot((0.0, 0.76, LEDGE)),
-    "find-1": Spot((-2.0, 2.1, FLOOR + 0.64)), "find-2": Spot((-1.75, 2.88, FLOOR + 1.35)), "find-3": Spot((-2.25, 1.0, FLOOR)), "find-4": Spot((1.62, 1.9, FLOOR + 0.6)),
+    "find-1": Spot((-2.0, 2.1, FLOOR + 0.64)), "find-2": Spot((0.1, -2.0, 0.01)), "find-3": Spot((-2.25, 1.0, FLOOR)), "find-4": Spot((-1.7, 0.4, FLOOR)),
     "find-5": Spot((2.14, 1.2, FLOOR)), "find-6": Spot((0.45, -0.95, 0.0)), "find-7": Spot((-0.55, -1.7, 0.0)), "find-8": Spot((0.3, 0.1, FLOOR)),
     "find-9": Spot((1.55, -0.85, 0.0)), "find-10": Spot((-1.75, -1.0, 0.0)),
 }
