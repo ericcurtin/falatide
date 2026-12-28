@@ -1098,7 +1098,7 @@ fn walk(
         let count = way.path.len();
         if count == 0 {
             // Glad where they stand.
-            who.act = Some("cheer");
+            who.act = Some(running.cheer(who.who, "cheer"));
             return;
         }
         // The raft is there already.

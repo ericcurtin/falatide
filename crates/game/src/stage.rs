@@ -5,7 +5,7 @@
 use crate::{
     args::Args,
     book::Book,
-    camera::{Eye, Gaze, PHONE, Shot},
+    camera::{Eye, Gaze, InTheWay, PHONE, Shot},
     frame::Scene,
     moves::{self, Oval, Rocking},
     paint::{self, Colour, Glass, Paint, Paints, Shade, Sky, Water},
@@ -754,6 +754,7 @@ fn build(
             "crab" => _ = e.insert(Nipper),
             "bell" => _ = e.insert(Bell),
             "buoy" => _ = e.insert(Buoy),
+            "parasol" => _ = e.insert(InTheWay(1.5)),
             _ => {}
         }
         e.with_children(|c| tree(c, node, kind, paints, nodes, meshes));

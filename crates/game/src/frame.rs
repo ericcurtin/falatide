@@ -224,6 +224,7 @@ pub struct Running {
     /// How far the camera hole and the bars reach in, in units of the interface, and the same only for a phone held
     /// sideways.
     pub free: Insets,
+    room: Vec2,
     pub low: Option<Insets>,
     /// How large the screen was when the task began, and for how long it has had another size.
     size: Vec2,
@@ -256,6 +257,8 @@ pub struct Running {
     pub before: f32,
     /// The eye went to the piece in this round.
     looked: bool,
+    /// In a talk somebody is about to say the next line.
+    pub next: bool,
 }
 
 impl Default for Running {
@@ -274,6 +277,7 @@ impl Default for Running {
             roles: Roles::of(None, Who::Lia),
             shape: 0.44,
             free: Insets::default(),
+            room: Vec2::new(390.0, 845.0),
             low: None,
             size: Vec2::ZERO,
             turned: 0.0,
@@ -292,6 +296,7 @@ impl Default for Running {
             began: false,
             before: 0.0,
             looked: false,
+            next: false,
         }
     }
 }
@@ -335,6 +340,16 @@ impl Running {
         Some(if self.step == Step::Open { (1.0 - self.t / limit).clamp(0.0, 1.0) } else { 1.0 })
     }
 
+    /// How large the screen is, in units of the interface: as when the task began.
+    pub fn screen(&self) -> Vec2 {
+        self.room
+    }
+
+    /// How somebody is glad. A tall one would jump up to a camera hole, and laughs instead.
+    pub fn cheer(&self, who: Who, act: &'static str) -> &'static str {
+        if self.free.top > 10.0 && self.shape < 1.2 && tall(who) > 1.5 { "laugh" } else { act }
+    }
+
     /// Lays the task out once more, as when the screen was turned.
     pub fn anew(&mut self) {
         self.size = Vec2::ONE;
@@ -351,13 +366,14 @@ impl Running {
     /// Takes what the rules ask for next. False when the round is over.
     fn open(&mut self, water: bool, hears: impl Fn(&str) -> bool, save: &Save) -> bool {
         (self.t, self.said, self.question, self.exercise) = (0.0, false, None, Exercise::None);
-        (self.clip, self.own_help, self.own_ask) = (None, false, false);
+        (self.clip, self.own_help, self.own_ask, self.next) = (None, false, false, false);
         (self.comes, self.stays, self.late) = (1.2, 1.9, 0.0);
         let Some(play) = &mut self.play else { return false };
         self.at = play.progress().0;
         // No time runs out before somebody knows what there is to do, nor in the very first round.
         self.fresh = save.journey().is_none_or(Journey::is_fresh);
         let exercise = if let Moment::Task(ask) = play.now() { Exercise::of(ask.task, water) } else { Exercise::Talk };
+        self.next = matches!(play.now(), Moment::Talk(_));
         play.calm = save.settings.calm || self.fresh || is_new(save, exercise);
         self.nudged = false;
         play.silent = false;
@@ -400,7 +416,7 @@ impl Plugin for FramePlugin {
             .add_systems(
                 Update,
                 (
-                    (unheard, listen, run, level).chain().run_if(in_state(Scene::Round)),
+                    (unheard, listen, run, level, veils).chain().run_if(in_state(Scene::Round)),
                     (bubble, dots, aside, nudge).chain(),
                 ),
             );
@@ -965,6 +981,14 @@ fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &
                             &[]
                         }
                     };
+                    let all = Node {
+                        position_type: PositionType::Absolute,
+                        width: percent(100),
+                        height: percent(100),
+                        border_radius: BorderRadius::all(px(size / 2.0)),
+                        ..default()
+                    };
+                    p.spawn((Veil, all, BackgroundColor(PAPER.with_alpha(0.0)), ZIndex(1), Pickable::IGNORE));
                     for h in bars {
                         p.spawn((
                             BackgroundColor(PAPER),
@@ -1099,6 +1123,23 @@ pub fn whole(align_items: AlignItems) -> Node {
     }
 }
 
+/// Lies over a button that cannot be pressed for a while.
+#[derive(Component)]
+struct Veil;
+
+/// Between two lines of a talk the buttons get pale, but slowly: most of the time the next one comes at once.
+fn veils(time: Res<Time>, running: Res<Running>, mut all: Query<&mut BackgroundColor, With<Veil>>) {
+    const PALE: f32 = 0.55;
+    let want = if running.next && running.t > 0.3 { PALE } else { 0.0 };
+    for mut c in &mut all {
+        let now = c.0.alpha();
+        if now != want {
+            let next = now + (want - now) * (time.delta_secs() * 7.0).min(1.0);
+            c.0.set_alpha(if (next - want).abs() < 0.01 { want } else { next });
+        }
+    }
+}
+
 /// The buttons at the bottom: hear it again, slowly, or get help.
 fn listen(
     mut commands: Commands,
@@ -1119,6 +1160,10 @@ fn listen(
     let talks = running.exercise == Exercise::Talk && running.clip.is_some();
     let mut wish = None;
     for (w, tap, mut node) in &mut buttons {
+        // Until the next line of a talk they stay as they are, and nobody can press them.
+        if running.next {
+            continue;
+        }
         let show = match w {
             Wish::Again => heard.is_some(),
             Wish::Slowly => slowly,
@@ -1141,7 +1186,7 @@ fn listen(
     // Where words are typed these are letters.
     let by_key = by_key.iter().filter(|_| !running.own_help).find(|(k, _)| keys.just_pressed(*k)).map(|k| k.1);
     let asked = std::mem::take(&mut running.asks_help).then_some(Wish::Help);
-    let wish = wish.or(by_key).or(asked);
+    let wish = wish.or(by_key).or(asked).filter(|_| !running.next);
     if wish == Some(Wish::Help) && !is_exam(&running) {
         commands.trigger(ShowHow);
     }
@@ -1225,7 +1270,8 @@ const LOOKS: f32 = 1.7;
 fn looks(r: &mut Running, book: &Book, place: &str, wide: bool) -> Option<Shot> {
     // A test paints nine tenths until it is passed.
     const HALF: f32 = 0.44;
-    if r.step != Step::Told || r.looked {
+    // In a talk nobody turns away from who speaks. The piece is seen at its end.
+    if r.step != Step::Told || r.looked || r.exercise == Exercise::Talk {
         return None;
     }
     let (unit, stage) = r.play.as_ref()?.round().at?;
@@ -1372,6 +1418,7 @@ pub fn run(
         let low = windows.iter().find(|w| labels::is_low(w.size() / ui.0));
         r.low = low.map(|w| insets.units(w, ui.0));
         r.free = windows.single().map_or_else(|_| Insets::default(), |w| insets.units(w, ui.0));
+        r.room = windows.single().map_or(r.room, |w| w.size() / ui.0);
         (r.size, r.turned) = (size, 0.0);
         cast.ask(r.roles.first, r.roles.second);
         people.iter_mut().for_each(|mut p| (p.look, p.mood) = (None, Mood::Calm));
@@ -1795,7 +1842,7 @@ fn give(
         p.act = Some(match (right, near) {
             // Hands reach for what comes, and now and then there is a cheer.
             (true, _) if own && r.exercise != Exercise::Catch && !outcome.combo.is_multiple_of(3) => "take",
-            (true, _) if own => joy(p.second, two),
+            (true, _) if own => r.cheer(p.who, joy(p.second, two)),
             (true, _) => "nod",
             (_, true) => "shake-head",
             _ if own => "think",

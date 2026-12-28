@@ -423,11 +423,13 @@ fn fill(
     here: Res<Here>,
     (windows, ui): (Query<&Window, With<PrimaryWindow>>, Res<UiScale>),
     mut titles: Query<&mut Fits, With<Title>>,
-    mut was: Local<bool>,
+    mut was: Local<(bool, bool)>,
 ) {
     let screen = windows.single().map_or(Vec2::new(390.0, 845.0), |w| w.size() / ui.0);
     let low = is_low(screen);
-    let turned = std::mem::replace(&mut *was, low) != low;
+    // In a low window of a computer the line reaches down to the roofs too.
+    let roofs = low || screen.x > screen.y * 1.2 && screen.y < ROOFS;
+    let turned = std::mem::replace(&mut *was, (low, roofs)) != (low, roofs);
     for (e, panel) in &panels {
         if !panel.is_added() && !asking.is_changed() && !turned {
             continue;
@@ -447,7 +449,7 @@ fn fill(
                 rest.unwrap_or_else(|| slogan(&book, here.place, now().day, *asking != Asking::Learns))
             };
             // Behind it is the sky of the harbour, but the roofs of other places, and roofs everywhere on a low screen.
-            ground.0 = if first && !low || s.0.is_empty() { Color::NONE } else { PAPER };
+            ground.0 = if first && !roofs || s.0.is_empty() { Color::NONE } else { PAPER };
         }
         commands.entity(e).despawn_related::<Children>().with_children(|p| {
             let late = |n: usize| wait + n as f32 * 0.07;
@@ -500,6 +502,9 @@ fn fill(
         });
     }
 }
+
+/// Up to this height the line of the title page lies over roofs, in units of the interface.
+const ROOFS: f32 = 810.0;
 
 /// A card and its buttons: side by side on a phone held sideways, and one below the other everywhere else.
 fn beside(p: &mut ChildSpawnerCommands, low: bool, fill: impl FnOnce(&mut ChildSpawnerCommands)) {

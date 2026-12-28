@@ -4,9 +4,11 @@
 
 use crate::{
     args::Args,
+    arrival::in_two,
     book::Book,
     faults::{Covers, Part, Parts},
     frame::{Came, Exercise, OfTask, Running, Scene, Step, tr},
+    labels::is_low,
     ui::{self, Fonts, INK, Moves, PAPER, label, paper},
     voice,
 };
@@ -182,7 +184,7 @@ fn first(
     }
     let key = if speaks { unheard(&book, &running) } else { line(&book, &running, here.has_water(), args.long) };
     if let Some(key) = key {
-        spawn(&mut commands, &fonts, &book, key);
+        spawn(&mut commands, &fonts, &book, key, talks.then(|| running.screen()));
     }
 }
 
@@ -197,23 +199,42 @@ fn show(
 ) {
     let hears = running.question.as_ref().is_some_and(|q| q.hear.is_some());
     if let (true, Some(key)) = (all.is_empty(), own(&running, hears, here.has_water())) {
-        spawn(&mut commands, &fonts, &book, key);
+        let talk = (running.exercise == Exercise::Talk).then(|| running.screen());
+        spawn(&mut commands, &fonts, &book, key, talk);
     }
 }
 
-fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, key: &str) {
+/// How high a line of two rows is. In a talk on a short phone it is smaller.
+pub fn high(screen: Vec2) -> f32 {
+    if is_short(screen) { 50.0 } else { 64.0 }
+}
+
+fn is_short(screen: Vec2) -> bool {
+    screen.x < screen.y && screen.y < 760.0
+}
+
+fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, key: &str, talk: Option<Vec2>) {
+    // Held sideways there is room for one row between a bubble and the choices.
+    let (wide, size, edge) = match talk {
+        Some(s) if is_low(s) => (520.0, 15.0, 7.0),
+        Some(s) if is_short(s) => (300.0, 15.0, 7.0),
+        _ => (300.0, 18.0, 10.0),
+    };
+    // On a short phone in two rows that are about as long.
+    let text = tr(book, key);
+    let text = if talk.is_some_and(is_short) { in_two(text) } else { text.into() };
     let why = matches!(key, "how.missing" | "how.silent");
     let node = Node {
         position_type: PositionType::Absolute,
-        max_width: px(300),
-        padding: UiRect::axes(px(16), px(10)),
+        max_width: px(wide),
+        padding: UiRect::axes(px(16), px(edge)),
         border_radius: BorderRadius::all(px(18)),
         ..default()
     };
     let look = (Moves::up(0.1), ui::unseen(), paper(INK), GlobalZIndex(3), Visibility::Hidden);
     commands
         .spawn((OfTask, How { why, ..default() }, Covers("how"), look, node))
-        .with_child((label(tr(book, key), &fonts.bold, 18.0, PAPER), TextLayout::justify(Justify::Center)));
+        .with_child((label(text, &fonts.bold, size, PAPER), TextLayout::justify(Justify::Center)));
 }
 
 /// Once something was right the line is not needed any more, nor is that kind of round new.

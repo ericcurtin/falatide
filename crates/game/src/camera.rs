@@ -34,7 +34,13 @@ pub struct Gaze {
     /// Turned by the finger, in radians, and springing back.
     pub drag: Vec2,
     pub calm: bool,
+    /// How far to the side the eye is on its way around something.
+    pub aside: f32,
 }
+
+/// Something that would hang before the eye on its way: it goes around, this far from its middle.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct InTheWay(pub f32);
 
 /// A change of a shot: added to where it looks and to its turns, and times its distance.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -87,10 +93,28 @@ impl Gaze {
     }
 }
 
+impl Gaze {
+    /// On its way the eye keeps off what would fill the picture. Where it is heading nothing moves it.
+    fn goes_around(&mut self, want: Shot, ways: impl Iterator<Item = (Vec3, f32)>, dt: f32) {
+        let eye = self.now.eye();
+        let far = ((eye.distance(want.eye()) - 0.25) / 0.75).clamp(0.0, 1.0);
+        let push = ways.map(|(at, wide)| {
+            let d = eye - at;
+            // It begins far before it, or the cloth would fill the picture, and passes where it is looking.
+            let long = if d.z > 0.0 { 4.0 } else { 1.5 } * wide;
+            let room = wide * (1.0 - (d.z / long).powi(2)).max(0.0).sqrt();
+            let side = (want.at.x - at.x).signum();
+            (room - d.x * side).max(0.0) * side
+        });
+        let push = push.max_by(|a, b| a.abs().total_cmp(&b.abs())).unwrap_or(0.0) * far;
+        self.aside += (push - self.aside) * (1.0 - (-dt * 11.0).exp());
+    }
+}
+
 impl Default for Gaze {
     fn default() -> Self {
         let s = Shot::new(Vec3::new(0.0, 1.5, 0.0), 12.5, 0.10, 0.16);
-        Self { now: s, want: [s; 2], lean: [Lean::NONE; 2], drag: Vec2::ZERO, calm: false }
+        Self { now: s, want: [s; 2], lean: [Lean::NONE; 2], drag: Vec2::ZERO, calm: false, aside: 0.0 }
     }
 }
 
@@ -292,6 +316,7 @@ fn glide(
     mut gaze: ResMut<Gaze>,
     mut eyes: Query<(&mut Transform, &mut Projection), With<Eye>>,
     sharp: Res<Sharp>,
+    ways: Query<(&InTheWay, &crate::stage::Rest)>,
 ) {
     let k = 1.0 - (-time.delta_secs() * if gaze.calm { 12.0 } else { 2.1 }).exp();
     let g = &mut *gaze;
@@ -302,6 +327,7 @@ fn glide(
     g.now.away += (want.away - g.now.away) * k;
     g.now.yaw += (want.yaw - g.now.yaw) * k;
     g.now.pitch += (want.pitch - g.now.pitch) * k;
+    g.goes_around(want, ways.iter().map(|(w, at)| (at.0.translation, w.0)), time.delta_secs());
     let t = time.elapsed_secs();
     let sway = if g.calm { Vec2::ZERO } else { Vec2::new((t * 0.31).sin() * 0.022, (t * 0.23).cos() * 0.010) };
     let (yaw, pitch) = (g.now.yaw + g.drag.x + sway.x, (g.now.pitch + g.drag.y + sway.y).clamp(0.02, PI / 3.0));
@@ -309,6 +335,10 @@ fn glide(
     for (mut place, mut lens) in &mut eyes {
         place.translation = g.now.at + turn * Vec3::Z * g.now.away;
         place.rotation = turn;
+        if g.aside.abs() > 1e-3 {
+            place.translation.x += g.aside;
+            place.look_at(g.now.at, Vec3::Y);
+        }
         if let Projection::Perspective(p) = &mut *lens {
             let fov = angle(shape);
             if (p.fov - fov).abs() > 0.001 {
@@ -467,6 +497,33 @@ mod tests {
         let mut s = Sharp { share: 0.62, ..phone() };
         (0..60 * 5).for_each(|_| s.judge(28.0));
         assert_eq!(s.share, LEAST);
+    }
+
+    #[test]
+    fn the_eye_goes_around_what_hangs_in_its_way() {
+        // The parasol of the cafe, from the whole place to who stands at the counter, however a piece turns the eye.
+        let (parasol, cloth) = (Vec3::new(-2.02, 2.1, 1.75), 0.88);
+        for turn in [-0.5, -0.35, -0.25, -0.15, 0.0, 0.2] {
+            for fps in [30.0, 60.0] {
+                let from = Shot::new(Vec3::new(0.0, 2.5, -1.0), 10.7, 0.05, 0.12);
+                let want = Shot::new(Vec3::new(0.0, 1.3, -2.4), 3.0, turn, 0.1);
+                let mut gaze = Gaze { now: from, want: [want; 2], ..default() };
+                let k = 1.0 - (-2.1f32 / fps).exp();
+                let mut least = f32::MAX;
+                for _ in 0..(fps * 6.0) as usize {
+                    let (now, to) = (&mut gaze.now, want);
+                    now.at = now.at.lerp(to.at, k);
+                    now.away += (to.away - now.away) * k;
+                    now.yaw += (to.yaw - now.yaw) * k;
+                    now.pitch += (to.pitch - now.pitch) * k;
+                    gaze.goes_around(want, [(parasol, 1.5)].into_iter(), 1.0 / fps);
+                    let eye = gaze.now.eye() + Vec3::X * gaze.aside;
+                    least = least.min((eye - parasol).xz().length());
+                }
+                assert!(least > cloth + 0.25, "{turn} {fps}: {least}");
+                assert!(gaze.aside.abs() < 1e-3, "{turn}: it ends where it should");
+            }
+        }
     }
 
     #[test]

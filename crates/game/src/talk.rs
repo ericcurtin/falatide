@@ -234,19 +234,19 @@ fn needs(ask: &TalkAsk, book: &Book) -> (f32, f32) {
 /// somebody's coat: as low as that needs, but never behind the choices. And how much further away the eye is where a
 /// face has too little room between both.
 fn lower(screen: Vec2, free: Insets, two: bool, (bubble, choices): (f32, f32)) -> (f32, f32) {
-    /// Two lines of a note, and what is free around it.
-    const NOTE: f32 = 64.0 + 14.0;
+    /// What is free around a note.
+    const AROUND: f32 = 14.0;
     /// From the crown of a head to its chin, in metres.
     const FACE: f32 = 0.55;
     let metre = screen.y / 2.0 / ((camera::angle(screen.x / screen.y) / 2.0).tan() * DEEP[usize::from(two)]);
     let usual = (1.0 - CROWN) / 2.0 * screen.y;
-    let want = free.inside(screen, how::EDGE).min.y + NOTE + bubble + 14.0;
+    let want = free.inside(screen, how::EDGE).min.y + how::high(screen) + AROUND + bubble + 14.0;
     let most = |away: f32| screen.y - free.bottom - UNDER - choices - FACE * metre / away;
     let away = AWAY.into_iter().find(|a| most(*a) >= want).unwrap_or(AWAY[AWAY.len() - 1]);
     (1.0 - 2.0 * usual.max(want.min(most(away))) / screen.y, away)
 }
 
-const AWAY: [f32; 6] = [1.0, 1.1, 1.2, 1.35, 1.5, 1.7];
+const AWAY: [f32; 9] = [1.0, 1.1, 1.2, 1.35, 1.5, 1.7, 1.95, 2.2, 2.6];
 
 /// Below the choices on an upright screen.
 const UNDER: f32 = 96.0;
@@ -392,7 +392,7 @@ fn beat(
             c.voiced = voices && heard(book.to(), &ask.clip);
             (c.beat, c.t, c.letters, c.heard) = (Beat::Line, 0.0, line.chars().count(), false);
             say.write(Say { lang: book.to(), id: ask.clip.clone(), slow: book.save.settings.slow });
-            running.clip = Some(ask.clip.clone());
+            (running.clip, running.next) = (Some(ask.clip.clone()), false);
             let second = running.roles.taker().0;
             speak(&mut commands, &fonts, &book, ask.step.who, second, line, meaning, false);
             let how = manner(ask.step, c.said == 0, c.gave);
@@ -1142,7 +1142,7 @@ mod tests {
                             all.push(part("choice", Rect::new(26.0, low - needs.1, 378.0, low)));
                         }
                         all.push(part("buttons", labels::buttons(screen, free)));
-                        let size = Vec2::new(300.0, 63.0);
+                        let size = Vec2::new(300.0, how::high(screen));
                         let at = how::best(&all, size, free.inside(screen, how::EDGE), how::LONG);
                         let own = Rect::from_corners(at, at + size);
                         let coat = |p: &Part| how::below(p.at, how::LONG).intersect(own).size().min_element() > 0.0;
@@ -1153,9 +1153,8 @@ mod tests {
                 }
             }
         }
-        // The longest lines with the longest choices fill a short phone.
         for (n, [all, over, coats]) in count.into_iter().enumerate() {
-            assert!(over + coats == 0 || phones[n].0 < 760.0 && coats == 0 && over * 15 < all, "{:?}", phones[n]);
+            assert!(over + coats == 0, "{:?}: {over} {coats} of {all}", phones[n]);
         }
     }
 
