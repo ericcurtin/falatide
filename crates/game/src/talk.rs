@@ -5,11 +5,12 @@
 use crate::{
     args::Args,
     book::Book,
-    camera::{Eye, Gaze, Shot, on_screen},
+    camera::{self, Eye, Gaze, Shot, on_screen},
     faults::Covers,
     focus::Item,
     frame::{Asked, Came, Exercise, Give, Helped, Only, Roles, Running, Scene},
     hands::Press,
+    how::{self, How},
     insets::Insets,
     labels,
     manner::{Manner, gives, manner},
@@ -68,6 +69,17 @@ struct Chat {
     names: Vec<(&'static str, f32)>,
     /// How many of them there are already.
     shown: usize,
+    /// Where the head is while there is a line over the bubble, about what there is to do, and how much further away.
+    crown: Option<(f32, f32)>,
+    /// Seconds to read that line.
+    more: f32,
+}
+
+impl Chat {
+    fn view(&self, here: &Here, running: &Running, near: f32) -> Shot {
+        let (crown, away) = self.crown.unwrap_or((CROWN, 1.0));
+        seen(here, running.roles, running.shape, near * away, crown)
+    }
 }
 
 /// The line of the one who speaks, at a spot.
@@ -125,7 +137,7 @@ impl Plugin for TalkPlugin {
             .add_observer(helped)
             .add_systems(
                 Update,
-                ((by_itself, choose, beat, show).chain(), mouths, meanings, said_aloud)
+                ((by_itself, choose, beat, show).chain(), mouths, meanings, said_aloud, makes_room)
                     .run_if(in_state(Exercise::Talk)),
             )
             .add_systems(Update, (sway, passing, follow.run_if(any_with_component::<Spoken>)))
@@ -147,6 +159,17 @@ fn step_of(running: &Running) -> Option<TalkAsk> {
 
 /// Near enough to see every feeling, with room for a bubble above the head and for the choices below.
 pub fn view(here: &Here, roles: Roles, shape: f32, near: f32) -> Shot {
+    seen(here, roles, shape, near, CROWN)
+}
+
+/// Where the top of a head is on an upright screen, from -1 to 1.
+const CROWN: f32 = 0.43;
+
+/// How far away one person is there, and two.
+const DEEP: [f32; 2] = [3.0, 3.95];
+
+/// The same with the head somewhere else on an upright screen.
+fn seen(here: &Here, roles: Roles, shape: f32, near: f32, crown: f32) -> Shot {
     let wide = shape > 1.2;
     let (second, who) = roles.taker();
     let head = here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
@@ -161,12 +184,58 @@ pub fn view(here: &Here, roles: Roles, shape: f32, near: f32) -> Shot {
     }
     let shot = clear(here, second, who, shot);
     if roles.second.is_none() {
-        return shot.put(head, Vec2::new(0.0, 0.43), 3.0 * near, shape);
+        return shot.put(head, Vec2::new(0.0, crown), DEEP[0] * near, shape);
     }
     // Two stand side by side, and both have their faces in the picture.
-    const DEEP: f32 = 3.95;
-    shot.put(head, Vec2::new(aside(here, roles, shot, DEEP, shape), 0.43), DEEP * near, shape)
+    shot.put(head, Vec2::new(aside(here, roles, shot, DEEP[1], shape), crown), DEEP[1] * near, shape)
 }
+
+/// How high a text gets in lines of this width.
+fn rows(text: &str, size: f32, wide: f32) -> f32 {
+    (text.chars().count() as f32 * size * 0.55 / wide).ceil().max(1.0) * size * 1.2
+}
+
+/// How high the bubble of a line and its meaning is, with the name on it.
+fn bubble(line: &str, meaning: &str) -> f32 {
+    let inner = WIDE - 38.0;
+    12.0 + 33.0 + rows(line, letters(line, LINE), inner) + rows(meaning, 15.0, inner)
+}
+
+/// How high the bubbles of all choices are, with their meanings.
+fn choices(all: &[(&str, &str)]) -> f32 {
+    let inner = 352.0 - 82.0;
+    all.iter().map(|(t, m)| 30.0 + rows(t, letters(t, CHOICE), inner) + rows(m, 15.0, inner)).sum()
+}
+
+/// What the bubbles of a step need: that of who speaks, and those of the player.
+fn needs(ask: &TalkAsk, book: &Book) -> (f32, f32) {
+    let (to, from) = (book.to(), book.from());
+    let text = ask.step.text();
+    let all: Vec<_> = ask.choices.iter().map(|c| c.choice.text()).collect();
+    let all: Vec<(&str, &str)> = all.iter().map(|t| (t.get(to), t.get(from))).collect();
+    (bubble(text.get(to), text.get(from)), choices(&all))
+}
+
+/// Where the head goes so that a line about what there is to do has room over the bubble, and does not lie on
+/// somebody's coat: as low as that needs, but never behind the choices. And how much further away the eye is where a
+/// face has too little room between both.
+fn lower(screen: Vec2, free: Insets, two: bool, (bubble, choices): (f32, f32)) -> (f32, f32) {
+    /// Two lines of a note, and what is free around it.
+    const NOTE: f32 = 64.0 + 14.0;
+    /// From the crown of a head to its chin, in metres.
+    const FACE: f32 = 0.55;
+    let metre = screen.y / 2.0 / ((camera::angle(screen.x / screen.y) / 2.0).tan() * DEEP[usize::from(two)]);
+    let usual = (1.0 - CROWN) / 2.0 * screen.y;
+    let want = free.inside(screen, how::EDGE).min.y + NOTE + bubble + 14.0;
+    let most = |away: f32| screen.y - free.bottom - UNDER - choices - FACE * metre / away;
+    let away = AWAY.into_iter().find(|a| most(*a) >= want).unwrap_or(AWAY[AWAY.len() - 1]);
+    (1.0 - 2.0 * usual.max(want.min(most(away))) / screen.y, away)
+}
+
+const AWAY: [f32; 6] = [1.0, 1.1, 1.2, 1.35, 1.5, 1.7];
+
+/// Below the choices on an upright screen.
+const UNDER: f32 = 96.0;
 
 /// Where on an upright screen the one who speaks stands, from -1 to 1, so that the middle is between two people.
 pub fn aside(here: &Here, roles: Roles, shot: Shot, deep: f32, shape: f32) -> f32 {
@@ -219,6 +288,7 @@ fn asked(
     mut running: ResMut<Running>,
     book: Res<Book>,
     here: Res<Here>,
+    (ui, windows): (Res<UiScale>, Query<&Window, With<PrimaryWindow>>),
     mut gaze: ResMut<Gaze>,
 ) {
     if on.0 != Exercise::Talk {
@@ -231,14 +301,46 @@ fn asked(
         }
         _ => chat.knows,
     };
-    *chat = Chat { beat: Beat::Comes, knows, help: chat.help, said: chat.said, gave: chat.gave, ..default() };
+    let why = how::unheard(&book, &running).is_some();
+    // Once the heads are lower they stay there to the end of the talk.
+    let tells = why || how::is_new(&book.save, Exercise::Talk) || chat.crown.is_some();
+    let screen = windows.single().ok().map(|w| w.size() / ui.0).filter(|_| tells);
+    let crown = screen.zip(step_of(&running)).map(|(s, ask)| room(&running, &book, &ask, s));
+    let more = if why { READS } else { 0.0 };
+    let (help, said, gave) = (chat.help, chat.said, chat.gave);
+    *chat = Chat { beat: Beat::Comes, knows, help, said, gave, crown, more, ..default() };
     running.comes = f32::MAX;
-    gaze.want = [view(&here, running.roles, running.shape, 1.0); 2];
+    gaze.want = [chat.view(&here, &running, 1.0); 2];
+}
+
+/// Seconds to read a line about what there is to do, beside what somebody says.
+const READS: f32 = 2.5;
+
+fn room(running: &Running, book: &Book, ask: &TalkAsk, screen: Vec2) -> (f32, f32) {
+    lower(screen, running.free, running.roles.second.is_some(), needs(ask, book))
+}
+
+/// Who asks what there is to do gets it over the bubble too.
+fn makes_room(
+    mut chat: ResMut<Chat>,
+    running: Res<Running>,
+    book: Res<Book>,
+    here: Res<Here>,
+    (ui, windows): (Res<UiScale>, Query<&Window, With<PrimaryWindow>>),
+    asked: Query<(), Added<How>>,
+    mut gaze: ResMut<Gaze>,
+) {
+    if asked.is_empty() || chat.crown.is_some() {
+        return;
+    }
+    let (Some(ask), Ok(w)) = (step_of(&running), windows.single()) else { return };
+    chat.crown = Some(room(&running, &book, &ask, w.size() / ui.0));
+    gaze.want = [chat.view(&here, &running, 1.0); 2];
 }
 
 /// Whether what is said in this beat is over, by ear or by eye.
 fn is_over(chat: &Chat, speech: &Speech) -> bool {
-    let read = 0.7 + chat.letters as f32 * 0.045;
+    let read = 0.7 + chat.letters as f32 * 0.045 + chat.more;
     match (chat.voiced, chat.heard) {
         (true, true) => !speech.busy() && chat.t > 0.8,
         // It never came.
@@ -282,7 +384,7 @@ fn beat(
             acts(&mut people, &here, running.roles, how);
             c.names = shows::named(&ask.step.en);
             if how.mood == Mood::Wow || ask.step.ending.is_some() {
-                gaze.want = [view(&here, running.roles, running.shape, 0.9); 2];
+                gaze.want = [c.view(&here, &running, 0.9); 2];
             }
         }
         Beat::Line => {
@@ -307,7 +409,7 @@ fn beat(
             (c.beat, c.t) = (Beat::Choose, 0.0);
             running.comes = 0.0;
             let (second, who) = running.roles.taker();
-            let shot = view(&here, running.roles, running.shape, 1.0);
+            let shot = c.view(&here, &running, 1.0);
             let shoulder =
                 here.stand(second, who).translation + shot.turn() * Vec3::X * 0.60 + Vec3::Y * tall(who) * 0.7;
             let beside = shot.sees(shoulder, running.shape).map_or(0.0, |s| (s.x + 1.0) / 2.0 * w.width() / ui.0);
@@ -387,6 +489,10 @@ fn acts(people: &mut Query<&mut Person>, here: &Here, roles: Roles, how: Manner)
 }
 
 /// How large the letters of a text are. All of them are prepared in `warm.rs`.
+/// So large are the letters of a line, and of a choice, up to so many of them.
+const LINE: [(usize, f32); 3] = [(24, 25.0), (68, 21.0), (0, 18.0)];
+const CHOICE: [(usize, f32); 3] = [(44, 21.0), (0, 18.0), (0, 18.0)];
+
 fn letters(text: &str, all: [(usize, f32); 3]) -> f32 {
     let count = text.chars().count();
     all.iter().find(|(most, _)| count <= *most).unwrap_or(&all[2]).1
@@ -449,7 +555,7 @@ pub fn speak(
                 },
             ))
             .with_children(|p| {
-                let size = letters(text, [(24, 25.0), (68, 21.0), (0, 18.0)]);
+                let size = letters(text, LINE);
                 p.spawn(label(ui::whole(text), &fonts.bold, size, ink));
                 p.spawn((
                     Meaning(None),
@@ -533,7 +639,7 @@ fn offer(
             // Beside the shoulder of the one who speaks.
             UiRect::new(px(beside - free.left), px(0), px(0), if screen.y < 700.0 { px(20) } else { percent(19) })
         } else {
-            UiRect::new(px(0), px(12), px(0), px(96))
+            UiRect::new(px(0), px(12), px(0), px(UNDER))
         },
         ..default()
     };
@@ -596,10 +702,7 @@ fn one(p: &mut ChildSpawnerCommands, fonts: &Fonts, i: usize, (text, meaning): (
         }
         let texts = Node { flex_direction: FlexDirection::Column, flex_shrink: 1.0, row_gap: px(1), ..default() };
         p.spawn((texts, Pickable::IGNORE)).with_children(|p| {
-            p.spawn((
-                Ink(i),
-                label(ui::whole(text), &fonts.bold, letters(text, [(44, 21.0), (0, 18.0), (0, 18.0)]), INK),
-            ));
+            p.spawn((Ink(i), label(ui::whole(text), &fonts.bold, letters(text, CHOICE), INK)));
             p.spawn((
                 Ink(i),
                 Meaning(Some(i)),
@@ -707,7 +810,7 @@ fn came(
     for mut p in &mut people {
         (p.speaks, p.look, p.mood, p.act) = (false, None, Mood::Calm, Some("listen"));
     }
-    gaze.want = [view(&here, running.roles, running.shape, 1.0); 2];
+    gaze.want = [c.view(&here, &running, 1.0); 2];
 }
 
 /// The one that is said takes the colour of the player, and the others fade away.
@@ -903,7 +1006,8 @@ fn by_itself(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use falatide_core::content::a1;
+    use crate::faults::Part;
+    use falatide_core::{content::a1, play::TalkChoice};
 
     #[test]
     fn a_show_reaches_every_ending() {
@@ -941,6 +1045,72 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// On upright phones, for every step of every talk and in every direction.
+    #[test]
+    fn what_there_is_to_do_stands_over_the_bubble_and_on_nobody() {
+        let phones =
+            [(845.0, 59.0, 34.0), (845.0, 43.0, 26.0), (845.0, 0.0, 0.0), (693.0, 26.0, 26.0), (693.0, 0.0, 0.0)];
+        let here = Here::at("market");
+        let mut count = vec![[0; 3]; phones.len()];
+        let mut known = std::collections::HashSet::new();
+        for direction in falatide_core::Direction::all() {
+            let mut book = Book::open(&Args { auto: true, ..default() });
+            (book.save.settings.from, book.save.settings.to) = (direction.from(), direction.to());
+            for step in a1().units.iter().flat_map(|u| &u.talk.steps) {
+                let choices = step.choices.iter().map(|choice| TalkChoice { choice, clip: String::new() }).collect();
+                let ask = TalkAsk { step, clip: String::new(), choices };
+                let needs = needs(&ask, &book);
+                // Many are as high as others.
+                if !known.insert((needs.0 as i32, needs.1 as i32)) {
+                    continue;
+                }
+                for (n, (high, over, under)) in phones.into_iter().enumerate() {
+                    let (screen, free) = (Vec2::new(390.0, high), Insets::new([0.0, over, 0.0, under]));
+                    let shape = screen.x / screen.y;
+                    for second in [None, Some(Who::Lia)] {
+                        let roles = Roles { first: Who::Teo, second, voice: Some(Who::Teo) };
+                        let (crown, away) = lower(screen, free, second.is_some(), needs);
+                        let shot = seen(&here, roles, shape, away, crown);
+                        let on = |p: Vec3| {
+                            shot.sees(p, shape).map(|s| Vec2::new(s.x + 1.0, 1.0 - s.y) / 2.0 * screen).unwrap()
+                        };
+                        let part = |what, at| Part { what, of: None, at };
+                        let mut all: Vec<Part> = roles
+                            .all()
+                            .into_iter()
+                            .map(|(second, who)| {
+                                let at = here.stand(second, who).translation + Vec3::Y * (tall(who) - 0.36);
+                                let metre = on(at + shot.turn() * Vec3::X).x - on(at).x;
+                                let half = Vec2::new(0.19, 0.20) * metre;
+                                how::with_hat(part("face", Rect::from_center_half_size(on(at), half)))
+                            })
+                            .collect();
+                        let faces = all.clone();
+                        let head = on(here.stand(false, Who::Teo).translation + Vec3::Y * (tall(Who::Teo) + 0.04));
+                        let top = (head.y - 14.0 - needs.0 + 12.0).max(over + 20.0);
+                        all.push(part("bubble", Rect::new(22.0, top - 12.0, 368.0, top - 12.0 + needs.0)));
+                        let low = screen.y - under - UNDER;
+                        if needs.1 > 0.0 {
+                            all.push(part("choice", Rect::new(26.0, low - needs.1, 378.0, low)));
+                        }
+                        all.push(part("buttons", labels::buttons(screen, free)));
+                        let size = Vec2::new(300.0, 63.0);
+                        let at = how::best(&all, size, free.inside(screen, how::EDGE));
+                        let own = Rect::from_corners(at, at + size);
+                        let coat = |p: &Part| how::below(p.at).intersect(own).size().min_element() > 0.0;
+                        count[n][0] += 1;
+                        count[n][1] += usize::from(how::cost(&all, own) > 0.0);
+                        count[n][2] += usize::from(faces.iter().any(coat));
+                    }
+                }
+            }
+        }
+        // The longest lines with the longest choices fill a short phone.
+        for (n, [all, over, coats]) in count.into_iter().enumerate() {
+            assert!(over + coats == 0 || phones[n].0 < 760.0 && coats == 0 && over * 15 < all, "{:?}", phones[n]);
         }
     }
 

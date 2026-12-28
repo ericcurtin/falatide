@@ -1821,7 +1821,8 @@ fn give(
             let more = note.filter(|_| !other).map(|n| n.0);
             let more = more.or_else(|| a.voice.as_ref().map(|v| tr(&book, "note.voice").replace("{text}", v)));
             r.stays += if more.is_some() { 1.6 } else { 0.0 };
-            commands.trigger(Speak { text, meaning, more, ..default() });
+            let known = matches!(task, Some(Task::Build { .. }));
+            commands.trigger(Speak { text, meaning, more, known, ..default() });
         }
         (None, Some((text, meaning))) => {
             commands.trigger(Speak {
@@ -1873,7 +1874,13 @@ pub struct Speak {
     pub who: Option<Who>,
     /// For whole sentences of the interface.
     pub small: bool,
+    /// Its meaning was just read as the question, so it can go where there is no room.
+    pub known: bool,
 }
+
+/// What a bubble says that was just read.
+#[derive(Component)]
+struct Known;
 
 #[derive(Component)]
 pub struct Bubble {
@@ -1930,7 +1937,10 @@ fn speak(
                 };
                 p.spawn(label(ui::whole(&on.text), &fonts.bold, size, INK));
                 if !on.meaning.is_empty() {
-                    p.spawn(label(ui::whole(&on.meaning), &fonts.text, 17.0, QUIET));
+                    let mut meaning = p.spawn(label(ui::whole(&on.meaning), &fonts.text, 17.0, QUIET));
+                    if on.known {
+                        meaning.insert(Known);
+                    }
                 }
                 if let Some(more) = &on.more {
                     p.spawn(label(ui::whole(more), &fonts.bold, 15.0, SEA));
@@ -1951,6 +1961,7 @@ fn bubble(
     mut all: Query<(&mut Bubble, &mut UiTransform, &ComputedNode, &Children)>,
     mut papers: Query<(&mut Node, &Children), With<Moves>>,
     mut texts: Query<&mut TextFont>,
+    mut known: Query<&mut Node, (With<Known>, Without<Moves>)>,
 ) {
     if all.is_empty() {
         return;
@@ -1974,14 +1985,25 @@ fn bubble(
         let own = Rect::from_corners(at, at + size);
         let on_face = heads.iter().any(|h| own.intersect(*h).size().min_element() > 2.0);
         b.covers = if on_face && size.x > 1.0 { b.covers + time.delta_secs() } else { 0.0 };
-        if b.covers < 0.1 || b.flat >= FLAT.len() {
+        if b.covers < 0.1 {
+            continue;
+        }
+        // Where even small letters have no room, what was just read goes.
+        let short = over_the_short(&heads, free);
+        if b.flat >= if short.is_some() { 2 } else { FLAT.len() } {
+            let lines = inside.iter().filter_map(|e| papers.get(e).ok()).flat_map(|p| p.1.iter());
+            for line in lines {
+                if let Ok(mut node) = known.get_mut(line) {
+                    node.display = Display::None;
+                }
+            }
             continue;
         }
         // Too high for the room over the heads: wider, and then with smaller letters. Held sideways a phone has no room
         // over them, but beside them.
         let side = beside_all(&heads, free).filter(|_| labels::is_low(screen)).filter(|_| b.flat < 2);
         // Below a camera hole there is no room over a tall one, but over whoever is not as tall.
-        let side = side.or_else(|| over_the_short(&heads, free).filter(|_| b.flat < 2));
+        let side = side.or(short.filter(|_| b.flat < 2));
         let (wide, letters) = side.map_or(FLAT[b.flat], |s| (s, [18.0, 15.0][b.flat]));
         (b.flat, b.covers) = (b.flat + 1, 0.0);
         for e in inside.iter() {
@@ -2156,6 +2178,7 @@ mod tests {
                         ((letters as f32 * size * 0.52 / (wide - 32.0)).ceil() + 0.2) * size * 1.2 + 16.0
                     };
                     let most = over_the_short(&heads, free);
+                    // The solution is as long, and where its meaning has no room too it goes.
                     let all = match most {
                         Some(w) => vec![Vec2::new(w, high(w, 18.0)), Vec2::new(w, high(w, 15.0))],
                         None => FLAT.map(|(w, l)| Vec2::new(w.min(free.width()), high(w.min(free.width()), l))).into(),

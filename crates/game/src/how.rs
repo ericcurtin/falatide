@@ -8,9 +8,15 @@ use crate::{
     faults::{Covers, Part, Parts},
     frame::{Came, Exercise, OfTask, Running, Scene, Step, tr},
     ui::{self, Fonts, INK, Moves, PAPER, label, paper},
+    voice,
 };
 use bevy::prelude::*;
-use falatide_core::{path::Game, play::Mark, progress::Save, round::Task};
+use falatide_core::{
+    path::Game,
+    play::{Mark, Moment},
+    progress::Save,
+    round::Task,
+};
 
 pub struct HowPlugin;
 
@@ -28,6 +34,8 @@ pub struct ShowHow;
 
 #[derive(Component, Default)]
 pub struct How {
+    /// It says why nothing is heard.
+    why: bool,
     /// Where it is, as soon as there is a place for it.
     at: Option<Vec2>,
     /// Where the faces were when they last moved, and for how long they have been still since then.
@@ -92,6 +100,19 @@ fn name(exercise: Exercise) -> String {
     format!("{exercise:?}").to_lowercase()
 }
 
+/// The line that says once why nothing is heard: the voices are off, or somebody has none yet in this language. In a talk
+/// that is the one who speaks or the player, whose choices have no button to listen then.
+pub fn unheard(book: &Book, running: &Running) -> Option<&'static str> {
+    let play = running.play.as_ref()?;
+    let hears = |id: &str| voice::hears(&book.save, id);
+    let silent = match play.now() {
+        Moment::Talk(ask) => !hears(&ask.clip) || ask.choices.iter().any(|c| !hears(&c.clip)),
+        _ => play.silent,
+    };
+    let why = if book.save.settings.voices { "how.missing" } else { "how.silent" };
+    (silent && !book.save.told.contains(SILENT)).then_some(why)
+}
+
 /// The line of the task that is open. Not every letter wants to be answered in writing.
 fn own(running: &Running, hears: bool, water: bool) -> Option<&'static str> {
     if matches!(running.task(), Some(Task::Notice { .. })) {
@@ -111,9 +132,8 @@ fn line(book: &Book, running: &Running, water: bool, long: bool) -> Option<&'sta
     if long || is_new(&book.save, running.exercise) {
         return own(running, hears, water);
     }
-    // Once somebody is told why nothing is heard: the voices are off, or this person has none yet in this language.
-    if running.play.as_ref().is_some_and(|p| p.silent) && !book.save.told.contains(SILENT) {
-        return Some(if book.save.settings.voices { "how.missing" } else { "how.silent" });
+    if let Some(why) = unheard(book, running) {
+        return Some(why);
     }
     // What the emptying colour means, with the first task that has a limit.
     if running.left().is_some() && !book.save.told.contains(TIME) {
@@ -130,26 +150,36 @@ fn line(book: &Book, running: &Running, water: bool, long: bool) -> Option<&'sta
 fn first(
     mut commands: Commands,
     running: Res<Running>,
-    book: Res<Book>,
+    mut book: ResMut<Book>,
     args: Res<Args>,
     fonts: Res<Fonts>,
     here: Res<crate::stage::Here>,
-    all: Query<(), With<How>>,
-    mut done: Local<Option<(usize, Exercise)>>,
+    all: Query<(Entity, &How)>,
+    mut done: Local<Option<(usize, Exercise, bool)>>,
 ) {
-    let now = (running.at, running.exercise);
+    // In a talk one thing can be said with the bubble, and another one when there is something to choose.
+    let talks = running.exercise == Exercise::Talk;
+    let now = (running.at, running.exercise, talks && running.is_open());
     if running.exercise == Exercise::None || !running.began {
         *done = None;
         return;
     }
     // A talk asks for something once somebody has spoken.
     let soon = if running.exercise == Exercise::Echo { 0.6 } else { running.comes - 0.4 };
-    let ready = running.is_open() || running.step == Step::Coming && running.t > soon;
-    if !ready || *done == Some(now) || !all.is_empty() {
+    let speaks = talks && running.step == Step::Coming && running.clip.is_some();
+    let ready = running.is_open() || running.step == Step::Coming && running.t > soon || speaks;
+    // What there is to choose is more important than why nothing is heard, which has been read by then.
+    let old = all.iter().find(|(_, h)| talks && h.why && running.is_open() && is_new(&book.save, Exercise::Talk));
+    if !ready || *done == Some(now) || !all.is_empty() && old.is_none() {
         return;
     }
     *done = Some(now);
-    if let Some(key) = line(&book, &running, here.has_water(), args.long) {
+    if let Some((e, _)) = old {
+        commands.entity(e).despawn();
+        book.save.told.insert(SILENT.into());
+    }
+    let key = if speaks { unheard(&book, &running) } else { line(&book, &running, here.has_water(), args.long) };
+    if let Some(key) = key {
         spawn(&mut commands, &fonts, &book, key);
     }
 }
@@ -170,6 +200,7 @@ fn show(
 }
 
 fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, key: &str) {
+    let why = matches!(key, "how.missing" | "how.silent");
     let node = Node {
         position_type: PositionType::Absolute,
         max_width: px(300),
@@ -179,24 +210,29 @@ fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, key: &str) {
     };
     let look = (Moves::up(0.1), ui::unseen(), paper(INK), GlobalZIndex(3), Visibility::Hidden);
     commands
-        .spawn((OfTask, How::default(), Covers("how"), look, node))
+        .spawn((OfTask, How { why, ..default() }, Covers("how"), look, node))
         .with_child((label(tr(book, key), &fonts.bold, 18.0, PAPER), TextLayout::justify(Justify::Center)));
 }
 
 /// Once something was right the line is not needed any more, nor is that kind of round new.
-fn followed(on: On<Came>, running: Res<Running>, mut book: ResMut<Book>, mut all: Query<&mut Moves, With<How>>) {
+fn followed(on: On<Came>, running: Res<Running>, mut book: ResMut<Book>, mut all: Query<(&How, &mut Moves)>) {
     let known = !is_new(&book.save, running.exercise);
     let silent = running.play.as_ref().is_some_and(|p| p.silent) && !book.save.told.contains(SILENT);
     if matches!(on.outcome.mark, Mark::Wrong | Mark::Near) {
         // What the time is needs no right answer, and after a mistake it would lie over the word that was asked for.
         if known && !silent && running.left().is_some() && book.save.told.insert(TIME.into()) {
-            all.iter_mut().for_each(|mut m| (m.leaving, m.t) = (true, 0.0));
+            all.iter_mut().for_each(|(_, mut m)| (m.leaving, m.t) = (true, 0.0));
         }
         return;
     }
-    all.iter_mut().for_each(|mut m| (m.leaving, m.t) = (true, 0.0));
+    // A talk is at its next step already, so what was shown counts.
+    let why = running.exercise == Exercise::Talk && all.iter().any(|(h, _)| h.why);
+    all.iter_mut().for_each(|(_, mut m)| (m.leaving, m.t) = (true, 0.0));
     let was_new = book.save.told.insert(name(running.exercise));
     let play = running.play.as_ref();
+    if why && book.save.told.insert(SILENT.into()) {
+        return;
+    }
     if !was_new && play.is_some_and(|p| p.silent) && book.save.told.insert(SILENT.into()) {
         return;
     }
@@ -254,7 +290,7 @@ fn place(time: Res<Time>, parts: Parts, mut all: Query<(&mut How, &mut Node, &mu
 }
 
 /// A face with hair, hat and chin.
-fn with_hat(part: Part) -> Part {
+pub fn with_hat(part: Part) -> Part {
     if part.what != "face" {
         return part;
     }
@@ -264,20 +300,21 @@ fn with_hat(part: Part) -> Part {
 }
 
 /// What somebody wears, below the face with its hair and chin.
-fn below(face: Rect) -> Rect {
+pub fn below(face: Rect) -> Rect {
     let size = face.size();
     Rect::new(face.min.x, face.max.y, face.max.x, face.max.y + size.y * 0.9)
 }
 
 /// How much of the others lies below a place.
-fn cost(others: &[Part], own: Rect) -> f32 {
+pub fn cost(others: &[Part], own: Rect) -> f32 {
     others.iter().map(|p| p.at.intersect(own)).filter(|r| !r.is_empty()).map(|r| r.size().element_product()).sum()
 }
 
 /// So far from the edges of the screen it stays.
-const EDGE: f32 = 12.0;
+pub const EDGE: f32 = 12.0;
 
-fn best(others: &[Part], size: Vec2, free: Rect) -> Vec2 {
+/// The place of a line of this size: on nothing, and as near to a face as it can be.
+pub fn best(others: &[Part], size: Vec2, free: Rect) -> Vec2 {
     const STEP: f32 = 10.0;
     let face = others
         .iter()
@@ -292,7 +329,7 @@ fn best(others: &[Part], size: Vec2, free: Rect) -> Vec2 {
         let own = Rect::from_corners(*at, *at + size);
         // It is better a little further away than on somebody's coat.
         let coats: f32 = coats.iter().map(|c| c.intersect(own).size().max(Vec2::ZERO).element_product()).sum();
-        cost(others, own.inflate(7.0)) * 100.0 + coats * 0.02 + own.center().distance(face)
+        cost(others, own.inflate(7.0)) * 100.0 + coats * 0.04 + own.center().distance(face)
     };
     spots.min_by(|a, b| price(a).total_cmp(&price(b))).unwrap_or(free.min)
 }
