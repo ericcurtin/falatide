@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-# Starts the published app in the iPhone simulator and takes pictures. This comes after the release and has a run of its
-# own: no release waits for one more Mac, and what goes wrong here is seen all the same.
+# Starts the published app in the iPhone simulator and takes pictures, and then the published game on the Mac itself. This
+# comes after the release and has a run of its own: no release waits for one more Mac, and what goes wrong here is seen all
+# the same.
 name: iphone
 
 on:
@@ -30,7 +31,7 @@ jobs:
       group: iphone
       cancel-in-progress: true
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -39,6 +40,9 @@ jobs:
       - uses: actions/checkout@v7
       - run: gh release download ${RELEASE:+"$RELEASE"} --pattern falatide-ios-simulator.zip --dir dist
       - run: .github/try-iphone.sh dist/falatide-ios-simulator.zip pictures
+      # One tells nothing about the other, and there is only this one Mac.
+      - if: ${{ !cancelled() }}
+        run: .github/try-computer.sh pictures/mac "$RELEASE"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
