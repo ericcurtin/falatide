@@ -37,6 +37,14 @@ fn given(name: &str) -> Option<OsString> {
     env::var_os(name).filter(|v| !v.is_empty())
 }
 
+/// Android wants tables to unwind for all programs, but the engine is far too large to carry them for nothing.
+///
+/// The addresses to correct at the start are listed in the packed form RELR, or they would take 6.7 MB. Android 9 and 10
+/// only know its older numbers, and with the official ones the game would crash there. From API level 30 on the last
+/// setting can go.
+const FLAGS: &str =
+    "-C force-unwind-tables=no -C link-arg=-Wl,--pack-dyn-relocs=relr -C link-arg=-Wl,--use-android-relr-tags";
+
 /// The entry of a folder with the highest version number.
 fn newest(dir: &Path) -> Result<PathBuf> {
     let version = |path: &PathBuf| -> Vec<u32> {
@@ -77,8 +85,7 @@ impl Kit {
             .env(format!("CC_{small}"), &clang)
             .env(format!("CXX_{small}"), self.bin.join(format!("{triple}{MIN_SDK}-clang++")))
             .env(format!("AR_{small}"), self.bin.join("llvm-ar"))
-            // Android wants them for all programs, but the engine is far too large to carry them for nothing.
-            .env(format!("CARGO_TARGET_{big}_RUSTFLAGS"), "-C force-unwind-tables=no")
+            .env(format!("CARGO_TARGET_{big}_RUSTFLAGS"), FLAGS)
             .args(["--example", "falatide", "--features", "android"]);
         run(&mut cargo)?;
         Ok(package::built(Some(triple)).join("examples/libfalatide.so"))
