@@ -26,8 +26,9 @@ internet for nothing else and sends nothing about you.
 >
 > In European Portuguese and in English everybody speaks: each person has a voice of their own, a woman's for women and a
 > man's for men, and every recording is measured for that before a release. 20 of 4,034 recordings are missing in
-> European Portuguese and 6 in English. In Brazilian Portuguese and Spanish everybody speaks too: at the usual speed 9
-> and 2 of 2,017 lines are missing, and slow recordings exist for only some of them. Lia is modelled on native speakers
+> European Portuguese and 6 in English. In Brazilian Portuguese and Spanish everybody speaks too: at the usual speed 4
+> of 2,017 recordings are missing in Brazilian Portuguese and none in Spanish, and slow ones exist for only some lines.
+> Lia is modelled on native speakers
 > there. What has no recording is shown as text. The voices are
 > generated; most of the Portuguese ones are modelled on speakers of other languages. No person has listened to all
 > recordings, and no native speaker has reviewed the course yet.
