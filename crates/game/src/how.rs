@@ -243,7 +243,7 @@ fn place(time: Res<Time>, parts: Parts, mut all: Query<(&mut How, &mut Node, &mu
             }
         }
         how.covers = 0.0;
-        let at = best(&others, size, screen);
+        let at = best(&others, size, parts.inside(screen, EDGE));
         // Where nothing is better it stays, or it would jump to and fro.
         if how.at != Some(at) {
             how.at = Some(at);
@@ -274,14 +274,19 @@ fn cost(others: &[Part], own: Rect) -> f32 {
     others.iter().map(|p| p.at.intersect(own)).filter(|r| !r.is_empty()).map(|r| r.size().element_product()).sum()
 }
 
-fn best(others: &[Part], size: Vec2, screen: Vec2) -> Vec2 {
-    const EDGE: f32 = 12.0;
+/// So far from the edges of the screen it stays.
+const EDGE: f32 = 12.0;
+
+fn best(others: &[Part], size: Vec2, free: Rect) -> Vec2 {
     const STEP: f32 = 10.0;
-    let face = others.iter().find(|p| p.what == "face").map_or(screen * Vec2::new(0.5, 0.3), |p| p.at.center());
-    let (across, down) = (screen.x - 2.0 * EDGE - size.x, screen.y - 2.0 * EDGE - size.y);
+    let face = others
+        .iter()
+        .find(|p| p.what == "face")
+        .map_or(free.min + free.size() * Vec2::new(0.5, 0.3), |p| p.at.center());
+    let Vec2 { x: across, y: down } = free.size() - size;
     let spots = (0..=(down / STEP).max(0.0) as usize)
         .flat_map(|j| (0..=(across / STEP).max(0.0) as usize).map(move |i| Vec2::new(i as f32, j as f32)))
-        .map(|k| Vec2::splat(EDGE) + k * STEP);
+        .map(|k| free.min + k * STEP);
     let coats: Vec<Rect> = others.iter().filter(|p| p.what == "face").map(|p| below(p.at)).collect();
     let price = |at: &Vec2| {
         let own = Rect::from_corners(*at, *at + size);
@@ -289,12 +294,13 @@ fn best(others: &[Part], size: Vec2, screen: Vec2) -> Vec2 {
         let coats: f32 = coats.iter().map(|c| c.intersect(own).size().max(Vec2::ZERO).element_product()).sum();
         cost(others, own.inflate(7.0)) * 100.0 + coats * 0.02 + own.center().distance(face)
     };
-    spots.min_by(|a, b| price(a).total_cmp(&price(b))).unwrap_or(Vec2::splat(EDGE))
+    spots.min_by(|a, b| price(a).total_cmp(&price(b))).unwrap_or(free.min)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::insets::Insets;
     use falatide_core::content::interface;
 
     #[test]
@@ -349,7 +355,7 @@ mod tests {
             part("buttons", Rect::new(91.0, 723.0, 299.0, 845.0)),
         ];
         let size = Vec2::new(300.0, 62.0);
-        let at = best(&all, size, screen);
+        let at = best(&all, size, Insets::default().inside(screen, EDGE));
         let own = Rect::from_corners(at, at + size);
         assert_eq!(cost(&all, own), 0.0, "{own:?}");
         assert!(all[..2].iter().all(|f| below(f.at).intersect(own).is_empty()), "{own:?}");
@@ -371,7 +377,7 @@ mod tests {
             part("buttons", 92.0, 772.0, 208.0, 122.0),
         ];
         let size = Vec2::new(290.0, 62.0);
-        let at = best(&all, size, screen);
+        let at = best(&all, size, Insets::default().inside(screen, EDGE));
         let own = Rect::from_corners(at, at + size);
         assert_eq!(cost(&all, own), 0.0, "{own:?}");
         assert!(own.center().distance(all[0].at.center()) < 200.0, "{own:?}");

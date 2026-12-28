@@ -208,7 +208,8 @@ fn hang(
     }
     let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
     let screen = w.size() / ui.0;
-    let keep = labels::buttons(screen, insets.units(w, ui.0));
+    let holes = insets.units(w, ui.0);
+    let (keep, free) = (labels::buttons(screen, holes), holes.inside(screen, 6.0));
     // How large a thing will be once it is there.
     let scale = |e: Entity| flights.get(e).map_or(0.2, |f| f.to.scale.x.max(f.from.scale.x));
     let mut there: Vec<(Entity, Rect, Hangs)> = Vec::new();
@@ -234,8 +235,10 @@ fn hang(
         // Its sign belongs to it, and needs its place too.
         let sign = reach(judged);
         let (middle, size) = (middle + Vec2::new(sign, -sign) / 2.0, size + sign);
-        let edge = size / 2.0 + 6.0;
-        let mut middle = middle.clamp(edge, (screen - edge).max(edge));
+        // What is written on a board stays there. Its place is off holes and bars already.
+        let free = if tag.hangs == Hangs::Inside { Insets::default().inside(screen, 6.0) } else { free };
+        let least = free.min + size / 2.0;
+        let mut middle = middle.clamp(least, (free.max - size / 2.0).max(least));
         // A name below its thing stays off the buttons, and lies on the thing instead.
         if tag.hangs == Hangs::Below && !Rect::from_center_size(middle, size).intersect(keep).is_empty() {
             middle.y = middle.y.min(keep.min.y - 3.0 - size.y / 2.0);
@@ -256,10 +259,12 @@ fn hang(
             covers(head, Vec2::new(0.21, 0.24), eye, w.size(), ui.0)
         })
         .collect();
-    off_faces(&mut there, &faces, &own, screen);
-    for (e, r, _) in there {
+    off_faces(&mut there, &faces, &own, free);
+    for (e, r, hangs) in there {
+        // Those further away were moved up.
+        let down = if hangs == Hangs::Inside { 0.0 } else { (free.min.y - r.min.y).max(0.0) };
         if let Ok((_, _, _, mut place, _, judged)) = tags.get_mut(e) {
-            place.translation = Val2::px(r.min.x, r.min.y + reach(judged));
+            place.translation = Val2::px(r.min.x, r.min.y + down + reach(judged));
         }
     }
 }
@@ -294,8 +299,7 @@ fn apart(all: &mut [(Entity, Rect, Hangs)]) {
 }
 
 /// A name that would cover a face goes below its thing, or to the side of the face, where it is nearest.
-fn off_faces(all: &mut [(Entity, Rect, Hangs)], faces: &[Rect], things: &[(Entity, Rect)], screen: Vec2) {
-    const EDGE: f32 = 6.0;
+fn off_faces(all: &mut [(Entity, Rect, Hangs)], faces: &[Rect], things: &[(Entity, Rect)], edge: Rect) {
     let hits = |r: &Rect, o: &Rect| !r.inflate(1.5).intersect(*o).is_empty();
     for i in 0..all.len() {
         let (e, was, hangs) = all[i];
@@ -310,7 +314,7 @@ fn off_faces(all: &mut [(Entity, Rect, Hangs)], faces: &[Rect], things: &[(Entit
             faces.iter().flat_map(|f| [f.min.x - 3.0 - half.x, f.max.x + 3.0 + half.x].map(|x| at(x, was.center().y)));
         let level = [own.max.x + 3.0 + half.x, own.min.x - 3.0 - half.x].map(|x| at(x, own.center().y));
         let free = |r: &Rect| {
-            let inside = r.min.x >= EDGE && r.max.x <= screen.x - EDGE && r.max.y <= screen.y - EDGE;
+            let inside = r.min.x >= edge.min.x && r.max.x <= edge.max.x && r.max.y <= edge.max.y;
             let others = all.iter().enumerate().filter(|(k, _)| *k != i).map(|(_, o)| &o.1);
             inside
                 && !faces.iter().chain(others).any(|o| hits(r, o))
@@ -341,7 +345,7 @@ mod tests {
                     let at = Vec2::new(x, thing.min.y - 3.0 - 26.0).clamp(size / 2.0 + 6.0, screen);
                     let mut all = [(e, Rect::from_center_size(at, size), Hangs::Over)];
                     let faces = [face(120.0), face(230.0)];
-                    off_faces(&mut all, &faces, &[(e, thing)], screen);
+                    off_faces(&mut all, &faces, &[(e, thing)], Insets::default().inside(screen, 6.0));
                     let own = all[0].1;
                     assert!(faces.iter().all(|f| own.intersect(*f).is_empty()), "{x} {y} {wide}: {own:?}");
                 }

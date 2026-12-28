@@ -111,7 +111,9 @@ fn opening(screen: Vec2, top: f32, (line, meaning): &(String, String)) -> Vec2 {
     let rest = screen.y - top - above(screen) - 2.0 * EDGE;
     if labels::is_low(screen) {
         let across = 400.0_f32.min(screen.x - 3.0 * EDGE - BETWEEN - COLUMN);
-        return Vec2::new(across, (rest - 38.0 - lines(line, meaning, across - 16.0)).max(150.0));
+        // Off the bar of a phone that has one at its lower edge.
+        let high = rest - 58.0 - lines(line, meaning, across - 16.0);
+        return Vec2::new(across, high.max(150.0));
     }
     // Edges of the paper, the endings with their words, and the button.
     const BELOW: f32 = 206.0;
@@ -560,11 +562,11 @@ mod tests {
                     let last = (step.text().get(to).to_string(), step.text().get(from).to_string());
                     let size = opening(screen, 0.0, &last);
                     let end = LOW + 2.0 * EDGE + size.y + 22.0 + lines(&last.0, &last.1, size.x - 16.0);
-                    assert!(end <= screen.y && size.y >= 150.0, "{wide} {}: {end} {size}", step.id);
+                    assert!(end <= screen.y - 21.0 && size.y >= 150.0, "{wide} {}: {end} {size}", step.id);
                     let from = left(screen, size) - EDGE;
                     let to = from + size.x + 2.0 * EDGE + BETWEEN + COLUMN;
                     // Behind the camera hole of an iPhone there is nothing.
-                    let hole = if wide == 844.0 { 47.0 } else { 0.0 };
+                    let hole = if wide == 844.0 { 59.0 } else { 0.0 };
                     assert!(from >= hole && to <= wide - hole, "{wide}: {from} to {to}");
                 }
             }

@@ -132,7 +132,8 @@ fn asked(
     let wide = running.shape > 1.2;
     let Ok(w) = windows.single() else { return };
     let screen = w.size() / ui.0;
-    let (over, under) = (insets.top / w.scale_factor() / ui.0, insets.bottom / w.scale_factor() / ui.0);
+    let free = insets.units(w, ui.0);
+    let (over, under) = (free.top, free.bottom);
     // On a short phone or above the letters all of it is a little higher, and a phone held sideways has no height to spare.
     let up = if screen.y < 760.0 || writes && !wide { 54.0 } else { 0.0 };
     let (low, short) = (is_low(screen), screen.y < 760.0);
@@ -173,13 +174,13 @@ fn asked(
     let board = keyboard::height(!wide);
     // All the keys need the right half of a low screen, and the sheet lies beside them.
     let beside = writes && how == Keyboard::Right;
-    let broad = (screen.x - if beside { keyboard::BESIDE + 24.0 } else { 224.0 }).min(530.0);
+    let broad = (screen.x - free.left - free.right - if beside { keyboard::BESIDE + 24.0 } else { 224.0 }).min(530.0);
     let place = if wide {
         Node {
             position_type: PositionType::Absolute,
             right: match () {
-                () if beside => px(keyboard::BESIDE + 12.0),
-                () if low => px(14),
+                () if beside => px(free.right + keyboard::BESIDE + 12.0),
+                () if low => px(free.right + 14.0),
                 () => percent(5),
             },
             top: px(over + if low { 10.0 } else { 70.0 }),
@@ -236,7 +237,7 @@ fn asked(
         });
     });
     if writes {
-        keyboard::spawn(&mut commands, &fonts, &book, how, !is_exam(&running), under, screen);
+        keyboard::spawn(&mut commands, &fonts, &book, how, !is_exam(&running), (under, free.right), screen);
     }
 }
 

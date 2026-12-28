@@ -59,7 +59,7 @@ fn clash(a: &str, b: &str) -> bool {
     )
 }
 
-fn faults(all: &[Part], screen: Vec2) -> Vec<String> {
+fn faults(all: &[Part], free: Rect) -> Vec<String> {
     let mut out = Vec::new();
     for a in all {
         for b in all.iter().filter(|b| clash(a.what, b.what)) {
@@ -71,8 +71,10 @@ fn faults(all: &[Part], screen: Vec2) -> Vec<String> {
                 out.push(format!("{} on {} by {:.0}x{:.0}", a.what, b.what, both.width(), both.height()));
             }
         }
-        let edge = Rect::from_corners(Vec2::ZERO, screen).inflate(1.0);
-        if !["face", "rings"].contains(&a.what) && (!edge.contains(a.at.min) || !edge.contains(a.at.max)) {
+        let edge = free.inflate(3.0);
+        if !["face", "rings", "thing", "buttons", "way", "keys"].contains(&a.what)
+            && (!edge.contains(a.at.min) || !edge.contains(a.at.max))
+        {
             out.push(format!("{} leaves the screen", a.what));
         }
     }
@@ -103,6 +105,12 @@ pub struct Parts<'w, 's> {
 }
 
 impl Parts<'_, '_> {
+    /// Where something may stand on this screen, so far from its edges and off holes and bars.
+    pub fn inside(&self, screen: Vec2, edge: f32) -> Rect {
+        let free = self.windows.single().map_or_else(|_| Insets::default(), |w| self.insets.units(w, self.ui.0));
+        free.inside(screen, edge)
+    }
+
     /// All of it, and how large the screen is, in units of the interface.
     pub fn all(&self) -> Option<(Vec<Part>, Vec2)> {
         let (w, eye) = (self.windows.single().ok()?, self.eye.single().ok()?);
@@ -166,7 +174,7 @@ fn look(
         return;
     }
     let Some((all, screen)) = parts.all() else { return };
-    let mut now = faults(&all, screen);
+    let mut now = faults(&all, parts.inside(screen, 0.0));
     // Much moves while a task comes, but the buttons are there already.
     now.retain(|f| !coming || f.contains(" on button by "));
     // What passes something on its way is no fault, only what stays there. People breathe, so sizes do not count.
@@ -294,7 +302,7 @@ mod tests {
         let at = |x: f32, y: f32| Rect::from_center_half_size(Vec2::new(x, y), Vec2::splat(20.0));
         let part = |what, of, at| Part { what, of, at };
         let e = World::new().spawn_empty().id();
-        let screen = Vec2::new(390.0, 845.0);
+        let screen = Insets::default().inside(Vec2::new(390.0, 845.0), 0.0);
         let own = [part("thing", Some(e), at(100.0, 300.0)), part("name", Some(e), at(100.0, 310.0))];
         assert!(faults(&own, screen).is_empty(), "a name may lie on its own thing");
         let bad = [part("thing", None, at(100.0, 300.0)), part("face", None, at(110.0, 290.0))];

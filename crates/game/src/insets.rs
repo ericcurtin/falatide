@@ -24,17 +24,37 @@ impl Insets {
         let k = 1.0 / (w.scale_factor() * unit);
         Insets { left: self.left * k, top: self.top * k, right: self.right * k, bottom: self.bottom * k }
     }
+
+    /// Where something may stand on a screen: this far from its edges, and off holes and bars. All in the same units.
+    pub fn inside(&self, screen: Vec2, edge: f32) -> Rect {
+        let off = |inset: f32| edge.max(if inset > 0.0 { inset + 2.0 } else { 0.0 });
+        Rect::from_corners(
+            Vec2::new(off(self.left), off(self.top)),
+            Vec2::new(screen.x - off(self.right), screen.y - off(self.bottom)),
+        )
+    }
 }
 
 pub struct InsetsPlugin;
 
 impl Plugin for InsetsPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Insets>();
+        app.init_resource::<Insets>().add_systems(PreUpdate, pretend);
         #[cfg(target_os = "android")]
         app.add_systems(PreUpdate, android::read);
         #[cfg(target_os = "ios")]
         app.add_systems(PreUpdate, ios);
+    }
+}
+
+/// On a computer, to see how it looks on a phone with holes and bars.
+fn pretend(
+    args: Res<crate::args::Args>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    mut insets: ResMut<Insets>,
+) {
+    if let (Some(holes), Ok(w)) = (args.holes, windows.single()) {
+        insets.set_if_neq(Insets::new(holes.map(|h| h * w.scale_factor())));
     }
 }
 

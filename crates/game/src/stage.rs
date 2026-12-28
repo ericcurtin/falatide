@@ -254,8 +254,9 @@ impl Here {
         home + Vec3::new(away * 0.44, tall(Who::Lia) * 0.60, 0.40)
     }
 
-    /// How people are seen when they talk: near, with their heads and hands, and with what they show.
-    pub fn talk(&self, people: &[(bool, Who)], shown: Option<Vec3>, shape: f32) -> [Shot; 2] {
+    /// How people are seen when they talk: near, with their heads and hands, and with what they show. A camera hole takes
+    /// `top` of the screen.
+    pub fn talk(&self, people: &[(bool, Who)], shown: Option<Vec3>, shape: f32, top: f32) -> [Shot; 2] {
         let shot = self.shot("talk")[usize::from(shape > 1.2)];
         if people.len() < 2 {
             return [shot; 2];
@@ -265,7 +266,7 @@ impl Here {
             [(-0.36, 1.0), (0.36, 1.0), (0.0, 0.35)].map(|(x, y)| at + Vec3::new(x, tall(*who) * y, 0.0))
         });
         let thing = shown.into_iter().flat_map(|p| [p - Vec3::X * 0.24, p + Vec3::X * 0.24]);
-        [shot.fit(&parts.chain(thing).collect::<Vec<_>>(), shape); 2]
+        [shot.fit(&parts.chain(thing).collect::<Vec<_>>(), shape, top); 2]
     }
 
     /// Where a person stands: the first or the second. People look along their own Z, marks against it.

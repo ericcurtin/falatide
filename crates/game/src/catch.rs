@@ -243,7 +243,8 @@ fn tags(
     let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
     let Some((options, right, target)) = pick(game.question.as_ref()) else { return };
     let screen = w.size() / ui.0;
-    let keep = labels::buttons(screen, insets.units(w, ui.0));
+    let free = insets.units(w, ui.0);
+    let (keep, edge) = (labels::buttons(screen, free), free.inside(screen, labels::EDGE));
     let lang = if target { book.to() } else { book.from() };
     let (mut places, mut sizes) = ([Rect::EMPTY; LANES.len()], [Vec2::ZERO; LANES.len()]);
     let mut sunk = [false; LANES.len()];
@@ -254,7 +255,7 @@ fn tags(
         }
     }
     tags.iter().for_each(|(t, _, _, size, ..)| sizes[t.lane] = size.size() * size.inverse_scale_factor());
-    let spots = labels::above(&places, &sizes, keep, screen);
+    let spots = labels::above(&places, &sizes, keep, screen, free);
     for (mut tag, mut seen, mut back, _, mut move_, children) in &mut tags {
         let answer = tag.lane == right;
         let (show, colour, ink) = match *fate {
@@ -287,8 +288,8 @@ fn tags(
             tag.spot = spots[tag.lane];
         }
         // With what it means it is wider, and still has to be read to its end.
-        let most = screen.x - labels::EDGE - sizes[tag.lane].x;
-        move_.translation = Val2::px(tag.spot.min.x.min(most).max(labels::EDGE), tag.spot.min.y);
+        let most = edge.max.x - sizes[tag.lane].x;
+        move_.translation = Val2::px(tag.spot.min.x.min(most).max(edge.min.x), tag.spot.min.y);
     }
     // Watched while the game plays by itself.
     if args.long && game.is_open() {
@@ -418,7 +419,7 @@ mod tests {
     /// The longest words in two lines, on every phone held sideways, for as long as bottles float.
     #[test]
     fn every_label_has_room_on_a_phone_held_sideways() {
-        let hole = Insets::new([47.0, 0.0, 47.0, 21.0]);
+        let hole = Insets::new([59.0, 0.0, 59.0, 21.0]);
         for (wide, free) in [(693.0, Insets::default()), (867.0, Insets::default()), (844.0, hole)] {
             let (screen, shape) = (Vec2::new(wide, 390.0), wide / 390.0);
             let (shot, keep) = (low_shot(shape, free), labels::buttons(screen, free));
@@ -435,7 +436,7 @@ mod tests {
                     })
                     .collect();
                 for size in [Vec2::new(120.0, 41.0), Vec2::new(labels::WIDEST, 41.0), Vec2::new(labels::WIDEST, 67.0)] {
-                    let spots = labels::above(&bottles, &[size; 4], keep, screen);
+                    let spots = labels::above(&bottles, &[size; 4], keep, screen, free);
                     let faults = labels::faults(&bottles, &spots, keep, screen);
                     assert!(faults.is_empty(), "{wide} {t} {size}: {faults:?} {bottles:?} {spots:?}");
                     assert!(

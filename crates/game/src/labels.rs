@@ -68,15 +68,16 @@ pub fn buttons(screen: Vec2, free: Insets) -> Rect {
 
 /// Puts each label above its bottle. One that would reach into something above it goes below its bottle instead.
 /// `bottles` and `sizes` belong together; the result has the same order. On a narrow screen each half is a column.
-pub fn above(bottles: &[Rect], sizes: &[Vec2], keep: Rect, screen: Vec2) -> Vec<Rect> {
+pub fn above(bottles: &[Rect], sizes: &[Vec2], keep: Rect, screen: Vec2, free: Insets) -> Vec<Rect> {
+    let edge = free.inside(screen, EDGE);
     let mut out: Vec<Rect> = Vec::new();
     let middle = middle(screen, keep);
     let across = |b: &Rect, size: Vec2| {
         let half = size.x / 2.0;
         let (from, to) = match (screen.x < 2.6 * WIDEST || is_low(screen), b.center().x < middle) {
-            (true, true) => (EDGE, middle - GAP),
-            (true, false) => (middle + GAP, screen.x - EDGE),
-            _ => (EDGE, screen.x - EDGE),
+            (true, true) => (edge.min.x, middle - GAP),
+            (true, false) => (middle + GAP, edge.max.x),
+            _ => (edge.min.x, edge.max.x),
         };
         b.center().x.clamp(from + half, (to - half).max(from + half)) - half
     };
@@ -93,19 +94,18 @@ pub fn above(bottles: &[Rect], sizes: &[Vec2], keep: Rect, screen: Vec2) -> Vec<
                 || bottles.iter().enumerate().any(|(k, o)| k != i && hits(o))
                 || order[..n].iter().any(|k| hits(&out[*k])))
         };
-        let up = at((b.min.y - GAP - size.y).max(EDGE));
+        let up = at((b.min.y - GAP - size.y).max(edge.min.y));
         let down = at(b.max.y + GAP);
         // A little to the side is better than below, where it could belong to the next bottle.
         let aside = [0.0, 12.0, -12.0, 26.0, -26.0, 40.0, -40.0].map(|x| {
             let r = Rect::from_corners(up.min + Vec2::X * x, up.max + Vec2::X * x);
-            (r.min.x >= EDGE && r.max.x <= screen.x - EDGE).then_some(r)
+            (r.min.x >= edge.min.x && r.max.x <= edge.max.x).then_some(r)
         });
         // Held sideways a phone has no height to spare, but water beside the bottle.
         let left = b.center().x < middle;
         let next = if left { b.min.x - GAP - size.x } else { b.max.x + GAP };
         let next = Vec2::new(next, b.center().y - size.y / 2.0);
         let beside = is_low(screen).then(|| Rect::from_corners(next, next + size));
-        let edge = Rect::from_corners(Vec2::ZERO, screen).inflate(-EDGE);
         let seen = |r: &Rect| edge.contains(r.min) && edge.contains(r.max);
         let best = aside.into_iter().flatten().chain(beside.into_iter().chain([down]).filter(seen)).find(free);
         out[i] = best.unwrap_or(up);
@@ -169,7 +169,7 @@ mod tests {
     fn labels_stay_off_every_bottle() {
         let bottles = [bottle(100.0, 480.0), bottle(290.0, 540.0), bottle(100.0, 620.0), bottle(290.0, 690.0)];
         for size in [Vec2::new(60.0, 44.0), Vec2::new(WIDEST, 44.0), Vec2::new(WIDEST, 70.0)] {
-            let labels = above(&bottles, &[size; 4], keep(), SCREEN);
+            let labels = above(&bottles, &[size; 4], keep(), SCREEN, Insets::default());
             assert_eq!(faults(&bottles, &labels, keep(), SCREEN), Vec::<String>::new());
             assert!(labels.iter().zip(&bottles).all(|(l, b)| l.max.y < b.min.y), "all above");
         }
@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn a_label_without_room_above_goes_below() {
         let bottles = [bottle(100.0, 480.0), bottle(110.0, 560.0)];
-        let labels = above(&bottles, &[Vec2::new(120.0, 44.0); 2], keep(), SCREEN);
+        let labels = above(&bottles, &[Vec2::new(120.0, 44.0); 2], keep(), SCREEN, Insets::default());
         assert!(labels[1].min.y > bottles[1].max.y);
         assert!(faults(&bottles, &labels, keep(), SCREEN).is_empty());
     }
@@ -191,7 +191,8 @@ mod tests {
             for low in [320.0, 340.0, 355.0] {
                 let bottles = [small(-50.0, 232.0), small(50.0, 232.0), small(-50.0, low - 6.0), small(50.0, low)];
                 for size in [Vec2::new(100.0, 44.0), Vec2::new(WIDEST, 66.0)] {
-                    let labels = above(&bottles, &[size; 4], buttons(screen, Insets::default()), screen);
+                    let labels =
+                        above(&bottles, &[size; 4], buttons(screen, Insets::default()), screen, Insets::default());
                     assert!(labels.iter().all(|r| r.min.min_element() >= 0.0 && r.max.y <= screen.y), "{labels:?}");
                 }
             }

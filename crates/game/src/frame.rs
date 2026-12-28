@@ -221,7 +221,9 @@ pub struct Running {
     pub roles: Roles,
     /// The shape of the screen, width by height.
     pub shape: f32,
-    /// On a phone held sideways: how far its camera hole and its bars reach in, in units of the interface.
+    /// How far the camera hole and the bars reach in, in units of the interface, and the same only for a phone held
+    /// sideways.
+    pub free: Insets,
     pub low: Option<Insets>,
     /// How large the screen was when the task began, and for how long it has had another size.
     size: Vec2,
@@ -271,6 +273,7 @@ impl Default for Running {
             at: 0,
             roles: Roles::of(None, Who::Lia),
             shape: 0.44,
+            free: Insets::default(),
             low: None,
             size: Vec2::ZERO,
             turned: 0.0,
@@ -1368,13 +1371,14 @@ pub fn run(
         r.shape = windows.single().map_or(0.44, |w| w.width() / w.height().max(1.0));
         let low = windows.iter().find(|w| labels::is_low(w.size() / ui.0));
         r.low = low.map(|w| insets.units(w, ui.0));
+        r.free = windows.single().map_or_else(|_| Insets::default(), |w| insets.units(w, ui.0));
         (r.size, r.turned) = (size, 0.0);
         cast.ask(r.roles.first, r.roles.second);
         people.iter_mut().for_each(|mut p| (p.look, p.mood) = (None, Mood::Calm));
         if first {
             // Everybody comes before the first task of a round is shown.
             r.held = true;
-            gaze.want = here.talk(&r.roles.all(), None, r.shape);
+            gaze.want = here.talk(&r.roles.all(), None, r.shape, r.free.top);
             return;
         }
     }
@@ -1409,7 +1413,7 @@ pub fn run(
             shown = word.drawn.then(|| here.show());
             commands.trigger(Met(word));
         }
-        gaze.want = here.talk(&r.roles.all(), shown, r.shape);
+        gaze.want = here.talk(&r.roles.all(), shown, r.shape, r.free.top);
         if r.step == Step::Tip {
             // Whoever tells it is above the card, or beside it.
             let ((second, who), wide) = (r.roles.taker(), r.shape > 1.2);
@@ -1426,8 +1430,8 @@ pub fn run(
             let (spot, deep) = match () {
                 () if low => (beside_card(screen, r.low.unwrap_or_default()), 5.4),
                 () if wide => (Vec2::new(-0.42, 0.36), 4.6),
-                () if high < 760.0 => (Vec2::new(0.0, 1.0 - 2.0 * 40.0 / high), 6.2),
-                () => (Vec2::new(0.0, 1.0 - 2.0 * 84.0 / high), 4.9),
+                () if high < 760.0 => (Vec2::new(0.0, 1.0 - 2.0 * (r.free.top + 14.0).max(40.0) / high), 6.2),
+                () => (Vec2::new(0.0, 1.0 - 2.0 * (r.free.top + 14.0).max(84.0) / high), 4.9),
             };
             gaze.hold(here.shot("talk")[usize::from(wide)], head, spot, deep, r.shape);
         }
@@ -1937,7 +1941,7 @@ fn speak(
 
 /// What is said stays beside the head of who says it.
 fn bubble(
-    ui: Res<UiScale>,
+    (ui, insets): (Res<UiScale>, Res<Insets>),
     here: Res<Here>,
     windows: Query<&Window, With<PrimaryWindow>>,
     eye: Query<(&Camera, &GlobalTransform), With<Eye>>,
@@ -1952,6 +1956,8 @@ fn bubble(
         return;
     }
     let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
+    let screen = w.size() / ui.0;
+    let free = insets.units(w, ui.0).inside(screen, 10.0);
     // Heads with their hats, which nothing may cover.
     let head = |p: &Person| {
         let at = here.stand(p.second, p.who).translation + Vec3::Y * (tall(p.who) - 0.26);
@@ -1963,7 +1969,7 @@ fn bubble(
         let who = people.iter().find(|p| Some(p.who) == b.who).or_else(|| people.iter().find(|p| !p.second));
         let Some(own) = who.and_then(head) else { continue };
         let size = size.size() * size.inverse_scale_factor();
-        let at = beside(own, size, &heads, &things, w.size() / ui.0);
+        let at = beside(own, size, &heads, &things, free);
         n.translation = Val2::px(at.x, at.y);
         let own = Rect::from_corners(at, at + size);
         let on_face = heads.iter().any(|h| own.intersect(*h).size().min_element() > 2.0);
@@ -1973,12 +1979,12 @@ fn bubble(
         }
         // Too high for the room over the heads: wider, and then with smaller letters. Held sideways a phone has no room
         // over them, but beside them.
-        let side = beside_all(&heads, w.size() / ui.0).filter(|_| b.flat < 2);
+        let side = beside_all(&heads, free).filter(|_| labels::is_low(screen)).filter(|_| b.flat < 2);
         let (wide, letters) = side.map_or(FLAT[b.flat], |s| (s, [18.0, 15.0][b.flat]));
         (b.flat, b.covers) = (b.flat + 1, 0.0);
         for e in inside.iter() {
             let Ok((mut node, lines)) = papers.get_mut(e) else { continue };
-            node.max_width = px(wide.min(w.width() / ui.0 - 20.0));
+            node.max_width = px(wide.min(free.width()));
             node.padding = UiRect::axes(px(16), px(8));
             for line in lines.iter() {
                 if let Ok(mut font) = texts.get_mut(line)
@@ -1993,10 +1999,10 @@ fn bubble(
 }
 
 /// How wide a bubble may be beside all heads on a phone held sideways, on the side that has more room.
-fn beside_all(heads: &[Rect], screen: Vec2) -> Option<f32> {
+fn beside_all(heads: &[Rect], free: Rect) -> Option<f32> {
     let (from, to) = heads.iter().fold((f32::MAX, 0.0_f32), |a, h| (a.0.min(h.min.x), a.1.max(h.max.x)));
-    let room = from.max(screen.x - to) - 18.0;
-    (labels::is_low(screen) && room >= 170.0).then_some(room.min(340.0))
+    let room = (from - free.min.x).max(free.max.x - to) - 8.0;
+    (room >= 170.0).then_some(room.min(340.0))
 }
 
 /// How wide a bubble may be that covers a face, and how large its letters are, step by step.
@@ -2004,33 +2010,35 @@ const FLAT: [(f32, f32); 3] = [(350.0, 21.0), (370.0, 18.0), (460.0, 15.0)];
 
 /// Where a bubble goes: to the right of the head, over it, or to the left, and if somebody is there, over all.
 /// Where there is a choice it leaves the things free too.
-fn beside(own: Rect, size: Vec2, heads: &[Rect], things: &[Rect], screen: Vec2) -> Vec2 {
-    const EDGE: f32 = 10.0;
+fn beside(own: Rect, size: Vec2, heads: &[Rect], things: &[Rect], free: Rect) -> Vec2 {
     let clear = |at: &Vec2, of: &[Rect]| {
         let r = Rect::from_corners(*at, *at + size).inflate(3.0);
-        let inside = at.x >= EDGE && at.x + size.x <= screen.x - EDGE && at.y >= EDGE;
+        let inside = at.x >= free.min.x && at.x + size.x <= free.max.x && at.y >= free.min.y;
         inside && of.iter().all(|h| r.intersect(*h).is_empty())
     };
-    // Beside the head of a tall one it may be lower, but never above the edge of the screen.
-    let right = Vec2::new(own.max.x - 2.0, (own.min.y + own.height() * 0.30 - size.y).max(EDGE));
+    // Beside the head of a tall one it may be lower, but never above the edge of the screen or below a camera hole.
+    let right = Vec2::new(own.max.x - 2.0, (own.min.y + own.height() * 0.30 - size.y).max(free.min.y));
     let over = Vec2::new(own.center().x - 12.0, own.min.y - size.y - 6.0);
     let left = Vec2::new(own.min.x + 2.0 - size.x, right.y);
-    let fits = |at: Vec2| Vec2::new(at.x.clamp(EDGE, (screen.x - EDGE - size.x).max(EDGE)), at.y);
+    let fits = |at: Vec2| Vec2::new(at.x.clamp(free.min.x, (free.max.x - size.x).max(free.min.x)), at.y);
     // Over the head, but away from the neighbour.
     let aside = Vec2::new(own.center().x + 14.0 - size.x, over.y);
     let all = [right, over, fits(over), left, aside, fits(aside), fits(left)];
     let top = heads.iter().map(|h| h.min.y).fold(own.min.y, f32::min);
-    let high = fits(Vec2::new(over.x, (top - size.y - 6.0).max(EDGE)));
+    let high = fits(Vec2::new(over.x, (top - size.y - 6.0).max(free.min.y)));
     // Beside the head without touching it, where nothing is free above.
     let (first, last) = heads.iter().fold((own.min.x, own.max.x), |a, h| (a.0.min(h.min.x), a.1.max(h.max.x)));
-    let next =
-        [own.max.x + 4.0, own.min.x - 4.0 - size.x, first - 4.0 - size.x, last + 4.0].map(|x| Vec2::new(x, right.y));
-    let free = all.into_iter().chain([high]).chain(next).find(|at| clear(at, heads) && clear(at, things));
+    let sides = [own.max.x + 4.0, own.min.x - 4.0 - size.x, first - 4.0 - size.x, last + 4.0];
+    // Or at an edge, over somebody who is not as tall.
+    let next = sides.into_iter().chain([free.min.x, free.max.x - size.x]).map(|x| Vec2::new(x, right.y));
+    let next: Vec<Vec2> = next.collect();
+    let found =
+        all.into_iter().chain([high]).chain(next.iter().copied()).find(|at| clear(at, heads) && clear(at, things));
     let least = |at: &Vec2| {
         let r = Rect::from_corners(*at, *at + size);
         heads.iter().map(|h| r.intersect(*h)).filter(|r| !r.is_empty()).map(|r| r.size().element_product()).sum::<f32>()
     };
-    free.or_else(|| all.into_iter().chain(next).find(|at| clear(at, heads))).unwrap_or_else(|| {
+    found.or_else(|| all.into_iter().chain(next).find(|at| clear(at, heads))).unwrap_or_else(|| {
         let own = [high, fits(right), fits(left)];
         own.into_iter().min_by(|a, b| least(a).total_cmp(&least(b))).unwrap_or(high)
     })
@@ -2045,6 +2053,79 @@ pub fn hop(k: f32) -> f32 {
 mod tests {
     use super::*;
     use falatide_core::play::Said;
+
+    /// Of a screen without holes and bars.
+    fn edges(screen: Vec2) -> Rect {
+        Insets::default().inside(screen, 10.0)
+    }
+
+    /// The heads of these people with their hats, as large as `bubble` takes them.
+    fn heads(here: &Here, people: &[(bool, Who)], shot: &Shot, screen: Vec2) -> Vec<Rect> {
+        let on = |p: Vec3| shot.sees(p, screen.x / screen.y).map(|s| Vec2::new(s.x + 1.0, 1.0 - s.y) / 2.0 * screen);
+        let head = |(second, who): &(bool, Who)| {
+            let at = here.stand(*second, *who).translation + Vec3::Y * (tall(*who) - 0.26);
+            let (middle, side) = (on(at)?, on(at + shot.turn() * Vec3::X * 0.24)?);
+            let unit = (side.x - middle.x) / 0.24;
+            Some(Rect::from_center_half_size(middle, Vec2::new(0.24, 0.29) * unit))
+        };
+        people.iter().filter_map(head).collect()
+    }
+
+    /// Phones with their holes and bars, in units of the interface: an iPhone both ways, and an Android phone with a hole.
+    const PHONES: [(Vec2, [f32; 4]); 4] = [
+        (Vec2::new(390.0, 845.0), [0.0, 59.0, 0.0, 34.0]),
+        (Vec2::new(845.0, 390.0), [59.0, 0.0, 59.0, 21.0]),
+        (Vec2::new(390.0, 845.0), [0.0, 43.0, 0.0, 26.0]),
+        (Vec2::new(390.0, 693.0), [0.0, 26.0, 0.0, 26.0]),
+    ];
+
+    #[test]
+    fn a_bubble_stands_below_the_camera_hole_and_covers_no_face() {
+        let two = [(false, Who::Lia), (true, Who::Marta)];
+        let all: [&[(bool, Who)]; 4] = [
+            &[(false, Who::Lia)],
+            &two,
+            &[(false, Who::Bruno), (true, Who::Rosa)],
+            &[(false, Who::Marta), (true, Who::Teo)],
+        ];
+        let mut bad = Vec::new();
+        for (screen, holes) in PHONES {
+            let holes = Insets::new(holes);
+            let (shape, free) = (screen.x / screen.y, holes.inside(screen, 10.0));
+            for (here, people) in ["harbour", "market"].map(Here::at).iter().flat_map(|h| all.map(|p| (h, p))) {
+                let things = crate::table::four(here);
+                let boards = crate::boards::spots(here);
+                let table = |spots: &[Vec3], size| {
+                    crate::table::flatter(here, people, (shape, holes.top), spots, size, f32::MAX)
+                        [usize::from(shape > 1.2)]
+                };
+                let views = [
+                    ("things", table(&things, Vec2::new(0.26, 0.42))),
+                    ("boards", table(&boards, crate::boards::REACH)),
+                    ("talk", here.talk(people, None, shape, holes.top)[0]),
+                ];
+                for (name, shot) in views {
+                    let heads = heads(here, people, &shot, screen);
+                    // A word, a word with its group, and a sentence.
+                    for size in [Vec2::new(130.0, 74.0), Vec2::new(225.0, 95.0), Vec2::new(350.0, 95.0)] {
+                        // Held sideways it is as wide as there is room beside the heads, and higher for that.
+                        let most = if shape > 1.2 { beside_all(&heads, free).unwrap() } else { 350.0 };
+                        let size = Vec2::new(size.x.min(most), size.y * (size.x / most).max(1.0));
+                        for own in &heads {
+                            let at = beside(*own, size, &heads, &[], free);
+                            let r = Rect::from_corners(at, at + size);
+                            let what = format!("{screen} {} {name} {people:?} {size}: {at} {heads:?}", here.place);
+                            let over = heads.iter().map(|h| r.intersect(*h).size().min_element()).fold(0.0, f32::max);
+                            if !(free.contains(r.min) && free.contains(r.max)) || over > 2.0 {
+                                bad.push(format!("{over:.0} {what}"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{}\n{}", bad.len(), bad.join("\n"));
+    }
 
     #[test]
     fn dots_are_round_and_all_of_them_have_room() {
@@ -2085,7 +2166,7 @@ mod tests {
             for own in [head(screen.x * 0.35, 190.0), head(screen.x * 0.6, 170.0), head(60.0, 200.0)] {
                 let heads = [own, head(own.center().x + 110.0, 215.0)];
                 for size in [Vec2::new(200.0, 40.0), Vec2::new(270.0, 90.0), Vec2::new(350.0, 104.0)] {
-                    let at = beside(own, size, &heads, &[], screen);
+                    let at = beside(own, size, &heads, &[], edges(screen));
                     assert!(!covers(at, size, &heads), "{screen} {own:?} {size}: {at}");
                     assert!(at.x >= 0.0 && at.y >= 0.0 && at.x + size.x <= screen.x, "{screen} {size}: {at}");
                 }
@@ -2142,14 +2223,14 @@ mod tests {
         for (screen, x) in [(Vec2::new(693.0, 390.0), 380.0), (Vec2::new(867.0, 390.0), 430.0)] {
             let head = |x: f32| Rect::from_center_half_size(Vec2::new(x, 62.0), Vec2::new(46.0, 55.0));
             let heads = [head(x - 55.0), head(x + 55.0)];
-            let wide = beside_all(&heads, screen).unwrap();
+            let wide = beside_all(&heads, edges(screen)).unwrap();
             // The longest sentence in letters of 18, and what it means.
             let size = Vec2::new(
                 wide,
                 ((90.0 * 9.6 / (wide - 32.0)).ceil() + (90.0 * 8.0 / (wide - 32.0)).ceil()) * 21.0 + 18.0,
             );
             for own in heads {
-                let at = beside(own, size, &heads, &[], screen);
+                let at = beside(own, size, &heads, &[], edges(screen));
                 let r = Rect::from_corners(at, at + size);
                 assert!(heads.iter().all(|h| r.intersect(*h).is_empty()), "{screen} {size}: {at}");
                 assert!(at.min_element() >= 0.0 && r.max.x <= screen.x && r.max.y < 268.0, "{screen} {size}: {at}");
@@ -2159,7 +2240,7 @@ mod tests {
 
     #[test]
     fn heads_are_free_of_a_card_held_sideways() {
-        let hole = Insets::new([47.0, 0.0, 47.0, 21.0]);
+        let hole = Insets::new([59.0, 0.0, 59.0, 21.0]);
         for (wide, free) in [(693.0, 0.0), (760.0, 0.0), (867.0, 0.0), (844.0, 1.0)] {
             let (screen, free) = (Vec2::new(wide, 390.0), if free > 0.0 { hole } else { Insets::default() });
             let at = (beside_card(screen, free) * Vec2::new(1.0, -1.0) + 1.0) / 2.0 * screen;
@@ -2184,7 +2265,7 @@ mod tests {
                 vec![head(140.0, 300.0), head(250.0, 240.0)],
                 vec![head(260.0, 300.0), head(120.0, 250.0)],
             ] {
-                let at = beside(heads[0], size, &heads, &[], screen);
+                let at = beside(heads[0], size, &heads, &[], edges(screen));
                 let r = Rect::from_corners(at, at + size);
                 assert!(heads.iter().all(|h| r.intersect(*h).is_empty()), "{size} {heads:?}: {at}");
                 assert!(at.min_element() >= 10.0 && r.max.x <= 380.0, "{size}: {at}");

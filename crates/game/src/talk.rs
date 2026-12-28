@@ -501,7 +501,10 @@ fn offer(
 ) {
     let (wide, low) = (running.shape > 1.2, labels::is_low(screen));
     // Beside the buttons, and with all of it in the picture.
-    let beside = if low { beside.max(330.0).min(screen.x - 372.0) } else { beside.min(screen.x - 412.0) };
+    let free = running.free;
+    let edge = screen.x - free.right;
+    let beside =
+        if low { beside.max(free.left + 330.0).min(edge - 372.0) } else { beside.min(edge - 412.0) }.max(free.left);
     let new = |i: usize| {
         let play = running.play.as_ref();
         chat.knows && book.save.journey().zip(play).is_some_and(|(j, p)| p.is_unseen(i, j))
@@ -519,16 +522,16 @@ fn offer(
         align_items: if wide { AlignItems::Start } else { AlignItems::End },
         row_gap: px(11),
         width: px(match wide {
-            _ if low => (screen.x - beside - 12.0).min(400.0),
+            _ if low => (edge - beside - 12.0).min(400.0),
             true => 400.0,
             false => 352.0,
         }),
         margin: if low {
             // Down to the edge.
-            UiRect::new(px(beside), px(0), px(0), px(12))
+            UiRect::new(px(beside - free.left), px(0), px(0), px(12))
         } else if wide {
             // Beside the shoulder of the one who speaks.
-            UiRect::new(px(beside), px(0), px(0), if screen.y < 700.0 { px(20) } else { percent(19) })
+            UiRect::new(px(beside - free.left), px(0), px(0), if screen.y < 700.0 { px(20) } else { percent(19) })
         } else {
             UiRect::new(px(0), px(12), px(0), px(96))
         },
@@ -818,7 +821,8 @@ fn follow(
         let Some(head) = on_screen(head, eye, w.size()).map(|p| p / ui.0) else { continue };
         let size = size.size() * size.inverse_scale_factor();
         let screen = w.size() / ui.0;
-        let top = insets.top / w.scale_factor() / ui.0 + 20.0;
+        let free = insets.units(w, ui.0);
+        let (top, edge) = (free.top + 20.0, free.inside(screen, 10.0));
         // Held sideways a phone has no room above a head, but beside it. A short line is there too, for the longer one
         // that follows would jump.
         if labels::is_low(screen) {
@@ -828,7 +832,6 @@ fn follow(
                 Some((p.second, on_screen(head + side, eye, w.size())?.x / ui.0))
             });
             let ends: Vec<(bool, f32)> = ends.collect();
-            let free = insets.units(w, ui.0);
             if let Some((left, wide)) = past_heads(&ends, screen.x - free.right) {
                 (node.left, node.top) = (px(left), px(top));
                 // The eye sways a little, and no word may hop to another line for that.
@@ -848,7 +851,7 @@ fn follow(
                 continue;
             }
         }
-        let left = (head.x - size.x * 0.5).clamp(10.0, (screen.x - size.x - 10.0).max(10.0));
+        let left = (head.x - size.x * 0.5).clamp(edge.min.x, (edge.max.x - size.x).max(edge.min.x));
         (node.left, node.top) = (px(left), px((head.y - size.y - 14.0).max(top)));
         for c in children {
             if let Ok(mut tail) = tails.get_mut(*c) {
@@ -916,7 +919,7 @@ mod tests {
 
     #[test]
     fn a_phone_held_sideways_has_room_beside_all_heads() {
-        let hole = Insets::new([47.0, 0.0, 47.0, 21.0]);
+        let hole = Insets::new([59.0, 0.0, 59.0, 21.0]);
         for (wide, free) in [(693.0, Insets::default()), (867.0, Insets::default()), (844.0, hole)] {
             for place in ["harbour", "market"] {
                 let here = Here::at(place);

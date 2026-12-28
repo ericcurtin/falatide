@@ -86,7 +86,7 @@ fn frame(
     faces: &[Vec3],
     kept: &[Vec3],
     count: usize,
-    shape: f32,
+    (shape, top): (f32, f32),
 ) -> (Shot, Vec<(Vec3, f32)>) {
     let sized = |all: &[(Vec3, f32)]| {
         let mut out = (shot, all.to_vec());
@@ -97,7 +97,7 @@ fn frame(
                 [*at - aside, *at + aside, *at + Vec3::Y * 0.36 * *size]
             });
             let heads = faces.iter().map(|f| *f + Vec3::Y * 0.36);
-            let near = shot.fit(&edges.chain(heads).collect::<Vec<_>>(), shape);
+            let near = shot.fit(&edges.chain(heads).collect::<Vec<_>>(), shape, top);
             out = (near, all.iter().map(|(at, own)| (*at, size(&near, *at, *own, shape))).collect());
         }
         out
@@ -162,7 +162,7 @@ fn asked(
         let (second, who) = running.roles.taker();
         let head = face((second, who));
         let kept = [head + Vec3::Y * 0.72, head + Vec3::new(0.45, 0.72, 0.0)];
-        frame(shot, &finds, &faces, &kept, count, shape)
+        frame(shot, &finds, &faces, &kept, count, (shape, running.free.top))
     };
     // It takes a while to work out, and is the same for a whole round.
     let key = (here.place, count, faces.len(), shape.to_bits());
@@ -265,7 +265,7 @@ mod tests {
         let here = Here::at("harbour");
         for shape in [0.44, 0.46, 1.6] {
             let shot = here.shot("wide")[usize::from(shape > 1.2)];
-            let (near, seen) = frame(shot, &here.finds(), &[Vec3::Y], &[], 8, shape);
+            let (near, seen) = frame(shot, &here.finds(), &[Vec3::Y], &[], 8, (shape, 0.0));
             assert_eq!(seen.len(), 8);
             assert!(seen.iter().all(|p| near.sees(p.0, shape).is_some_and(|s| s.x.abs() < 0.9)), "{shape}: {near:?}");
             // At 390 points across, a finger needs about 44.

@@ -340,9 +340,15 @@ impl Shot {
 pub const FREE: Rect = Rect { min: Vec2::new(-0.90, -0.64), max: Vec2::new(0.90, 0.72) };
 
 /// The same for a shape of the screen. On a low, wide one a bubble takes more of the height, and the buttons are in
-/// the corner.
-fn free(shape: f32) -> Rect {
-    if shape > 1.2 { Rect::new(-0.90, -0.90, 0.90, 0.56) } else { FREE }
+/// the corner. A camera hole and bars take `top` units of the interface.
+fn free(shape: f32, top: f32) -> Rect {
+    let mut free = if shape > 1.2 { Rect::new(-0.90, -0.90, 0.90, 0.56) } else { FREE };
+    // The bubble stands below a camera hole, with room for three lines. The shorter side has 390 units.
+    const BUBBLE: f32 = 108.0;
+    if top > 10.0 && shape <= 1.2 {
+        free.max.y = free.max.y.min(1.0 - (top + BUBBLE) * 2.0 / (390.0 / shape));
+    }
+    free
 }
 
 impl Shot {
@@ -359,9 +365,10 @@ impl Shot {
         self.eye() + self.turn() * Vec3::new(spot.x * up * shape, spot.y * up, -deep)
     }
 
-    /// Comes as near as it can with all of these in the free part of the screen, looking the same way.
-    pub fn fit(&self, all: &[Vec3], shape: f32) -> Shot {
-        self.fit_in(all, shape, free(shape))
+    /// Comes as near as it can with all of these in the free part of the screen, looking the same way. `top` is what a
+    /// camera hole takes.
+    pub fn fit(&self, all: &[Vec3], shape: f32, top: f32) -> Shot {
+        self.fit_in(all, shape, free(shape, top))
     }
 
     /// The same for another part of the screen.
@@ -461,9 +468,9 @@ mod tests {
     fn a_shot_fits_what_it_should_show() {
         let all = [Vec3::new(-1.0, 0.0, 0.0), Vec3::new(1.2, 0.3, 0.5), Vec3::new(0.0, 1.9, -0.8)];
         for shape in [0.44, 1.6] {
-            let shot = Shot::new(Vec3::ZERO, 9.0, 0.2, 0.45).fit(&all, shape);
+            let shot = Shot::new(Vec3::ZERO, 9.0, 0.2, 0.45).fit(&all, shape, 0.0);
             let seen: Vec<Vec2> = all.iter().map(|p| shot.sees(*p, shape).unwrap()).collect();
-            assert!(seen.iter().all(|s| free(shape).inflate(0.01).contains(*s)), "{shape}: {seen:?}");
+            assert!(seen.iter().all(|s| free(shape, 0.0).inflate(0.01).contains(*s)), "{shape}: {seen:?}");
             let most = seen.iter().map(|s| s.x.abs()).fold(0.0, f32::max);
             let high = seen.iter().map(|s| s.y).fold(-1.0, f32::max) - seen.iter().map(|s| s.y).fold(1.0, f32::min);
             assert!(most > 0.85 || high > 1.15, "as near as it can: {seen:?}");

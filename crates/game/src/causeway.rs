@@ -415,7 +415,8 @@ fn asked(
         // A short phone has no room for that.
         let flat = running.shape < 0.52 && here.steepest().is_some();
         let most = if flat { UNDER_A_ROOF } else { f32::MAX };
-        let shot = table::flatter(&here, &running.roles.all(), running.shape, &all, Vec2::new(0.30, 0.12), most);
+        let shot =
+            table::flatter(&here, &running.roles.all(), (running.shape, free.top), &all, Vec2::new(0.30, 0.12), most);
         if running.shape > 1.2 { [near(&here, &running.roles.all(), (screen, free), shot[1]); 2] } else { shot }
     };
     if running.shape <= 1.2 && screen.y < 760.0 && !here.has_water() {
@@ -516,7 +517,7 @@ fn higher(here: &Here, running: &Running, shot: Shot, screen: Vec2) -> Shot {
         let head = here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
         shot.sees(head, running.shape).map(|s| (1.0 - s.y) / 2.0 * screen.y)
     });
-    let free = heads.fold(f32::MAX, f32::min) - BUBBLE;
+    let free = heads.fold(f32::MAX, f32::min) - BUBBLE - (running.free.top - 10.0).max(0.0);
     if !(0.0..screen.y).contains(&free) {
         return shot;
     }
@@ -1319,7 +1320,8 @@ mod tests {
     fn table_shot(here: &Here, screen: Vec2, free: Insets) -> Shot {
         let all: Vec<Vec3> = (0..8).map(|i| here.slot(i)).collect();
         let people = [(false, Who::Bruno), (true, Who::Marta)];
-        let shot = table::flatter(here, &people, screen.x / screen.y, &all, Vec2::new(0.30, 0.12), f32::MAX);
+        let shot =
+            table::flatter(here, &people, (screen.x / screen.y, free.top), &all, Vec2::new(0.30, 0.12), f32::MAX);
         near(here, &people, (screen, free), shot[1])
     }
 
@@ -1328,7 +1330,7 @@ mod tests {
     fn words_are_free_on_a_phone_held_sideways() {
         use falatide_core::Lang;
         // 640x360 and 800x360, in units of the interface, and an iPhone with its hole at both sides and its bar.
-        let phone = Insets::new([47.0, 0.0, 47.0, 21.0]);
+        let phone = Insets::new([59.0, 0.0, 59.0, 21.0]);
         for (wide, free) in [(693.0, Insets::default()), (867.0, Insets::default()), (844.0, phone)] {
             let screen = Vec2::new(wide, 390.0);
             for here in [Here::at("harbour"), Here::at("market")] {

@@ -134,7 +134,15 @@ pub fn forms(c: char, lang: Lang) -> Vec<char> {
     all.chars().filter(|f| accents(lang).contains(*f)).collect()
 }
 
-pub fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, how: Keyboard, help: bool, under: f32, screen: Vec2) {
+pub fn spawn(
+    commands: &mut Commands,
+    fonts: &Fonts,
+    book: &Book,
+    how: Keyboard,
+    help: bool,
+    (under, right): (f32, f32),
+    screen: Vec2,
+) {
     let (all, upright) = (how != Keyboard::Strip, how == Keyboard::Upright);
     let place = Node {
         position_type: PositionType::Absolute,
@@ -149,7 +157,9 @@ pub fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, how: Keyboard,
         width: match how {
             Keyboard::Upright => percent(100),
             Keyboard::Strip => Val::Auto,
-            _ => px(BESIDE),
+            // Its wood goes on below a camera hole.
+            Keyboard::Right => px(BESIDE + right),
+            Keyboard::Middle => px(BESIDE),
         },
         flex_direction: if all { FlexDirection::Column } else { FlexDirection::Row },
         align_items: AlignItems::Center,
@@ -157,7 +167,12 @@ pub fn spawn(commands: &mut Commands, fonts: &Fonts, book: &Book, how: Keyboard,
         row_gap: px(GAP),
         column_gap: px(GAP * 1.5),
         padding: if all {
-            UiRect::new(px(0), px(0), px(9), px(under + if upright { FOOT } else { 10.0 }))
+            UiRect::new(
+                px(0),
+                px(if how == Keyboard::Right { right } else { 0.0 }),
+                px(9),
+                px(under + if upright { FOOT } else { 10.0 }),
+            )
         } else {
             UiRect::all(px(9))
         },

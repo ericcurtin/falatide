@@ -32,6 +32,7 @@ Usage: falatide [options]
   --stage N       Start with this stage of a unit, 1 to 8.
   --save DIR      Keep the progress in this folder, also when it plays by itself.
   --phone         Use the models that phones get.
+  --holes L,T,R,B Keep so many points free at the edges, as on a phone with a camera hole and bars.
   --pace          Print the slowest frames of every scene.
   --refresh N     Ask the screen of a phone for N pictures a second, 60 without this. 0 leaves it to the phone.
   --large-tables  Take as much room for the meshes on a phone as on a computer.
@@ -59,6 +60,7 @@ pub struct Args {
     pub end: Option<usize>,
     pub save: Option<String>,
     pub phone: bool,
+    pub holes: Option<[f32; 4]>,
     pub clumsy: bool,
     pub hurry: bool,
     pub leave: Option<f32>,
@@ -132,6 +134,11 @@ impl Args {
                 "--stage" => a.stage = all.next().and_then(|n| n.parse().ok()),
                 "--save" => a.save = all.next(),
                 "--phone" => a.phone = true,
+                "--holes" => {
+                    let all: Vec<f32> =
+                        all.next().map_or(vec![], |l| l.split(',').filter_map(|n| n.parse().ok()).collect());
+                    a.holes = all.try_into().ok();
+                }
                 "--pace" => a.pace = true,
                 "--refresh" => a.refresh = all.next().and_then(|n| n.parse().ok()),
                 "--large-tables" => a.large_tables = true,

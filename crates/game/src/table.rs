@@ -106,7 +106,7 @@ pub const NUNO: f32 = 0.46;
 /// The table with what lies on it, and the faces behind it, as large as the screen allows. Each of the spots
 /// needs room to both sides and up.
 pub fn shot(here: &Here, running: &Running, spots: &[Vec3], size: Vec2) -> [Shot; 2] {
-    let all = flatter(here, &running.roles.all(), running.shape, spots, size, f32::MAX);
+    let all = flatter(here, &running.roles.all(), (running.shape, running.free.top), spots, size, f32::MAX);
     running.low.map_or(all, |free| [past_buttons(all[1], running.shape, free, spots, size); 2])
 }
 
@@ -127,7 +127,14 @@ fn past_buttons(shot: Shot, shape: f32, free: Insets, spots: &[Vec3], size: Vec2
 }
 
 /// The same, but looking down no more steeply than `most`.
-pub fn flatter(here: &Here, people: &[(bool, Who)], shape: f32, spots: &[Vec3], size: Vec2, most: f32) -> [Shot; 2] {
+pub fn flatter(
+    here: &Here,
+    people: &[(bool, Who)],
+    (shape, top): (f32, f32),
+    spots: &[Vec3],
+    size: Vec2,
+    most: f32,
+) -> [Shot; 2] {
     let wide = usize::from(shape > 1.2);
     let mut all: Vec<Vec3> = spots
         .iter()
@@ -143,7 +150,7 @@ pub fn flatter(here: &Here, people: &[(bool, Who)], shape: f32, spots: &[Vec3], 
     let steep = if people.iter().any(|p| p.1 == Who::Nuno) { steep.min(NUNO) } else { steep };
     // The raft is far before the quay. Seen flatly on a wide screen they are closer together, and all of it is larger.
     let steep = if here.has_water() && wide == 1 { steep.min(0.38) } else { steep };
-    [Shot { pitch: steep.min(most), yaw: 0.0, ..own }.fit(&all, shape); 2]
+    [Shot { pitch: steep.min(most), yaw: 0.0, ..own }.fit(&all, shape, top); 2]
 }
 
 /// How large things are when there are only four.
@@ -189,7 +196,7 @@ mod tests {
         let here = Here::at("harbour");
         for shape in [0.44, 0.46, 1.6] {
             let spots: Vec<Vec3> = (0..8).map(|i| here.slot(i)).collect();
-            let shot = flatter(&here, &[(false, Who::Marta)], shape, &spots, Vec2::new(0.2, 0.3), f32::MAX)[0];
+            let shot = flatter(&here, &[(false, Who::Marta)], (shape, 0.0), &spots, Vec2::new(0.2, 0.3), f32::MAX)[0];
             for i in 0..8 {
                 let seen = shot.sees(here.slot(i), shape).unwrap();
                 assert!(seen.x.abs() < 0.9 && seen.y > if shape > 1.2 { -0.9 } else { -0.7 }, "{shape} {i}: {seen}");
@@ -200,12 +207,12 @@ mod tests {
     #[test]
     fn boards_stand_beside_the_buttons_of_a_phone_held_sideways() {
         let here = Here::at("market");
-        let hole = Insets::new([47.0, 0.0, 47.0, 21.0]);
+        let hole = Insets::new([59.0, 0.0, 59.0, 21.0]);
         for (wide, free) in [(693.0, Insets::default()), (867.0, Insets::default()), (844.0, hole)] {
             let (screen, spots) = (Vec2::new(wide, 390.0), crate::boards::spots(&here));
             let size = crate::boards::REACH;
             let people = [(false, Who::Teo), (true, Who::Lia)];
-            let shot = flatter(&here, &people, wide / 390.0, &spots, size, f32::MAX)[1];
+            let shot = flatter(&here, &people, (wide / 390.0, 0.0), &spots, size, f32::MAX)[1];
             let shot = past_buttons(shot, wide / 390.0, free, &spots, size);
             for s in spots {
                 let at = |x: f32| shot.sees(s + Vec3::X * x, wide / 390.0).map(|p| (p + 1.0) / 2.0 * screen).unwrap();
