@@ -2,7 +2,12 @@
 //! The eye of the player. The world is drawn into a picture of its own, as large as the device can
 //! afford at this moment, and the interface goes on top at full size.
 
-use crate::{args::Args, passes, warm::Lifted};
+use crate::{
+    args::Args,
+    passes,
+    sharp::{self, Fair, LEAST, Waits},
+    warm::Lifted,
+};
 use bevy::{
     camera::{ImageRenderTarget, RenderTarget, Viewport},
     core_pipeline::tonemapping::{DebandDither, Tonemapping},
@@ -134,11 +139,9 @@ pub struct Sharp {
     /// often.
     top: f32,
     much: (f32, f32, u32),
+    /// Computers have a rule of their own.
+    fair: Option<Fair>,
 }
-
-/// The least share of the picture. A phone begins above it, so that there is room for relief when something else on
-/// the device needs the card.
-const LEAST: f32 = 0.5;
 
 pub struct CameraPlugin;
 
@@ -148,6 +151,9 @@ impl Plugin for CameraPlugin {
             .add_systems(PreStartup, spawn)
             .add_systems(Update, (resize, adapt.run_if(resource_exists::<Lifted>), drag))
             .add_systems(PostUpdate, glide.before(TransformSystems::Propagate));
+        if app.world().get_resource::<Args>().is_none_or(|a| top(a) >= 1.0) {
+            sharp::begin(app);
+        }
     }
 }
 
@@ -244,15 +250,17 @@ const REST: f32 = 300.0;
 
 impl Sharp {
     fn new(picture: Handle<Image>, size: UVec2, top: f32) -> Self {
-        // Phones begin with what they can hold.
+        // Phones begin with what they can hold, and above the least, so that there is room for relief when something else
+        // needs the card.
         let share = if top < 1.0 { 0.62 } else { 1.0 };
+        let fair = (top >= 1.0).then(Fair::default);
         let (late, good, tried, usual) = (0, 0.0, f32::MAX, 16.0);
-        Self { picture, size, share, late, good, tried, usual, top, much: (1.0, 0.0, 0) }
+        Self { picture, size, share, late, good, tried, usual, top, much: (1.0, 0.0, 0), fair }
     }
 
-    /// Takes the time of a picture and settles how many pixels the next one has. Two late ones soon after each
-    /// other are enough for fewer pixels at once, and very late ones for many fewer. More come one step at a time after a
-    /// while without any late one. If that is what makes the next ones late, it was too much.
+    /// The rule for phones. Takes the time of a picture and settles how many pixels the next one has. Two late ones soon
+    /// after each other are enough for fewer pixels at once, and very late ones for many fewer. More come one step at a time
+    /// after a while without any late one. If that is what makes the next ones late, it was too much.
     fn judge(&mut self, ms: f32) {
         let dt = ms / 1000.0;
         (self.good, self.tried, self.much.1) = (self.good + dt, self.tried + dt, self.much.1 - dt);
@@ -282,12 +290,20 @@ impl Sharp {
 
 fn adapt(
     time: Res<Time<Real>>,
+    waits: Option<Res<Waits>>,
     mut sharp: ResMut<Sharp>,
     mut eyes: Query<&mut Camera, With<Eye>>,
     mut panes: Query<&mut ImageNode, With<Pane>>,
 ) {
     let s = &mut *sharp;
-    s.judge(time.delta_secs() * 1000.0);
+    let (ms, before) = (time.delta_secs() * 1000.0, s.share);
+    match &mut s.fair {
+        Some(fair) => s.share = fair.judge(s.share, ms, waits.map_or(0.0, |w| w.last())),
+        None => s.judge(ms),
+    }
+    if s.share != before {
+        debug!("share of pixels {before:.2} to {:.2}", s.share);
+    }
     let size = (s.size.as_vec2() * (s.share / s.top).min(1.0)).as_uvec2().max(UVec2::splat(32));
     for mut c in &mut eyes {
         if c.viewport.as_ref().is_none_or(|v| v.physical_size != size) {

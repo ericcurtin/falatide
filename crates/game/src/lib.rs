@@ -50,6 +50,7 @@ mod pictures;
 mod pieces;
 mod rings;
 mod room;
+mod sharp;
 mod shows;
 mod small;
 mod sound;
