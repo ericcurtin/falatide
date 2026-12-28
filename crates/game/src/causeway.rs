@@ -894,7 +894,11 @@ fn is_under(n: usize, all: &[(usize, Rect, Option<bool>)]) -> bool {
         Some(false) => 0,
         None => 1,
     };
-    all.iter().filter(|o| o.0 != n && (rank(&o.2), o.0) > (rank(moves), n)).any(|o| {
+    // Two that lie still never hide each other.
+    let above = |o: &&(usize, Rect, Option<bool>)| {
+        o.0 != n && (o.2.is_some() || moves.is_some()) && (rank(&o.2), o.0) > (rank(moves), n)
+    };
+    all.iter().filter(above).any(|o| {
         let both = own.intersect(o.1).size();
         both.min_element() > 1.0
     })
@@ -933,6 +937,8 @@ fn words(
     // Where each piece is, and whether it flies over the others or slides between them.
     let spots: Vec<(usize, Rect, Option<bool>)> = stones
         .iter()
+        // Those that nobody needs are gone once it is right.
+        .filter(|(p, _)| !way.shown || way.laid.contains(&p.n))
         .filter_map(|(p, at)| {
             let top = at.translation() + Vec3::Y * TOP[usize::from(!way.water)];
             let spot = on_screen(top, eye, w.size())? / ui.0;
@@ -1242,6 +1248,7 @@ mod tests {
         assert_eq!(shown(&[(0, at(0.0), None), (1, at(20.0), Some(false))]), [0], "it slides past");
         assert_eq!(shown(&[(0, at(0.0), None), (1, at(20.0), Some(true))]), [1], "it flies over");
         assert_eq!(shown(&[(0, at(0.0), Some(false)), (1, at(20.0), Some(false))]), [1]);
+        assert_eq!(shown(&[(0, at(0.0), None), (1, at(20.0), None)]), [0, 1], "what lies still is always read");
     }
 
     #[test]
