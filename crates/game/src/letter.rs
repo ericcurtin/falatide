@@ -110,6 +110,12 @@ fn is_written(running: &Running) -> bool {
     matches!(running.task(), Some(Task::Write { .. } | Task::Fill { .. }))
 }
 
+/// Where the heads begin below a sheet that lies beside the keys, and what the buttons take beside a sheet to read.
+const UNDER: f32 = 222.0;
+const BUTTONS: f32 = 252.0;
+/// How wide the line to write on is beside the keys, and how large its letters are.
+const NARROW: (f32, f32) = (205.0, 18.0);
+
 fn asked(
     on: On<Asked>,
     mut commands: Commands,
@@ -137,12 +143,26 @@ fn asked(
     // On a short phone or above the letters all of it is a little higher, and a phone held sideways has no height to spare.
     let up = if screen.y < 760.0 || writes && !wide { 54.0 } else { 0.0 };
     let (low, short) = (is_low(screen), screen.y < 760.0);
+    let how = match (wide, fingers.0) {
+        (false, _) => Keyboard::Upright,
+        (true, true) if low => Keyboard::Right,
+        (true, true) => Keyboard::Middle,
+        (true, false) => Keyboard::Strip,
+    };
+    // All the keys need the right half of a low screen, and the sheet lies beside them.
+    let beside = writes && how == Keyboard::Right;
     // The head is high up, with room for a bubble, and the sheet is below or beside it.
     let (second, who) = running.roles.taker();
     let head = here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
     let deep = if wide { 4.6 } else { 4.3 };
     let shot = here.shot("talk")[usize::from(wide)];
-    let spot = if wide {
+    let spot = if beside {
+        // Below the sheet, for the keys are beside it.
+        let left = (free.left + screen.x - free.right - keyboard::BESIDE) / 2.0;
+        let apart = here.spot(second).translation.x - here.spot(!second).translation.x;
+        let aside = if running.roles.second.is_some() { 48.0 * apart.signum() } else { 0.0 };
+        Vec2::new((left + aside) / screen.x * 2.0 - 1.0, 1.0 - 2.0 * UNDER / screen.y)
+    } else if wide {
         Vec2::new(-0.42, 0.36)
     } else {
         let aside = talk::aside(&here, running.roles, shot, deep, running.shape);
@@ -165,16 +185,8 @@ fn asked(
         Flies { wait: 0.05, long: 0.55, high: 0.10, ..Flies::new(from, to) },
     ));
 
-    let how = match (wide, fingers.0) {
-        (false, _) => Keyboard::Upright,
-        (true, true) if low => Keyboard::Right,
-        (true, true) => Keyboard::Middle,
-        (true, false) => Keyboard::Strip,
-    };
     let board = keyboard::height(!wide);
-    // All the keys need the right half of a low screen, and the sheet lies beside them.
-    let beside = writes && how == Keyboard::Right;
-    let broad = (screen.x - free.left - free.right - if beside { keyboard::BESIDE + 24.0 } else { 224.0 }).min(530.0);
+    let broad = (screen.x - free.left - free.right - if beside { keyboard::BESIDE + 24.0 } else { BUTTONS }).min(530.0);
     let place = if wide {
         Node {
             position_type: PositionType::Absolute,
@@ -231,7 +243,8 @@ fn asked(
                     padding: UiRect::axes(px(20), px(if short { 10 } else { 16 })),
                     ..default()
                 };
-                p.spawn((inside, Pickable::IGNORE)).with_children(|p| content(p, &fonts, &book, &task, short));
+                p.spawn((inside, Pickable::IGNORE))
+                    .with_children(|p| content(p, &fonts, &book, &task, (short, beside)));
             });
             roll(p);
         });
@@ -264,10 +277,12 @@ fn roll(p: &mut ChildSpawnerCommands) {
     ));
 }
 
-fn content(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, task: &Task, short: bool) {
+fn content(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, task: &Task, (short, beside): (bool, bool)) {
     let (from, to) = (book.from(), book.to());
     match task {
         Task::Write { word } => {
+            // Beside the keys the longest answer has room only in small letters.
+            let (least, size) = if beside { NARROW } else { (250.0, 25.0) };
             p.spawn(label(ask_for(book), &fonts.bold, 15.0, SEA));
             p.spawn(label(word.text().get(from), &fonts.bold, 25.0, INK));
             if let Some(hint) = word.hint {
@@ -275,8 +290,8 @@ fn content(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, task: &Task
                 p.spawn(label(tr(book, &key), &fonts.text, 17.0, QUIET));
             }
             let row = Node { margin: UiRect::vertical(px(8)), ..default() };
-            p.spawn((row, Pickable::IGNORE)).with_children(|p| gap(p, fonts, 250.0));
-            told(p, fonts, 25.0);
+            p.spawn((row, Pickable::IGNORE)).with_children(|p| gap(p, fonts, least, size));
+            told(p, fonts, size);
         }
         Task::Fill { text, before, after, .. } => {
             let unit = a1().units.iter().find(|u| u.letter.lines.iter().any(|l| std::ptr::eq(l, *text)));
@@ -302,7 +317,7 @@ fn content(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, task: &Task
                         if !near.is_empty() {
                             p.spawn(label(near, &fonts.bold, 21.0, INK));
                         }
-                        gap(p, fonts, 96.0);
+                        gap(p, fonts, 96.0, if beside { NARROW.1 } else { 25.0 });
                         if !close.is_empty() {
                             p.spawn(label(close, &fonts.bold, 21.0, INK));
                         }
@@ -372,7 +387,7 @@ fn ask_for(book: &Book) -> String {
 }
 
 /// Where the player writes: letters, the place of the next one, and a line below.
-fn gap(p: &mut ChildSpawnerCommands, fonts: &Fonts, least: f32) {
+fn gap(p: &mut ChildSpawnerCommands, fonts: &Fonts, least: f32, size: f32) {
     p.spawn((
         Line,
         BorderColor::all(SEA),
@@ -387,8 +402,8 @@ fn gap(p: &mut ChildSpawnerCommands, fonts: &Fonts, least: f32) {
         Pickable::IGNORE,
     ))
     .with_children(|p| {
-        p.spawn((Ink::Sure, label("", &fonts.bold, 25.0, SEA), TextLayout::no_wrap()));
-        p.spawn((Ink::Rest, label("", &fonts.bold, 25.0, INK), TextLayout::no_wrap()));
+        p.spawn((Ink::Sure, label("", &fonts.bold, size, SEA), TextLayout::no_wrap()));
+        p.spawn((Ink::Rest, label("", &fonts.bold, size, INK), TextLayout::no_wrap()));
         p.spawn((
             Caret,
             BackgroundColor(SEA),

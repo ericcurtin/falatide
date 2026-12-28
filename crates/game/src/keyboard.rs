@@ -79,8 +79,8 @@ impl Plugin for KeyboardPlugin {
 #[derive(Resource)]
 pub struct Fingers(pub bool);
 
-fn fingers(touches: Res<Touches>, mut by: ResMut<Fingers>) {
-    if !by.0 && touches.any_just_pressed() {
+fn fingers(touches: Res<Touches>, args: Res<crate::args::Args>, mut by: ResMut<Fingers>) {
+    if !by.0 && (touches.any_just_pressed() || args.holes.is_some()) {
         by.0 = true;
     }
 }
