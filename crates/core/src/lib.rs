@@ -20,6 +20,7 @@ pub mod progress;
 pub mod rng;
 pub mod round;
 pub mod said;
+pub mod squeeze;
 pub mod store;
 pub mod voice;
 

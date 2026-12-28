@@ -88,8 +88,9 @@ fn stock(
     large.sort_by_key(|l| std::cmp::Reverse(l.0));
     let large: Vec<_> = large.iter().take(8).map(|(b, s)| format!("{}x{} {:.1}", s.width, s.height, mb(*b))).collect();
     let letters: Vec<_> = letters.iter().flat_map(|(_, all)| all).filter_map(|a| images.get(&a.texture)).collect();
+    let cost = music.as_ref().map_or([0.0; 2], |m| m.cost());
     info!(
-        "memory at {:.0} s: {} pictures {:.1} MB, kept twice {:.1} MB; {} sheets of letters {:.1} MB; sounds {:.1} MB; music {:.1} MB, {:.1} ms of work for a second of a layer; largest: {}",
+        "memory at {:.0} s: {} pictures {:.1} MB, kept twice {:.1} MB; {} sheets of letters {:.1} MB; sounds {:.1} MB; music {:.1} MB, {:.1} ms to decode a second of a layer and {:.2} to play it; largest: {}",
         time.elapsed_secs(),
         all.len(),
         mb(all.iter().map(|a| a.0).sum()),
@@ -98,7 +99,8 @@ fn stock(
         mb(letters.iter().map(|i| size(i)).sum()),
         mb(sounds.iter().map(|(_, s)| s.bytes.len()).sum::<usize>() + long.map_or(0, |l| l.held())),
         mb(music.as_ref().map_or(0, |m| m.held())),
-        music.map_or(0.0, |m| m.cost()),
+        cost[0],
+        cost[1],
         large.join(", ")
     );
 }

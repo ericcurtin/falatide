@@ -58,7 +58,7 @@ impl Music {
         self.band.held()
     }
 
-    pub fn cost(&self) -> f32 {
+    pub fn cost(&self) -> [f32; 2] {
         self.band.cost()
     }
 }
