@@ -6,6 +6,12 @@ use std::{env, fmt::Write, fs, path::Path};
 fn main() {
     let dir = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap_or_default()).join("../../tools/models/places");
     println!("cargo:rerun-if-changed=build.rs");
+    // Icon and version of a package for Windows, which the packaging writes.
+    println!("cargo:rerun-if-env-changed=FALATIDE_RESOURCE");
+    if let Some(file) = env::var("FALATIDE_RESOURCE").ok().filter(|f| !f.is_empty()) {
+        println!("cargo:rerun-if-changed={file}");
+        println!("cargo:rustc-link-arg-bins={file}");
+    }
     // A folder that is not there would make every build start here again.
     if dir.is_dir() {
         println!("cargo:rerun-if-changed={}", dir.display());

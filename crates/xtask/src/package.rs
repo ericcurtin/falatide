@@ -3,7 +3,8 @@
 //! signing account.
 
 use crate::{
-    android, assets, copy, dist, fresh, icon::Shape, images, licences, output, root, small, target_dir, write, Result,
+    android, assets, copy, dist, fresh, icon::Shape, images, licences, output, resource, root, small, target_dir,
+    write, Result,
 };
 use serde_json::Value;
 use std::{
@@ -87,6 +88,9 @@ pub fn build(triple: Option<&str>) -> Result<PathBuf> {
     if cfg!(windows) {
         // Nobody has to install the Visual C++ runtime then.
         cargo.env("RUSTFLAGS", "-C target-feature=+crt-static").env("FALATIDE_VOICES", "apart");
+        let icon = target_dir().join("falatide.res");
+        write(&icon, &resource::file())?;
+        cargo.env("FALATIDE_RESOURCE", icon);
     }
     let program = game()?.program;
     crate::run(cargo.args(["--bin", &program]))?;

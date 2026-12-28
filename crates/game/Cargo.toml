@@ -55,3 +55,7 @@ required-features = ["android"]
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+# The window library of the engine, for the icon of the window.
+[target.'cfg(windows)'.dependencies]
+winit = { version = "0.30.13", default-features = false }

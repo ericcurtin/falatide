@@ -19,6 +19,11 @@ foreach ($n in 1, 2) {
 foreach ($file in $menu, "$game\assets\models\lia.glb", "$game\assets\voices\voices-a1-pt.bin") {
   if (!(Test-Path $file)) { throw "$file is missing" }
 }
+# The start menu, the taskbar and the task manager take these from the program.
+$about = (Get-Item "$game\Falatide.exe").VersionInfo
+if ($about.FileDescription -ne 'Falatide' -or $about.ProductVersion -ne $env:FALATIDE_VERSION) {
+  throw "the program calls itself '$($about.FileDescription)' '$($about.ProductVersion)'"
+}
 # The program must be the one for this processor.
 $head = [IO.File]::ReadAllBytes("$game\Falatide.exe")
 $machine = [BitConverter]::ToUInt16($head, [BitConverter]::ToInt32($head, 60) + 4)

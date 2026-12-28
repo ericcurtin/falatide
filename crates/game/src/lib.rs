@@ -46,6 +46,7 @@ mod photo;
 mod pictures;
 mod pieces;
 mod rings;
+mod room;
 mod shows;
 mod small;
 mod sound;
@@ -136,7 +137,7 @@ pub fn run() -> AppExit {
     if camera::PHONE {
         card.memory_hints = MemoryHints::Manual { suballocated_device_memory_block_size: 4 << 20..8 << 20 };
     }
-    let (w, h) = args.size.unwrap_or((1280, 800));
+    let (w, h) = args.size.unwrap_or(room::WANTED);
     let window = Window {
         title: "Falatide".into(),
         name: Some("io.github.ericcurtin.falatide".into()),
@@ -202,6 +203,7 @@ pub fn run() -> AppExit {
         ))
         .add_plugins((
             frame::FramePlugin,
+            room::RoomPlugin,
             things::ThingsPlugin,
             curtain::CurtainPlugin,
             arrival::ArrivalPlugin,

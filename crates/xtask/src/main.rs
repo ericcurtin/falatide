@@ -13,6 +13,7 @@ mod licences;
 mod linux;
 mod package;
 mod pitch;
+mod resource;
 mod small;
 mod voice;
 

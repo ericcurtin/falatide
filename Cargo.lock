@@ -2725,6 +2725,7 @@ dependencies = [
  "serde_json",
  "texture2ddecoder",
  "toml",
+ "winit",
 ]
 
 [[package]]

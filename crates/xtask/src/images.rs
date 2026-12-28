@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 use crate::{
     icon::{self, Shape},
-    write, Result,
+    resource, write, Result,
 };
 use std::path::Path;
 
@@ -69,5 +69,6 @@ pub fn write_all(dir: &Path) -> Result {
     }
     write(&dir.join("icon-full-1024.png"), &png(1024, Shape::Full))?;
     write(&dir.join("falatide.ico"), &ico())?;
+    write(&dir.join("falatide.res"), &resource::file())?;
     write(&dir.join("falatide.icns"), &icns())
 }
