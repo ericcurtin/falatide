@@ -105,7 +105,7 @@ fn asked(
     let size = if things { Vec2::new(0.26, 0.36) } else { boards::REACH };
     // The crab waits in front.
     let all: Vec<Vec3> = spots.iter().copied().chain([wait(&here)]).collect();
-    gaze.want = table::shot(&here, &running.roles.all(), running.shape, &all, size);
+    gaze.want = table::shot(&here, &running, &all, size);
     match crabs.iter().next() {
         Some((e, rest, false)) => _ = commands.entity(e).insert(Away { home: rest.0, guest: false }),
         Some(_) => {}

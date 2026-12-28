@@ -18,6 +18,7 @@ use crate::{
     faults::Covers,
     finale::{self, Resting},
     how::{ShowHow, is_new},
+    insets::Insets,
     labels,
     onward::Onward,
     paint::Colour,
@@ -220,6 +221,8 @@ pub struct Running {
     pub roles: Roles,
     /// The shape of the screen, width by height.
     pub shape: f32,
+    /// On a phone held sideways: how far its camera hole and its bars reach in, in units of the interface.
+    pub low: Option<Insets>,
     /// How large the screen was when the task began, and for how long it has had another size.
     size: Vec2,
     turned: f32,
@@ -268,6 +271,7 @@ impl Default for Running {
             at: 0,
             roles: Roles::of(None, Who::Lia),
             shape: 0.44,
+            low: None,
             size: Vec2::ZERO,
             turned: 0.0,
             fresh: false,
@@ -1247,7 +1251,7 @@ pub fn run(
     mut say: MessageWriter<Say>,
     mut people: Query<&mut Person>,
     old: Query<Entity, Or<(With<OfTask>, With<Bubble>)>>,
-    (windows, ui): (Query<&Window, With<PrimaryWindow>>, Res<UiScale>),
+    (windows, ui, insets): (Query<&Window, With<PrimaryWindow>>, Res<UiScale>, Res<Insets>),
     (pressed, keys): (Query<&Tap, With<GoOn>>, Res<ButtonInput<KeyCode>>),
     onward: Onward,
 ) {
@@ -1362,6 +1366,8 @@ pub fn run(
         }
         .unwrap_or_else(|| Roles::of(r.task(), host(here.place)));
         r.shape = windows.single().map_or(0.44, |w| w.width() / w.height().max(1.0));
+        let low = windows.iter().find(|w| labels::is_low(w.size() / ui.0));
+        r.low = low.map(|w| insets.units(w, ui.0));
         (r.size, r.turned) = (size, 0.0);
         cast.ask(r.roles.first, r.roles.second);
         people.iter_mut().for_each(|mut p| (p.look, p.mood) = (None, Mood::Calm));
@@ -1381,7 +1387,14 @@ pub fn run(
     let high = windows.single().map_or(845.0, |w| w.height() / ui.0);
     if r.step == Step::Tip
         && let Some(Moment::Meet(Meet::Tip(point))) = r.play.as_ref().map(Play::now)
-        && !tip(&mut commands, &fonts, &book, point, (r.shape > 1.2, low, high < 760.0))
+        && !tip(
+            &mut commands,
+            &fonts,
+            &book,
+            point,
+            (r.shape > 1.2, low, high < 760.0),
+            is_under(r.shape * high, r.low.unwrap_or_default()),
+        )
     {
         // Not every point is explained to everybody.
         r.play.as_mut().map(|p| p.next(0.0));
@@ -1400,9 +1413,18 @@ pub fn run(
         if r.step == Step::Tip {
             // Whoever tells it is above the card, or beside it.
             let ((second, who), wide) = (r.roles.taker(), r.shape > 1.2);
-            let head = here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
+            let top = |(second, who)| here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
+            let head = if low {
+                // Both of them, for the card would lie on the other one.
+                let all: Vec<Vec3> = r.roles.all().into_iter().map(top).collect();
+                let high = all.iter().map(|h| h.y).fold(f32::MIN, f32::max);
+                (all.iter().sum::<Vec3>() / all.len() as f32).with_y(high)
+            } else {
+                top((second, who))
+            };
+            let screen = Vec2::new(windows.single().map_or(r.shape * 390.0, |w| w.width() / ui.0), high);
             let (spot, deep) = match () {
-                () if low => (Vec2::new(-0.76, 0.36), 5.4),
+                () if low => (beside_card(screen, r.low.unwrap_or_default()), 5.4),
                 () if wide => (Vec2::new(-0.42, 0.36), 4.6),
                 () if high < 760.0 => (Vec2::new(0.0, 1.0 - 2.0 * 40.0 / high), 6.2),
                 () => (Vec2::new(0.0, 1.0 - 2.0 * 84.0 / high), 4.9),
@@ -1583,6 +1605,25 @@ fn part(p: &mut ChildSpawnerCommands, fonts: &Fonts, part: &card::Part) {
     });
 }
 
+/// How wide a card is on a phone held sideways, and how far from the right edge.
+const LOW_CARD: f32 = 640.0;
+const LOW_SIDE: f32 = 12.0;
+
+/// Whether a phone held sideways has so little room beside a card that people stand below it.
+fn is_under(wide: f32, free: Insets) -> bool {
+    wide - free.left - free.right - LOW_CARD - LOW_SIDE < 170.0
+}
+
+/// Where the heads of those who tell something go on such a phone, from -1 to 1: beside the card, or at its left below it.
+fn beside_card(screen: Vec2, free: Insets) -> Vec2 {
+    let (x, top) = if is_under(screen.x, free) {
+        (free.left + 122.0, 268.0)
+    } else {
+        ((free.left + screen.x - free.right - LOW_CARD - LOW_SIDE) / 2.0, 125.0)
+    };
+    Vec2::new(x / screen.x * 2.0 - 1.0, 1.0 - top / screen.y * 2.0)
+}
+
 /// How many parts of a card stand in its left half, below the title, so that both halves are about as high.
 fn half_of(title: &str, parts: &[card::Part]) -> usize {
     // A letter is about half as wide as it is high, and a half has room for so much.
@@ -1613,6 +1654,7 @@ fn tip(
     book: &Book,
     point: &str,
     (wide, low, short): (bool, bool, bool),
+    under: bool,
 ) -> bool {
     let Some(note) = a1().note(point, book.direction()) else { return false };
     let all = Node {
@@ -1620,7 +1662,12 @@ fn tip(
         height: percent(100),
         // Below the face of the one who tells it, or beside it.
         align_items: if wide { AlignItems::End } else { AlignItems::Center },
-        justify_content: if wide { JustifyContent::Center } else { JustifyContent::End },
+        justify_content: match wide {
+            true if low && under => JustifyContent::Start,
+            true => JustifyContent::Center,
+            false => JustifyContent::End,
+        },
+        padding: UiRect::top(px(if low && under { 8 } else { 0 })),
         flex_direction: FlexDirection::Column,
         row_gap: px(14),
         ..default()
@@ -1630,7 +1677,7 @@ fn tip(
         align_items: AlignItems::Center,
         row_gap: px(14),
         margin: UiRect::right(if low {
-            px(12)
+            px(LOW_SIDE)
         } else if wide {
             percent(5)
         } else {
@@ -1646,7 +1693,7 @@ fn tip(
                 ui::unseen(),
                 paper(PAPER),
                 Node {
-                    width: px(if low { 640 } else { 350 }),
+                    width: px(if low { LOW_CARD } else { 350.0 }),
                     flex_direction: if low { FlexDirection::Row } else { FlexDirection::Column },
                     justify_content: JustifyContent::SpaceBetween,
                     padding: if low {
@@ -1921,8 +1968,10 @@ fn bubble(
         if b.covers < 0.1 || b.flat >= FLAT.len() {
             continue;
         }
-        // Too high for the room over the heads: wider, and then with smaller letters.
-        let (wide, letters) = FLAT[b.flat];
+        // Too high for the room over the heads: wider, and then with smaller letters. Held sideways a phone has no room
+        // over them, but beside them.
+        let side = beside_all(&heads, w.size() / ui.0).filter(|_| b.flat < 2);
+        let (wide, letters) = side.map_or(FLAT[b.flat], |s| (s, [18.0, 15.0][b.flat]));
         (b.flat, b.covers) = (b.flat + 1, 0.0);
         for e in inside.iter() {
             let Ok((mut node, lines)) = papers.get_mut(e) else { continue };
@@ -1938,6 +1987,13 @@ fn bubble(
             }
         }
     }
+}
+
+/// How wide a bubble may be beside all heads on a phone held sideways, on the side that has more room.
+fn beside_all(heads: &[Rect], screen: Vec2) -> Option<f32> {
+    let (from, to) = heads.iter().fold((f32::MAX, 0.0_f32), |a, h| (a.0.min(h.min.x), a.1.max(h.max.x)));
+    let room = from.max(screen.x - to) - 18.0;
+    (labels::is_low(screen) && room >= 170.0).then_some(room.min(340.0))
 }
 
 /// How wide a bubble may be that covers a face, and how large its letters are, step by step.
@@ -1963,7 +2019,9 @@ fn beside(own: Rect, size: Vec2, heads: &[Rect], things: &[Rect], screen: Vec2) 
     let top = heads.iter().map(|h| h.min.y).fold(own.min.y, f32::min);
     let high = fits(Vec2::new(over.x, (top - size.y - 6.0).max(EDGE)));
     // Beside the head without touching it, where nothing is free above.
-    let next = [Vec2::new(own.max.x + 4.0, right.y), Vec2::new(own.min.x - 4.0 - size.x, right.y)];
+    let (first, last) = heads.iter().fold((own.min.x, own.max.x), |a, h| (a.0.min(h.min.x), a.1.max(h.max.x)));
+    let next =
+        [own.max.x + 4.0, own.min.x - 4.0 - size.x, first - 4.0 - size.x, last + 4.0].map(|x| Vec2::new(x, right.y));
     let free = all.into_iter().chain([high]).chain(next).find(|at| clear(at, heads) && clear(at, things));
     let least = |at: &Vec2| {
         let r = Rect::from_corners(*at, *at + size);
@@ -2073,6 +2131,44 @@ mod tests {
         assert_eq!(named(&args("", Some("u05"), Some(2)), "harbour"), Some(Goal::Stage("u05", 1)));
         assert_eq!(named(&args("exam", None, None), "harbour"), Some(Goal::Exam));
         assert_eq!(named(&args("counter", Some("u01"), None), "harbour"), None);
+    }
+
+    #[test]
+    fn a_long_bubble_has_room_beside_the_heads_of_a_low_screen() {
+        // Two at a table, as large as they are on 640x360 and on 800x360.
+        for (screen, x) in [(Vec2::new(693.0, 390.0), 380.0), (Vec2::new(867.0, 390.0), 430.0)] {
+            let head = |x: f32| Rect::from_center_half_size(Vec2::new(x, 62.0), Vec2::new(46.0, 55.0));
+            let heads = [head(x - 55.0), head(x + 55.0)];
+            let wide = beside_all(&heads, screen).unwrap();
+            // The longest sentence in letters of 18, and what it means.
+            let size = Vec2::new(
+                wide,
+                ((90.0 * 9.6 / (wide - 32.0)).ceil() + (90.0 * 8.0 / (wide - 32.0)).ceil()) * 21.0 + 18.0,
+            );
+            for own in heads {
+                let at = beside(own, size, &heads, &[], screen);
+                let r = Rect::from_corners(at, at + size);
+                assert!(heads.iter().all(|h| r.intersect(*h).is_empty()), "{screen} {size}: {at}");
+                assert!(at.min_element() >= 0.0 && r.max.x <= screen.x && r.max.y < 268.0, "{screen} {size}: {at}");
+            }
+        }
+    }
+
+    #[test]
+    fn heads_are_free_of_a_card_held_sideways() {
+        let hole = Insets::new([47.0, 0.0, 47.0, 21.0]);
+        for (wide, free) in [(693.0, 0.0), (760.0, 0.0), (867.0, 0.0), (844.0, 1.0)] {
+            let (screen, free) = (Vec2::new(wide, 390.0), if free > 0.0 { hole } else { Insets::default() });
+            let at = (beside_card(screen, free) * Vec2::new(1.0, -1.0) + 1.0) / 2.0 * screen;
+            // Two of them, 0.76 m apart and 5.4 m away.
+            let heads = Rect::new(at.x - 74.0, at.y, at.x + 74.0, at.y + 66.0);
+            let top = if is_under(wide, free) { 8.0 } else { 0.0 };
+            let card = Rect::new(wide - free.right - LOW_SIDE - LOW_CARD, top, wide, 256.0);
+            assert!(
+                heads.min.x >= free.left && heads.max.y < 340.0 && heads.intersect(card).is_empty(),
+                "{wide}: {heads:?}"
+            );
+        }
     }
 
     #[test]

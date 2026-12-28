@@ -68,6 +68,9 @@ const DRIFT: f32 = 11.0;
 // ones on the narrowest phone; `--long` checks it.
 const LANES: [Vec2; 4] =
     [Vec2::new(-0.569, -1.467), Vec2::new(0.569, -1.514), Vec2::new(-0.522, 0.629), Vec2::new(0.502, 0.564)];
+/// The same on a phone held sideways: the two rows are so far apart that a label of two lines has room between them.
+const LOW: [Vec2; 4] =
+    [Vec2::new(-0.569, -1.35), Vec2::new(0.569, -1.39), Vec2::new(-0.522, 1.0), Vec2::new(0.502, 0.95)];
 /// How large a bottle is beside its model.
 const BOTTLE: f32 = 1.2;
 const POOL: Vec3 = Vec3::new(0.0, 0.0, 1.75);
@@ -99,15 +102,20 @@ fn asked(
     fonts: Res<Fonts>,
     mut gaze: ResMut<Gaze>,
     mut fate: ResMut<Fate>,
+    running: Res<Running>,
 ) {
     if on.0 != Exercise::Catch {
         return;
     }
     *fate = Fate::Float;
-    gaze.want = [
-        Shot::new(Vec3::new(0.0, 0.374, 0.913), 5.587, 0.0, 0.40),
-        Shot::new(Vec3::new(0.0, 0.74, 0.75), 7.6, 0.0, 0.37),
-    ];
+    gaze.want = match running.low {
+        // Nothing may move the eye there, for the labels need all the room.
+        Some(free) => [gaze.lean[1].before(low_shot(running.shape, free)); 2],
+        None => [
+            Shot::new(Vec3::new(0.0, 0.374, 0.913), 5.587, 0.0, 0.40),
+            Shot::new(Vec3::new(0.0, 0.74, 0.75), 7.6, 0.0, 0.37),
+        ],
+    };
     for lane in 0..LANES.len() {
         toys.piece(&mut commands, "bottle", Transform::from_xyz(0.0, -3.0, 0.0))
             .insert((OfTask, Bottle { lane, own: lane as f32 * 1.7, taken_from: None, sinks: None }));
@@ -132,11 +140,27 @@ fn asked(
     }
 }
 
+/// The view of a phone held sideways, with the bottles in the middle of what the buttons leave free.
+fn low_shot(shape: f32, free: Insets) -> Shot {
+    let shot = Shot::new(Vec3::new(0.0, 0.62, 0.75), 8.4, 0.0, 0.60);
+    let screen = Vec2::new(390.0 * shape, 390.0);
+    let far = labels::middle(screen, labels::buttons(screen, free)) - screen.x / 2.0;
+    let across = |x: f32| shot.sees(POOL + Vec3::X * x, shape).map_or(0.0, |s| s.x) * screen.x / 2.0;
+    Shot { at: shot.at - Vec3::X * far / across(1.0).max(1.0), ..shot }
+}
+
+/// How a bottle lies: across, so that each looks like one and leaves room for its label.
+fn lies(lane: usize, own: f32, clock: f32) -> Quat {
+    let across = 1.02 + if lane % 2 == 0 { 0.0 } else { PI };
+    Quat::from_rotation_y(across + (clock * 0.35 + own).sin() * 0.38)
+        * Quat::from_rotation_z(0.22 + (clock * 1.2 + own).cos() * 0.10)
+}
+
 /// Where a bottle floats at a moment: it comes up, then drifts towards the open sea.
-fn floats(lane: usize, own: f32, t: f32, clock: f32) -> Vec3 {
+fn floats(lane: usize, own: f32, t: f32, clock: f32, low: bool) -> Vec3 {
     let up = spring((t / 0.9 - lane as f32 * 0.12).clamp(0.0, 1.0));
     let drift = (t / DRIFT).powi(2) * 0.15;
-    let l = LANES[lane];
+    let l = if low { LOW } else { LANES }[lane];
     let bob = (clock * 1.5 + own).sin() * 0.035;
     POOL + Vec3::new(l.x + (clock * 0.5 + own).sin() * 0.05 + drift * 0.10, -0.7 + up * 0.76 + bob, l.y + drift)
 }
@@ -155,10 +179,7 @@ fn bottles(
     let hands = here.hands(false, game.roles.first);
     let right = pick(game.question.as_ref()).map(|p| p.1);
     for (mut b, mut place) in &mut all {
-        // They lie across, so that each looks like a bottle and leaves room for its label.
-        let across = 1.02 + if b.lane % 2 == 0 { 0.0 } else { PI };
-        let tilt = Quat::from_rotation_y(across + (clock * 0.35 + b.own).sin() * 0.38)
-            * Quat::from_rotation_z(0.22 + (clock * 1.2 + b.own).cos() * 0.10);
+        let tilt = lies(b.lane, b.own, clock);
         if let Some(since) = &mut b.sinks {
             *since += time.delta_secs();
         }
@@ -190,7 +211,7 @@ fn bottles(
                 // Without time limits they stay near.
                 let limit = game.question.as_ref().and_then(|q| q.seconds);
                 let far = limit.map_or(t.min(DRIFT * 0.4), |l| t * DRIFT / l);
-                place.translation = floats(b.lane, b.own, far, clock);
+                place.translation = floats(b.lane, b.own, far, clock, game.low.is_some());
                 place.rotation = tilt;
                 place.translation.y -= b.sinks.map_or(0.0, |s| (s * 0.9).min(1.4));
                 // A ring as it breaks the surface.
@@ -222,7 +243,7 @@ fn tags(
     let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
     let Some((options, right, target)) = pick(game.question.as_ref()) else { return };
     let screen = w.size() / ui.0;
-    let keep = labels::buttons(screen, insets.bottom / w.scale_factor() / ui.0);
+    let keep = labels::buttons(screen, insets.units(w, ui.0));
     let lang = if target { book.to() } else { book.from() };
     let (mut places, mut sizes) = ([Rect::EMPTY; LANES.len()], [Vec2::ZERO; LANES.len()]);
     let mut sunk = [false; LANES.len()];
@@ -305,7 +326,7 @@ fn taps(
     let numbers = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4];
     let by_key = numbers.iter().position(|k| keys.just_pressed(*k));
     let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
-    let keep = labels::buttons(w.size() / ui.0, insets.bottom / w.scale_factor() / ui.0);
+    let keep = labels::buttons(w.size() / ui.0, insets.units(w, ui.0));
     let point = press(w, &mouse, &touches).filter(|p| !keep.contains(p / ui.0));
     let reach = w.width().min(w.height()) * 0.17;
     let by_point = point.and_then(|p| {
@@ -384,13 +405,45 @@ mod tests {
 
     #[test]
     fn bottles_come_up_and_drift_away_from_each_other() {
-        for t in [1.5, 5.0, 9.0] {
-            let all: Vec<Vec3> = (0..4).map(|l| floats(l, l as f32, t, 0.0)).collect();
+        for (t, low) in [1.5, 5.0, 9.0].into_iter().flat_map(|t| [(t, false), (t, true)]) {
+            let all: Vec<Vec3> = (0..4).map(|l| floats(l, l as f32, t, 0.0, low)).collect();
             for i in 0..4 {
                 assert!(all[i].y > -0.05, "{t}: {:?}", all[i]);
                 assert!((i + 1..4).all(|k| (all[i] - all[k]).xz().length() > 0.45), "{t}");
             }
         }
-        assert!(floats(0, 0.0, 0.0, 0.0).y < -0.5, "they start under water");
+        assert!(floats(0, 0.0, 0.0, 0.0, false).y < -0.5, "they start under water");
+    }
+
+    /// The longest words in two lines, on every phone held sideways, for as long as bottles float.
+    #[test]
+    fn every_label_has_room_on_a_phone_held_sideways() {
+        let hole = Insets::new([47.0, 0.0, 47.0, 21.0]);
+        for (wide, free) in [(693.0, Insets::default()), (867.0, Insets::default()), (844.0, hole)] {
+            let (screen, shape) = (Vec2::new(wide, 390.0), wide / 390.0);
+            let (shot, keep) = (low_shot(shape, free), labels::buttons(screen, free));
+            let on = |at: Vec3| shot.sees(at, shape).map(|s| Vec2::new(s.x + 1.0, 1.0 - s.y) / 2.0 * screen);
+            let face = Rect::from_center_half_size(on(Vec3::new(-0.45, 1.39, -0.36)).unwrap(), Vec2::splat(16.0));
+            for (t, clock) in (0..20).map(|i| (1.5 + i as f32 * 0.5, i as f32 * 1.3)) {
+                let bottles: Vec<Rect> = (0..4)
+                    .filter_map(|lane| {
+                        let own = lane as f32 * 1.7;
+                        let place = Transform::from_translation(floats(lane, own, t, clock, true))
+                            .with_rotation(lies(lane, own, clock))
+                            .with_scale(Vec3::splat(BOTTLE));
+                        labels::seen(&place, Vec3::X, on)
+                    })
+                    .collect();
+                for size in [Vec2::new(120.0, 41.0), Vec2::new(labels::WIDEST, 41.0), Vec2::new(labels::WIDEST, 67.0)] {
+                    let spots = labels::above(&bottles, &[size; 4], keep, screen);
+                    let faults = labels::faults(&bottles, &spots, keep, screen);
+                    assert!(faults.is_empty(), "{wide} {t} {size}: {faults:?} {bottles:?} {spots:?}");
+                    assert!(
+                        spots.iter().all(|s| s.intersect(face).is_empty()),
+                        "{wide} {t} {size}: {face:?} {spots:?}"
+                    );
+                }
+            }
+        }
     }
 }

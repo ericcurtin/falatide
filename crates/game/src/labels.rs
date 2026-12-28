@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Where the labels of the bottles go: above their bottle, never on it, and never on another one.
 
-use crate::camera::on_screen;
+use crate::{camera::on_screen, insets::Insets};
 use bevy::prelude::*;
 
 /// The most a label is wide, so that two fit side by side on a narrow phone.
@@ -15,16 +15,27 @@ const AXIS: Vec3 = Vec3::new(0.512, 0.199, 0.836);
 
 /// What a bottle covers of the screen, in pixels of the interface.
 pub fn covers(place: &Transform, eye: (&Camera, &GlobalTransform), screen: Vec2, unit: f32) -> Option<Rect> {
-    let side = eye.1.right().as_vec3();
+    seen(place, eye.1.right().as_vec3(), |at| Some(on_screen(at, eye, screen)? / unit))
+}
+
+/// The same for any eye that has `side` at its right and sees a place where `on` says.
+pub fn seen(place: &Transform, side: Vec3, on: impl Fn(Vec3) -> Option<Vec2>) -> Option<Rect> {
     let mut all: Option<Rect> = None;
     for (along, big) in BALLS {
         let at = place.transform_point(AXIS * along);
-        let middle = on_screen(at, eye, screen)?;
-        let r = (on_screen(at + side * big * place.scale.x, eye, screen)? - middle).length();
-        let ball = Rect::from_center_half_size(middle / unit, Vec2::splat(r / unit));
+        let middle = on(at)?;
+        let r = (on(at + side * big * place.scale.x)? - middle).length();
+        let ball = Rect::from_center_half_size(middle, Vec2::splat(r));
         all = Some(all.map_or(ball, |a| a.union(ball)));
     }
     all
+}
+
+/// Where the two columns of labels meet: in the middle of a screen, or so far from the buttons of a phone held
+/// sideways that the widest label has room beside them.
+pub fn middle(screen: Vec2, keep: Rect) -> f32 {
+    let half = screen.x / 2.0;
+    if is_low(screen) { half.max(keep.max.x + EDGE + WIDEST + GAP) } else { half }
 }
 
 /// Whether this is a phone held sideways, or as low a window: it has no height to spare. In units of the interface.
@@ -40,11 +51,15 @@ pub fn aside(screen: Vec2) -> Option<f32> {
     (screen.x > screen.y * 1.2).then_some(LEFT)
 }
 
+/// How wide the three buttons are that stand over the dots.
+pub const THREE: f32 = 208.0;
+
 /// The buttons at the bottom of a round, which stay free.
-pub fn buttons(screen: Vec2, below: f32) -> Rect {
-    if let Some(left) = aside(screen) {
+pub fn buttons(screen: Vec2, free: Insets) -> Rect {
+    let below = free.bottom;
+    if let Some(left) = aside(screen).map(|l| l + free.left) {
         // As wide as the row of dots.
-        let right = if is_low(screen) { crate::frame::LOW_END } else { left + 290.0 };
+        let right = if is_low(screen) { free.left + crate::frame::LOW_END } else { left + 290.0 };
         return Rect::new(left, screen.y - below - 122.0, right, screen.y - below);
     }
     let half = Vec2::new(104.0, 61.0);
@@ -55,9 +70,9 @@ pub fn buttons(screen: Vec2, below: f32) -> Rect {
 /// `bottles` and `sizes` belong together; the result has the same order. On a narrow screen each half is a column.
 pub fn above(bottles: &[Rect], sizes: &[Vec2], keep: Rect, screen: Vec2) -> Vec<Rect> {
     let mut out: Vec<Rect> = Vec::new();
+    let middle = middle(screen, keep);
     let across = |b: &Rect, size: Vec2| {
         let half = size.x / 2.0;
-        let middle = screen.x / 2.0;
         let (from, to) = match (screen.x < 2.6 * WIDEST || is_low(screen), b.center().x < middle) {
             (true, true) => (EDGE, middle - GAP),
             (true, false) => (middle + GAP, screen.x - EDGE),
@@ -86,7 +101,7 @@ pub fn above(bottles: &[Rect], sizes: &[Vec2], keep: Rect, screen: Vec2) -> Vec<
             (r.min.x >= EDGE && r.max.x <= screen.x - EDGE).then_some(r)
         });
         // Held sideways a phone has no height to spare, but water beside the bottle.
-        let left = b.center().x < screen.x / 2.0;
+        let left = b.center().x < middle;
         let next = if left { b.min.x - GAP - size.x } else { b.max.x + GAP };
         let next = Vec2::new(next, b.center().y - size.y / 2.0);
         let beside = is_low(screen).then(|| Rect::from_corners(next, next + size));
@@ -143,7 +158,7 @@ mod tests {
     const SCREEN: Vec2 = Vec2::new(390.0, 845.0);
 
     fn keep() -> Rect {
-        buttons(SCREEN, 0.0)
+        buttons(SCREEN, Insets::default())
     }
 
     fn bottle(x: f32, y: f32) -> Rect {
@@ -176,7 +191,7 @@ mod tests {
             for low in [320.0, 340.0, 355.0] {
                 let bottles = [small(-50.0, 232.0), small(50.0, 232.0), small(-50.0, low - 6.0), small(50.0, low)];
                 for size in [Vec2::new(100.0, 44.0), Vec2::new(WIDEST, 66.0)] {
-                    let labels = above(&bottles, &[size; 4], buttons(screen, 0.0), screen);
+                    let labels = above(&bottles, &[size; 4], buttons(screen, Insets::default()), screen);
                     assert!(labels.iter().all(|r| r.min.min_element() >= 0.0 && r.max.y <= screen.y), "{labels:?}");
                 }
             }
@@ -185,7 +200,7 @@ mod tests {
 
     #[test]
     fn on_a_wide_screen_the_middle_is_free() {
-        let r = buttons(Vec2::new(1440.0, 900.0), 0.0);
+        let r = buttons(Vec2::new(1440.0, 900.0), Insets::default());
         assert!(r.max.x < 1440.0 * 0.25 && r.max.y == 900.0, "{r:?}");
         assert_eq!(keep().center().x, SCREEN.x / 2.0);
     }

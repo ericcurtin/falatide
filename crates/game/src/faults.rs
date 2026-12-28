@@ -143,7 +143,7 @@ impl Parts<'_, '_> {
                 add(what.0, Some(e), Rect::from_center_size(at.translation / unit, size / unit));
             }
         }
-        add("buttons", None, labels::buttons(screen, self.insets.bottom / w.scale_factor() / unit));
+        add("buttons", None, labels::buttons(screen, self.insets.units(w, unit)));
         Some((all, screen))
     }
 }

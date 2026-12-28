@@ -32,6 +32,29 @@ pub struct How {
     at: Option<Vec2>,
     /// Seconds since it was last looked for one.
     since: f32,
+    /// Where the faces were when they last moved, and for how long they have been still since then.
+    faces: Vec<Vec2>,
+    still: f32,
+    /// Seconds in which it waits for them. Somebody who never stands still does not keep it away.
+    waits: f32,
+}
+
+/// So long nobody moves on the screen before the line comes, for else it lies over somebody who is still on the way.
+const STILL: f32 = 0.2;
+const LONGEST: f32 = 1.5;
+
+impl How {
+    /// Whether everybody stands where they will stay.
+    fn is_calm(&mut self, others: &[Part], dt: f32) -> bool {
+        let now: Vec<Vec2> = others.iter().filter(|p| p.what == "face").map(|p| p.at.center()).collect();
+        let moved = now.len() != self.faces.len() || now.iter().zip(&self.faces).any(|(a, b)| a.distance(*b) > 4.0);
+        if moved {
+            (self.faces, self.still) = (now, 0.0);
+        }
+        self.still += dt;
+        self.waits += dt;
+        self.still >= STILL || self.waits > LONGEST
+    }
 }
 
 /// The line of an exercise, as named in the interface. The crab asks its own question.
@@ -195,6 +218,19 @@ fn place(time: Res<Time>, parts: Parts, mut all: Query<(&mut How, &mut Node, &mu
         how.since += time.delta_secs();
         let Some((others, screen)) = parts.all().filter(|_| size.x > 1.0) else { continue };
         let others: Vec<Part> = others.into_iter().filter(|p| p.what != "how").map(with_hat).collect();
+        if !how.is_calm(&others, time.delta_secs()) {
+            // Whoever moves behind it now would be covered until it has found another place.
+            let faces: Vec<Part> = others.iter().filter(|p| p.what == "face").cloned().collect();
+            let covers = how.at.is_none_or(|at| cost(&faces, Rect::from_corners(at, at + size)) > 0.0);
+            if covers {
+                how.at = None;
+                seen.set_if_neq(Visibility::Hidden);
+            }
+            continue;
+        }
+        if how.at.is_some() {
+            how.waits = 0.0;
+        }
         if let Some(at) = how.at {
             let own = Rect::from_corners(at, at + size);
             if how.since < 0.3 || cost(&others, own) == 0.0 {
@@ -266,6 +302,23 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_line_waits_until_nobody_moves() {
+        let face = |x: f32| {
+            let at = Rect::from_center_half_size(Vec2::new(x, 200.0), Vec2::splat(40.0));
+            [Part { what: "face", of: None, at }]
+        };
+        let mut how = How::default();
+        // Somebody comes in from the side, 8 units in each picture.
+        assert!((0..40).all(|i| !how.is_calm(&face(i as f32 * 8.0), 1.0 / 60.0)));
+        assert!((0..11).all(|_| !how.is_calm(&face(320.0), 1.0 / 60.0)));
+        assert!((0..3).any(|_| how.is_calm(&face(320.0), 1.0 / 60.0)));
+        // Breathing is no moving.
+        assert!((0..60).all(|i| how.is_calm(&face(320.0 + (i as f32 * 0.2).sin() * 2.0), 1.0 / 60.0)));
+        // And nobody keeps it away for ever.
+        assert!((0..120).any(|i| How::is_calm(&mut how, &face(i as f32 * 8.0), 1.0 / 60.0)));
     }
 
     #[test]

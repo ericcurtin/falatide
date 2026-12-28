@@ -18,6 +18,12 @@ impl Insets {
     pub fn new([left, top, right, bottom]: [f32; 4]) -> Self {
         Self { left, top, right, bottom }
     }
+
+    /// The same in units of the interface.
+    pub fn units(&self, w: &Window, unit: f32) -> Insets {
+        let k = 1.0 / (w.scale_factor() * unit);
+        Insets { left: self.left * k, top: self.top * k, right: self.right * k, bottom: self.bottom * k }
+    }
 }
 
 pub struct InsetsPlugin;

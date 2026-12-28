@@ -126,7 +126,7 @@ fn touch(
     order.sort_by(|a, b| a.1.row.cmp(&b.1.row).then(a.2.translation().x.total_cmp(&b.2.translation().x)));
     let mut hit = None;
     let screen = w.size() / ui.0;
-    let keep = labels::buttons(screen, insets.bottom / w.scale_factor() / ui.0);
+    let keep = labels::buttons(screen, insets.units(w, ui.0));
     if let Some(p) = press(w, &mouse, &touches).map(|p| p / ui.0)
         && !keep.contains(p)
         && !taps.iter().any(|t| t.hit)
@@ -208,7 +208,7 @@ fn hang(
     }
     let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
     let screen = w.size() / ui.0;
-    let keep = labels::buttons(screen, insets.bottom / w.scale_factor() / ui.0);
+    let keep = labels::buttons(screen, insets.units(w, ui.0));
     // How large a thing will be once it is there.
     let scale = |e: Entity| flights.get(e).map_or(0.2, |f| f.to.scale.x.max(f.from.scale.x));
     let mut there: Vec<(Entity, Rect, Hangs)> = Vec::new();

@@ -287,7 +287,7 @@ fn beat(
         }
         Beat::Line => {
             // Whoever has read it need not wait.
-            let keep = labels::buttons(w.size() / ui.0, insets.bottom / w.scale_factor() / ui.0);
+            let keep = labels::buttons(w.size() / ui.0, insets.units(w, ui.0));
             let pressed = press(w, &mouse, &touches).is_some_and(|p| !keep.contains(p / ui.0));
             if !(is_over(c, &speech) || pressed && c.t > 0.5 && ask.step.ending.is_none()) {
                 return;

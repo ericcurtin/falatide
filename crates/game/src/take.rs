@@ -72,7 +72,7 @@ fn asked(
     let lang = if target { book.to() } else { book.from() };
     let spots = if things { table::four(&here) } else { boards::spots(&here) };
     let size = if things { Vec2::new(0.26, 0.42) } else { boards::REACH };
-    gaze.want = table::shot(&here, &running.roles.all(), running.shape, &spots, size);
+    gaze.want = table::shot(&here, &running, &spots, size);
     if things {
         table::step(&mut commands, &toys, &here);
     }

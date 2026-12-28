@@ -4,6 +4,8 @@
 use crate::{
     camera::Shot,
     frame::{Exercise, OfTask, Running, Scene, Step},
+    insets::Insets,
+    labels,
     person::tall,
     stage::{Here, RAFT, Rest, Sways},
     things::{Flies, Toys},
@@ -103,8 +105,25 @@ pub const NUNO: f32 = 0.46;
 
 /// The table with what lies on it, and the faces behind it, as large as the screen allows. Each of the spots
 /// needs room to both sides and up.
-pub fn shot(here: &Here, people: &[(bool, Who)], shape: f32, spots: &[Vec3], size: Vec2) -> [Shot; 2] {
-    flatter(here, people, shape, spots, size, f32::MAX)
+pub fn shot(here: &Here, running: &Running, spots: &[Vec3], size: Vec2) -> [Shot; 2] {
+    let all = flatter(here, &running.roles.all(), running.shape, spots, size, f32::MAX);
+    running.low.map_or(all, |free| [past_buttons(all[1], running.shape, free, spots, size); 2])
+}
+
+/// On a phone held sideways the front of the table stands beside the three buttons, and not behind them.
+fn past_buttons(shot: Shot, shape: f32, free: Insets, spots: &[Vec3], size: Vec2) -> Shot {
+    let screen = Vec2::new(390.0 * shape, 390.0);
+    let keep = labels::buttons(screen, free);
+    let on = |p: Vec3| shot.sees(p, shape).map(|s| Vec2::new(s.x + 1.0, 1.0 - s.y) / 2.0 * screen);
+    let side = |k: f32| spots.iter().filter_map(move |s| on(*s + Vec3::X * size.x * k));
+    let least = side(-1.0).filter(|p| p.y > keep.min.y).map(|p| p.x).fold(f32::MAX, f32::min);
+    let most = side(1.0).map(|p| p.x).fold(0.0, f32::max);
+    let need = (keep.min.x + labels::THREE + 4.0 - least).min(screen.x - free.right - 8.0 - most);
+    let unit = spots.last().and_then(|s| Some(on(*s + Vec3::X)?.x - on(*s)?.x));
+    match unit {
+        Some(unit) if need > 0.0 => Shot { at: shot.at - Vec3::X * need / unit, ..shot },
+        _ => shot,
+    }
 }
 
 /// The same, but looking down no more steeply than `most`.
@@ -170,10 +189,30 @@ mod tests {
         let here = Here::at("harbour");
         for shape in [0.44, 0.46, 1.6] {
             let spots: Vec<Vec3> = (0..8).map(|i| here.slot(i)).collect();
-            let shot = shot(&here, &[(false, Who::Marta)], shape, &spots, Vec2::new(0.2, 0.3))[0];
+            let shot = flatter(&here, &[(false, Who::Marta)], shape, &spots, Vec2::new(0.2, 0.3), f32::MAX)[0];
             for i in 0..8 {
                 let seen = shot.sees(here.slot(i), shape).unwrap();
                 assert!(seen.x.abs() < 0.9 && seen.y > if shape > 1.2 { -0.9 } else { -0.7 }, "{shape} {i}: {seen}");
+            }
+        }
+    }
+
+    #[test]
+    fn boards_stand_beside_the_buttons_of_a_phone_held_sideways() {
+        let here = Here::at("market");
+        let hole = Insets::new([47.0, 0.0, 47.0, 21.0]);
+        for (wide, free) in [(693.0, Insets::default()), (867.0, Insets::default()), (844.0, hole)] {
+            let (screen, spots) = (Vec2::new(wide, 390.0), crate::boards::spots(&here));
+            let size = crate::boards::REACH;
+            let people = [(false, Who::Teo), (true, Who::Lia)];
+            let shot = flatter(&here, &people, wide / 390.0, &spots, size, f32::MAX)[1];
+            let shot = past_buttons(shot, wide / 390.0, free, &spots, size);
+            for s in spots {
+                let at = |x: f32| shot.sees(s + Vec3::X * x, wide / 390.0).map(|p| (p + 1.0) / 2.0 * screen).unwrap();
+                let own = Vec2::new(at(-0.36).x, at(0.36).x);
+                let low = 390.0 - at(0.0).y > 268.0;
+                assert!(!low || own.x >= free.left + 24.0 + labels::THREE, "{wide}: {own}");
+                assert!(own.y <= wide - free.right, "{wide}: {own}");
             }
         }
     }

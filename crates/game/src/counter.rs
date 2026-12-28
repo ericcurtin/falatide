@@ -99,7 +99,7 @@ fn asked(
     let spots = places(&here, shelf.len());
     let edge = [here.tray() + Vec3::new(0.40, 0.0, 0.22), here.tray() + Vec3::new(-0.20, 0.0, 0.22)];
     let all: Vec<Vec3> = spots.iter().chain(&edge).copied().collect();
-    gaze.want = table::shot(&here, &running.roles.all(), running.shape, &all, Vec2::new(0.24, 0.40));
+    gaze.want = table::shot(&here, &running, &all, Vec2::new(0.24, 0.40));
     if shelf.len() > 4 {
         table::step(&mut commands, &toys, &here);
     }

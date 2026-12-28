@@ -24,8 +24,8 @@ impl Onward<'_, '_> {
         let touched = || {
             let w = self.windows.single().ok()?;
             let at = ui::press(w, &self.mouse, &self.touches)? / self.ui.0;
-            let below = self.insets.bottom / w.scale_factor() / self.ui.0;
-            Some(!labels::buttons(w.size() / self.ui.0, below).contains(at))
+            let free = self.insets.units(w, self.ui.0);
+            Some(!labels::buttons(w.size() / self.ui.0, free).contains(at))
         };
         t > SOON && (touched().unwrap_or(false) || self.keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]))
     }

@@ -354,13 +354,18 @@ fn story(book: &Book, place: &str, chosen: bool) -> String {
 /// Breaks a line that is too long for a phone near its middle, or where a sentence ends, so that no word stands alone.
 /// One that has its break already stays as it is.
 pub fn in_two(text: &str) -> String {
+    if text.chars().count() > 33 { halves(text) } else { text.into() }
+}
+
+/// Breaks a line near its middle, or where a sentence ends.
+pub fn halves(text: &str) -> String {
     let all: Vec<char> = text.chars().collect();
     let cost = |i: &usize| {
         let ends = ".!?,:".contains(all[i - 1]);
         i.abs_diff(all.len() / 2) as i32 - if ends { 8 } else { 0 }
     };
     let gaps = (1..all.len()).filter(|i| all[*i] == ' ');
-    match gaps.min_by_key(cost).filter(|_| all.len() > 33 && !all.contains(&'\n')) {
+    match gaps.min_by_key(cost).filter(|_| !all.contains(&'\n')) {
         Some(at) => [&all[..at], &all[at + 1..]].map(|half| half.iter().collect::<String>()).join("\n"),
         None => text.into(),
     }

@@ -4,7 +4,7 @@
 
 use crate::{
     args::Args,
-    arrival::{Asking, in_two},
+    arrival::{Asking, halves, in_two},
     book::{Book, now},
     camera::Gaze,
     cards,
@@ -519,6 +519,16 @@ fn head(p: &mut ChildSpawnerCommands, fonts: &Fonts, pictures: &Pictures, name: 
     });
 }
 
+/// The name of a unit on a phone held sideways, and the size of its letters: in one line where it can be, or else in two
+/// that are about as long, so that no word stands alone.
+fn short(title: &str) -> (String, f32) {
+    match title.chars().count() {
+        0..=17 => (title.into(), 17.0),
+        18..=20 => (title.into(), 15.0),
+        _ => (halves(title), 17.0),
+    }
+}
+
 /// A unit: its name and what is done, and unfolded all of its stages.
 fn stop(
     p: &mut ChildSpawnerCommands,
@@ -535,6 +545,7 @@ fn stop(
 ) {
     let stop = &all[at];
     let title = stop.units[0].title.get(book.from());
+    let (title, letters) = if low && !open { short(title) } else { (title.to_string(), 18.0) };
     let mut card = p.spawn((
         Moves::up(wait),
         ui::unseen(),
@@ -561,8 +572,8 @@ fn stop(
         ))
         .with_children(|p| {
             p.spawn((
-                label(title, &fonts.bold, 18.0, INK),
-                Node { max_width: px(if low && !open { 160 } else { 214 }), ..default() },
+                label(title, &fonts.bold, letters, INK),
+                Node { max_width: px(if low && !open { 176 } else { 214 }), ..default() },
             ));
             p.spawn((Node { column_gap: px(4), ..default() }, Pickable::IGNORE)).with_children(|p| {
                 for s in 0..STAGES {
