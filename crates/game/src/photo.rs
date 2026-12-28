@@ -105,10 +105,11 @@ fn last(running: &Running, book: &Book) -> (String, String) {
     (text.get(book.to()).into(), text.get(book.from()).into())
 }
 
-/// The window in the paper, in units of the interface: as high as line, endings and button leave room for.
-fn opening(screen: Vec2, top: f32, (line, meaning): &(String, String)) -> Vec2 {
+/// The window in the paper, in units of the interface: as high as line, endings and button leave room for. `bars` is what
+/// a camera hole takes at the top, and a bar at the bottom, over which the button stands.
+fn opening(screen: Vec2, bars: Vec2, (line, meaning): &(String, String)) -> Vec2 {
     let wide = screen.x > screen.y * 1.2;
-    let rest = screen.y - top - above(screen) - 2.0 * EDGE;
+    let rest = screen.y - bars.x - above(screen) - 2.0 * EDGE;
     if labels::is_low(screen) {
         let across = 400.0_f32.min(screen.x - 3.0 * EDGE - BETWEEN - COLUMN);
         // Off the bar of a phone that has one at its lower edge.
@@ -118,14 +119,14 @@ fn opening(screen: Vec2, top: f32, (line, meaning): &(String, String)) -> Vec2 {
     // Edges of the paper, the endings with their words, and the button.
     const BELOW: f32 = 206.0;
     let across = if wide { 520.0 } else { 322.0 };
-    let high = rest - BELOW - lines(line, meaning, across - 16.0);
+    let high = rest - bars.y - BELOW - lines(line, meaning, across - 16.0);
     Vec2::new(across, high.clamp(if wide { 250.0 } else { 280.0 }, if wide { 420.0 } else { 520.0 }))
 }
 
 /// The window of the picture on the screen, from -1 to 1.
-fn window(screen: Vec2, top: f32, last: &(String, String)) -> Rect {
-    let size = opening(screen, top, last);
-    let from = Vec2::new(left(screen, size), top + above(screen) + EDGE);
+fn window(screen: Vec2, bars: Vec2, last: &(String, String)) -> Rect {
+    let size = opening(screen, bars, last);
+    let from = Vec2::new(left(screen, size), bars.x + above(screen) + EDGE);
     let at = |p: Vec2| Vec2::new(p.x / screen.x * 2.0 - 1.0, 1.0 - p.y / screen.y * 2.0);
     Rect::from_corners(at(from), at(from + size))
 }
@@ -149,8 +150,9 @@ fn compose(here: &Here, people: &[(bool, Who)], window: Rect, crab: bool, shape:
     here.shot("talk")[usize::from(shape > 1.2)].fit_in(&all.collect::<Vec<_>>(), shape, part)
 }
 
-fn screen(w: &Window, ui: &UiScale, insets: &Insets) -> (Vec2, f32) {
-    (w.size() / ui.0, insets.top / w.scale_factor() / ui.0)
+fn screen(w: &Window, ui: &UiScale, insets: &Insets) -> (Vec2, Vec2) {
+    let free = insets.units(w, ui.0);
+    (w.size() / ui.0, Vec2::new(free.top, free.bottom))
 }
 
 fn in_picture(ending: Ending, running: &Running) -> Vec<(bool, Who)> {
@@ -182,9 +184,9 @@ fn begin(
     let ending = on.0;
     let all = in_picture(ending, &running);
     cast.ask(running.roles.first, all.iter().find(|p| p.0).map(|p| p.1));
-    let (screen, top) = screen(w, &ui, &insets);
+    let (screen, bars) = screen(w, &ui, &insets);
     gaze.want =
-        [compose(&here, &all, window(screen, top, &last(&running, &book)), ending == Ending::Odd, running.shape); 2];
+        [compose(&here, &all, window(screen, bars, &last(&running, &book)), ending == Ending::Odd, running.shape); 2];
     // The place stands in it as it is.
     (colour.lamps_want, colour.dusk_want) = match ending {
         Ending::Great => (1.0, 0.62),
@@ -262,7 +264,7 @@ fn take(
     // The button to go on comes where the arrow is, and whoever pressed its edge would lose the whole talk.
     out.iter().for_each(|e| commands.entity(e).despawn());
     let Ok(w) = windows.single() else { return };
-    let (screen, top) = screen(w, &ui, &insets);
+    let (screen, bars) = screen(w, &ui, &insets);
     effects.write(Effect::Pop);
     effects.write(Effect::Right(4));
     commands.spawn((
@@ -273,17 +275,17 @@ fn take(
         Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
         Pickable::IGNORE,
     ));
-    paper(&mut commands, &fonts, &book, &running, p.ending, screen, top);
+    paper(&mut commands, &fonts, &book, &running, p.ending, screen, bars);
     if let Some((second, who)) = wanted.iter().find(|w| w.1 == Who::You) {
         // Nobody has seen themselves here before.
-        let win = window(screen, top, &last(&running, &book));
+        let win = window(screen, bars, &last(&running, &book));
         let at = here.stand(*second, *who).translation + Vec3::Y * 0.6;
         let across = gaze.want[0].sees(at, running.shape).map_or(win.center().x, |s| s.x);
         name_tag(&mut commands, &fonts, tr(&book, "who.you"), Vec2::new(across, win.min.y), screen);
     }
     if p.ending == Ending::Odd {
         let shot = gaze.want[0];
-        let win = window(screen, top, &last(&running, &book));
+        let win = window(screen, bars, &last(&running, &book));
         // Close to the lens, in the free corner.
         let spot = Vec2::new(win.min.x + win.width() * 0.77, win.min.y + win.height() * 0.05);
         let home = shot.place(spot, 1.25, running.shape);
@@ -319,12 +321,12 @@ fn paper(
     running: &Running,
     ending: Ending,
     screen: Vec2,
-    top: f32,
+    bars: Vec2,
 ) {
     let Some(play) = &running.play else { return };
     let (Moment::Talk(ask), Some((unit, talk))) = (play.now(), play.round().talk) else { return };
     let low = labels::is_low(screen);
-    let size = opening(screen, top, &last(running, book));
+    let size = opening(screen, bars, &last(running, book));
     let text = ask.step.text();
     let line = text.get(book.to());
     let (key, colour, ink) = match ending {
@@ -338,7 +340,7 @@ fn paper(
         width: percent(100),
         height: percent(100),
         padding: UiRect {
-            top: px(top + above(screen)),
+            top: px(bars.x + above(screen)),
             left: px(if low { left(screen, size) - EDGE } else { 0.0 }),
             ..default()
         },
@@ -536,17 +538,20 @@ mod tests {
     #[test]
     fn the_button_covers_no_words() {
         use falatide_core::{Lang, content::a1};
-        for screen in [Vec2::new(390.0, 845.0), Vec2::new(1312.0, 820.0)] {
-            let top = 14.0;
+        let phone = Vec2::new(390.0, 845.0);
+        // Without holes, an iPhone, and an Android phone with three buttons in its bar.
+        for (screen, top, bar) in
+            [(phone, 14.0, 0.0), (Vec2::new(1312.0, 820.0), 14.0, 0.0), (phone, 59.0, 34.0), (phone, 32.0, 48.0)]
+        {
             let wide = usize::from(screen.x > screen.y);
             for step in a1().units.iter().flat_map(|u| &u.talk.steps).filter(|s| s.ending.is_some()) {
                 for (to, from) in [(Lang::Pt, Lang::En), (Lang::Es, Lang::Br), (Lang::En, Lang::Es)] {
                     let last = (step.text().get(to).to_string(), step.text().get(from).to_string());
-                    let size = opening(screen, top, &last);
-                    // The dots and their words end here, and the button begins 90 above the edge.
+                    let size = opening(screen, Vec2::new(top, bar), &last);
+                    // The dots and their words end here, and the button begins 90 above the edge or the bar.
                     let words = lines(&last.0, &last.1, size.x - 16.0);
                     let end = top + TOP[wide] + 2.0 * EDGE + size.y + 22.0 + words + 18.0 + 24.0 + 9.0 + 19.0;
-                    assert!(end + 6.0 < screen.y - 90.0, "{screen} {} {last:?}: {end}", step.id);
+                    assert!(end + 6.0 < screen.y - bar - 90.0, "{screen} {bar} {} {last:?}: {end}", step.id);
                 }
             }
         }
@@ -560,7 +565,7 @@ mod tests {
             for step in a1().units.iter().flat_map(|u| &u.talk.steps).filter(|s| s.ending.is_some()) {
                 for (to, from) in [(Lang::Pt, Lang::En), (Lang::Es, Lang::Br), (Lang::En, Lang::Es)] {
                     let last = (step.text().get(to).to_string(), step.text().get(from).to_string());
-                    let size = opening(screen, 0.0, &last);
+                    let size = opening(screen, Vec2::ZERO, &last);
                     let end = LOW + 2.0 * EDGE + size.y + 22.0 + lines(&last.0, &last.1, size.x - 16.0);
                     assert!(end <= screen.y - 21.0 && size.y >= 150.0, "{wide} {}: {end} {size}", step.id);
                     let from = left(screen, size) - EDGE;
@@ -580,7 +585,11 @@ mod tests {
             [Vec2::new(390.0, 845.0), Vec2::new(390.0, 888.0), Vec2::new(1312.0, 820.0), Vec2::new(693.0, 390.0)]
         {
             let shape = screen.x / screen.y;
-            let win = window(screen, if screen.y < 400.0 { 0.0 } else { 30.0 }, &("x".repeat(104), "x".repeat(104)));
+            let win = window(
+                screen,
+                Vec2::X * if screen.y < 400.0 { 0.0 } else { 30.0 },
+                &("x".repeat(104), "x".repeat(104)),
+            );
             assert!(win.min.x > -1.0 && win.max.y < 1.0 && win.height() > 0.5, "{win:?}");
             for people in [vec![(false, Who::Lia), (true, Who::You)], vec![(false, Who::Marta)]] {
                 let shot = compose(&here, &people, win, false, shape);
