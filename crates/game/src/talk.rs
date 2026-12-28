@@ -76,9 +76,17 @@ struct Chat {
 }
 
 impl Chat {
-    fn view(&self, here: &Here, running: &Running, near: f32) -> Shot {
+    /// Looks at who speaks. On an upright screen the piece that is being won turns the eye, but the head stays between the
+    /// bubble and the choices.
+    fn aim(&self, gaze: &mut Gaze, here: &Here, running: &Running, near: f32) {
         let (crown, away) = self.crown.unwrap_or((CROWN, 1.0));
-        seen(here, running.roles, running.shape, near * away, crown)
+        let (shot, head, spot, deep) = posed(here, running.roles, running.shape, crown);
+        let deep = deep * near * away;
+        if running.shape > 1.2 {
+            gaze.want = [shot.put(head, spot, deep, running.shape); 2];
+        } else {
+            gaze.hold(shot, head, spot, deep, running.shape);
+        }
     }
 }
 
@@ -170,6 +178,12 @@ const DEEP: [f32; 2] = [3.0, 3.95];
 
 /// The same with the head somewhere else on an upright screen.
 fn seen(here: &Here, roles: Roles, shape: f32, near: f32, crown: f32) -> Shot {
+    let (shot, head, spot, deep) = posed(here, roles, shape, crown);
+    shot.put(head, spot, deep * near, shape)
+}
+
+/// From where the one who speaks is seen, their head, its spot on the screen, and how far away it is.
+fn posed(here: &Here, roles: Roles, shape: f32, crown: f32) -> (Shot, Vec3, Vec2, f32) {
     let wide = shape > 1.2;
     let (second, who) = roles.taker();
     let head = here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
@@ -180,14 +194,14 @@ fn seen(here: &Here, roles: Roles, shape: f32, near: f32, crown: f32) -> Shot {
         // There is room beside them as far as the next pillar, so they stand nearly in the middle.
         let (deep, left) = if is_behind(here, second) { (3.3, -0.18) } else { (4.1, -0.36) };
         let aside = if roles.second.is_some() { 0.12 * apart.signum() } else { 0.0 };
-        return shot.put(head, Vec2::new(left + aside, 0.40), deep * near, shape);
+        return (shot, head, Vec2::new(left + aside, 0.40), deep);
     }
     let shot = clear(here, second, who, shot);
     if roles.second.is_none() {
-        return shot.put(head, Vec2::new(0.0, crown), DEEP[0] * near, shape);
+        return (shot, head, Vec2::new(0.0, crown), DEEP[0]);
     }
     // Two stand side by side, and both have their faces in the picture.
-    shot.put(head, Vec2::new(aside(here, roles, shot, DEEP[1], shape), crown), DEEP[1] * near, shape)
+    (shot, head, Vec2::new(aside(here, roles, shot, DEEP[1], shape), crown), DEEP[1])
 }
 
 /// How high a text gets in lines of this width.
@@ -304,13 +318,14 @@ fn asked(
     let why = how::unheard(&book, &running).is_some();
     // Once the heads are lower they stay there to the end of the talk.
     let tells = why || how::is_new(&book.save, Exercise::Talk) || chat.crown.is_some();
+    let tells = tells && running.shape <= 1.2;
     let screen = windows.single().ok().map(|w| w.size() / ui.0).filter(|_| tells);
     let crown = screen.zip(step_of(&running)).map(|(s, ask)| room(&running, &book, &ask, s));
     let more = if why { READS } else { 0.0 };
     let (help, said, gave) = (chat.help, chat.said, chat.gave);
     *chat = Chat { beat: Beat::Comes, knows, help, said, gave, crown, more, ..default() };
     running.comes = f32::MAX;
-    gaze.want = [chat.view(&here, &running, 1.0); 2];
+    chat.aim(&mut gaze, &here, &running, 1.0);
 }
 
 /// Seconds to read a line about what there is to do, beside what somebody says.
@@ -330,12 +345,12 @@ fn makes_room(
     asked: Query<(), Added<How>>,
     mut gaze: ResMut<Gaze>,
 ) {
-    if asked.is_empty() || chat.crown.is_some() {
+    if asked.is_empty() || chat.crown.is_some() || running.shape > 1.2 {
         return;
     }
     let (Some(ask), Ok(w)) = (step_of(&running), windows.single()) else { return };
     chat.crown = Some(room(&running, &book, &ask, w.size() / ui.0));
-    gaze.want = [chat.view(&here, &running, 1.0); 2];
+    chat.aim(&mut gaze, &here, &running, 1.0);
 }
 
 /// Whether what is said in this beat is over, by ear or by eye.
@@ -384,7 +399,7 @@ fn beat(
             acts(&mut people, &here, running.roles, how);
             c.names = shows::named(&ask.step.en);
             if how.mood == Mood::Wow || ask.step.ending.is_some() {
-                gaze.want = [c.view(&here, &running, 0.9); 2];
+                c.aim(&mut gaze, &here, &running, 0.9);
             }
         }
         Beat::Line => {
@@ -409,7 +424,7 @@ fn beat(
             (c.beat, c.t) = (Beat::Choose, 0.0);
             running.comes = 0.0;
             let (second, who) = running.roles.taker();
-            let shot = c.view(&here, &running, 1.0);
+            let shot = view(&here, running.roles, running.shape, 1.0);
             let shoulder =
                 here.stand(second, who).translation + shot.turn() * Vec3::X * 0.60 + Vec3::Y * tall(who) * 0.7;
             let beside = shot.sees(shoulder, running.shape).map_or(0.0, |s| (s.x + 1.0) / 2.0 * w.width() / ui.0);
@@ -579,6 +594,7 @@ pub fn speak(
                 ));
             }
             p.spawn((
+                Covers("tag"),
                 BackgroundColor(SUN),
                 Node {
                     position_type: PositionType::Absolute,
@@ -810,7 +826,7 @@ fn came(
     for mut p in &mut people {
         (p.speaks, p.look, p.mood, p.act) = (false, None, Mood::Calm, Some("listen"));
     }
-    gaze.want = [c.view(&here, &running, 1.0); 2];
+    c.aim(&mut gaze, &here, &running, 1.0);
 }
 
 /// The one that is said takes the colour of the player, and the others fade away.
@@ -1098,9 +1114,9 @@ mod tests {
                         }
                         all.push(part("buttons", labels::buttons(screen, free)));
                         let size = Vec2::new(300.0, 63.0);
-                        let at = how::best(&all, size, free.inside(screen, how::EDGE));
+                        let at = how::best(&all, size, free.inside(screen, how::EDGE), how::LONG);
                         let own = Rect::from_corners(at, at + size);
-                        let coat = |p: &Part| how::below(p.at).intersect(own).size().min_element() > 0.0;
+                        let coat = |p: &Part| how::below(p.at, how::LONG).intersect(own).size().min_element() > 0.0;
                         count[n][0] += 1;
                         count[n][1] += usize::from(how::cost(&all, own) > 0.0);
                         count[n][2] += usize::from(faces.iter().any(coat));

@@ -52,6 +52,8 @@ const STILL: f32 = 0.2;
 /// What stays under it for longer than this does not only pass.
 const PASSES: f32 = 0.5;
 const LONGEST: f32 = 1.5;
+/// So long it waits in a talk for a place that is on nobody.
+const GLIDES: f32 = 2.5;
 
 impl How {
     /// Whether everybody stands where they will stay.
@@ -250,7 +252,12 @@ fn followed(on: On<Came>, running: Res<Running>, mut book: ResMut<Book>, mut all
 }
 
 /// Looks for a place beside the head that covers nothing, and for another one when something comes there.
-fn place(time: Res<Time>, parts: Parts, mut all: Query<(&mut How, &mut Node, &mut Visibility, &ComputedNode)>) {
+fn place(
+    time: Res<Time>,
+    running: Res<Running>,
+    parts: Parts,
+    mut all: Query<(&mut How, &mut Node, &mut Visibility, &ComputedNode)>,
+) {
     for (mut how, mut node, mut seen, size) in &mut all {
         let size = size.size() * size.inverse_scale_factor();
         let Some((others, screen)) = parts.all().filter(|_| size.x > 1.0) else { continue };
@@ -268,6 +275,12 @@ fn place(time: Res<Time>, parts: Parts, mut all: Query<(&mut How, &mut Node, &mu
         if how.at.is_some() {
             how.waits = 0.0;
         }
+        // In a talk all of somebody is seen.
+        let talks = running.exercise == Exercise::Talk;
+        let long = if talks { LONG } else { COAT };
+        let look = || best(&others, size, parts.inside(screen, EDGE), long);
+        let coats: Vec<Rect> = others.iter().filter(|p| p.what == "face").map(|p| below(p.at, long)).collect();
+        let wears = |own: Rect| coats.iter().any(|c| c.intersect(own).size().min_element() > 0.0);
         if let Some(at) = how.at {
             // Words fly by below it, and it does not make room for each of them. What can be pressed comes to stay.
             let own = Rect::from_corners(at, at + size);
@@ -275,11 +288,20 @@ fn place(time: Res<Time>, parts: Parts, mut all: Query<(&mut How, &mut Node, &mu
             let (flies, stays): (Vec<Part>, Vec<Part>) = others.iter().cloned().partition(passes);
             how.covers = if cost(&flies, own) > 0.0 { how.covers + time.delta_secs() } else { 0.0 };
             if how.covers < PASSES && cost(&stays, own) == 0.0 {
+                // It leaves a coat once there is room, but it does not go from one to another.
+                let at = Some(own).filter(|o| talks && wears(*o)).map(|_| look());
+                let Some(at) = at.filter(|a| !wears(Rect::from_corners(*a, *a + size))) else { continue };
+                how.at = Some(at);
+                (node.left, node.top) = (px(at.x), px(at.y));
                 continue;
             }
         }
         how.covers = 0.0;
-        let at = best(&others, size, parts.inside(screen, EDGE));
+        let at = look();
+        // The eye may still glide, and there is more room soon.
+        if talks && how.at.is_none() && how.waits < GLIDES && wears(Rect::from_corners(at, at + size)) {
+            continue;
+        }
         // Where nothing is better it stays, or it would jump to and fro.
         if how.at != Some(at) {
             how.at = Some(at);
@@ -299,10 +321,14 @@ pub fn with_hat(part: Part) -> Part {
     Part { at: Rect::from_corners(min, at.max + size * Vec2::new(0.35, 0.45)), ..part }
 }
 
+/// So long is what somebody wears, for the height of a face: as far as a table, and down to the feet.
+const COAT: f32 = 0.9;
+pub const LONG: f32 = 1.4;
+
 /// What somebody wears, below the face with its hair and chin.
-pub fn below(face: Rect) -> Rect {
+pub fn below(face: Rect, long: f32) -> Rect {
     let size = face.size();
-    Rect::new(face.min.x, face.max.y, face.max.x, face.max.y + size.y * 0.9)
+    Rect::new(face.min.x, face.max.y, face.max.x, face.max.y + size.y * long)
 }
 
 /// How much of the others lies below a place.
@@ -314,7 +340,7 @@ pub fn cost(others: &[Part], own: Rect) -> f32 {
 pub const EDGE: f32 = 12.0;
 
 /// The place of a line of this size: on nothing, and as near to a face as it can be.
-pub fn best(others: &[Part], size: Vec2, free: Rect) -> Vec2 {
+pub fn best(others: &[Part], size: Vec2, free: Rect, long: f32) -> Vec2 {
     const STEP: f32 = 10.0;
     let face = others
         .iter()
@@ -324,7 +350,7 @@ pub fn best(others: &[Part], size: Vec2, free: Rect) -> Vec2 {
     let spots = (0..=(down / STEP).max(0.0) as usize)
         .flat_map(|j| (0..=(across / STEP).max(0.0) as usize).map(move |i| Vec2::new(i as f32, j as f32)))
         .map(|k| free.min + k * STEP);
-    let coats: Vec<Rect> = others.iter().filter(|p| p.what == "face").map(|p| below(p.at)).collect();
+    let coats: Vec<Rect> = others.iter().filter(|p| p.what == "face").map(|p| below(p.at, long)).collect();
     let price = |at: &Vec2| {
         let own = Rect::from_corners(*at, *at + size);
         // It is better a little further away than on somebody's coat.
@@ -392,10 +418,10 @@ mod tests {
             part("buttons", Rect::new(91.0, 723.0, 299.0, 845.0)),
         ];
         let size = Vec2::new(300.0, 62.0);
-        let at = best(&all, size, Insets::default().inside(screen, EDGE));
+        let at = best(&all, size, Insets::default().inside(screen, EDGE), COAT);
         let own = Rect::from_corners(at, at + size);
         assert_eq!(cost(&all, own), 0.0, "{own:?}");
-        assert!(all[..2].iter().all(|f| below(f.at).intersect(own).is_empty()), "{own:?}");
+        assert!(all[..2].iter().all(|f| below(f.at, COAT).intersect(own).is_empty()), "{own:?}");
     }
 
     #[test]
@@ -414,7 +440,7 @@ mod tests {
             part("buttons", 92.0, 772.0, 208.0, 122.0),
         ];
         let size = Vec2::new(290.0, 62.0);
-        let at = best(&all, size, Insets::default().inside(screen, EDGE));
+        let at = best(&all, size, Insets::default().inside(screen, EDGE), COAT);
         let own = Rect::from_corners(at, at + size);
         assert_eq!(cost(&all, own), 0.0, "{own:?}");
         assert!(own.center().distance(all[0].at.center()) < 200.0, "{own:?}");
