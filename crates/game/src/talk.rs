@@ -450,10 +450,10 @@ pub fn speak(
             ))
             .with_children(|p| {
                 let size = letters(text, [(24, 25.0), (68, 21.0), (0, 18.0)]);
-                p.spawn(label(text, &fonts.bold, size, ink));
+                p.spawn(label(ui::whole(text), &fonts.bold, size, ink));
                 p.spawn((
                     Meaning(None),
-                    label(meaning, &fonts.text, 15.0, below.with_alpha(if seen { 1.0 } else { 0.0 })),
+                    label(ui::whole(meaning), &fonts.text, 15.0, below.with_alpha(if seen { 1.0 } else { 0.0 })),
                 ));
             });
             for i in 0..3 {
@@ -596,12 +596,15 @@ fn one(p: &mut ChildSpawnerCommands, fonts: &Fonts, i: usize, (text, meaning): (
         }
         let texts = Node { flex_direction: FlexDirection::Column, flex_shrink: 1.0, row_gap: px(1), ..default() };
         p.spawn((texts, Pickable::IGNORE)).with_children(|p| {
-            p.spawn((Ink(i), label(text, &fonts.bold, letters(text, [(44, 21.0), (0, 18.0), (0, 18.0)]), INK)));
+            p.spawn((
+                Ink(i),
+                label(ui::whole(text), &fonts.bold, letters(text, [(44, 21.0), (0, 18.0), (0, 18.0)]), INK),
+            ));
             p.spawn((
                 Ink(i),
                 Meaning(Some(i)),
                 Node { display: Display::None, ..default() },
-                label(meaning, &fonts.text, 15.0, QUIET),
+                label(ui::whole(meaning), &fonts.text, 15.0, QUIET),
             ));
         });
         if new {

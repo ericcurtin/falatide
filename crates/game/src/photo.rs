@@ -381,7 +381,7 @@ fn paper(
             ))
             .with_children(|p| {
                 let size = letters(line);
-                p.spawn((label(line, &fonts.bold, size, INK), TextLayout::justify(Justify::Center)));
+                p.spawn((label(crate::ui::whole(line), &fonts.bold, size, INK), TextLayout::justify(Justify::Center)));
                 p.spawn((label(text.get(book.from()), &fonts.text, 15.0, QUIET), TextLayout::justify(Justify::Center)));
             });
             p.spawn((

@@ -236,6 +236,20 @@ pub fn font(f: &Handle<Font>, size: f32) -> TextFont {
     TextFont { font: FontSource::Handle(f.clone()), font_size: FontSize::Px(size), ..default() }
 }
 
+/// Keeps words such as "cor-de-rosa" on one line. The font has no hyphen that never breaks, so a joiner that nobody sees
+/// follows each.
+pub fn whole(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 8);
+    let mut all = text.chars().peekable();
+    while let Some(c) = all.next() {
+        out.push(c);
+        if c == '-' && all.peek().is_some_and(|n| n.is_alphanumeric()) {
+            out.push('\u{2060}');
+        }
+    }
+    out
+}
+
 pub fn label(text: impl Into<String>, f: &Handle<Font>, size: f32, colour: Color) -> impl Bundle {
     (Text::new(text), font(f, size), TextColor(colour), Pickable::IGNORE)
 }

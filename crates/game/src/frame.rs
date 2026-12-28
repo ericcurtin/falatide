@@ -1928,12 +1928,12 @@ fn speak(
                     27..=44 => 21.0,
                     _ => 18.0,
                 };
-                p.spawn(label(on.text.clone(), &fonts.bold, size, INK));
+                p.spawn(label(ui::whole(&on.text), &fonts.bold, size, INK));
                 if !on.meaning.is_empty() {
-                    p.spawn(label(on.meaning.clone(), &fonts.text, 17.0, QUIET));
+                    p.spawn(label(ui::whole(&on.meaning), &fonts.text, 17.0, QUIET));
                 }
                 if let Some(more) = &on.more {
-                    p.spawn(label(more.clone(), &fonts.bold, 15.0, SEA));
+                    p.spawn(label(ui::whole(more), &fonts.bold, 15.0, SEA));
                 }
             });
         });
@@ -1980,6 +1980,8 @@ fn bubble(
         // Too high for the room over the heads: wider, and then with smaller letters. Held sideways a phone has no room
         // over them, but beside them.
         let side = beside_all(&heads, free).filter(|_| labels::is_low(screen)).filter(|_| b.flat < 2);
+        // Below a camera hole there is no room over a tall one, but over whoever is not as tall.
+        let side = side.or_else(|| over_the_short(&heads, free).filter(|_| b.flat < 2));
         let (wide, letters) = side.map_or(FLAT[b.flat], |s| (s, [18.0, 15.0][b.flat]));
         (b.flat, b.covers) = (b.flat + 1, 0.0);
         for e in inside.iter() {
@@ -2003,6 +2005,19 @@ fn beside_all(heads: &[Rect], free: Rect) -> Option<f32> {
     let (from, to) = heads.iter().fold((f32::MAX, 0.0_f32), |a, h| (a.0.min(h.min.x), a.1.max(h.max.x)));
     let room = (from - free.min.x).max(free.max.x - to) - 8.0;
     (room >= 170.0).then_some(room.min(340.0))
+}
+
+/// How wide a bubble may be beside a head that reaches up to the free edge, over the others.
+fn over_the_short(heads: &[Rect], free: Rect) -> Option<f32> {
+    /// Of two lines over a head, and of three small ones.
+    const LEAST: [f32; 2] = [72.0, 80.0];
+    let tall = heads.iter().min_by(|a, b| a.min.y.total_cmp(&b.min.y)).filter(|h| h.min.y - free.min.y < LEAST[0])?;
+    let sides = [(free.min.x, tall.min.x - 4.0), (tall.max.x + 4.0, free.max.x)];
+    let clear = |(from, to): &(f32, f32)| {
+        heads.iter().filter(|h| h.max.x > *from && h.min.x < *to).all(|h| h.min.y - free.min.y > LEAST[1])
+    };
+    let wide = sides.iter().filter(|s| clear(s)).map(|(from, to)| to - from).fold(0.0, f32::max);
+    (wide >= 165.0).then_some(wide.min(340.0))
 }
 
 /// How wide a bubble may be that covers a face, and how large its letters are, step by step.
@@ -2128,6 +2143,35 @@ mod tests {
     }
 
     #[test]
+    fn a_question_at_the_harbour_stands_below_the_camera_hole_and_over_nobody() {
+        let here = Here::at("harbour");
+        for (screen, holes) in PHONES.into_iter().filter(|p| p.0.x < p.0.y) {
+            let free = Insets::new(holes).inside(screen, 10.0);
+            for who in [Who::Marta, Who::Teo, Who::Bruno, Who::Nuno, Who::Rosa] {
+                let heads = heads(&here, &[(false, Who::Lia), (true, who)], &crate::causeway::SHOTS[0], screen);
+                for line in a1().lines() {
+                    // The longest of the four, in letters of 18 or 15.
+                    let letters = Lang::ALL.iter().map(|l| line.text().get(*l).chars().count()).max().unwrap_or(0);
+                    let high = |wide: f32, size: f32| {
+                        ((letters as f32 * size * 0.52 / (wide - 32.0)).ceil() + 0.2) * size * 1.2 + 16.0
+                    };
+                    let most = over_the_short(&heads, free);
+                    let all = match most {
+                        Some(w) => vec![Vec2::new(w, high(w, 18.0)), Vec2::new(w, high(w, 15.0))],
+                        None => FLAT.map(|(w, l)| Vec2::new(w.min(free.width()), high(w.min(free.width()), l))).into(),
+                    };
+                    let clear = |size: &Vec2| {
+                        let at = beside(heads[1], *size, &heads, &[], free);
+                        let r = Rect::from_corners(at, at + *size);
+                        heads.iter().all(|h| r.intersect(*h).size().min_element() <= 2.0) && r.min.y >= free.min.y
+                    };
+                    assert!(all.iter().any(clear), "{screen} {who:?} {}: {most:?} {all:?} {heads:?}", line.id);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn dots_are_round_and_all_of_them_have_room() {
         for count in 1..=40 {
             for low in [false, true] {
@@ -2172,6 +2216,11 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_word_with_hyphens_is_not_broken() {
+        assert_eq!(ui::whole("é cor-de-rosa - sim-"), "é cor-\u{2060}de-\u{2060}rosa - sim-");
     }
 
     #[test]

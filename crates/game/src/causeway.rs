@@ -119,7 +119,7 @@ const EDGE: f32 = 27.0;
 const STONE: Vec2 = Vec2::new(0.62, 0.42);
 const PLANK: Vec2 = Vec2::new(0.62, 0.20);
 /// How the water is seen, on an upright and on a wide screen.
-const SHOTS: [Shot; 2] =
+pub const SHOTS: [Shot; 2] =
     [Shot::new(Vec3::new(0.0, 0.374, 1.05), 5.75, 0.0, 0.42), Shot::new(Vec3::new(0.0, 0.66, 1.05), 6.7, 0.0, 0.40)];
 /// The same on a phone held sideways, from further to the right, where the boat is else.
 const FLAT: Shot = Shot::new(Vec3::new(1.0, 0.85, 1.2), 5.2, 0.0, 0.35);
@@ -885,6 +885,21 @@ fn move_all(
     }
 }
 
+/// Whether the word on piece `n` lies below or on another one: a piece that flies covers the others, and one that slides to
+/// another row shows its word again once it is past them.
+fn is_under(n: usize, all: &[(usize, Rect, Option<bool>)]) -> bool {
+    let Some((_, own, moves)) = all.iter().find(|a| a.0 == n) else { return false };
+    let rank = |moves: &Option<bool>| match moves {
+        Some(true) => 2,
+        Some(false) => 0,
+        None => 1,
+    };
+    all.iter().filter(|o| o.0 != n && (rank(&o.2), o.0) > (rank(moves), n)).any(|o| {
+        let both = own.intersect(o.1).size();
+        both.min_element() > 1.0
+    })
+}
+
 /// Words lie on their pieces, and the call to cross is there as soon as something is laid.
 fn words(
     way: Res<Way>,
@@ -915,6 +930,16 @@ fn words(
         let wide = (feet.y - head.y) * 0.24;
         Some(Rect::from_corners(Vec2::new(head.x - wide, head.y), Vec2::new(head.x + wide, feet.y)))
     });
+    // Where each piece is, and whether it flies over the others or slides between them.
+    let spots: Vec<(usize, Rect, Option<bool>)> = stones
+        .iter()
+        .filter_map(|(p, at)| {
+            let top = at.translation() + Vec3::Y * TOP[usize::from(!way.water)];
+            let spot = on_screen(top, eye, w.size())? / ui.0;
+            let moves = (0.0..p.long).contains(&p.t).then_some(p.high > 0.1);
+            Some((p.n, Rect::from_center_size(spot, (way.home[p.n].size() - 20.0).max(Vec2::ONE)), moves))
+        })
+        .collect();
     for (word, mut node, mut place, mut seen, mut back, mut judged, children) in &mut all {
         let Some((p, at)) = stones.iter().find(|s| s.0.n == word.0) else { continue };
         // A plank is flatter than a stone, and its word lies on it just as well.
@@ -922,7 +947,7 @@ fn words(
         let Some(spot) = on_screen(top, eye, w.size()).map(|s| s / ui.0) else { continue };
         let size = way.home[word.0].size();
         let own = Rect::from_center_size(spot, (size - 18.0).max(Vec2::ONE));
-        let hidden = walker.is_some_and(|r| !r.intersect(own).is_empty());
+        let hidden = walker.is_some_and(|r| !r.intersect(own).is_empty()) || is_under(word.0, &spots);
         // The word comes last, once its piece lies there.
         let there =
             p.t >= if p.high == COMES { p.long } else { 0.0 } && !hidden && !(way.shown && !way.laid.contains(&word.0));
@@ -1205,6 +1230,17 @@ mod tests {
     use falatide_core::content::a1;
 
     const SCREEN: Vec2 = Vec2::new(390.0, 845.0);
+
+    #[test]
+    fn two_words_never_lie_on_each_other() {
+        let at = |x: f32| Rect::from_center_half_size(Vec2::new(x, 0.0), Vec2::new(30.0, 8.0));
+        let shown =
+            |all: &[(usize, Rect, Option<bool>)]| (0..all.len()).filter(|n| !is_under(*n, all)).collect::<Vec<_>>();
+        assert_eq!(shown(&[(0, at(0.0), None), (1, at(70.0), None)]), [0, 1]);
+        assert_eq!(shown(&[(0, at(0.0), None), (1, at(20.0), Some(false))]), [0], "it slides past");
+        assert_eq!(shown(&[(0, at(0.0), None), (1, at(20.0), Some(true))]), [1], "it flies over");
+        assert_eq!(shown(&[(0, at(0.0), Some(false)), (1, at(20.0), Some(false))]), [1]);
+    }
 
     #[test]
     fn a_way_is_read_like_a_text() {
