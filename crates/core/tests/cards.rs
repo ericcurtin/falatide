@@ -233,9 +233,9 @@ fn the_first_three_cards_are_a_sentence_and_two_examples() {
 /// Words of the reader that are written like one of the language learned, and that a sentence uses without naming them.
 const SAME: [(Lang, &str); 4] = [
     (Lang::En, "final"),
-    (Lang::Pt, "entende for grupo ouve pode quer tal tira trabalha"),
+    (Lang::Pt, "entende for grupo ouve parte pode quer tal tira trabalha"),
     (Lang::Br, "cerca doce marcar nos pelo qualquer tire use vira"),
-    (Lang::Es, "e falta final gente has horas sea usa"),
+    (Lang::Es, "e falta final gente has horas parte sea usa"),
 ];
 
 fn words(text: &str) -> impl Iterator<Item = String> + '_ {
