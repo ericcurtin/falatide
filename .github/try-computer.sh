@@ -8,8 +8,12 @@ set -eu
 mkdir -p "$1"
 out=$(cd "$1" && pwd)
 release=${2:-}
-from=https://github.com/ericcurtin/falatide/releases/${release:+download/$release}
-[ -n "$release" ] || from=${from}latest/download
+releases=https://github.com/ericcurtin/falatide/releases
+if [ -z "$release" ] && [ -z "${FALATIDE_FROM:-}" ]; then
+  release=$(curl -fsSL --retry 5 --retry-all-errors -o /dev/null -w '%{url_effective}' "$releases/latest")
+  release=${release##*/}
+fi
+from=$releases/download/$release
 work=$(mktemp -d)
 saves=$work/saves
 note=${GITHUB_STEP_SUMMARY:-/dev/null}
@@ -25,9 +29,19 @@ if [ -n "${FALATIDE_FROM:-}" ]; then
   from=file://$folder
 fi
 
+# In the first minutes after a release some of its files may still be missing for GitHub.
+case $system in
+  linux) package=falatide-linux-$(uname -m).AppImage ;;
+  mac) package=falatide-macos.dmg ;;
+  windows) package=falatide-windows-setup.exe ;;
+esac
+for file in install.sh "$package"; do
+  [ -z "$release" ] || curl -fsSIL --retry 45 --retry-delay 20 --retry-all-errors --retry-max-time 900 -o /dev/null "$from/$file"
+done
+
 case $system in
   linux)
-    curl -fsSL --retry 3 "$from/install.sh" | FALATIDE_FROM=${FALATIDE_FROM:-${release:+$from}} sh
+    curl -fsSL --retry 3 "$from/install.sh" | FALATIDE_FROM=${FALATIDE_FROM:-$from} sh
     program=$HOME/.local/bin/falatide
     # The screen of a small laptop.
     export DISPLAY=:97
@@ -37,7 +51,7 @@ case $system in
     sleep 2
     ;;
   mac)
-    curl -fsSL --retry 3 "$from/install.sh" | FALATIDE_FROM=${FALATIDE_FROM:-${release:+$from}} sh
+    curl -fsSL --retry 3 "$from/install.sh" | FALATIDE_FROM=${FALATIDE_FROM:-$from} sh
     program=/Applications/Falatide.app/Contents/MacOS/falatide
     ;;
   windows)
@@ -57,7 +71,12 @@ case $system in
     ;;
 esac
 machine="$system ${RUNNER_ARCH:-$(uname -m)}"
-echo "installed: $("$program" --version)"
+version=$("$program" --version | tr -d '\r')
+echo "installed: $version"
+if [ -n "$release" ] && [ "$version" != "falatide ${release#v}" ]; then
+  echo "::error::$machine: '$version' was installed and not $release"
+  exit 1
+fi
 
 picture() {
   case $system in

@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
-# try-iphone.sh ZIP FOLDER: starts the game in the iPhone simulator of this Mac, takes a picture of the title, of the
+# try-iphone.sh ZIP FOLDER [RELEASE]: starts the game in the iPhone simulator of this Mac, takes a picture of the title, of the
 # first round, of its result and of a round sideways, and looks for a crash. Pictures and logs go to FOLDER.
 set -eu
 zip=$1
@@ -9,6 +9,12 @@ out=$(cd "$2" && pwd)
 id=io.github.ericcurtin.falatide
 work=$(mktemp -d)
 ditto -x -k "$zip" "$work"
+version=$(plutil -extract CFBundleShortVersionString raw "$work/Falatide.app/Info.plist")
+echo "version: $version"
+if [ -n "${3:-}" ] && [ "$version" != "${3#v}" ]; then
+  echo "::error::iPhone: this is $version and not $3"
+  exit 1
+fi
 
 # The newest system, and of its phones the first one.
 phone=$(xcrun simctl list devices available --json | jq -r '

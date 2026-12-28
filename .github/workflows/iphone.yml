@@ -38,8 +38,16 @@ jobs:
       RELEASE: ${{ github.event_name == 'workflow_run' && format('v0.1.{0}', github.event.workflow_run.run_number) || inputs.release }}
     steps:
       - uses: actions/checkout@v7
-      - run: gh release download ${RELEASE:+"$RELEASE"} --pattern falatide-ios-simulator.zip --dir dist
-      - run: .github/try-iphone.sh dist/falatide-ios-simulator.zip pictures
+      # In the first minutes after a release some of its files may still be missing.
+      - run: |
+          [ -n "$RELEASE" ] || RELEASE=$(gh release view --json tagName --jq .tagName)
+          echo "RELEASE=$RELEASE" >> "$GITHUB_ENV"
+          for _ in $(seq 45); do
+            if gh release download "$RELEASE" --pattern falatide-ios-simulator.zip --dir dist --clobber; then exit 0; fi
+            sleep 20
+          done
+          exit 1
+      - run: .github/try-iphone.sh dist/falatide-ios-simulator.zip pictures "$RELEASE"
       # One tells nothing about the other, and there is only this one Mac.
       - if: ${{ !cancelled() }}
         run: .github/try-computer.sh pictures/mac "$RELEASE"
