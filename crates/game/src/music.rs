@@ -12,8 +12,14 @@ use crate::{
     sound::Sound,
     voice::Speech,
 };
-use bevy::{prelude::*, window::AppLifecycle};
-use std::{sync::Arc, thread::Thread};
+use bevy::{platform::cell::SyncCell, prelude::*, tasks::AsyncComputeTaskPool, window::AppLifecycle};
+use std::{
+    sync::{
+        Arc,
+        mpsc::{Receiver, channel},
+    },
+    thread::Thread,
+};
 
 /// Files that go round all the time, and the share of colour from which each is heard. Those below 0
 /// belong to the grey town and fall silent instead. A stage wins a 24th of a place, and the first one brings the music.
@@ -39,12 +45,18 @@ const NOTHING: f32 = 0.001;
 struct Files(Vec<Handle<AudioSource>>);
 
 #[derive(Resource)]
-struct Music {
+pub struct Music {
     band: Arc<Band>,
     thread: Thread,
     /// How loud each layer is now.
     now: [f32; LAYERS.len()],
     gaps: u32,
+}
+
+impl Music {
+    pub fn held(&self) -> usize {
+        self.band.held()
+    }
 }
 
 pub struct MusicPlugin;
@@ -67,12 +79,26 @@ fn load(mut commands: Commands, server: Res<AssetServer>) {
     }
 }
 
-/// All start in the same moment, silent, and stay together.
-fn begin(mut commands: Commands, files: Option<Res<Files>>, sources: Res<Assets<AudioSource>>, sound: Res<Sound>) {
-    let Some(files) = files else { return };
-    let Some(all) = files.0.iter().map(|h| Some(sources.get(h)?.bytes.clone())).collect() else { return };
-    commands.remove_resource::<Files>();
-    let Some((band, thread)) = band::start(all) else {
+type Started = Option<(Arc<Band>, Thread)>;
+
+/// All start in the same moment, silent, and stay together. To open the files takes longer than a picture, so that is done
+/// beside the game.
+fn begin(
+    mut commands: Commands,
+    files: Option<Res<Files>>,
+    sources: Res<Assets<AudioSource>>,
+    sound: Res<Sound>,
+    mut come: Local<Option<SyncCell<Receiver<Started>>>>,
+) {
+    if let Some(all) = files.and_then(|f| f.0.iter().map(|h| Some(sources.get(h)?.bytes.clone())).collect()) {
+        commands.remove_resource::<Files>();
+        let (send, get) = channel();
+        AsyncComputeTaskPool::get().spawn(async move { _ = send.send(band::start(all)) }).detach();
+        *come = Some(SyncCell::new(get));
+    }
+    let Some(started) = come.as_mut().and_then(|c| c.get().try_recv().ok()) else { return };
+    *come = None;
+    let Some((band, thread)) = started else {
         warn!("no music: a file of it cannot be played");
         return;
     };

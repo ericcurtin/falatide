@@ -98,6 +98,11 @@ impl Band {
         part.wanted.store(wanted, Release);
     }
 
+    /// Bytes of all that is decoded and kept.
+    pub fn held(&self) -> usize {
+        self.parts.iter().flat_map(|p| &p.pieces).filter_map(|p| p.get()).map(|p| p.len() * 2).sum()
+    }
+
     pub fn gaps(&self) -> u32 {
         self.gaps.load(Relaxed)
     }

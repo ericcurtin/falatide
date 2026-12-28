@@ -167,7 +167,7 @@ fn ring(
     let Some(loud) = turn.next(bell, here.shown, whole, quiet, starts, dt) else { return };
     debug!("{} rings at {loud}, {:?}", here.shown, scene.get());
     let what = bell.and_then(|b| b.what);
-    let source = what.map_or(all.record(), |what| all.find(what)).and_then(|h| sources.get(h));
+    let source = what.map_or(all.long("gramophone"), |what| sources.get(all.find(what)?));
     if let Some(playing) = source.and_then(|s| sound.play(s.decoder(), loud)) {
         let mut e = commands.spawn((Passing, playing, Rings { want: loud, now: loud, place: here.shown }));
         if what.is_none() {
@@ -239,7 +239,7 @@ fn water(
     time: Res<Time>,
     (here, colour, book, gaze): (Res<Here>, Res<Colour>, Res<Book>, Res<Gaze>),
     (scene, running, speech): (Res<State<Scene>>, Res<Running>, Res<Speech>),
-    (all, sources, sound): (Res<Effects>, Res<Assets<AudioSource>>, Res<Sound>),
+    (all, sound): (Res<Effects>, Res<Sound>),
     mut old: Query<(Entity, &mut Water, &Playing)>,
 ) {
     let (place, piece) = FOUNTAIN;
@@ -260,7 +260,7 @@ fn water(
             commands.entity(e).despawn();
         }
     } else if runs
-        && let Some(source) = all.fountain().and_then(|h| sources.get(h))
+        && let Some(source) = all.long("fountain")
         && let Some(playing) = sound.play(source.decoder().repeat_infinite(), 0.0)
     {
         commands.spawn((Water(0.0), playing));

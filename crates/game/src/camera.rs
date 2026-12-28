@@ -156,6 +156,17 @@ fn most(args: &Args) -> f32 {
     args.pixels.unwrap_or(if PHONE { 0.70 } else { 8.5 })
 }
 
+/// The most that is tried on this device. More would only make a phone warm.
+fn top(args: &Args) -> f32 {
+    if PHONE || args.phone { 0.70 } else { 1.0 }
+}
+
+/// The picture has room for the most that is ever drawn, because with its depth and its smooth edges it lies there nine
+/// times over.
+fn room(screen: UVec2, args: &Args) -> UVec2 {
+    fit(screen, most(args) * top(args) * top(args))
+}
+
 fn fit(screen: UVec2, most: f32) -> UVec2 {
     let k = (most * 1e6 / screen.element_product().max(1) as f32).sqrt().min(1.0);
     (screen.as_vec2() * k).round().as_uvec2().max(UVec2::splat(64))
@@ -168,7 +179,7 @@ fn spawn(
     mut images: ResMut<Assets<Image>>,
 ) {
     let screen = windows.single().map_or(UVec2::new(1080, 2460), |w| w.physical_size());
-    let size = fit(screen, most(&args));
+    let size = room(screen, &args);
     let mut image = Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None);
     image.sampler = ImageSampler::linear();
     let picture = images.add(image);
@@ -202,7 +213,7 @@ fn spawn(
         Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
         Pickable::IGNORE,
     ));
-    commands.insert_resource(Sharp::new(picture, size));
+    commands.insert_resource(Sharp::new(picture, size, top(&args)));
 }
 
 fn resize(
@@ -212,7 +223,7 @@ fn resize(
     mut images: ResMut<Assets<Image>>,
 ) {
     let Ok(w) = windows.single() else { return };
-    let want = fit(w.physical_size(), most(&args));
+    let want = room(w.physical_size(), &args);
     if want != sharp.size && w.physical_width() > 0 {
         if let Some(mut i) = images.get_mut(&sharp.picture) {
             i.resize(Extent3d { width: want.x, height: want.y, depth_or_array_layers: 1 });
@@ -232,9 +243,9 @@ const AGAIN: f32 = 20.0;
 const REST: f32 = 300.0;
 
 impl Sharp {
-    fn new(picture: Handle<Image>, size: UVec2) -> Self {
-        // Phones begin with what they can hold, and more than this only makes them warm.
-        let (share, top) = if PHONE { (0.62, 0.70) } else { (1.0, 1.0) };
+    fn new(picture: Handle<Image>, size: UVec2, top: f32) -> Self {
+        // Phones begin with what they can hold.
+        let share = if top < 1.0 { 0.62 } else { 1.0 };
         let (late, good, tried, usual) = (0, 0.0, f32::MAX, 16.0);
         Self { picture, size, share, late, good, tried, usual, top, much: (1.0, 0.0, 0) }
     }
@@ -277,7 +288,7 @@ fn adapt(
 ) {
     let s = &mut *sharp;
     s.judge(time.delta_secs() * 1000.0);
-    let size = (s.size.as_vec2() * s.share).as_uvec2().max(UVec2::splat(32));
+    let size = (s.size.as_vec2() * (s.share / s.top).min(1.0)).as_uvec2().max(UVec2::splat(32));
     for mut c in &mut eyes {
         if c.viewport.as_ref().is_none_or(|v| v.physical_size != size) {
             c.viewport = Some(Viewport { physical_size: size, ..default() });
@@ -450,7 +461,7 @@ mod tests {
 
     #[test]
     fn late_pictures_bring_relief_at_once() {
-        let new = || Sharp { share: 1.0, ..Sharp::new(Handle::default(), UVec2::ONE) };
+        let new = || Sharp { share: 1.0, ..Sharp::new(Handle::default(), UVec2::ONE, 1.0) };
         let mut s = new();
         s.judge(45.0);
         (0..60).for_each(|_| s.judge(16.0));
@@ -477,7 +488,7 @@ mod tests {
     /// A phone with a screen of 90 pictures a second, where one is seen for 11 milliseconds and the next for 22.
     #[test]
     fn a_phone_gets_sharper_when_it_has_time() {
-        let phone = || Sharp { share: LEAST, top: 0.7, ..Sharp::new(Handle::default(), UVec2::ONE) };
+        let phone = || Sharp { share: LEAST, top: 0.7, ..Sharp::new(Handle::default(), UVec2::ONE, 1.0) };
         let mut s = phone();
         for i in 0..60 * 19 {
             s.judge([11.1, 22.2][i % 2]);
@@ -556,6 +567,14 @@ mod tests {
         assert!(shot.sees(shot.at + Vec3::X, 0.44).unwrap().x > 0.4);
         assert!(shot.sees(shot.at + Vec3::Y, 0.44).unwrap().y > 0.2);
         assert_eq!(shot.sees(shot.eye() + shot.turn() * Vec3::Z, 0.44), None);
+    }
+
+    #[test]
+    fn a_phone_has_no_more_room_than_it_draws() {
+        let (screen, phone) = (UVec2::new(1080, 2460), Args { phone: true, pixels: Some(0.7), ..default() });
+        let whole = fit(screen, 0.7).as_vec2();
+        assert!((room(screen, &phone).as_vec2() / whole - 0.7).abs().max_element() < 0.01);
+        assert_eq!(room(screen, &Args { phone: false, ..phone }).as_vec2(), whole);
     }
 
     #[test]

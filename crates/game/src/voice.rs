@@ -4,6 +4,7 @@
 use crate::{
     book::Book,
     sound::{Passing, Sound},
+    stage::Here,
 };
 use bevy::{
     audio::{Decodable, Source},
@@ -101,10 +102,8 @@ struct Voice(AudioSource);
 #[derive(Resource)]
 pub struct Effects {
     all: Vec<(Effect, Handle<AudioSource>)>,
-    /// The water of a fountain, a loop. Only in the bundle.
-    fountain: Option<Handle<AudioSource>>,
-    /// The record of the gramophone. Only in the bundle.
-    record: Option<Handle<AudioSource>>,
+    /// The long one of the place that is seen, once it is decoded. Only in the bundle.
+    long: Option<(&'static str, AudioSource)>,
 }
 
 impl Effects {
@@ -112,12 +111,45 @@ impl Effects {
         self.all.iter().find(|(k, _)| *k == e).map(|(_, h)| h)
     }
 
-    pub fn fountain(&self) -> Option<&Handle<AudioSource>> {
-        self.fountain.as_ref()
+    /// The water of the fountain, a loop, or the record of the gramophone, where they are.
+    pub fn long(&self, name: &str) -> Option<&AudioSource> {
+        self.long.as_ref().filter(|l| l.0 == name).map(|l| &l.1)
     }
+}
 
-    pub fn record(&self) -> Option<&Handle<AudioSource>> {
-        self.record.as_ref()
+/// Decoded, the long ones are larger than all others together, and each is heard in one place only.
+const LONG: [(&str, &str); 2] = [("station", "fountain"), ("house", "gramophone")];
+
+/// What has been asked for, and where it comes from.
+#[derive(Default)]
+struct Asked {
+    name: Option<&'static str>,
+    file: Option<Handle<AudioSource>>,
+    come: Option<Mutex<Receiver<AudioSource>>>,
+}
+
+fn long(
+    here: Option<Res<Here>>,
+    server: Res<AssetServer>,
+    sources: Res<Assets<AudioSource>>,
+    mut all: ResMut<Effects>,
+    mut asked: Local<Asked>,
+) {
+    let Some(here) = here else { return };
+    let name = LONG.iter().find(|l| l.0 == here.shown).map(|l| l.1);
+    if asked.name != name {
+        all.long = None;
+        let file = name.filter(|n| crate::music::there(n)).map(|n| server.load(format!("sound/{n}.ogg")));
+        *asked = Asked { name, file, come: None };
+    }
+    if let Some(source) = asked.file.as_ref().and_then(|h| sources.get(h)).cloned() {
+        let (send, get) = channel();
+        AsyncComputeTaskPool::get().spawn(async move { _ = send.send(unpacked(&source)) }).detach();
+        (asked.file, asked.come) = (None, Some(Mutex::new(get)));
+    }
+    let come = asked.come.as_ref().and_then(|c| c.lock().ok()?.try_recv().ok());
+    if let (Some(source), Some(name)) = (come, asked.name) {
+        (all.long, asked.come) = (Some((name, source)), None);
     }
 }
 
@@ -132,7 +164,7 @@ impl Plugin for VoicePlugin {
             .add_message::<Unheard>()
             .add_message::<Effect>()
             .add_systems(Startup, prepare)
-            .add_systems(Update, (ask, (again, play).chain(), effects, unpack.run_if(resource_exists::<Packed>)));
+            .add_systems(Update, (ask, (again, play).chain(), effects, long, unpack.run_if(resource_exists::<Packed>)));
     }
 }
 
@@ -392,10 +424,7 @@ fn prepare(mut commands: Commands, sources: Res<Assets<AudioSource>>, server: Re
         (e, handle)
     });
     let all = all.collect();
-    let own = |name: &str| crate::music::there(name).then(|| server.load(format!("sound/{name}.ogg")));
-    let (fountain, record) = (own("fountain"), own("gramophone"));
-    packed.extend(fountain.iter().chain(&record).cloned());
-    commands.insert_resource(Effects { all, fountain, record });
+    commands.insert_resource(Effects { all, long: None });
     commands.insert_resource(Packed { left: packed.len() + made.len(), all: packed, send, get: Mutex::new(get) });
     info!("sounds without a recording, made here: {made:?}");
 }

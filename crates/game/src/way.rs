@@ -80,6 +80,7 @@ impl Plugin for WayPlugin {
                     go_on,
                     back,
                     (signs, pictures::grey).chain(),
+                    pictures::hang.run_if(resource_exists::<pictures::Wet>),
                 ),
             );
     }
@@ -198,7 +199,9 @@ pub const LOCKED: Color = Color::srgb(0.955, 0.945, 0.92);
 /// Fetches the signs of the place where the player is and of the page that is open.
 fn signs(server: Res<AssetServer>, here: Option<Res<Here>>, page: Res<Page>, mut signs: ResMut<Signs>) {
     if let Some(here) = here.filter(|h| h.is_changed() || page.is_changed()) {
-        [here.place, PLACES[page.chapter]].into_iter().for_each(|p| signs.fetch(&server, p));
+        let both = [here.place, PLACES[page.chapter]];
+        signs.keep(&both);
+        both.into_iter().for_each(|p| signs.fetch(&server, p));
     }
 }
 

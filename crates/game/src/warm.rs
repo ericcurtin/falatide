@@ -6,6 +6,7 @@ use crate::{
     camera::Eye,
     paint::{Paint, Paints},
     person::{Cast, Person},
+    pictures::Wet,
     stage::{Built, Kind, Models, Trip, tree},
     ui::{Fonts, INK, PAPER, SEA, label},
 };
@@ -255,7 +256,7 @@ fn lift(
     paints: Option<Res<Paints>>,
     all: Res<Assets<Paint>>,
     server: Res<AssetServer>,
-    letters: Query<(), With<Letters>>,
+    (letters, wet): (Query<(), With<Letters>>, Option<Res<Wet>>),
     (cast, people): (Res<Cast>, Query<&Person>),
     mut mist: Query<(Entity, &mut Mist, &mut BackgroundColor)>,
 ) {
@@ -269,6 +270,7 @@ fn lift(
         let missing = [
             ("the place", built.is_none()),
             ("letters", !letters.is_empty()),
+            ("pictures", wet.is_some()),
             ("light", light != Some(true)),
             ("people", !cast.has_come(people.iter(), &server)),
         ];

@@ -23,8 +23,11 @@ android = []
 
 [dependencies]
 bevy = { version = "0.20.1", default-features = false, features = [
-    "3d_bevy_render", "default_app", "default_platform", "audio", "wav", "vorbis", "multi_threaded", "picking", "png",
-    "scene", "std", "ui_api", "ui_bevy_render",
+    # What "3d_bevy_render" is, without the tables for the colours of films and for smooth edges, which nobody here looks up.
+    "common_api", "bevy_light", "morph", "morph_animation", "bevy_render", "bevy_core_pipeline", "bevy_gizmos_render",
+    "bevy_anti_alias", "bevy_gltf", "bevy_pbr", "bevy_post_process", "gltf_animation",
+    "default_app", "default_platform", "audio", "wav", "vorbis", "multi_threaded", "picking", "png", "scene", "std", "ui_api",
+    "ui_bevy_render",
 ] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 falatide-core.workspace = true

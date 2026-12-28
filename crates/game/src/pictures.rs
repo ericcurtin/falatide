@@ -357,22 +357,48 @@ fn draw(what: Picture) -> Easel {
 #[derive(Resource)]
 pub struct Pictures(Vec<[Handle<Image>; 2]>);
 
+/// The pictures that are still being painted. That takes a third of a second on a phone, so it is done beside the game, and
+/// the mist waits for them.
+#[derive(Resource)]
+pub struct Wet {
+    left: usize,
+    come: SyncCell<Receiver<(Handle<Image>, Vec<u8>)>>,
+}
+
 impl FromWorld for Pictures {
     fn from_world(world: &mut World) -> Self {
-        let mut images = world.resource_mut::<Assets<Image>>();
-        let mut add = |data: Vec<u8>| {
-            let size = Extent3d { width: SIZE as u32, height: SIZE as u32, depth_or_array_layers: 1 };
-            // Only the graphics card keeps it.
-            let kept = RenderAssetUsages::RENDER_WORLD;
-            let form = TextureFormat::Rgba8UnormSrgb;
-            images.add(Image::new(size, TextureDimension::D2, data, form, kept))
-        };
-        let both = |p: Picture| {
-            let bright = draw(p).paint();
-            let grey = pale(&bright);
-            [bright, grey].map(&mut add)
-        };
-        Pictures(ALL.map(both).to_vec())
+        let images = world.resource::<Assets<Image>>();
+        let all = ALL.map(|_| [images.reserve_handle(), images.reserve_handle()]).to_vec();
+        let (send, come) = channel();
+        // Two halves for the two threads that have time.
+        for half in 0..2 {
+            let (send, mine) = (send.clone(), all.clone());
+            let paint = async move {
+                for (what, [bright, grey]) in ALL.into_iter().zip(mine).skip(half).step_by(2) {
+                    let own = draw(what).paint();
+                    let _ = send.send((grey, pale(&own)));
+                    let _ = send.send((bright, own));
+                }
+            };
+            AsyncComputeTaskPool::get_or_init(Default::default).spawn(paint).detach();
+        }
+        world.insert_resource(Wet { left: 2 * all.len(), come: SyncCell::new(come) });
+        Pictures(all)
+    }
+}
+
+/// Hangs up what is dry.
+pub fn hang(mut commands: Commands, mut wet: ResMut<Wet>, mut images: ResMut<Assets<Image>>) {
+    let come: Vec<_> = wet.come.get().try_iter().collect();
+    wet.left -= come.len();
+    for (handle, data) in come {
+        let size = Extent3d { width: SIZE as u32, height: SIZE as u32, depth_or_array_layers: 1 };
+        // Only the graphics card keeps it.
+        let (kept, form) = (RenderAssetUsages::RENDER_WORLD, TextureFormat::Rgba8UnormSrgb);
+        let _ = images.insert(&handle, Image::new(size, TextureDimension::D2, data, form, kept));
+    }
+    if wet.left == 0 {
+        commands.remove_resource::<Wet>();
     }
 }
 
@@ -399,6 +425,11 @@ impl Signs {
         // Phones cannot look into their package.
         let there = || cfg!(target_os = "android") || Path::new(&crate::assets()).join(&file).is_file();
         self.0.entry(place).or_insert_with(|| [there().then(|| server.load(file.clone())), None]);
+    }
+
+    /// Lets go of all others. A sheet is large, and nobody sees more than two places.
+    pub fn keep(&mut self, places: &[&str]) {
+        self.0.retain(|p, _| places.contains(p));
     }
 
     pub fn ready(&self, place: &str) -> bool {
@@ -434,6 +465,7 @@ pub fn grey(
         let (send, get) = channel();
         (send, SyncCell::new(get))
     });
+    asked.retain(|p| signs.0.contains_key(p));
     let come = |both: &[Option<Handle<Image>>; 2]| both[0].as_ref().is_some_and(|h| images.contains(h));
     let new = signs.0.iter().filter(|(place, both)| !asked.contains(place) && come(both));
     let places: Vec<&'static str> = new.map(|(place, _)| *place).collect();
@@ -455,6 +487,10 @@ pub fn grey(
     }
     for (place, grey) in get.get().try_iter() {
         if let Some(both) = signs.0.get_mut(place) {
+            // The card has the coloured one, and nobody else needs it any more.
+            if let Some(mut own) = both[0].as_ref().and_then(|h| images.get_mut(h)) {
+                own.asset_usage = RenderAssetUsages::RENDER_WORLD;
+            }
             both[1] = Some(images.add(grey));
         }
     }

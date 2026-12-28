@@ -5,6 +5,7 @@ use crate::{
     args::Args,
     camera::Sharp,
     frame::Scene,
+    music::Music,
     paint::Colour,
     stage::Built,
     voice::{Effect, Say},
@@ -14,6 +15,7 @@ use crate::{
 use bevy::{
     prelude::*,
     render::view::screenshot::{Screenshot, save_to_disk},
+    text::FontAtlasSet,
 };
 
 use std::{fs::File, io::Write};
@@ -31,7 +33,7 @@ impl Plugin for ClockPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Last, (shots, film.run_if(resource_exists::<Built>), listen));
         if app.world().get_resource::<Args>().is_some_and(|a| a.pace) {
-            app.init_resource::<Times>().init_resource::<Moments>().add_systems(Last, (measure, moments));
+            app.init_resource::<Times>().init_resource::<Moments>().add_systems(Last, (measure, moments, stock));
             watch::begin(app);
             #[cfg(target_os = "android")]
             crate::heat::begin();
@@ -57,6 +59,47 @@ struct Moments {
     /// The scene before, and whether the round that is seen began on a page and not with the program.
     from: Option<Scene>,
     began: bool,
+}
+
+/// What lies in memory, every ten seconds: pictures on the card and those that the program keeps as well, letters, sounds
+/// and music.
+fn stock(
+    time: Res<Time<Real>>,
+    images: Res<Assets<Image>>,
+    letters: Res<FontAtlasSet>,
+    sounds: Res<Assets<AudioSource>>,
+    music: Option<Res<Music>>,
+    mut wait: Local<f32>,
+) {
+    *wait -= time.delta_secs();
+    if *wait > 0.0 {
+        return;
+    }
+    *wait = 10.0;
+    let size = |i: &Image| {
+        let (d, form) = (&i.texture_descriptor, i.texture_descriptor.format);
+        let (wide, high) = form.block_dimensions();
+        let blocks = d.size.width.div_ceil(wide) * d.size.height.div_ceil(high) * d.size.depth_or_array_layers;
+        (blocks * form.block_copy_size(None).unwrap_or(0)) as usize
+    };
+    let mb = |bytes: usize| bytes as f32 / 1e6;
+    let all: Vec<_> = images.iter().map(|(_, i)| (size(i), i.data.as_ref().map_or(0, Vec::len))).collect();
+    let mut large: Vec<_> = images.iter().map(|(_, i)| (size(i), i.texture_descriptor.size)).collect();
+    large.sort_by_key(|l| std::cmp::Reverse(l.0));
+    let large: Vec<_> = large.iter().take(8).map(|(b, s)| format!("{}x{} {:.1}", s.width, s.height, mb(*b))).collect();
+    let letters: Vec<_> = letters.iter().flat_map(|(_, all)| all).filter_map(|a| images.get(&a.texture)).collect();
+    info!(
+        "memory at {:.0} s: {} pictures {:.1} MB, kept twice {:.1} MB; {} sheets of letters {:.1} MB; sounds {:.1} MB; music {:.1} MB; largest: {}",
+        time.elapsed_secs(),
+        all.len(),
+        mb(all.iter().map(|a| a.0).sum()),
+        mb(all.iter().map(|a| a.1).sum()),
+        letters.len(),
+        mb(letters.iter().map(|i| size(i)).sum()),
+        mb(sounds.iter().map(|(_, s)| s.bytes.len()).sum()),
+        mb(music.map_or(0, |m| m.held())),
+        large.join(", ")
+    );
 }
 
 fn moments(time: Res<Time<Real>>, scene: Res<State<Scene>>, lifted: Option<Res<Lifted>>, mut all: ResMut<Moments>) {
