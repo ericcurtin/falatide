@@ -12,7 +12,7 @@ use crate::{
     labels,
     person::{Person, tall},
     things::Flies,
-    touch::{Nametag, Touchable, covers},
+    touch::{FILLS, Nametag, Touchable, covers},
     ui::{FINGER, Moves, Tap},
 };
 use bevy::{
@@ -123,8 +123,7 @@ impl Parts<'_, '_> {
             covers(face, Vec2::new(0.19, 0.20), eye, w.size(), unit).into_iter().for_each(|r| add("face", None, r));
         }
         for (e, t, at) in &self.things {
-            // Few things fill the whole of their room.
-            Touchable { half: t.half * 0.82, ..*t }
+            Touchable { half: t.half * FILLS, ..*t }
                 .covers(at, eye, w.size(), unit)
                 .into_iter()
                 .for_each(|r| add("thing", Some(e), r));

@@ -13,8 +13,8 @@ use crate::{
     stage::Here,
     table::{self, Prop, four},
     things::{Bounce, Flies, Toys},
-    touch::{Hangs, Nametag, Touchable, Touched, name},
-    ui::{CORAL, Fonts, INK, PAPER, SEA},
+    touch::{Hangs, Nametag, Touchable, Touched, name, tick},
+    ui::{CORAL, Fonts, INK},
 };
 use bevy::prelude::*;
 use falatide_core::{
@@ -240,7 +240,8 @@ fn came(
         let both = format!("{}\n{}", w.text().get(book.to()), w.text().get(book.from()));
         if w.id == word.id {
             if on.outcome.mark == Mark::Wrong {
-                name(&mut commands, &fonts, tag, w.text().get(book.to()), SEA, PAPER);
+                // The bubble says how it is called.
+                tick(&mut commands, e, touch);
                 commands.entity(e).insert(Bounce::new(at.scale, -0.45));
             } else {
                 // Into the hands of whoever asked for it.
@@ -286,7 +287,7 @@ fn by_itself(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{camera::Lean, pieces};
+    use crate::{camera::Lean, names::tests as names, pieces};
     use std::collections::BTreeSet;
 
     #[test]
@@ -367,5 +368,37 @@ mod tests {
         }
         assert_ne!(spots(8, 10, 1), spots(8, 10, 2));
         assert_eq!(spots(8, 5, 1).len(), 5);
+    }
+
+    /// Whichever is taken, wherever the right one stands, on every screen and in every direction.
+    #[test]
+    fn no_name_lies_on_the_bubble_or_on_anything_else() {
+        let (mut found, all) = (names::Found::default(), names::words());
+        for (screen, holes) in names::SCREENS {
+            let shape = screen.x / screen.y;
+            let wide = shape > 1.2;
+            for place in crate::stage::PLACES {
+                let here = Here::at(place);
+                let people = [(false, Who::Bruno), (true, Who::Lia)];
+                let faces = people.map(|(s, who)| here.stand(s, who).translation + Vec3::Y * (tall(who) - 0.34));
+                let (shot, finds) = view(&here, &faces, faces[0], MOST[usize::from(wide)], (shape, holes.top));
+                let shot = beside_buttons(shot, &finds, screen, holes);
+                let scene = names::Scene::new(&here, &people, shot, screen, holes);
+                let things: Vec<_> = finds.iter().map(|(at, size)| (*at, 0.15 * size)).collect();
+                for (to, words) in &all {
+                    for (n, wrong) in (0..things.len()).flat_map(|n| words.iter().map(move |w| (n, w))) {
+                        let right = (n + 1) % things.len();
+                        for (answer, meaning) in [&words[0], &words[2]] {
+                            let bubble = scene.bubble(answer, meaning, people[0]);
+                            let both = format!("{}\n{}", wrong.0, wrong.1);
+                            let named = [(n, both, Hangs::Over), (right, String::new(), Hangs::Tick)];
+                            let what = format!("{screen} {place} {to:?} {n}");
+                            found.look(&scene, &things, &named, bubble, &what);
+                        }
+                    }
+                }
+            }
+        }
+        found.none();
     }
 }

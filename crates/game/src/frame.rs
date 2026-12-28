@@ -2136,6 +2136,38 @@ pub fn hop(k: f32) -> f32 {
     (k.clamp(0.0, 1.0) * PI).sin()
 }
 
+/// Where the bubble of an answer ends up in a test, with as much room as its text needs.
+#[cfg(test)]
+pub fn bubble_of(text: &str, meaning: &str, own: Rect, heads: &[Rect], things: &[Rect], free: Rect, low: bool) -> Rect {
+    let rows = |text: &str, size: f32, wide: f32| (text.chars().count() as f32 * size * 0.58 / wide).ceil().max(1.0);
+    let most = if text.len() > 44 || text.len() + meaning.len() > 70 { 340.0 } else { 270.0 };
+    let first = match text.chars().count() {
+        0..=26 => 25.0,
+        27..=44 => 21.0,
+        _ => 18.0,
+    };
+    let size = |wide: f32, letters: f32, small: f32, pad: Vec2| {
+        let inner = wide - 2.0 * pad.x;
+        let long = (text.chars().count() as f32 * letters).max(meaning.chars().count() as f32 * small) * 0.58;
+        let high = rows(text, letters, inner) * letters + rows(meaning, small, inner) * small;
+        Vec2::new(long.min(inner), high * 1.3 + 2.0) + 2.0 * pad
+    };
+    let short = over_the_short(heads, free);
+    let side = beside_all(heads, free).filter(|_| low).or(short);
+    let steps = (0..FLAT.len()).map(|i| match side {
+        Some(s) if i < 2 => (s, [18.0, 15.0][i]),
+        _ => FLAT[i],
+    });
+    let steps = steps.map(|(w, l)| size(w.min(free.width()), l.min(first), 15.0, Vec2::new(16.0, 8.0)));
+    let mut all = std::iter::once(size(most, first, 17.0, Vec2::new(18.0, 11.0))).chain(steps).map(|size| {
+        let at = beside(own, size, heads, things, free);
+        Rect::from_corners(at, at + size)
+    });
+    let clear = |r: &Rect| heads.iter().all(|h| r.intersect(*h).size().min_element() <= 2.0);
+    let last = all.clone().next_back().unwrap();
+    all.find(clear).unwrap_or(last)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

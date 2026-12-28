@@ -74,6 +74,13 @@ pub fn won(p: &mut ChildSpawnerCommands) {
     p.spawn((corner, ZIndex(1), Pickable::IGNORE)).with_children(|p| strokes(p, true));
 }
 
+/// A tick in the middle of a round sign, for what was meant.
+pub fn tick(p: &mut ChildSpawnerCommands) {
+    let middle =
+        Node { position_type: PositionType::Absolute, top: px(2.5), left: px(2.5), width: px(17), ..default() };
+    p.spawn((middle, UiTransform::from_scale(Vec2::splat(1.15)), Pickable::IGNORE)).with_children(|p| strokes(p, true));
+}
+
 fn strokes(p: &mut ChildSpawnerCommands, right: bool) {
     const WIDE: f32 = 2.6;
     // The middle of each stroke, how long it is and how it is turned.

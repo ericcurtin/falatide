@@ -248,6 +248,11 @@ fn followed(on: On<Came>, running: Res<Running>, mut book: ResMut<Book>, mut all
         }
         return;
     }
+    // What had no room at this step of a talk is still to be said.
+    if running.exercise == Exercise::Talk && !all.is_empty() && all.iter().all(|(h, _)| h.at.is_none()) {
+        all.iter_mut().for_each(|(_, mut m)| (m.leaving, m.t) = (true, 0.0));
+        return;
+    }
     // A talk is at its next step already, so what was shown counts.
     let why = running.exercise == Exercise::Talk && all.iter().any(|(h, _)| h.why);
     all.iter_mut().for_each(|(_, mut m)| (m.leaving, m.t) = (true, 0.0));
@@ -321,6 +326,15 @@ fn place(
         let at = look();
         // The eye may still glide, and there is more room soon.
         if talks && how.at.is_none() && how.waits < GLIDES && wears(Rect::from_corners(at, at + size)) {
+            continue;
+        }
+        // Held sideways a late step of a talk may leave no room, and then it waits for the next one.
+        let own = Rect::from_corners(at, at + size);
+        let says = |p: &&Part| matches!(p.what, "bubble" | "choice");
+        if talks && is_low(screen) && others.iter().filter(says).any(|p| p.at.intersect(own).size().min_element() > 1.0)
+        {
+            how.at = None;
+            seen.set_if_neq(Visibility::Hidden);
             continue;
         }
         // Where nothing is better it stays, or it would jump to and fro.

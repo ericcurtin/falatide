@@ -15,7 +15,7 @@ pub struct Insets {
 
 impl Insets {
     #[cfg_attr(not(any(target_os = "android", target_os = "ios")), allow(dead_code))]
-    pub fn new([left, top, right, bottom]: [f32; 4]) -> Self {
+    pub const fn new([left, top, right, bottom]: [f32; 4]) -> Self {
         Self { left, top, right, bottom }
     }
 
