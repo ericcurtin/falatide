@@ -416,7 +416,7 @@ impl Plugin for FramePlugin {
             .add_systems(
                 Update,
                 (
-                    (unheard, listen, run, level, veils).chain().run_if(in_state(Scene::Round)),
+                    (unheard, listen, run, sinks, level, veils).chain().run_if(in_state(Scene::Round)),
                     (bubble, dots, aside, nudge).chain(),
                 ),
             );
@@ -863,9 +863,9 @@ struct Row;
 #[derive(Component)]
 pub struct GoOn;
 
-/// Holds the dots and the buttons.
-#[derive(Component)]
-struct Controls;
+/// Holds the dots and the buttons, and how far they are out of the picture, from 0 to 1.
+#[derive(Component, Default)]
+pub struct Controls(pub f32);
 
 /// On a wide screen they move to the corner, because what can be touched reaches down to the edge in the middle.
 fn aside(windows: Query<&Window, With<PrimaryWindow>>, ui: Res<UiScale>, mut all: Query<&mut Node, With<Controls>>) {
@@ -881,6 +881,33 @@ fn aside(windows: Query<&Window, With<PrimaryWindow>>, ui: Res<UiScale>, mut all
     }
 }
 
+/// While the eye is at a piece in the middle of a round nothing can be pressed, and the buttons would lie over the faces
+/// at the edge of that picture. They leave it, and come back with the next task.
+fn sinks(
+    time: Res<Time>,
+    running: Res<Running>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    (ui, insets): (Res<UiScale>, Res<Insets>),
+    mut all: Query<(&mut Controls, &mut UiTransform)>,
+) {
+    /// Seconds for the whole way, and before they come back: the eye has to leave first.
+    const LONG: f32 = 0.3;
+    const LATER: f32 = 0.35;
+    /// Higher than the highest of them with its shadow.
+    const HIGH: f32 = 165.0;
+    let looks = running.step == Step::Look;
+    for (mut own, mut place) in &mut all {
+        if !looks && (own.0 == 0.0 || running.t < LATER) {
+            continue;
+        }
+        let step = time.delta_secs() / LONG;
+        own.0 = (own.0 + if looks { step } else { -step }).clamp(0.0, 1.0);
+        let below = windows.single().map_or(0.0, |w| insets.units(w, ui.0).bottom);
+        let k = own.0 * own.0 * (3.0 - 2.0 * own.0);
+        place.set_if_neq(UiTransform::from_translation(Val2::px(0.0, k * (HIGH + below))));
+    }
+}
+
 /// Dots and buttons at the bottom, so that nothing covers the place.
 fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &Running) {
     let count = running.play.as_ref().map_or(0, |p| p.progress().1);
@@ -893,121 +920,128 @@ fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &
         align_items: AlignItems::Center,
         ..default()
     };
-    commands.spawn((Only(Scene::Round), Free, Controls, whole, Pickable::IGNORE)).with_children(|p| {
-        // Keys lead out of a round too, but not everybody has them. An exam would begin again.
-        let out = |p: &mut ChildSpawnerCommands| {
-            if is_exam(running) {
-                return;
-            }
-            let round = Node {
-                width: px(ARROW),
-                height: px(ARROW),
+    commands
+        .spawn((Only(Scene::Round), Free, Controls::default(), UiTransform::default(), whole, Pickable::IGNORE))
+        .with_children(|p| {
+            // Keys lead out of a round too, but not everybody has them. An exam would begin again.
+            let out = |p: &mut ChildSpawnerCommands| {
+                if is_exam(running) {
+                    return;
+                }
+                let round = Node {
+                    width: px(ARROW),
+                    height: px(ARROW),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    border_radius: BorderRadius::all(px(ARROW / 2.0)),
+                    ..default()
+                };
+                p.spawn((Out, Tap::default(), Moves::up(0.2), ui::unseen(), paper_button(PAPER), round))
+                    .with_child((pictures.show(Picture::Arrow, false, 17.0), UiTransform::from_rotation(Rot2::PI)));
+            };
+            let foot = Node {
+                // As high as the row, and the arrow reaches over it.
+                height: px(if count > 0 { 26 } else { 0 }),
+                margin: UiRect::bottom(px(if count > 0 { 12 } else { 0 })),
+                column_gap: px(AFTER),
                 align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(px(ARROW / 2.0)),
                 ..default()
             };
-            p.spawn((Out, Tap::default(), Moves::up(0.2), ui::unseen(), paper_button(PAPER), round))
-                .with_child((pictures.show(Picture::Arrow, false, 17.0), UiTransform::from_rotation(Rot2::PI)));
-        };
-        let foot = Node {
-            // As high as the row, and the arrow reaches over it.
-            height: px(if count > 0 { 26 } else { 0 }),
-            margin: UiRect::bottom(px(if count > 0 { 12 } else { 0 })),
-            column_gap: px(AFTER),
-            align_items: AlignItems::Center,
-            ..default()
-        };
-        p.spawn((foot, Pickable::IGNORE)).with_children(|p| {
-            if count > 0 {
-                out(p);
-            }
-            p.spawn((
-                (Row, Level, BackgroundGradient::default()),
-                Moves::up(0.2),
-                ui::unseen(),
-                paper(PAPER),
-                Node {
-                    min_height: px(26),
-                    padding: UiRect::axes(px(SIDE), px(7)),
-                    align_items: AlignItems::Center,
-                    column_gap: px(gap),
-                    max_width: px(widest),
-                    border_radius: BorderRadius::all(px(13)),
-                    ..default()
-                },
-            ))
-            .with_children(|p| (0..count).for_each(|i| _ = p.spawn(dot(i, size))));
-        });
-        p.spawn((
-            Node { margin: UiRect::bottom(px(11)), column_gap: px(14), align_items: AlignItems::Center, ..default() },
-            Pickable::IGNORE,
-        ))
-        .with_children(|p| {
-            // A talk is not counted and has no row.
-            if count == 0 {
-                out(p);
-            }
-            for (wish, size, colour) in
-                [(Wish::Help, 54.0, PAPER), (Wish::Again, 72.0, SEA), (Wish::Slowly, 54.0, PAPER)]
-            {
-                let mut e = p.spawn((
-                    (wish, Covers("button")),
-                    Tap::default(),
-                    Moves::up(0.5),
+            p.spawn((foot, Pickable::IGNORE)).with_children(|p| {
+                if count > 0 {
+                    out(p);
+                }
+                p.spawn((
+                    (Row, Level, BackgroundGradient::default()),
+                    Moves::up(0.2),
                     ui::unseen(),
-                    paper_button(colour),
+                    paper(PAPER),
                     Node {
-                        display: Display::None,
-                        width: px(size),
-                        height: px(size),
+                        min_height: px(26),
+                        padding: UiRect::axes(px(SIDE), px(7)),
                         align_items: AlignItems::Center,
-                        justify_content: JustifyContent::Center,
-                        column_gap: px(size * 0.05),
-                        border_radius: BorderRadius::all(px(size / 2.0)),
+                        column_gap: px(gap),
+                        max_width: px(widest),
+                        border_radius: BorderRadius::all(px(13)),
                         ..default()
                     },
-                ));
-                if wish == Wish::Again {
-                    e.insert((Level, BackgroundGradient::default()));
+                ))
+                .with_children(|p| (0..count).for_each(|i| _ = p.spawn(dot(i, size))));
+            });
+            p.spawn((
+                Node {
+                    margin: UiRect::bottom(px(11)),
+                    column_gap: px(14),
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                Pickable::IGNORE,
+            ))
+            .with_children(|p| {
+                // A talk is not counted and has no row.
+                if count == 0 {
+                    out(p);
                 }
-                e.with_children(|p| {
-                    // A little sound wave, and a snail for the slow one.
-                    let bars: &[f32] = match wish {
-                        Wish::Again => &[0.14, 0.30, 0.44, 0.26, 0.14],
-                        Wish::Slowly => {
-                            p.spawn(pictures.show(Picture::Snail, false, 40.0));
-                            &[]
-                        }
-                        Wish::Help => {
-                            p.spawn(label("?", &fonts.bold, 25.0, INK));
-                            &[]
-                        }
-                    };
-                    let all = Node {
-                        position_type: PositionType::Absolute,
-                        width: percent(100),
-                        height: percent(100),
-                        border_radius: BorderRadius::all(px(size / 2.0)),
-                        ..default()
-                    };
-                    p.spawn((Veil, all, BackgroundColor(PAPER.with_alpha(0.0)), ZIndex(1), Pickable::IGNORE));
-                    for h in bars {
-                        p.spawn((
-                            BackgroundColor(PAPER),
-                            Node {
-                                width: px(size * 0.065),
-                                height: px(size * h),
-                                border_radius: BorderRadius::all(px(4)),
-                                ..default()
-                            },
-                            Pickable::IGNORE,
-                        ));
+                for (wish, size, colour) in
+                    [(Wish::Help, 54.0, PAPER), (Wish::Again, 72.0, SEA), (Wish::Slowly, 54.0, PAPER)]
+                {
+                    let mut e = p.spawn((
+                        (wish, Covers("button")),
+                        Tap::default(),
+                        Moves::up(0.5),
+                        ui::unseen(),
+                        paper_button(colour),
+                        Node {
+                            display: Display::None,
+                            width: px(size),
+                            height: px(size),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            column_gap: px(size * 0.05),
+                            border_radius: BorderRadius::all(px(size / 2.0)),
+                            ..default()
+                        },
+                    ));
+                    if wish == Wish::Again {
+                        e.insert((Level, BackgroundGradient::default()));
                     }
-                });
-            }
+                    e.with_children(|p| {
+                        // A little sound wave, and a snail for the slow one.
+                        let bars: &[f32] = match wish {
+                            Wish::Again => &[0.14, 0.30, 0.44, 0.26, 0.14],
+                            Wish::Slowly => {
+                                p.spawn(pictures.show(Picture::Snail, false, 40.0));
+                                &[]
+                            }
+                            Wish::Help => {
+                                p.spawn(label("?", &fonts.bold, 25.0, INK));
+                                &[]
+                            }
+                        };
+                        let all = Node {
+                            position_type: PositionType::Absolute,
+                            width: percent(100),
+                            height: percent(100),
+                            border_radius: BorderRadius::all(px(size / 2.0)),
+                            ..default()
+                        };
+                        p.spawn((Veil, all, BackgroundColor(PAPER.with_alpha(0.0)), ZIndex(1), Pickable::IGNORE));
+                        for h in bars {
+                            p.spawn((
+                                BackgroundColor(PAPER),
+                                Node {
+                                    width: px(size * 0.065),
+                                    height: px(size * h),
+                                    border_radius: BorderRadius::all(px(4)),
+                                    ..default()
+                                },
+                                Pickable::IGNORE,
+                            ));
+                        }
+                    });
+                }
+            });
         });
-    });
 }
 
 /// The gap between so many dots, how wide their row may be, and how large each of them is. The exam has thirty.
@@ -2567,5 +2601,32 @@ mod tests {
             bad.len(),
             bad.iter().step_by(bad.len() / 30 + 1).cloned().collect::<Vec<_>>().join("\n")
         );
+    }
+
+    #[test]
+    fn the_buttons_leave_the_picture_of_a_piece_and_come_back() {
+        let mut app = App::new();
+        app.init_resource::<Time>().init_resource::<Running>().init_resource::<UiScale>();
+        app.insert_resource(Insets::new([0.0, 0.0, 0.0, 34.0])).add_systems(Update, sinks);
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        let e = app.world_mut().spawn((Controls::default(), UiTransform::default())).id();
+        let mut after = |step: Step, seconds: f32| {
+            let mut r = app.world_mut().resource_mut::<Running>();
+            (r.step, r.t) = (step, 0.0);
+            for _ in 0..(seconds / 0.05).round() as usize {
+                app.world_mut().resource_mut::<Running>().t += 0.05;
+                app.world_mut().resource_mut::<Time>().advance_by(std::time::Duration::from_millis(50));
+                app.update();
+            }
+            let Val::Px(y) = app.world().get::<UiTransform>(e).unwrap().translation.y else { panic!("no pixels") };
+            y
+        };
+        assert_eq!(after(Step::Open, 1.0), 0.0);
+        assert_eq!(after(Step::Told, 1.0), 0.0);
+        // Long before the look is over, and further than the buttons are high over the bar of a phone.
+        assert!(after(Step::Look, 0.4) >= 34.0 + 122.0);
+        assert!(after(Step::Look, LOOKS) >= 34.0 + 122.0);
+        assert!(after(Step::Coming, 0.2) >= 34.0 + 122.0, "the eye is still there");
+        assert_eq!(after(Step::Coming, 1.0), 0.0);
     }
 }

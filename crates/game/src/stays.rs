@@ -11,7 +11,7 @@ use crate::{
     download,
     festival::FestivalPlugin,
     finale::FinalePlugin,
-    frame::{Begin, Exercise, FramePlugin, Give, Goal, Running, Scene, Step, life},
+    frame::{Begin, Controls, Exercise, FramePlugin, Give, Goal, Running, Scene, Step, life},
     insets::Insets,
     letters::{self, Row},
     paint::{self, Colour},
@@ -166,6 +166,10 @@ impl Player {
         let looking = scene == Scene::Round && self.get::<Running>().step == Step::Look;
         self.looks += usize::from(looking && !self.looking);
         self.looking = looking;
+        if looking && self.get::<Running>().t > 0.5 {
+            let mut all = self.app.world_mut().query::<&Controls>();
+            assert!(all.iter(self.app.world()).all(|c| c.0 == 1.0), "the buttons lie over a look at a piece");
+        }
         let share = self.get::<Colour>().share();
         if self.get::<Colour>().is_before_the_tide() {
             // The one exception: nothing has been won yet.
