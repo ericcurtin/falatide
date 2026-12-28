@@ -1667,7 +1667,6 @@ fn tip(
             true => JustifyContent::Center,
             false => JustifyContent::End,
         },
-        padding: UiRect::top(px(if low && under { 8 } else { 0 })),
         flex_direction: FlexDirection::Column,
         row_gap: px(14),
         ..default()
@@ -1676,13 +1675,17 @@ fn tip(
         flex_direction: FlexDirection::Column,
         align_items: AlignItems::Center,
         row_gap: px(14),
-        margin: UiRect::right(if low {
-            px(LOW_SIDE)
-        } else if wide {
-            percent(5)
-        } else {
-            px(0)
-        }),
+        margin: UiRect {
+            right: if low {
+                px(LOW_SIDE)
+            } else if wide {
+                percent(5)
+            } else {
+                px(0)
+            },
+            top: px(if low && under { 8 } else { 0 }),
+            ..default()
+        },
         ..default()
     };
     commands.spawn((OfTask, Free, all, GlobalZIndex(4), Pickable::IGNORE)).with_children(|p| {

@@ -30,17 +30,19 @@ pub struct ShowHow;
 pub struct How {
     /// Where it is, as soon as there is a place for it.
     at: Option<Vec2>,
-    /// Seconds since it was last looked for one.
-    since: f32,
     /// Where the faces were when they last moved, and for how long they have been still since then.
     faces: Vec<Vec2>,
     still: f32,
+    /// For how long something has been lying under it.
+    covers: f32,
     /// Seconds in which it waits for them. Somebody who never stands still does not keep it away.
     waits: f32,
 }
 
 /// So long nobody moves on the screen before the line comes, for else it lies over somebody who is still on the way.
 const STILL: f32 = 0.2;
+/// What stays under it for longer than this does not only pass.
+const PASSES: f32 = 0.5;
 const LONGEST: f32 = 1.5;
 
 impl How {
@@ -215,7 +217,6 @@ fn followed(on: On<Came>, running: Res<Running>, mut book: ResMut<Book>, mut all
 fn place(time: Res<Time>, parts: Parts, mut all: Query<(&mut How, &mut Node, &mut Visibility, &ComputedNode)>) {
     for (mut how, mut node, mut seen, size) in &mut all {
         let size = size.size() * size.inverse_scale_factor();
-        how.since += time.delta_secs();
         let Some((others, screen)) = parts.all().filter(|_| size.x > 1.0) else { continue };
         let others: Vec<Part> = others.into_iter().filter(|p| p.what != "how").map(with_hat).collect();
         if !how.is_calm(&others, time.delta_secs()) {
@@ -232,12 +233,14 @@ fn place(time: Res<Time>, parts: Parts, mut all: Query<(&mut How, &mut Node, &mu
             how.waits = 0.0;
         }
         if let Some(at) = how.at {
-            let own = Rect::from_corners(at, at + size);
-            if how.since < 0.3 || cost(&others, own) == 0.0 {
+            // Words fly by below it, and it does not make room for each of them.
+            let covers = cost(&others, Rect::from_corners(at, at + size)) > 0.0;
+            how.covers = if covers { how.covers + time.delta_secs() } else { 0.0 };
+            if how.covers < PASSES {
                 continue;
             }
         }
-        how.since = 0.0;
+        how.covers = 0.0;
         let at = best(&others, size, screen);
         // Where nothing is better it stays, or it would jump to and fro.
         if how.at != Some(at) {
@@ -258,6 +261,12 @@ fn with_hat(part: Part) -> Part {
     Part { at: Rect::from_corners(min, at.max + size * Vec2::new(0.35, 0.45)), ..part }
 }
 
+/// What somebody wears, below the face with its hair and chin.
+fn below(face: Rect) -> Rect {
+    let size = face.size();
+    Rect::new(face.min.x, face.max.y, face.max.x, face.max.y + size.y * 0.9)
+}
+
 /// How much of the others lies below a place.
 fn cost(others: &[Part], own: Rect) -> f32 {
     others.iter().map(|p| p.at.intersect(own)).filter(|r| !r.is_empty()).map(|r| r.size().element_product()).sum()
@@ -271,9 +280,12 @@ fn best(others: &[Part], size: Vec2, screen: Vec2) -> Vec2 {
     let spots = (0..=(down / STEP).max(0.0) as usize)
         .flat_map(|j| (0..=(across / STEP).max(0.0) as usize).map(move |i| Vec2::new(i as f32, j as f32)))
         .map(|k| Vec2::splat(EDGE) + k * STEP);
+    let coats: Vec<Rect> = others.iter().filter(|p| p.what == "face").map(|p| below(p.at)).collect();
     let price = |at: &Vec2| {
         let own = Rect::from_corners(*at, *at + size);
-        cost(others, own.inflate(7.0)) * 100.0 + own.center().distance(face)
+        // It is better a little further away than on somebody's coat.
+        let coats: f32 = coats.iter().map(|c| c.intersect(own).size().max(Vec2::ZERO).element_product()).sum();
+        cost(others, own.inflate(7.0)) * 100.0 + coats * 0.02 + own.center().distance(face)
     };
     spots.min_by(|a, b| price(a).total_cmp(&price(b))).unwrap_or(Vec2::splat(EDGE))
 }
@@ -319,6 +331,26 @@ mod tests {
         assert!((0..60).all(|i| how.is_calm(&face(320.0 + (i as f32 * 0.2).sin() * 2.0), 1.0 / 60.0)));
         // And nobody keeps it away for ever.
         assert!((0..120).any(|i| How::is_calm(&mut how, &face(i as f32 * 8.0), 1.0 / 60.0)));
+    }
+
+    #[test]
+    fn a_line_keeps_off_coats_and_off_the_sentence_to_come() {
+        // Two behind a table on an upright phone, as in the town hall.
+        let screen = Vec2::new(390.0, 845.0);
+        let part = |what, r: Rect| Part { what, of: None, at: r };
+        let all = [
+            part("face", Rect::new(20.0, 310.0, 130.0, 430.0)),
+            part("face", Rect::new(140.0, 310.0, 250.0, 430.0)),
+            part("bubble", Rect::new(75.0, 215.0, 340.0, 318.0)),
+            part("way", Rect::new(60.0, 560.0, 330.0, 640.0)),
+            part("word", Rect::new(20.0, 645.0, 370.0, 730.0)),
+            part("buttons", Rect::new(91.0, 723.0, 299.0, 845.0)),
+        ];
+        let size = Vec2::new(300.0, 62.0);
+        let at = best(&all, size, screen);
+        let own = Rect::from_corners(at, at + size);
+        assert_eq!(cost(&all, own), 0.0, "{own:?}");
+        assert!(all[..2].iter().all(|f| below(f.at).intersect(own).is_empty()), "{own:?}");
     }
 
     #[test]

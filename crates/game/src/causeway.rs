@@ -590,6 +590,19 @@ fn measure(
         room = Room::new(&here, &shot, w.size() / ui.0, insets.units(w, ui.0), (way.letters, way.close));
     }
     way.home = room.homes(&widths);
+    // Where the sentence will lie, so that nothing else goes there.
+    let own = room.way(&sentence(&running, &book, &widths));
+    if let Some(all) = own.into_iter().reduce(|a, b| a.union(b)) {
+        let place = Node {
+            position_type: PositionType::Absolute,
+            left: px(all.min.x),
+            top: px(all.min.y),
+            width: px(all.width()),
+            height: px(all.height()),
+            ..default()
+        };
+        commands.spawn((OfTask, Covers("way"), place, Pickable::IGNORE));
+    }
     // Seconds until the raft or the cloth is there.
     let mut wait = 0.1;
     if here.has_water() {
