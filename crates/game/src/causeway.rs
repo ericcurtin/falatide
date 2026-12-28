@@ -937,7 +937,9 @@ fn words(
             let top = at.translation() + Vec3::Y * TOP[usize::from(!way.water)];
             let spot = on_screen(top, eye, w.size())? / ui.0;
             let moves = (0.0..p.long).contains(&p.t).then_some(p.high > 0.1);
-            Some((p.n, Rect::from_center_size(spot, (way.home[p.n].size() - 20.0).max(Vec2::ONE)), moves))
+            // As high as its letters: rows may be closer than their planks are deep.
+            let size = Vec2::new((way.home[p.n].width() - 14.0).max(1.0), way.letters * 0.9);
+            Some((p.n, Rect::from_center_size(spot, size), moves))
         })
         .collect();
     for (word, mut node, mut place, mut seen, mut back, mut judged, children) in &mut all {

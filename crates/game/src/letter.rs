@@ -309,7 +309,12 @@ fn high(book: &Book, task: &Task, (short, small): (bool, bool)) -> f32 {
             let own = if notice.heard || text.chars().count() > 90 || small { 18.0 } else { 21.0 };
             let line = if notice.heard { 0.0 } else { 9.5 + gap };
             let each = if short || small { 48.0 } else { 54.0 };
-            lines(text, own) + gap + line + lines(notice.ask.get(from), 18.0) + (gap + each) * options.len() as f32
+            // An answer of two lines is higher.
+            let answers = options.iter().map(|o| {
+                let count = (o.get(from).chars().count() as f32 * 18.0 * LETTER / (LINE - 36.0)).ceil();
+                gap + (count * 21.6 + 22.0).max(each)
+            });
+            lines(text, own) + gap + line + lines(notice.ask.get(from), 18.0) + answers.sum::<f32>()
         }
         _ => 0.0,
     };
