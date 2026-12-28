@@ -4,10 +4,11 @@
 use crate::{
     args::Args,
     book::{Book, now, speaks},
-    camera::Gaze,
+    camera::{Gaze, Shot},
     download::{self, On},
     finale::{Resting, until},
     frame::{Only, Scene, big_button, lamps, life, paper_button, tr, whole},
+    insets::Insets,
     labels::is_low,
     paint::Colour,
     person::{Mood, Person},
@@ -21,7 +22,7 @@ use crate::{
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
     Direction, Lang,
-    content::interface,
+    content::{Who, interface},
     plan,
     progress::{Level, Save, Settings},
 };
@@ -104,6 +105,7 @@ impl Plugin for ArrivalPlugin {
         app.init_resource::<Asking>()
             .init_resource::<Promise>()
             .add_systems(OnEnter(Scene::Arrival), arrival)
+            .add_systems(Update, clear.run_if(in_state(Scene::Arrival)))
             .add_systems(
                 Update,
                 // Nobody can go on before there is something to see.
@@ -217,9 +219,43 @@ fn arrival(
             ..part.clone()
         };
         // It stays at the bottom, also where a large card hides the title.
-        let low = Some(Node { margin: UiRect::new(px(24), px(0), auto(), px(12)), ..wide.clone() });
+        let low = Some(Node { margin: UiRect::new(px(LEFT), px(0), auto(), px(12)), ..wide.clone() });
         p.spawn((Panel, tall.clone(), Fits { tall, wide, low }, Pickable::IGNORE));
     });
+}
+
+/// How wide the large buttons are, and how far from the edge of a low screen.
+const WIDE: f32 = 318.0;
+const LEFT: f32 = 24.0;
+
+/// Low windows of a computer are not as wide as a phone, and the buttons reach as far as Lia.
+fn clear(
+    windows: Query<&Window, With<PrimaryWindow>>,
+    (ui, insets): (Res<UiScale>, Res<Insets>),
+    here: Res<Here>,
+    mut gaze: ResMut<Gaze>,
+) {
+    let Ok(w) = windows.single() else { return };
+    let mut shot = here.shot("title")[1];
+    let screen = w.size() / ui.0;
+    if is_low(screen) {
+        let left = insets.left / w.scale_factor() / ui.0;
+        shot = past_buttons(shot, here.stand(false, Who::Lia).translation, screen, left);
+    }
+    if gaze.want[1] != shot {
+        gaze.want[1] = shot;
+    }
+}
+
+/// Looks further to the left where somebody would stand behind the large buttons.
+fn past_buttons(shot: Shot, feet: Vec3, screen: Vec2, left: f32) -> Shot {
+    /// Half of Lia and some air.
+    const ROOM: f32 = 44.0;
+    let right = shot.turn() * Vec3::X;
+    let across = |at: Vec3| shot.sees(at, screen.x / screen.y).map_or(0.0, |s| (s.x + 1.0) * screen.x / 2.0);
+    let (at, metre) = (across(feet), across(feet + right) - across(feet));
+    let short = left + LEFT + WIDE + ROOM - at;
+    Shot { at: shot.at - right * (short / metre.max(1.0)).max(0.0), ..shot }
 }
 
 /// Asks for the rest of the voices when it is time, and goes on when they are there or the player wants them later.
@@ -688,7 +724,7 @@ fn pill(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, size: f32, wait
         ui::unseen(),
         paper_button(PAPER),
         Node {
-            width: if big { px(318) } else { auto() },
+            width: if big { px(WIDE) } else { auto() },
             // Fingers need 48.
             min_height: px(if big { 56 } else { 48 }),
             padding: UiRect::axes(px(22), px(8)),
@@ -706,6 +742,24 @@ mod tests {
     use super::*;
     use crate::args::Args;
     use falatide_core::progress::Day;
+
+    #[test]
+    fn nobody_stands_behind_the_buttons_of_a_low_window() {
+        for place in PLACES {
+            let here = Here::at(place);
+            let (shot, feet) = (here.shot("title")[1], here.stand(false, Who::Lia).translation);
+            // The small Mac, a laptop with large letters, two phones, and one with a camera hole.
+            for (wide, left) in [(611.0, 0.0), (775.0, 0.0), (693.0, 0.0), (844.0, 0.0), (848.0, 60.0)] {
+                let screen = Vec2::new(wide, 390.0);
+                let new = past_buttons(shot, feet, screen, left);
+                let x = new.sees(feet, screen.x / screen.y).map_or(0.0, |s| (s.x + 1.0) * screen.x / 2.0);
+                assert!(x > left + LEFT + WIDE + 40.0 && x < screen.x - 60.0, "{place} {wide}: {x}");
+                assert!(!crate::cards::shows_the_end(place, &new, 1), "{place} {wide}: {:.2}", shot.at.x - new.at.x);
+            }
+            let phone = past_buttons(shot, feet, Vec2::new(844.0, 390.0), 0.0);
+            assert_eq!(phone, shot, "{place}: a phone has room");
+        }
+    }
 
     #[test]
     fn a_welcome_is_never_the_same_twice_and_true() {

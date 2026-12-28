@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The window of a computer: at the start no larger than what the screen has free, in the middle, and on Windows with the
-//! icon that lies in the program.
+//! The window of a computer: at the start no larger than what the screen has free, in the middle of that, and on Windows
+//! with the icon that lies in the program.
 
 use crate::{args::Args, camera::PHONE, warm::Lifted};
 use bevy::{
@@ -10,22 +10,34 @@ use bevy::{
 
 /// The size on a screen with room for it, in points.
 pub const WANTED: (u32, u32) = (1280, 800);
-/// The title of a window, and what bars may take above and below, in points. The taskbar of Windows has 48, and the Dock of
-/// a Mac more.
+/// The title of a window, and what bars take above and below, in points. The taskbar of Windows has 48, and a Mac has its
+/// menu and the Dock.
 const TITLE: f32 = 32.0;
-const BAR: f32 = if cfg!(target_os = "macos") { 74.0 } else { 54.0 };
+const BARS: (f32, f32) = if cfg!(target_os = "macos") {
+    (30.0, 74.0)
+} else if cfg!(windows) {
+    (0.0, 50.0)
+} else {
+    (32.0, 50.0)
+};
+/// Air above and below on a screen with room for it.
+const AIR: f32 = 24.0;
+/// Below 600 everything is laid out as on a phone held sideways, and large. So air is given up first.
+const ROOMY: f32 = 602.0;
 /// Nothing can be read in a smaller one.
 const LEAST: Vec2 = Vec2::new(640.0, 400.0);
 
 /// The size of a window on a screen, both in points.
 fn fitting(screen: Vec2) -> Vec2 {
-    let free = Vec2::new(screen.x * 0.9, screen.y - TITLE - 2.0 * BAR);
+    let high = screen.y - TITLE - BARS.0 - BARS.1;
+    let free = Vec2::new(screen.x * 0.9, (high - 2.0 * AIR).max(high.min(ROOMY)));
     Vec2::new(WANTED.0 as f32, WANTED.1 as f32).min(free.max(LEAST)).floor()
 }
 
-/// Where its corner goes, title and all.
+/// Where its corner goes, title and all: in the middle between the bars.
 fn corner(screen: Vec2, window: Vec2) -> Vec2 {
-    ((screen - window - Vec2::new(0.0, TITLE)) / 2.0).max(Vec2::ZERO).floor()
+    let free = screen - window - Vec2::new(0.0, TITLE + BARS.0 + BARS.1);
+    (free / 2.0 + Vec2::new(0.0, BARS.0)).max(Vec2::ZERO).floor()
 }
 
 /// The size of a point may become known only after the first pictures.
@@ -97,13 +109,16 @@ mod tests {
 
     #[test]
     fn a_window_has_room_on_every_screen() {
+        let high = |screen: f32| screen - TITLE - BARS.0 - BARS.1;
         for (screen, want) in [
             ((1920.0, 1080.0), (1280.0, 800.0)),
             ((2560.0, 1440.0), (1280.0, 800.0)),
-            ((1366.0, 768.0), (1229.0, 768.0 - TITLE - 2.0 * BAR)),
-            ((1024.0, 768.0), (921.0, 768.0 - TITLE - 2.0 * BAR)),
-            // A laptop with 1920 by 1080 pixels at 150 %.
-            ((1280.0, 720.0), (1152.0, 720.0 - TITLE - 2.0 * BAR)),
+            ((1366.0, 768.0), (1229.0, (high(768.0) - 2.0 * AIR).max(ROOMY))),
+            ((1024.0, 768.0), (921.0, (high(768.0) - 2.0 * AIR).max(ROOMY))),
+            // A laptop with 1920 by 1080 pixels at 150 %. Between the bars of a Mac there is less.
+            ((1280.0, 720.0), (1152.0, high(720.0).min(ROOMY))),
+            // The same with 1366 by 768 at 125 %.
+            ((1093.0, 614.0), (983.0, high(614.0))),
             // Upright.
             ((1080.0, 1920.0), (972.0, 800.0)),
         ] {
@@ -112,7 +127,7 @@ mod tests {
             assert_eq!(size, Vec2::from(want), "{screen}");
             let from = corner(screen, size);
             let below = screen.y - from.y - TITLE - size.y;
-            assert!(from.y >= BAR && below >= BAR, "{screen}: {} above and {below} below", from.y);
+            assert!(from.y >= BARS.0 && below >= BARS.1, "{screen}: {} above and {below} below", from.y);
             assert!((screen.x - size.x - 2.0 * from.x).abs() <= 1.0, "{screen}: not in the middle");
         }
         assert_eq!(fitting(Vec2::new(320.0, 200.0)), LEAST);
