@@ -146,9 +146,33 @@ start() {
 shows() {
   sleep "$2"
   lives "in the $1"
+  # Taking a picture of the screen holds up the game, so its pace is told without these seconds.
+  taken=$(date -u +%H:%M:%S)
   picture "$1"
+  taken="$taken $(date -u +%H:%M:%S)"
   # A screen of one colour, or with a black window, makes a small file.
   [ "$(wc -c <"$out/$1.png")" -gt 150000 ] || fail "there is hardly anything in the picture, $1"
+}
+
+# The pictures of the whole round from when the mist is gone: how many, how many were late, and how sharp the last ones were.
+pace() {
+  log | awk -v taken="$taken" '
+    function seconds(clock, part) { split(clock, part, ":"); return part[1] * 3600 + part[2] * 60 + part[3] }
+    function after(word, i) { for (i = 1; i < NF; i++) if ($i == word) return $(i + 1) }
+    BEGIN { split(taken, clock, " "); from = seconds(clock[1]); to = seconds(clock[2]) + 1 }
+    { now = seconds(substr($1, 12, 12)) }
+    / pictures start: / { gone = 1; behind += gsub(/@/, "@") }
+    / late Round: / && gone {
+      if (now >= from && now <= to) { held++; next }
+      late++
+      if (after("Round:") + 0 > longest) longest = after("Round:") + 0
+    }
+    / pace Round: / { all += after("Round:"); half = after("in"); share = $NF }
+    END {
+      if (!all) { print "the round has not told its pace"; exit }
+      printf "%d pictures of the round after the mist, half of the last ones in %s ms, %d over 33.4 ms, longest %.1f ms, ", all - behind, half, late, longest
+      printf "%d more while the screen was photographed, share of pixels at the end %s\n", held, share
+    }'
 }
 
 start title
@@ -166,7 +190,7 @@ for _ in $(seq 900); do
   sleep 1
 done
 grep -q '"stages":{"u01":1' "$saves/save.json" || fail "the round has no end"
-pace=$(log | grep -o 'pace Round.*' | tail -n 1 | cut -c1-150)
+pace=$(pace)
 stop
 
 start result --from en --to pt --page result
