@@ -17,3 +17,7 @@ sha256 = "f98d3c3e0359f214d3cd79d6457af44ceaff6274c14f58d5bba6484e223e8cfb"
 [[archive]]
 url = "https://github.com/ericcurtin/falatide/releases/download/assets-38/falatide-assets-38.tar.gz"
 sha256 = "c01c3f382f1196467db31dfc717835ad14dcc5993096ba531b07994be0cf5440"
+
+[[archive]]
+url = "https://github.com/ericcurtin/falatide/releases/download/assets-41/falatide-assets-41.tar.gz"
+sha256 = "87e73216b2223d560c7802324d5bed51e5b4c57532e032b514294ace2452af52"
