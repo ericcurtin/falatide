@@ -46,6 +46,7 @@ use falatide_core::{
     progress::{Journey, Save},
     rng::Rng,
     round::{Cue, Maker, Meet, Round, Task, pieces},
+    voice::changes,
 };
 use std::f32::consts::PI;
 
@@ -459,6 +460,7 @@ impl Plugin for FramePlugin {
             .init_state::<Exercise>()
             .init_resource::<Running>()
             .init_resource::<Anew>()
+            .init_resource::<Audible>()
             .add_observer(begin)
             .add_observer(give)
             .add_observer(speak)
@@ -469,7 +471,7 @@ impl Plugin for FramePlugin {
             .add_systems(
                 Update,
                 (
-                    (unheard, listen, run, sinks, level, veils).chain().run_if(in_state(Scene::Round)),
+                    (unheard, audible, listen, run, sinks, level, veils).chain().run_if(in_state(Scene::Round)),
                     (bubble, dots, part_name, aside, nudge).chain(),
                 ),
             );
@@ -1329,32 +1331,59 @@ fn veils(time: Res<Time>, running: Res<Running>, mut all: Query<&mut BackgroundC
     }
 }
 
+/// What can be heard of the line that is open. It is looked up once for each line, and again when other voices have come or they
+/// are switched on or off.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+struct Audible {
+    clip: Option<String>,
+    now: Option<(bool, Lang, u32)>,
+    again: bool,
+    /// It has a slow reading of its own, and not only the usual one.
+    slowly: bool,
+}
+
+impl Audible {
+    fn look(&mut self, clip: Option<&str>, has: impl Fn(&str) -> bool, has_slow: impl Fn(&str) -> bool) {
+        self.clip = clip.map(String::from);
+        self.again = clip.is_some_and(has);
+        self.slowly = self.again && clip.is_some_and(has_slow);
+    }
+}
+
+fn audible(running: Res<Running>, book: Res<Book>, mut all: ResMut<Audible>) {
+    let clip = running.question.as_ref().and_then(|q| q.hear.as_deref()).or(running.clip.as_deref());
+    let now = Some((book.save.settings.voices, book.to(), changes()));
+    if all.clip.as_deref() != clip || all.now != now {
+        all.now = now;
+        all.look(clip, |id| voice::hears(&book.save, id), |id| voice::hears_slowly(&book.save, id));
+    }
+}
+
 /// The buttons at the bottom: hear it again, slowly, or get help.
 fn listen(
     mut commands: Commands,
     mut running: ResMut<Running>,
     book: Res<Book>,
+    audible: Res<Audible>,
     keys: Res<ButtonInput<KeyCode>>,
-    mut buttons: Query<(&Wish, &Tap, &mut Node)>,
+    mut buttons: Query<(&Wish, &Tap, &mut Node, &mut Visibility)>,
     mut say: MessageWriter<Say>,
     mut effects: MessageWriter<Effect>,
 ) {
     let open = matches!(running.step, Step::Coming | Step::Open);
-    let clip = running.question.as_ref().and_then(|q| q.hear.clone()).or_else(|| running.clip.clone());
     // No button for what nobody has recorded.
-    let heard = clip.filter(|id| voice::hears(&book.save, id));
-    let slowly = heard.as_ref().is_some_and(|id| voice::hears(&book.save, &format!("{id}~")));
+    let (again, slowly) = (audible.again, audible.slowly);
     // An order that is read already needs no help to be read.
-    let is_read = heard.is_none() && matches!(running.task(), Some(Task::Serve { .. }));
+    let is_read = !again && matches!(running.task(), Some(Task::Serve { .. }));
     let talks = running.exercise == Exercise::Talk && running.clip.is_some();
     let mut wish = None;
-    for (w, tap, mut node) in &mut buttons {
+    for (w, tap, mut node, mut seen) in &mut buttons {
         // Until the next line of a talk they stay as they are, and nobody can press them.
         if running.next {
             continue;
         }
         let show = match w {
-            Wish::Again => heard.is_some(),
+            Wish::Again => again,
             Wish::Slowly => slowly,
             // The raft and the eye are still on their way to each other, and there is nothing to help with yet.
             Wish::Help if running.exercise == Exercise::Causeway && running.step == Step::Coming => false,
@@ -1362,10 +1391,13 @@ fn listen(
             Wish::Help if running.own_help || is_read => false,
             Wish::Help => talks || running.task().is_some() && !is_exam(&running),
         };
-        let display = if show { Display::Flex } else { Display::None };
+        // The place of the slow one stays free, or the others would go to and fro between two lines.
+        let place = show || *w == Wish::Slowly && again;
+        let display = if place { Display::Flex } else { Display::None };
         if node.display != display {
             node.display = display;
         }
+        seen.set_if_neq(if show { Visibility::Inherited } else { Visibility::Hidden });
         if tap.hit && show {
             wish = Some(*w);
         }
@@ -1375,11 +1407,12 @@ fn listen(
     // Where words are typed these are letters.
     let by_key = by_key.iter().filter(|_| !running.own_help).find(|(k, _)| keys.just_pressed(*k)).map(|k| k.1);
     let asked = std::mem::take(&mut running.asks_help).then_some(Wish::Help);
+    let by_key = by_key.filter(|w| *w != Wish::Slowly || slowly);
     let wish = wish.or(by_key).or(asked).filter(|_| !running.next);
     if wish == Some(Wish::Help) && !is_exam(&running) {
         commands.trigger(ShowHow);
     }
-    match (wish, heard) {
+    match (wish, audible.clip.as_ref().filter(|_| again)) {
         (Some(Wish::Help), _) if talks => {
             effects.write(Effect::Tap);
             commands.trigger(Helped(Note::Order));
@@ -1395,7 +1428,7 @@ fn listen(
             }
         }
         (Some(w @ (Wish::Again | Wish::Slowly)), Some(id)) => {
-            say.write(Say { lang: book.to(), id, slow: w == Wish::Slowly });
+            say.write(Say { lang: book.to(), id: id.clone(), slow: w == Wish::Slowly });
         }
         _ => {}
     }
@@ -2812,5 +2845,88 @@ mod tests {
         assert!(after(Step::Look, LOOKS) >= 34.0 + 122.0);
         assert!(after(Step::Coming, 0.2) >= 34.0 + 122.0, "the eye is still there");
         assert_eq!(after(Step::Coming, 1.0), 0.0);
+    }
+
+    #[test]
+    fn only_a_line_that_was_read_slowly_has_the_snail() {
+        let (usual, slow) = (["u01-l01", "u01-l02"], ["u01-l01"]);
+        let look = |clip: Option<&str>| {
+            let mut all = Audible::default();
+            all.look(clip, |id| usual.contains(&id), |id| slow.contains(&id));
+            (all.again, all.slowly)
+        };
+        assert_eq!(look(Some("u01-l01")), (true, true));
+        assert_eq!(look(Some("u01-l02")), (true, false));
+        assert_eq!(look(Some("u01-l03")), (false, false));
+        assert_eq!(look(None), (false, false));
+    }
+
+    /// Between a line with a slow reading and one without, no button moves. The place of the snail stays free, and neither a
+    /// finger there nor its key says anything.
+    #[test]
+    fn no_button_moves_when_the_snail_goes() {
+        for screen in [Vec2::new(390.0, 845.0), Vec2::new(845.0, 390.0)] {
+            let mut app = crate::laid::app(screen, Insets::default());
+            crate::laid::with_fingers(&mut app);
+            let there = |mut all: Query<&mut Moves>| all.iter_mut().for_each(|mut m| (m.t, m.wait) = (1.0, 0.0));
+            app.add_message::<Say>().add_message::<Effect>().add_systems(Update, (there, listen).chain());
+            let (book, tasks) = crate::laid::exam(Direction::DEFAULT);
+            let task = tasks.into_iter().find(|t| matches!(t, Task::Notice { .. })).unwrap();
+            let running = crate::laid::asks(&task, Exercise::Letter);
+            let fonts = Fonts { bold: default(), text: default() };
+            board(&mut app.world_mut().commands(), &fonts, &Pictures::blank(), &running);
+            app.insert_resource(book).insert_resource(running);
+            let mut places = Vec::new();
+            for slowly in [true, false, true] {
+                app.insert_resource(Audible { clip: Some("one".into()), again: true, slowly, ..default() });
+                (0..3).for_each(|_| app.update());
+                let world = app.world_mut();
+                let all: Vec<(Wish, Entity)> = world.query::<(&Wish, Entity)>().iter(world).map(|(w, e)| (*w, e)).collect();
+                let of = |wish: Wish| all.iter().find(|w| w.0 == wish).unwrap().1;
+                places.push([Wish::Help, Wish::Again, Wish::Slowly].map(|w| crate::laid::rect(&app, of(w))));
+                let seen = app.world().get::<Visibility>(of(Wish::Slowly)) != Some(&Visibility::Hidden);
+                assert_eq!(seen, slowly);
+                let mut said = |app: &mut App| {
+                    let all: Vec<bool> = app.world_mut().resource_mut::<Messages<Say>>().drain().map(|s| s.slow).collect();
+                    all
+                };
+                let at = crate::laid::rect(&app, of(Wish::Slowly)).center();
+                crate::laid::finger(&mut app, at);
+                assert_eq!(said(&mut app), vec![true; usize::from(slowly)], "{screen} by finger");
+                app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::KeyS);
+                app.update();
+                app.world_mut().resource_mut::<ButtonInput<KeyCode>>().reset_all();
+                assert_eq!(said(&mut app), vec![true; usize::from(slowly)], "{screen} by key");
+                let at = crate::laid::rect(&app, of(Wish::Again)).center();
+                crate::laid::finger(&mut app, at);
+                assert_eq!(said(&mut app), [false], "{screen}");
+            }
+            assert!(places.iter().all(|p| *p == places[0] && p[1].size().min_element() > 60.0), "{places:?}");
+        }
+    }
+
+    /// It is not looked up in every picture, but when the line is another one or the voices are switched off or on.
+    #[test]
+    fn what_can_be_heard_is_looked_up_once_for_each_line() {
+        #[derive(Resource, Default)]
+        struct Looked(usize);
+        let mut app = App::new();
+        let (book, _) = crate::laid::exam(Direction::DEFAULT);
+        app.init_resource::<Audible>().init_resource::<Looked>().insert_resource(book).init_resource::<Running>();
+        let count = |all: Res<Audible>, mut n: ResMut<Looked>| n.0 += usize::from(all.is_changed());
+        app.add_systems(Update, (audible, count).chain());
+        let mut rest = |app: &mut App| {
+            (0..20).for_each(|_| app.update());
+            std::mem::take(&mut app.world_mut().resource_mut::<Looked>().0)
+        };
+        rest(&mut app);
+        assert_eq!(rest(&mut app), 0);
+        app.world_mut().resource_mut::<Running>().clip = Some("u01-l01".into());
+        assert_eq!(rest(&mut app), 1);
+        app.world_mut().resource_mut::<Running>().clip = Some("u01-l02".into());
+        assert_eq!(rest(&mut app), 1);
+        let on = app.world().resource::<Book>().save.settings.voices;
+        app.world_mut().resource_mut::<Book>().save.settings.voices = !on;
+        assert_eq!(rest(&mut app), 1);
     }
 }

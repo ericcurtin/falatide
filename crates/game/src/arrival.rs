@@ -15,7 +15,7 @@ use crate::{
     pieces,
     stage::{Here, PLACES},
     ui::{self, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label},
-    voice::Effect,
+    voice::{self, Effect},
     wall::Visit,
     warm::{NAME, Ready},
     way,
@@ -88,10 +88,11 @@ enum Switch {
 impl Switch {
     const ALL: [Switch; 4] = [Switch::Sounds, Switch::Voices, Switch::Slow, Switch::Calm];
 
-    fn key(self) -> &'static str {
+    fn key(self, to: Lang) -> &'static str {
         match self {
             Switch::Sounds => "set.effects",
             Switch::Voices => "set.voices",
+            Switch::Slow if !voice::is_slow(to) => "set.slow.some",
             Switch::Slow => "set.slow",
             Switch::Calm => "set.calm",
         }
@@ -539,7 +540,7 @@ fn fill(
                         let left = (most - 2.0 * 22.0 - 28.0 - VOICES).min(HALF);
                         let half = Node { width: if low { px(left) } else { percent(100) }, flex_shrink: 0.0, ..half };
                         p.spawn((half, Pickable::IGNORE)).with_children(|p| {
-                            Switch::ALL.into_iter().for_each(|s| row(p, &fonts, tr(&book, s.key()), s, high));
+                            Switch::ALL.into_iter().for_each(|s| row(p, &fonts, tr(&book, s.key(book.to())), s, high));
                         });
                         download::row(p, On::Settings, if low { px(VOICES) } else { percent(100) });
                         let version = label(format!("Falatide {}", crate::VERSION), &fonts.text, 15.0, QUIET);
@@ -1147,6 +1148,12 @@ mod tests {
     #[test]
     fn the_way_out_of_every_card_is_seen_whole() {
         let mut bad = Vec::new();
+        // Which of the two stands there depends on the voices.
+        for from in Lang::ALL {
+            // So many letters have room beside a switch.
+            let long = |key: &str| interface(key, from).unwrap().chars().count();
+            assert!(["set.slow", "set.slow.some", "set.calm"].into_iter().all(|k| long(k) <= 24), "{from:?}");
+        }
         for (screen, holes) in laid::SCREENS {
             let mut app = laid::app(screen, holes);
             download::fills(&mut app);

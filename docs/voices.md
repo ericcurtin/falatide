@@ -1,6 +1,6 @@
 # Voices
 
-Every word, line, order, notice and talk step is spoken, at normal speed and again slowly. The clips are
+Every word, line, order, notice and talk step is spoken at normal speed, and in Portuguese of Portugal and English again slowly. The clips are
 made before a release and never by the program. They are not in git: `content/voices.toml` names one
 pack for each language, and a build without packs simply has no voices.
 

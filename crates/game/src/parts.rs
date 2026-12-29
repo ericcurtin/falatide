@@ -11,7 +11,7 @@ use crate::{
     pictures::Pictures,
     ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label, paper},
     verdict,
-    voice::Effect,
+    voice::{self, Effect},
     way::{self, OPEN},
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
@@ -444,6 +444,7 @@ pub fn pause(
                     Skill::Listening if book.direction().is_contrast() => "part.between.listening",
                     Skill::Writing if book.direction().is_contrast() => "part.between.writing",
                     Skill::Interaction if book.direction().is_contrast() => "part.between.interaction",
+                    Skill::Listening if !voice::is_slow(book.to()) => "part.listening.some",
                     Skill::Listening => "part.listening",
                     Skill::Reading => "part.reading",
                     Skill::Interaction => "part.interaction",
@@ -526,7 +527,8 @@ mod tests {
                     lay(&mut app.world_mut().commands(), looks, &book, &all, at, sizes);
                     check(&mut app, format!("{from:?} page {at}"));
                 }
-                for done in 0..5 {
+                for (done, few) in (0..5).map(|n| (n, false)).chain([(0, true)]) {
+                    crate::voice::FEW.set(few);
                     for all in [&PARTS[..], &[Skill::Listening, Skill::Writing, Skill::Interaction]] {
                         if done < all.len() {
                             pause(

@@ -16,7 +16,7 @@ use std::{
     io::{self, BufReader, ErrorKind, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, Ordering::Relaxed},
+        atomic::{AtomicBool, AtomicU32, Ordering::Relaxed},
         Arc, Mutex, OnceLock, PoisonError, RwLock,
     },
 };
@@ -67,6 +67,14 @@ static PACKS: RwLock<Packs> = RwLock::new([const { None }; 4]);
 /// The languages whose downloaded pack is in use.
 static TAKEN: [AtomicBool; 4] = [const { AtomicBool::new(false) }; 4];
 
+/// How often the voices in use have become others.
+static CHANGES: AtomicU32 = AtomicU32::new(0);
+
+/// Whoever remembers what a pack has asks again once this is another number.
+pub fn changes() -> u32 {
+    CHANGES.load(Relaxed)
+}
+
 /// Whole packs that lie beside the program instead of in it.
 static BESIDE: OnceLock<[Option<PathBuf>; 4]> = OnceLock::new();
 
@@ -110,6 +118,7 @@ pub fn pack(lang: Lang) -> Option<Arc<Voices>> {
     if place.as_ref().is_some_and(is_lost) {
         *place = None;
         TAKEN[lang as usize].store(false, Relaxed);
+        CHANGES.fetch_add(1, Relaxed);
     }
     // A download may have been faster.
     place.get_or_insert(found).clone()
@@ -131,6 +140,7 @@ pub fn take_over(lang: Lang, file: &Path) -> io::Result<()> {
     let new = Voices::at(file)?;
     PACKS.write().unwrap_or_else(PoisonError::into_inner)[lang as usize] = Some(Some(Arc::new(new)));
     TAKEN[lang as usize].store(true, Relaxed);
+    CHANGES.fetch_add(1, Relaxed);
     Ok(())
 }
 
@@ -142,6 +152,7 @@ pub fn lean_on(lang: Lang, file: &Path, list: &Path) -> io::Result<()> {
     let old = Voices::older(inside, file, &said::read(list)?, &said::now(lang))?;
     PACKS.write().unwrap_or_else(PoisonError::into_inner)[lang as usize] = Some(Some(Arc::new(old)));
     TAKEN[lang as usize].store(false, Relaxed);
+    CHANGES.fetch_add(1, Relaxed);
     Ok(())
 }
 
@@ -234,6 +245,17 @@ impl Voices {
 
     pub fn has(&self, id: &str) -> bool {
         self.find(id).is_some()
+    }
+
+    /// Whether this clip has a slow reading of its own.
+    pub fn has_slow(&self, id: &str) -> bool {
+        self.has(&format!("{id}~"))
+    }
+
+    /// Whether nearly everything has one, so that one may promise it.
+    pub fn is_slow(&self) -> bool {
+        let (slow, usual): (Vec<&str>, Vec<&str>) = self.keys().partition(|k| k.ends_with('~'));
+        slow.len() * 10 >= usual.len() * 9
     }
 
     /// The clip with a key, and the pack that it is in.
@@ -334,6 +356,8 @@ mod tests {
         assert_eq!(voices.clip("fast", true), None);
         assert_eq!(voices.best("fast", true), voices.clip("fast", false));
         assert!(voices.best("fast", true).is_some() && voices.best("bell", true).is_none());
+        assert!(voices.has_slow("tone") && !voices.has_slow("fast") && !voices.has_slow("bell"));
+        assert!(!voices.is_slow(), "one of two");
     }
 
     /// Everything of the first units is there, before the edge and at it, and nothing of the others.
@@ -428,7 +452,9 @@ mod tests {
         assert_eq!(pack(Lang::Br).map(|v| v.clips.len()), before);
 
         let good = file("good", &tiny_pack());
+        let before = changes();
         take_over(Lang::Br, &good).unwrap();
+        assert_ne!(changes(), before);
         assert!(TAKEN[Lang::Br as usize].load(Relaxed));
         let tone = sound(Lang::Br, "tone", false).unwrap();
         // Others take over again and again while clips are read.

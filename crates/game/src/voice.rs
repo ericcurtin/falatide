@@ -305,6 +305,26 @@ pub fn hears(save: &Save, id: &str) -> bool {
     save.settings.voices && heard(save.direction().to(), id)
 }
 
+/// The same for its slow reading.
+pub fn hears_slowly(save: &Save, id: &str) -> bool {
+    save.settings.voices && voice::pack(save.direction().to()).is_some_and(|p| p.has_slow(id))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// As if only some of it could be heard slowly.
+    pub static FEW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether one may promise that everything can be heard slowly too. In some languages only a part has been read slowly.
+pub fn is_slow(lang: Lang) -> bool {
+    #[cfg(test)]
+    if FEW.get() {
+        return false;
+    }
+    voice::pack(lang).is_none_or(|p| p.is_slow())
+}
+
 /// One tone: start, length, pitch from and to, loudness.
 type Tone = (f32, f32, f32, f32, f32);
 
