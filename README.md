@@ -26,8 +26,9 @@ internet for nothing else and sends nothing about you.
 > Ready: the text of the A1 course, 24 units in all four languages, checked twice; grammar tips for every
 > pair of languages; spaced repetition; a plan page that says honestly how long a level takes; settings.
 >
-> Every unit has a test, for people who know it already or want to be sure, and at the end of the course there is a mock
-> exam. It opens in all four languages.
+> Every unit has a test, for people who know it already or want to be sure, and at the end of the course there is an
+> exam in five parts. Who passes it wins the badge of the level: a painted tile in the wall of the town. What the badge
+> rests on, and what it does not say, is in [docs/exam.md](docs/exam.md). It is not an official certificate.
 >
 > In European Portuguese and in English everybody speaks: each person has a voice of their own, a woman's for women and a
 > man's for men, and every recording is measured for that before a release. 20 of 4,034 recordings are missing in
