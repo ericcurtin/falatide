@@ -56,6 +56,8 @@ struct Way {
     laid: Vec<usize>,
     /// The wrong one, which sinks a little before it comes back: with those that were laid, and for how long.
     late: Option<(usize, Vec<usize>, f32)>,
+    /// What takes the place of a wrong sentence once it was seen for long enough.
+    then: Option<Vec<usize>>,
     /// Asked for with help.
     hint: Option<usize>,
     /// Stones in the water, and not planks on a table.
@@ -107,6 +109,27 @@ struct Cloth;
 /// Calls whoever waits on the other side.
 #[derive(Component)]
 struct Cross;
+
+/// In the place of the wrong one, when no single piece is wrong because some are missing.
+const NOT_ONE: usize = usize::MAX;
+/// Seconds in which a wrong sentence is seen before the right one comes.
+const WRONG: f32 = 1.8;
+
+impl Way {
+    /// What is wrong is seen for a moment, and then gives way.
+    fn goes_on(&mut self, seconds: f32) {
+        if let Some(late) = &mut self.late {
+            late.2 -= seconds;
+            if late.2 <= 0.0 {
+                self.late = None;
+                if let Some(right) = self.then.take() {
+                    (self.laid, self.shown) = (right, true);
+                }
+            }
+        }
+        self.after += if self.shown { seconds } else { 0.0 };
+    }
+}
 
 /// Height of a row and of a piece on the screen beside that of its letters, and the gap between two.
 const ROW: f32 = 2.4;
@@ -733,14 +756,18 @@ fn taps(
     mut running: ResMut<Running>,
     book: Res<Book>,
     keys: Res<ButtonInput<KeyCode>>,
-    pressed: Query<(&Word, &Tap)>,
+    pressed: Query<(&Word, &Tap, &Visibility)>,
     cross: Query<&Tap, With<Cross>>,
     mut effects: MessageWriter<Effect>,
 ) {
-    if !running.is_open() || way.home.is_empty() {
+    // Whoever is quick begins as soon as there are words, and not only when it is their turn.
+    if !matches!(running.step, Step::Coming | Step::Open) || way.home.is_empty() {
         return;
     }
     let count = way.home.len();
+    if !running.is_open() && keys.just_pressed(KeyCode::Enter) {
+        return;
+    }
     if cross.iter().any(|t| t.hit) || keys.just_pressed(KeyCode::Enter) {
         way.wait = 0.0;
         if running.play.as_ref().is_some_and(|p| !p.laid().is_empty()) {
@@ -762,7 +789,7 @@ fn taps(
     let by_key = NUMBERS.iter().position(|k| keys.just_pressed(*k)).filter(|n| *n < count);
     let last = running.play.as_ref().and_then(|p| p.laid().last().copied());
     let by_key = by_key.or(keys.just_pressed(KeyCode::Backspace).then_some(last).flatten());
-    let hit = pressed.iter().find(|p| p.1.hit).map(|p| p.0.0).or(by_key);
+    let hit = pressed.iter().find(|p| p.1.hit && *p.2 != Visibility::Hidden).map(|p| p.0.0).or(by_key);
     let read = running.question.as_ref().filter(|q| q.second_try).and_then(|q| Some((q.read.clone()?, whom(&book, q))));
     if let (Some(n), Some(play)) = (hit, running.play.as_mut()) {
         turn(play, &mut way, n, &mut effects);
@@ -801,17 +828,11 @@ fn move_all(
     let dt = time.delta_secs();
     let clock = time.elapsed_secs();
     let room = Room::new(&here, &shot, w.size() / ui.0, insets.units(w, ui.0), (way.letters, way.close));
-    if let Some(late) = &mut way.late {
-        late.2 -= dt;
-        if late.2 <= 0.0 {
-            way.late = None;
-        }
-    }
+    way.goes_on(dt);
     // While it is told how it should be, the way shows that.
-    if running.is_open() {
+    if matches!(running.step, Step::Coming | Step::Open) {
         way.laid = running.play.as_ref().map_or(vec![], |p| p.laid().to_vec());
     }
-    way.after += if way.shown { dt } else { 0.0 };
     // With the planks that nobody needs it goes.
     let left = if way.shown { (1.0 - way.after * 3.0).max(0.001) } else { 1.0 };
     cloths.iter_mut().for_each(|mut c| c.scale.z = left);
@@ -926,6 +947,8 @@ fn words(
     }
     let (Ok(w), Ok(eye)) = (windows.single(), eye.single()) else { return };
     let late = way.late.as_ref().map(|l| l.0);
+    // Where some are missing all of it is wrong, and the sign hangs at its end.
+    let short = way.late.as_ref().filter(|l| l.0 == NOT_ONE).map_or(&[][..], |l| &l.1);
     // Whoever walks here stands before the words, and not behind them.
     let walker = people.iter().filter(|p| p.0.led.is_some()).find_map(|(p, at)| {
         let feet = at.translation();
@@ -965,11 +988,11 @@ fn words(
         }
         place.translation = Val2::px(spot.x - size.x / 2.0, spot.y - size.y / 2.0);
         let colour = match () {
-            () if late == Some(word.0) => CORAL,
+            () if late == Some(word.0) || short.contains(&word.0) => CORAL,
             () if way.shown && way.laid.contains(&word.0) || way.hint == Some(word.0) => SEA,
             () => INK,
         };
-        judged.set_if_neq(Judged((late == Some(word.0)).then_some(false)));
+        judged.set_if_neq(Judged((late == Some(word.0) || short.last() == Some(&word.0)).then_some(false)));
         // Coloured letters are hard to read, so the piece itself is painted.
         back.set_if_neq(BackgroundColor(if colour == INK { Color::NONE } else { colour }));
         let colour = if colour == SEA { PAPER } else { INK };
@@ -1010,17 +1033,30 @@ fn came(on: On<Came>, mut way: ResMut<Way>, mut running: ResMut<Running>, mut pe
             running.stays = running.stays.max(shown_for(way.laid.len(), way.water));
         }
         _ => {
-            // As it should have been.
-            if let Some(a) = &out.answer {
-                let mut free: Vec<usize> = (0..all.len()).collect();
-                let find = |p: &String| {
-                    let at = free.iter().position(|n| all[*n].to_lowercase() == p.to_lowercase())?;
-                    Some(free.remove(at))
-                };
-                way.laid = pieces(&a.text).iter().filter_map(find).collect();
-            }
-            way.shown = true;
+            let mut free: Vec<usize> = (0..all.len()).collect();
+            let find = |p: &String| {
+                let at = free.iter().position(|n| all[*n].to_lowercase() == p.to_lowercase())?;
+                Some(free.remove(at))
+            };
+            let right: Option<Vec<usize>> =
+                out.answer.as_ref().map(|a| pieces(&a.text).iter().filter_map(find).collect());
             running.stays += 0.8;
+            match right {
+                // First what was laid, or it would look as if that had been right. Then as it should have been.
+                Some(right) if !way.laid.is_empty() && way.laid != right => {
+                    let wrong = match &out.note {
+                        Some(Note::Piece { place, .. }) => way.laid.get(*place).copied(),
+                        _ => None,
+                    };
+                    way.late = Some((wrong.unwrap_or(NOT_ONE), way.laid.clone(), WRONG));
+                    way.then = Some(right);
+                    running.stays += WRONG;
+                }
+                right => {
+                    way.laid = right.unwrap_or_else(|| way.laid.clone());
+                    way.shown = true;
+                }
+            }
             people.iter_mut().for_each(|mut p| p.act = Some("sorry"));
         }
     }
@@ -1508,5 +1544,76 @@ mod tests {
             }
         }
         assert!(count > 40, "{count}");
+    }
+
+    /// What was laid wrongly is seen with its sign before the right sentence comes, in an exam and at the last try of a round.
+    #[test]
+    fn a_wrong_sentence_does_not_look_right() {
+        use falatide_core::{
+            Direction,
+            path::Game,
+            play::{Moment, Play},
+            progress::Save,
+            round::Round,
+        };
+        let (mut count, mut short) = (0, 0);
+        for (direction, game) in Direction::all().flat_map(|d| [Game::Exam, Game::Checkpoint].map(|game| (d, game))) {
+            let (book, tasks) = crate::laid::exam(direction);
+            for task in tasks.into_iter().filter(|t| matches!(t, Task::Build { .. })) {
+                for less in [false, true] {
+                    let mut app = App::new();
+                    app.add_observer(came);
+                    let mut running = crate::laid::asks(&task, Exercise::Causeway);
+                    let right = right_order(&running, &book).unwrap();
+                    let mut own = right.clone();
+                    if less {
+                        own.pop();
+                    } else {
+                        own.swap(0, right.len() - 1);
+                    }
+                    let round = Round {
+                        game,
+                        at: None,
+                        meet: Vec::new(),
+                        tasks: vec![task.clone()],
+                        talk: None,
+                        can: Vec::new(),
+                    };
+                    let mut play = Play::new(round, direction, &book.save.settings);
+                    while !matches!(play.now(), Moment::Task(_)) {
+                        play.next(0.0);
+                    }
+                    own.iter().for_each(|n| assert!(play.lay(*n)));
+                    let mut save = Save::default();
+                    let mut outcome = play.answer(&mut save, Answer::Ready, 3.0, crate::book::now()).unwrap();
+                    if outcome.mark == Mark::Near {
+                        // A test has a second try as well.
+                        own.retain(|n| play.lay(*n) || play.laid().contains(n));
+                        outcome = play.answer(&mut save, Answer::Ready, 3.0, crate::book::now()).unwrap();
+                    }
+                    // Another order may be right too.
+                    if outcome.mark != Mark::Wrong {
+                        continue;
+                    }
+                    running.stays = 2.9;
+                    app.insert_resource(running);
+                    app.insert_resource(Way { laid: own.clone(), ..default() });
+                    app.world_mut().trigger(Came { answer: Answer::Ready, outcome });
+                    let stays = app.world().resource::<Running>().stays;
+                    let mut way = app.world_mut().resource_mut::<Way>();
+                    let (wrong, seen, _) = way.late.clone().expect("it is seen that it is wrong");
+                    assert_eq!((seen, way.shown), (own.clone(), false));
+                    assert!(own.contains(&wrong) || wrong == NOT_ONE);
+                    short += usize::from(wrong == NOT_ONE);
+                    way.goes_on(WRONG - 0.1);
+                    assert!(way.late.is_some() && !way.shown);
+                    way.goes_on(0.2);
+                    assert!(way.late.is_none() && way.shown && way.laid.len() == right.len());
+                    assert!(stays > WRONG + 2.0, "the right one is read as long as ever");
+                    count += 1;
+                }
+            }
+        }
+        assert!(count > 100 && short > 40, "{count} {short}");
     }
 }

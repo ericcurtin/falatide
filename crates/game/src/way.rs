@@ -11,6 +11,7 @@ use crate::{
     festival::{AsksNext, ask_for_voices},
     finale::{Enough, Resting},
     frame::{Anew, Begin, GoOn, Goal, Only, Out, Running, Scene, lamps, life, paper_button, tr},
+    glazed,
     insets::Insets,
     labels::is_low,
     leave::leave,
@@ -28,7 +29,9 @@ use bevy::{input::keyboard::Key, prelude::*, ui::UiScale, window::PrimaryWindow}
 use falatide_core::{
     Direction,
     content::a1,
-    path::{CHECKPOINT, Game, STAGES, Stop, all_stops, open_stops},
+    exam::{NEED_EACH, counts},
+    level::Level,
+    path::{CHECKPOINT, Game, PASS, STAGES, Stop, all_stops, open_stops},
     progress::Journey,
     round::{Next, can_examine, count_due, offers_repeat, what_next},
     voice::is_whole,
@@ -289,6 +292,8 @@ fn way(
 ) {
     // The newest piece is seen between the cards and the button, or beside them.
     let won = pieces::Plan::of(&book.save, here.place).newest();
+    // An exam wins none, so after it all of the place is seen.
+    let won = won.filter(|_| running.last != Some(Game::Exam));
     let piece = won.and_then(|n| pieces::of(here.place).get(n - 1));
     let title = here.shot("title");
     let turns = [0, 1].map(|wide| cards::turn(here.place, won.unwrap_or(0), wide));
@@ -317,6 +322,13 @@ fn way(
     commands
         .spawn((Only(Scene::Way), Free, crate::frame::whole(AlignItems::Stretch), Pickable::IGNORE))
         .with_child(panel());
+    if goal == Goal::Exam || book.save.journey().is_some_and(|j| j.exam.is_some()) {
+        // What the exam wins, as small as a dot: so it is there as soon as the question is.
+        let dot = Node { position_type: PositionType::Absolute, ..default() };
+        commands
+            .spawn((Only(Scene::Way), GlobalZIndex(-9), dot, Pickable::IGNORE))
+            .with_children(|p| prize(p, &book, 1.0));
+    }
 }
 
 /// All of the page, as it stands on each screen.
@@ -752,7 +764,11 @@ fn stop(
         let last = (0..STAGES).rev().find(|s| stands(all, at, *s, journey) == Stage::Done);
         let last = last.filter(|_| !pieces::of(place).is_empty());
         let last = last.and_then(|s| plan.numbers(stop.id, s).pop());
-        if let Some(line) = last.and_then(|n| pieces::told(place, n, shares[n - 1], book.from())) {
+        if let Some(play) = book.save.open_test(book.direction(), stop.id) {
+            let (done, count) = play.progress();
+            let line = tr(book, "test.waits").replace("{n}", &done.to_string()).replace("{all}", &count.to_string());
+            p.spawn(label(line, &fonts.bold, 15.0, SEA));
+        } else if let Some(line) = last.and_then(|n| pieces::told(place, n, shares[n - 1], book.from())) {
             p.spawn(label(line, &fonts.bold, 15.0, SEA));
         } else if let [unit] = stop.units.as_slice() {
             p.spawn(label(unit.goal.get(book.from()), &fonts.text, 15.0, QUIET));
@@ -836,28 +852,32 @@ fn main(
     sides: Sides,
 ) {
     let (low, narrow) = (sides.low, sides.is_narrow());
+    // Its long name has the place of the arrow where there is little height.
+    let long = low && goal == Goal::Exam && !small.is_empty();
     p.spawn((button(SUN, wait, if sides.short { 68.0 } else { 80.0 }), Choice::Play(goal), GoOn)).with_children(|p| {
         let row = Node { align_items: AlignItems::Center, column_gap: px(if narrow { 8 } else { 14 }), ..default() };
         p.spawn((row, Pickable::IGNORE)).with_children(|p| {
             p.spawn(pictures.show(picture, false, if low || sides.short { 44.0 } else { 60.0 }));
             let words = Node {
                 flex_direction: FlexDirection::Column,
-                max_width: px(if narrow {
-                    130
-                } else if low {
-                    146
-                } else {
-                    190
+                max_width: px(match () {
+                    () if long && narrow => 168,
+                    () if long => 190,
+                    () if narrow => 130,
+                    () if low => 146,
+                    () => 190,
                 }),
                 ..default()
             };
             p.spawn((words, Pickable::IGNORE)).with_children(|p| {
-                p.spawn(label(text, &fonts.bold, 21.0, INK));
+                p.spawn(label(text, &fonts.bold, if long { 18.0 } else { 21.0 }, INK));
                 if !small.is_empty() {
                     p.spawn(label(small, &fonts.text, 15.0, INK));
                 }
             });
-            p.spawn((pictures.show(Picture::Arrow, false, 30.0), UiTransform::default(), Beckons));
+            if !long {
+                p.spawn((pictures.show(Picture::Arrow, false, 30.0), UiTransform::default(), Beckons));
+            }
         });
     });
 }
@@ -870,12 +890,36 @@ fn asks_first(book: &Book, goal: Goal) -> bool {
     }
     match goal {
         Goal::Exam => book.save.open_exam(book.direction()).is_none(),
+        Goal::Stage(id, CHECKPOINT) if book.save.open_test(book.direction(), id).is_some() => false,
         Goal::Stage(id, CHECKPOINT) => {
             let learned = |j: &Journey| j.passed.contains_key(id) || (0..CHECKPOINT).all(|s| j.finished(id, s));
             !book.save.journey().is_some_and(learned)
         }
         _ => false,
     }
+}
+
+/// What the exam wins: the tile, or the knot between the two kinds of Portuguese.
+fn prize(p: &mut ChildSpawnerCommands, book: &Book, size: f32) {
+    let slot = Node { width: px(size), height: px(size), flex_shrink: 0.0, ..default() };
+    p.spawn((slot, Pickable::IGNORE)).with_children(|p| {
+        if book.direction().is_contrast() {
+            p.spawn(glazed::plate(book.to(), glazed::State::Won, size));
+        } else {
+            p.spawn(glazed::small(book.to(), Level::A1, glazed::State::Won, size));
+        }
+    });
+}
+
+/// How much of the exam has to be right, and what it wins.
+fn needed(book: &Book) -> String {
+    let of = counts(book.direction());
+    let need = (of * u32::from(PASS)).div_ceil(100);
+    let mut text = tr(book, if book.direction().is_contrast() { "exam.need.between" } else { "exam.need" }).to_string();
+    for (key, n) in [("{need}", need), ("{all}", of), ("{each}", NEED_EACH.0), ("{of}", NEED_EACH.1)] {
+        text = text.replace(key, &n.to_string());
+    }
+    text
 }
 
 /// What a test is, and a way into it and out of it, both as large.
@@ -905,7 +949,8 @@ fn question(
         }
     };
     let card = Node {
-        width: px(350),
+        // There is more to say about the exam than about a test.
+        width: px(if low && goal == Goal::Exam { 480 } else { 350 }),
         margin: UiRect::vertical(Val::Auto),
         flex_direction: FlexDirection::Column,
         align_items: AlignItems::Stretch,
@@ -917,10 +962,17 @@ fn question(
     p.spawn((Moves::up(0.0), ui::unseen(), ui::paper(PAPER), card)).with_children(|p| {
         let head = Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, ..default() };
         p.spawn((head, Pickable::IGNORE)).with_children(|p| {
-            p.spawn(pictures.show(pictures::of(game, by_the_water(goal, book)), false, picture));
+            if goal == Goal::Exam {
+                prize(p, book, picture);
+            } else {
+                p.spawn(pictures.show(pictures::of(game, by_the_water(goal, book)), false, picture));
+            }
             p.spawn(label(tr(book, key(game, by_the_water(goal, book))), &fonts.bold, 25.0, INK));
         });
-        p.spawn((label(text, &fonts.text, 17.0, INK), TextLayout::justify(Justify::Center)));
+        p.spawn((label(text, &fonts.text, if low { 15.0 } else { 17.0 }, INK), TextLayout::justify(Justify::Center)));
+        if goal == Goal::Exam && !waits {
+            p.spawn((label(needed(book), &fonts.bold, 15.0, INK), TextLayout::justify(Justify::Center)));
+        }
         let word = |key| (label(tr(book, key), &fonts.bold, 21.0, INK), TextLayout::justify(Justify::Center));
         // The large yellow button never takes anything away.
         if waits {
@@ -1075,10 +1127,10 @@ fn back(
     }
     match at.get() {
         Scene::Round => {
-            // What was learned so far is kept, the round is not. An exam waits.
-            match running.play.take() {
-                Some(play) if play.is_exam() => book.save.keep_open(&play),
-                _ => book.save.round = None,
+            // It goes on where it was. An exam and the test of a unit wait however long it takes, and any other round until
+            // another one begins.
+            if let Some(play) = running.play.take().filter(|p| p.is_exam() || p.has_begun()) {
+                book.save.keep_open(&play);
             }
             book.keep();
             next.set(Scene::Way);
@@ -1413,6 +1465,44 @@ mod tests {
                         bad.extend(found.map(|b| format!("{what}: {b}")));
                         laid::clear(&mut app);
                     }
+                }
+            }
+        }
+        let some: Vec<_> = bad.iter().step_by(bad.len() / 40 + 1).cloned().collect();
+        assert!(bad.is_empty(), "{}\n{}", bad.len(), some.join("\n"));
+    }
+
+    /// The question before every exam, new or with one that waits, and the page of a unit whose test waits.
+    #[test]
+    fn what_waits_and_what_is_needed_has_room() {
+        let mut bad = Vec::new();
+        for (screen, holes) in laid::SCREENS {
+            let mut app = laid::app(screen, holes);
+            let sides = Sides::of(screen, holes);
+            for direction in Direction::all() {
+                for state in 0..3 {
+                    let mut book = Book::open(&Args { auto: true, ..default() });
+                    (book.save.settings.from, book.save.settings.to) = (direction.from(), direction.to());
+                    let (all, blank) = (all_stops(direction), Journey::default());
+                    let rng = falatide_core::rng::Rng::new(3);
+                    let mut maker = Maker { course: a1(), stops: all, direction, journey: &blank, now: now(), rng };
+                    let round = if state == 2 { maker.stage(0, CHECKPOINT) } else { maker.exam() };
+                    if state > 0 {
+                        book.save.keep_open(&Play::new(round, direction, &Settings::default()));
+                    }
+                    assert_eq!(book.save.open_test(direction, all[0].id).is_some(), state == 2);
+                    let page = Page { chapter: 0, stop: 0, asks: (state < 2).then_some(Goal::Exam) };
+                    let e = app.world_mut().spawn((Free, crate::frame::whole(AlignItems::Stretch))).id();
+                    let e = app.world_mut().spawn((panel(), ChildOf(e))).id();
+                    let fonts = Fonts { bold: default(), text: default() };
+                    let looks = (&fonts, &Pictures::blank(), &Signs::default());
+                    let mut commands = app.world_mut().commands();
+                    lay(&mut commands, e, looks, &book, &Here::at("harbour"), None, Exam::Open, &page, sides, 0.0);
+                    (0..2).for_each(|_| app.update());
+                    let found = laid::cut_off(&mut app, screen, holes);
+                    let found = found.into_iter().chain(laid::words_cut_off(&mut app, screen, holes));
+                    bad.extend(found.map(|b| format!("{screen} {} {} {state}: {b}", holes.top, direction.key())));
+                    laid::clear(&mut app);
                 }
             }
         }

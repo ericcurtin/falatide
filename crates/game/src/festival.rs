@@ -174,7 +174,7 @@ fn festival(
             &mut commands,
             &fonts,
             &book,
-            args.stage.map_or(1, |s| s.saturating_sub(1)).min(4),
+            (args.stage.map_or(1, |s| s.saturating_sub(1)).min(4), 12),
             &falatide_core::exam::PARTS,
             screen,
             Scene::Festival,
@@ -420,13 +420,15 @@ fn exam_card<'a>(
             p.spawn((column(), Pickable::IGNORE)).with_children(|p| {
                 // The courses between the two kinds of Portuguese have no level.
                 let done = end.passed && !book.direction().is_contrast();
+                let head = match end.passed {
+                    true if done => "exam.done",
+                    true => "exam.done.between",
+                    false => "game.exam",
+                };
                 if done {
                     p.spawn(label(tr(book, "game.exam"), &fonts.bold, 15.0, SEA));
                 }
-                p.spawn((
-                    label(tr(book, if done { "exam.done" } else { "game.exam" }), &fonts.bold, 25.0, INK),
-                    centred(),
-                ));
+                p.spawn((label(tr(book, head), &fonts.bold, 25.0, INK), centred()));
                 let percent = format!("{} %", end.percent.unwrap_or(0));
                 p.spawn(label(percent, &fonts.bold, 34.0, if end.passed { SEA } else { INK }));
                 end.exam.iter().for_each(|e| skills(p, fonts, book, e));
@@ -524,6 +526,11 @@ fn skills(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, exam: &Exam)
                     border_radius: BorderRadius::all(px(6)),
                     ..default()
                 };
+                // The player judges it, so it is no share of what has to be right.
+                if *skill == Skill::Speaking {
+                    p.spawn((label(tr(book, "skill.own"), &fonts.text, 15.0, QUIET), TextLayout::no_wrap()));
+                    return;
+                }
                 let share = f32::from(percent.unwrap_or(0)) / 100.0;
                 let colour = if percent.is_some_and(|n| n < HOPELESS) { CORAL } else { SEA };
                 p.spawn((BackgroundColor(QUIET.with_alpha(0.18)), bar(LONG), Pickable::IGNORE)).with_child((

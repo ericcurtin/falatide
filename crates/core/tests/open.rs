@@ -3,7 +3,7 @@
 
 use falatide_core::{
     content::a1,
-    path::{stops, Game},
+    path::{stops, Game, CHECKPOINT},
     play::{Answer, Moment, Play, Said},
     progress::{Journey, Now, Save},
     rng::Rng,
@@ -110,6 +110,33 @@ fn other_rounds_and_languages_leave_it_alone() {
     let save = again(dir.path(), &mut save);
     assert_eq!(save.open_exam(one), None);
     assert!(!save.told.iter().any(|t| t.starts_with("exam ")));
+}
+
+/// The test of a unit waits like an exam, each in its own place, whatever is played in between. Any other round has one place.
+#[test]
+fn a_test_waits_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = Direction::DEFAULT;
+    let mut save = Save::default();
+    let exam = begin(&mut save, d, 5);
+    let mut first = round(d, |m| m.stage(0, CHECKPOINT));
+    assert!(!first.has_begun());
+    answer(&mut save, &mut first, 3);
+    assert!(first.has_begun() && save.round.is_none());
+    let mut second = round(d, |m| m.stage(1, CHECKPOINT));
+    answer(&mut save, &mut second, 2);
+    let mut stage = round(d, |m| m.stage(0, 1));
+    answer(&mut save, &mut stage, 2);
+    let ids = [0, 1].map(|n| stops(a1(), d)[n].id);
+    let mut save = again(dir.path(), &mut save);
+    assert_eq!((save.open_test(d, ids[0]), save.open_test(d, ids[1])), (Some(&first), Some(&second)));
+    assert_eq!((save.open_exam(d), save.round.as_ref()), (Some(&exam), Some(&stage)));
+    // Its end touches none of the others.
+    answer(&mut save, &mut first, usize::MAX);
+    first.finish(&mut save, day(2)).unwrap();
+    let save = again(dir.path(), &mut save);
+    assert_eq!((save.open_test(d, ids[0]), save.open_test(d, ids[1])), (None, Some(&second)));
+    assert_eq!((save.open_exam(d), save.round.as_ref()), (Some(&exam), Some(&stage)));
 }
 
 /// 0.1.79 writes back only what it knows, and the list of what was told is among that.

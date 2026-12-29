@@ -303,6 +303,8 @@ fn yours(commands: &mut Commands, fonts: &Fonts, book: &Book, shown: Option<(Str
             Pickable::IGNORE,
         ));
     }
+    // Who was told what to say needs no call, but a button for when it is said.
+    let done = if shown.is_some() { "say.done" } else { "say.now" };
     panel(commands, wide, |p| {
         if let Some((text, aloud)) = shown {
             let card = Node {
@@ -321,7 +323,7 @@ fn yours(commands: &mut Commands, fonts: &Fonts, book: &Book, shown: Option<(Str
                 p.spawn((label(text, &fonts.bold, size, INK), TextLayout::justify(Justify::Center)));
             });
         }
-        button(p, fonts, tr(book, "say.now"), Ready, (21.0, SEA), 0.25);
+        button(p, fonts, tr(book, done), Ready, (21.0, SEA), 0.25);
     });
 }
 

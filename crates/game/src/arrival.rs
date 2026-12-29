@@ -689,6 +689,8 @@ enum Told {
     Goal,
     When,
     Need,
+    /// How far the forecast can be believed.
+    Truth,
 }
 
 fn plan_page(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, low: bool) {
@@ -712,8 +714,11 @@ fn plan_page(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, low: bool
         p.spawn((Told::When, label("", &fonts.bold, 18.0, INK)));
         p.spawn((Told::Need, label("", &fonts.text, 15.0, INK)));
         // After the exam it says how to go on. That is not small print.
-        let (last, colour) = if has_passed(book) { ("plan.after", INK) } else { ("plan.truth", QUIET) };
-        p.spawn(label(tr(book, last), &fonts.text, 15.0, colour));
+        if has_passed(book) {
+            p.spawn(label(tr(book, "plan.after"), &fonts.text, 15.0, INK));
+        } else {
+            p.spawn((Told::Truth, label("", &fonts.text, 15.0, QUIET)));
+        }
     });
 }
 
@@ -767,6 +772,10 @@ fn told(what: Told, book: &Book) -> String {
         };
         return format!("{} \u{b7} {line}", tr(book, "plan.goal"));
     }
+    if matches!(what, Told::Truth) {
+        // What B2 takes is told to who wants to go there.
+        return tr(book, if s.target >= Level::B2 { "plan.truth" } else { "plan.truth.near" }).into();
+    }
     // After the exam the game has nothing more to teach, so the time is not one with the game. The hours of the level
     // make room for that.
     let passed = has_passed(book);
@@ -775,10 +784,15 @@ fn told(what: Told, book: &Book) -> String {
     }
     let done = plan::hours_done(&book.save);
     match what {
-        Told::Goal => String::new(),
+        Told::Goal | Told::Truth => String::new(),
         Told::When => match plan::months(s.target, d, done, f64::from(s.minutes)) {
             None => tr(book, "plan.long").into(),
             Some(0 | 1) => tr(book, if passed { "plan.soon.after" } else { "plan.soon" }).into(),
+            // Nobody counts more than two years in months.
+            Some(n) if n > 24 => {
+                let years = ((n + 6) / 12).to_string();
+                tr(book, if passed { "plan.years.after" } else { "plan.years" }).replace("{n}", &years)
+            }
             Some(n) => tr(book, if passed { "plan.when.after" } else { "plan.when" }).replace("{n}", &n.to_string()),
         },
         Told::Need => {
@@ -1057,9 +1071,10 @@ mod tests {
             told(Told::When, &book)
         };
         assert_eq!(say(Level::B2, 90), "At this pace, here and elsewhere: about 14 months.");
+        assert_eq!(say(Level::B2, 40), "At this pace, here and elsewhere: about 3 years.");
         assert_eq!(say(Level::A1, 90), "At this pace, here and elsewhere: about 2 months.");
         assert!(say(Level::B2, 0).contains("more than ten years"));
-        assert!(say(Level::B2, 10).contains("more than ten years") || say(Level::B2, 10).contains("months"));
+        assert!(say(Level::B2, 10).contains("more than ten years") || say(Level::B2, 10).contains("years"));
     }
 
     /// What stands on the plan page.
@@ -1098,11 +1113,11 @@ mod tests {
             // Another course that was passed does not count.
             let other = Direction::all().into_iter().find(|d| *d != direction);
             for before in [page(Level::A1, None), page(Level::A1, other)] {
-                assert!(has(&before, "plan.truth") && !has(&before, "plan.after"), "{before:?}");
+                assert!(has(&before, "plan.truth.near") && !has(&before, "plan.after"), "{before:?}");
                 assert_eq!(forecasts(&before), 2, "{before:?}");
             }
             let after = page(Level::A1, Some(direction));
-            assert!(has(&after, "plan.after") && !has(&after, "plan.truth"), "{after:?}");
+            assert!(has(&after, "plan.after") && !has(&after, "plan.truth.near"), "{after:?}");
             assert_eq!(forecasts(&after), 0, "A1 is reached: {after:?}");
             let further = page(Level::A2, Some(direction));
             assert!(has(&further, "plan.after") && forecasts(&further) == 1, "{further:?}");

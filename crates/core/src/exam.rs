@@ -185,6 +185,12 @@ const EACH: usize = 12;
 /// The longest sentence there to type, in words.
 const SHORT: usize = 6;
 
+/// How many tasks count in the exam of a direction. Speaking does not.
+pub fn counts(direction: Direction) -> u32 {
+    let level = A1.iter().filter(|s| s.way != Way::Say).map(|s| s.count).sum::<usize>() + EITHER.len();
+    (if direction.is_contrast() { 3 * EACH } else { level }) as u32
+}
+
 /// How what somebody writes at home is judged in the other country.
 fn at_home(text: &Text, direction: Direction, noun: bool) -> Verdict {
     answer::check(text.get(direction.from()), text.all(direction.to()), direction.to(), noun)

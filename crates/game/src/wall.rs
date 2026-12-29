@@ -98,7 +98,9 @@ pub struct WallPlugin;
 
 impl Plugin for WallPlugin {
     fn build(&self, app: &mut App) {
-        app.add_observer(visit)
+        app.init_resource::<Warm>()
+            .add_observer(visit)
+            .add_systems(Update, early.run_if(in_state(Scene::Arrival).or_else(in_state(Scene::Festival))))
             .add_systems(Update, greet.run_if(in_state(Scene::Arrival)).run_if(resource_exists::<Lifted>))
             .add_systems(
                 Update,
@@ -132,13 +134,60 @@ fn visit(
     next.set(Scene::Wall);
 }
 
+/// All that the page of a new badge needs, as small as a dot: so its pictures and its light programs are there before it comes.
+#[derive(Component)]
+struct Early;
+
+/// Whether all of it was drawn as a dot, so that the page has nothing to wait for.
+#[derive(Resource, Default)]
+struct Warm(bool);
+
+fn early(
+    mut commands: Commands,
+    (book, time, server): (Res<Book>, Res<Time>, Res<AssetServer>),
+    at: Res<bevy::prelude::State<Scene>>,
+    old: Query<&Children, With<Early>>,
+    (shaders, glazes): (Res<Shaders>, Option<Res<Assets<Glaze>>>),
+    parts: Query<&MaterialNode<Glaze>>,
+    mut warm: ResMut<Warm>,
+    mut calm: Local<Calm>,
+) {
+    if let Some(dots) = old.iter().next() {
+        let there = |e: Entity| parts.get(e).ok().zip(glazes.as_ref()).and_then(|(m, all)| all.get(&m.0));
+        let all = dots.iter().all(|e| there(e).is_some_and(|g| g.is_there(&server)));
+        warm.0 |= calm.after(time.delta_secs(), all, &shaders);
+        return;
+    }
+    (warm.0, *calm) = (false, Calm::default());
+    let Some((badge, _)) = book.save.badge_to_show() else { return };
+    let dot = Node { position_type: PositionType::Absolute, ..default() };
+    commands.spawn((Early, Only(*at.get()), GlobalZIndex(-9), dot, Pickable::IGNORE)).with_children(|p| match badge {
+        Badge::Level(to, level) => {
+            p.spawn(glazed::wall(to, [State::Ahead; 6], 1.0));
+            p.spawn(glazed::tile(level, 1.0));
+        }
+        Badge::Between(_) => {
+            [State::Ahead, State::Won].into_iter().for_each(|s| _ = p.spawn(glazed::plate(badge.to(), s, 1.0)));
+        }
+    });
+}
+
 /// Who won one without seeing it, such as before there was a wall, sees it right after the start.
-fn greet(mut commands: Commands, book: Res<Book>, asking: Res<Asking>, mut waited: Local<f32>, time: Res<Time>) {
+fn greet(
+    mut commands: Commands,
+    book: Res<Book>,
+    asking: Res<Asking>,
+    warm: Res<Warm>,
+    mut waited: Local<f32>,
+    time: Res<Time>,
+) {
     /// The title is read first.
     const SOON: f32 = 1.4;
+    /// Where something is missing nobody waits for it.
+    const LATE: f32 = 4.0;
     let due = *asking == Asking::Nothing && book.save.badge_to_show().is_some();
     *waited = if due { *waited + time.delta_secs() } else { 0.0 };
-    if *waited > SOON {
+    if *waited > if warm.0 { SOON } else { LATE } {
         *waited = 0.0;
         commands.trigger(Visit(Scene::Arrival));
     }
@@ -258,7 +307,7 @@ impl Words {
             Badge::Between(_) => tr(book, "badge.knot.won").into(),
         };
         let head = told.replace("{lang}", tr(book, &format!("lang.{}", new.to().key())));
-        Words { head, open: String::new(), what: tr(book, stands_for(wall.shelf)), others: vec![] }
+        Words { head, open: String::new(), what: tr(book, stands_for(wall.shelf, true)), others: vec![] }
     }
 
     /// Of the head. Many dates are smaller.
@@ -279,8 +328,13 @@ impl Words {
 }
 
 /// What was tested for a badge. In the courses between the two kinds of Portuguese that is less.
-fn stands_for(badge: Badge) -> &'static str {
-    if matches!(badge, Badge::Between(_)) { "badge.what.between" } else { "badge.what" }
+fn stands_for(badge: Badge, won: bool) -> &'static str {
+    match (badge, won) {
+        (Badge::Between(_), true) => "badge.what.between",
+        (Badge::Between(_), false) => "badge.ahead.between",
+        (_, true) => "badge.what",
+        (_, false) => "badge.ahead.what",
+    }
 }
 
 /// The levels that are not won yet, those with a course and those without one, each kind once.
@@ -525,7 +579,7 @@ fn sheet(commands: &mut Commands, fonts: &Fonts, book: &Book, shelf: Badge, scre
     commands.spawn((Page, Only(Scene::Wall), Free, page, BackgroundColor(PLASTER))).with_children(|p| {
         p.spawn((ui::paper(PAPER), card)).with_children(|p| {
             p.spawn(label(tr(book, "badge.about"), &fonts.bold, 21.0, INK));
-            for text in [stands_for(shelf), "badge.person"]
+            for text in [stands_for(shelf, book.save.badge(shelf).is_some()), "badge.person"]
                 .map(|key| tr(book, key).to_string())
                 .into_iter()
                 .chain(hours(book, shelf))
@@ -604,7 +658,7 @@ fn draws(
     mut commands: Commands,
     time: Res<Time>,
     server: Res<AssetServer>,
-    (shaders, glazes): (Res<Shaders>, Option<Res<Assets<Glaze>>>),
+    (shaders, glazes, warm): (Res<Shaders>, Option<Res<Assets<Glaze>>>, Res<Warm>),
     parts: Query<Option<&MaterialNode<Glaze>>, With<Glazed>>,
     mut wall: ResMut<Wall>,
     mut covers: Query<(Entity, &mut BackgroundColor), With<Cover>>,
@@ -619,7 +673,7 @@ fn draws(
         let seconds = time.delta_secs();
         wall.waited += seconds.min(0.25);
         let all = !parts.is_empty() && parts.iter().all(there);
-        wall.drawn = wall.calm.after(seconds, all, &shaders) || wall.waited > MOST || wall.sheet;
+        wall.drawn = all && warm.0 || wall.calm.after(seconds, all, &shaders) || wall.waited > MOST || wall.sheet;
         if covers.is_empty() {
             let all =
                 Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() };

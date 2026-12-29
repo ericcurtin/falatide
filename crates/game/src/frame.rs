@@ -41,7 +41,7 @@ use falatide_core::{
     Direction, Lang, card,
     content::{Hint, Line, Who, Word, a1, blank, interface},
     mix::is_spelling,
-    path::{self, STAGES, all_stops, stops},
+    path::{self, CHECKPOINT, STAGES, all_stops, stops},
     play::{Answer, Ask, Feel, Mark, Moment, Note, Outcome, Play, Slip},
     progress::{Journey, Save},
     rng::Rng,
@@ -717,11 +717,15 @@ fn begin(
     }
     let goal = on.0;
     let direction = book.direction();
-    let kept = if goal == Goal::Exam {
-        book.save.open_exam(direction).filter(|_| !anew).cloned()
-    } else {
-        book.save.round.take().filter(|p| p.direction() == direction && Goal::of(p.round()) == goal)
+    let own = match goal {
+        Goal::Exam => book.save.open_exam(direction).filter(|_| !anew),
+        Goal::Stage(id, CHECKPOINT) => book.save.open_test(direction, id),
+        _ => None,
     };
+    // Versions up to 0.1.80 kept the test of a unit as any other round.
+    let fits = |p: &Play| p.direction() == direction && Goal::of(p.round()) == goal;
+    let kept =
+        own.cloned().or_else(|| if book.save.round.as_ref().is_some_and(fits) { book.save.round.take() } else { None });
     // Recordings may be gone since then, or voices switched off.
     let kept = kept.and_then(|p| {
         let seed = now().secs as u64;
@@ -1155,20 +1159,33 @@ fn dot(i: usize, size: f32) -> impl Bundle {
     )
 }
 
-/// The clock stands still when nobody seems to be there. Whatever is touched or pressed starts it again, with all of its time.
+/// Whatever is touched or pressed shows that somebody is there. If the clock stood still it goes again, with all of its time,
+/// and what was asked by ear is said once more.
 fn wakes(
     mut running: ResMut<Running>,
     (mouse, touches, keys): (Res<ButtonInput<MouseButton>>, Res<Touches>, Res<ButtonInput<KeyCode>>),
+    taps: Query<&Tap>,
+    book: Res<Book>,
+    mut say: MessageWriter<Say>,
 ) {
     let any = mouse.get_just_pressed().len() > 0
         || touches.iter_just_pressed().next().is_some()
         || keys.get_just_pressed().len() > 0;
-    if !any || !running.play.as_ref().is_some_and(Play::is_left_alone) {
+    if !any || running.play.is_none() {
         return;
     }
     let r = &mut *running;
     let Some(play) = &mut r.play else { return };
-    play.somebody_is_there();
+    let alone = play.is_left_alone();
+    // The press that gave an answer, or went on from a page, does not belong to the task after it.
+    if r.step == Step::Open || r.step == Step::Coming && r.t > 0.0 {
+        play.touch();
+    } else {
+        play.somebody_is_there();
+    }
+    if !alone {
+        return;
+    }
     // An answer has been taken by now, and then the next task has its time anyway.
     if matches!(r.step, Step::Coming | Step::Open)
         && let (Moment::Task(ask), Some(q)) = (play.now(), &mut r.question)
@@ -1176,6 +1193,9 @@ fn wakes(
         q.seconds = ask.seconds.map(|s| s as f32);
         if r.step == Step::Open {
             r.t = 0.0;
+            // Unless a button does it, or something else, already.
+            let hear = q.hear.clone().filter(|id| !taps.iter().any(|t| t.hit) && voice::hears(&book.save, id));
+            hear.into_iter().for_each(|id| _ = say.write(Say { lang: book.to(), id, slow: false }));
         }
     }
 }
@@ -1190,11 +1210,13 @@ fn part_name(
     mut names: Query<&mut Text, With<PartName>>,
     mut rows: Query<&mut Node, With<Row>>,
 ) {
-    let (Ok(mut name), Some(round)) = (names.single_mut(), running.play.as_ref().map(Play::round)) else { return };
+    let (Ok(mut name), Some(play)) = (names.single_mut(), &running.play) else { return };
     // The page before a part says it larger.
     let display = if running.step == Step::Pause { Display::None } else { Display::Flex };
     rows.iter_mut().filter(|n| n.display != display).for_each(|mut n| n.display = display);
-    let Some((skill, at, all)) = parts::place(round, running.at) else { return };
+    // An exam that goes on is where it was, also before its first task is asked for.
+    let task = if running.began { running.at } else { play.progress().0 };
+    let Some((skill, at, all)) = parts::place(play.round(), task) else { return };
     let text = format!("{} {at} / {all}", tr(&book, &format!("skill.{skill:?}").to_lowercase()));
     if name.0 != text {
         name.0 = text;
@@ -1626,7 +1648,8 @@ pub fn run(
         && let Moment::Pause(part) = play.now()
     {
         let screen = Vec2::new(r.shape * high, high);
-        parts::pause(&mut commands, &fonts, &book, part.part - 1, &parts::of(play.round()), screen, Scene::Round);
+        let what = (part.part - 1, part.tasks);
+        parts::pause(&mut commands, &fonts, &book, what, &parts::of(play.round()), screen, Scene::Round);
     }
     if r.exercise != Exercise::None {
         commands.trigger(Asked(r.exercise));
@@ -1987,7 +2010,13 @@ fn give(
         return;
     }
     let (Some(play), t) = (&mut r.play, r.t) else { return };
-    let Some(outcome) = play.answer(&mut book.save, on.0.clone(), t, now()) else { return };
+    let Some(outcome) = play.answer(&mut book.save, on.0.clone(), t, now()) else {
+        // In a test the task waits for who walked away.
+        if let Some(q) = r.question.as_mut().filter(|_| play.is_left_alone()) {
+            q.seconds = None;
+        }
+        return;
+    };
     book.save.keep_open(play);
     book.keep();
     debug!("{} answers are kept", play.results().len());

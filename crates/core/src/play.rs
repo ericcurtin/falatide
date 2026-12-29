@@ -49,7 +49,8 @@ pub struct Limits {
 
 pub const LIMITS: Limits = Limits { catch: 11, pick: 14, find: 16, odd: 20, build: (12, 5), serve: (16, 9), slow: 4 };
 
-/// After this many run-outs in a row nobody seems to be there, and the clock stops.
+/// A task ran out of time and nobody had touched it: nobody seems to be there, and the clock stops. Versions up to 0.1.80
+/// count to two.
 const AWAY: u8 = 2;
 /// The share of the time after which an answer came just in time.
 const LAST_MOMENT: f32 = 0.85;
@@ -292,9 +293,12 @@ pub struct Play {
     results: Vec<FirstTry>,
     /// Words that were not known, by id.
     missed: Vec<String>,
-    /// Tasks in a row that ran out of time. Whoever opens a save is there again.
+    /// Whether nobody seems to be there. Whoever opens a save is there again.
     #[serde(default, deserialize_with = "there")]
     away: u8,
+    /// Somebody touched something since the open task was asked.
+    #[serde(default)]
+    touched: bool,
     finished: bool,
 }
 
@@ -406,6 +410,7 @@ impl Play {
             results: Vec::new(),
             missed: Vec::new(),
             away: 0,
+            touched: false,
             finished: false,
         }
     }
@@ -587,6 +592,18 @@ impl Play {
         self.away = 0;
     }
 
+    /// The open task was touched, whether or not that did anything. From now on its time counts.
+    pub fn touch(&mut self) {
+        self.somebody_is_there();
+        self.touched = true;
+    }
+
+    /// Whether anything of it was done, so that it is worth keeping.
+    pub fn has_begun(&self) -> bool {
+        let first = self.round.talk.and_then(|(_, talk)| Some(talk.steps.first()?.id.as_str()));
+        self.at > 0 || self.step.as_deref() != first
+    }
+
     fn limit(&self, task: &Task) -> Option<u32> {
         if self.calm || self.is_left_alone() {
             return None;
@@ -646,6 +663,7 @@ impl Play {
         let free = there && !self.laid.contains(&piece);
         if free {
             self.laid.push(piece);
+            self.touched = true;
         }
         free
     }
@@ -654,6 +672,7 @@ impl Play {
     pub fn lift(&mut self, piece: usize) -> bool {
         let before = self.laid.len();
         self.laid.retain(|p| *p != piece);
+        self.touched |= self.laid.len() < before;
         self.laid.len() < before
     }
 
@@ -669,6 +688,7 @@ impl Play {
             return false;
         }
         *self.tray.entry(thing).or_default() += 1;
+        self.touched = true;
         true
     }
 
@@ -676,6 +696,7 @@ impl Play {
     pub fn take(&mut self, thing: usize) -> bool {
         let Some(count) = self.tray.get_mut(&thing) else { return false };
         *count -= 1;
+        self.touched = true;
         if *count == 0 {
             self.tray.remove(&thing);
         }
@@ -706,11 +727,14 @@ impl Play {
             Task::Say { .. } | Task::Sentence { .. } | Task::Reply { .. } => None,
         }?;
         self.helped = true;
+        self.touched = true;
         self.note = Some(note.clone());
         Some(note)
     }
 
-    /// Takes an answer, `seconds` after the question. None if it does not fit what is asked now.
+    /// Takes an answer, `seconds` after the question. None if it does not fit what is asked now, or if the time of a test ran
+    /// out and nobody had touched the task: then the clock stands still, nothing is said about the answer, and the same task
+    /// waits with all of its time for whoever comes back. Once it was touched its time counts, so this is no second try.
     pub fn answer(&mut self, save: &mut Save, answer: Answer, seconds: f32, now: Now) -> Option<Outcome> {
         let journey = save.journey_of(self.direction);
         let Some((i, again)) = self.open() else { return self.talk(journey, answer, seconds) };
@@ -720,10 +744,15 @@ impl Play {
         if timeout && limit.is_none() {
             return None;
         }
+        let left = timeout && !self.touched;
+        if left && self.is_test() {
+            self.away = AWAY;
+            return None;
+        }
         let judged = self.judge(&task, &answer)?;
         self.listened |= task.skill() == Skill::Listening && !self.silent;
         self.spend(seconds);
-        self.away = if timeout && judged.mark == Mark::Wrong { self.away + 1 } else { 0 };
+        self.away = if left { AWAY } else { 0 };
 
         if judged.mark == Mark::Near && !timeout && !self.second_try && self.round.game != Game::Exam {
             if let Some(Note::Piece { place, .. }) = &judged.note {
@@ -777,6 +806,7 @@ impl Play {
             self.round.tasks.push(task);
         }
         self.at += 1;
+        self.touched = false;
         self.no_echo(&task);
         if right {
             self.paint(journey);
@@ -1185,11 +1215,7 @@ impl Play {
             save.win(badge, self.direction.from(), exam.percent, now).then_some(badge)
         });
         save.started = true;
-        if exam.is_some() {
-            save.drop_exam(self.direction);
-        } else {
-            save.round = None;
-        }
+        save.close(self);
         let report = save.finish_round(&self.tally, first, now);
         Some(End { report, tally: self.tally.clone(), percent, passed, listened: self.listened, missed, exam, badge })
     }
@@ -1206,8 +1232,6 @@ impl Play {
     }
 
     fn exam(&self) -> Exam {
-        const SKILLS: [Skill; 5] =
-            [Skill::Listening, Skill::Reading, Skill::Interaction, Skill::Speaking, Skill::Writing];
         // A skipped task of speaking says nothing.
         let done = |fits: &dyn Fn(usize) -> bool| {
             let all = self.results.iter().filter(|r| fits(r.task));
@@ -1220,7 +1244,7 @@ impl Play {
             (of > 0).then_some(CanDone { id: &c.id, skill: c.skill, right, of, unit })
         });
         let can = can.collect();
-        let skills: Vec<_> = SKILLS.into_iter().map(|skill| (skill, self.percent(|s| s == skill))).collect();
+        let skills: Vec<_> = exam::PARTS.into_iter().map(|skill| (skill, self.percent(|s| s == skill))).collect();
         let weakest = skills.iter().filter(|(_, p)| p.is_some_and(|p| p < 100)).min_by_key(|(_, p)| *p).map(|s| s.0);
         let mut units: Vec<(usize, &'static str)> = Vec::new();
         let all = stops(a1(), self.direction);

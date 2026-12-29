@@ -3,7 +3,15 @@
 
 use crate::insets::Insets;
 use crate::labels::is_low;
-use bevy::{prelude::*, text::FontSource, ui::UiScale, window::PrimaryWindow};
+use bevy::{
+    ecs::system::SystemParam,
+    input::touch::{TouchInput, TouchPhase},
+    prelude::*,
+    text::FontSource,
+    ui::UiScale,
+    window::{PrimaryWindow, WindowEvent},
+};
+use std::collections::VecDeque;
 
 pub const INK: Color = Color::srgb(0.106, 0.137, 0.314);
 pub const PAPER: Color = Color::srgb(1.0, 0.984, 0.949);
@@ -62,8 +70,38 @@ pub fn press(w: &Window, mouse: &ButtonInput<MouseButton>, touches: &Touches) ->
     touches.iter_just_pressed().map(|t| t.position()).next().or(mouse)
 }
 
+/// Presses in their order. When a picture takes long there may be two of them in it, and both count, one picture after the
+/// other.
+#[derive(SystemParam)]
+pub struct Presses<'w, 's> {
+    news: MessageReader<'w, 's, WindowEvent>,
+    fingers: MessageReader<'w, 's, TouchInput>,
+    cursor: Local<'s, Option<Vec2>>,
+    wait: Local<'s, VecDeque<Vec2>>,
+}
+
+impl Presses<'_, '_> {
+    fn next(&mut self, w: &Window) -> Option<Vec2> {
+        /// More than that is no playing.
+        const MOST: usize = 4;
+        for news in self.news.read() {
+            match news {
+                WindowEvent::CursorMoved(m) => *self.cursor = Some(m.position),
+                WindowEvent::MouseButtonInput(b) if b.button == MouseButton::Left && b.state.is_pressed() => {
+                    self.wait.extend(self.cursor.or(w.cursor_position()));
+                }
+                _ => {}
+            }
+        }
+        self.wait.extend(self.fingers.read().filter(|t| t.phase == TouchPhase::Started).map(|t| t.position));
+        self.wait.truncate(MOST);
+        self.wait.pop_front()
+    }
+}
+
 pub fn touch(
     time: Res<Time>,
+    mut presses: Presses,
     windows: Query<&Window, With<PrimaryWindow>>,
     mouse: Res<ButtonInput<MouseButton>>,
     touches: Res<Touches>,
@@ -78,7 +116,7 @@ pub fn touch(
     )>,
 ) {
     let Ok(w) = windows.single() else { return };
-    let point = press(w, &mouse, &touches).map(|p| p * w.scale_factor());
+    let point = presses.next(w).or_else(|| press(w, &mouse, &touches)).map(|p| p * w.scale_factor());
     let ready = |m: Option<&Moves>| m.is_none_or(|m| m.wait <= 0.0 && !m.leaving && m.t > 0.3);
     // Who presses beside everything means the nearest small one.
     let near = point.and_then(|p| {
@@ -342,6 +380,46 @@ mod tests {
                 let found = text.lines().find(|l| l.contains(&bad));
                 assert!(found.is_none(), "{file:?}: {found:?}");
             }
+        }
+    }
+
+    /// On a very busy phone two presses come in one picture. Both count, in their order.
+    #[test]
+    fn two_presses_in_one_picture_are_two() {
+        use bevy::{input::ButtonState, input::mouse::MouseButtonInput, window::CursorMoved};
+        #[derive(Resource, Default)]
+        struct Hit(Vec<usize>);
+        #[derive(Component)]
+        struct Number(usize);
+        for mouse in [false, true] {
+            let mut app = crate::laid::app(Vec2::new(390.0, 845.0), Insets::default());
+            crate::laid::with_fingers(&mut app);
+            app.init_resource::<Hit>().add_systems(Update, |all: Query<(&Number, &Tap)>, mut hit: ResMut<Hit>| {
+                hit.0.extend(all.iter().filter(|t| t.1.hit).map(|t| t.0.0));
+            });
+            for n in 0..3 {
+                let position_type = PositionType::Absolute;
+                let node =
+                    Node { position_type, left: px(100 * n), top: px(100), width: px(80), height: px(60), ..default() };
+                app.world_mut().spawn((Number(n as usize), Tap::default(), UiTransform::default(), node));
+            }
+            (0..2).for_each(|_| app.update());
+            let world = app.world_mut();
+            let window = world.query_filtered::<Entity, With<PrimaryWindow>>().single(world).unwrap();
+            for (id, x) in [(1, 240.0), (2, 40.0)] {
+                let position = Vec2::new(x, 130.0);
+                if mouse {
+                    let world = app.world_mut();
+                    world.write_message(WindowEvent::from(CursorMoved { window, position, delta: None }));
+                    let (button, state) = (MouseButton::Left, ButtonState::Pressed);
+                    world.write_message(WindowEvent::from(MouseButtonInput { button, state, window }));
+                } else {
+                    let phase = TouchPhase::Started;
+                    app.world_mut().write_message(TouchInput { phase, position, window, force: None, id });
+                }
+            }
+            (0..4).for_each(|_| app.update());
+            assert_eq!(app.world().resource::<Hit>().0, [2, 0], "mouse: {mouse}");
         }
     }
 }

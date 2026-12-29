@@ -310,6 +310,7 @@ fn it_goes_on_where_somebody_left() {
         }
         let want: Vec<_> = PARTS.iter().enumerate().map(|(i, s)| (i + 1, 5, *s, if i < 4 { 12 } else { 5 })).collect();
         assert_eq!((pauses, answered), (want, 53), "{}", d.key());
+        assert_eq!(falatide_core::exam::counts(d), 48);
         let end = play.finish(&mut save, day(9)).unwrap();
         assert!(save.open_exam(d).is_none() && end.exam.is_some());
         save.keep_open(&play);

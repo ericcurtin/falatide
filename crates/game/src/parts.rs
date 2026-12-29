@@ -360,8 +360,16 @@ pub fn on(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, short: bool,
     ));
 }
 
-/// The page before a part, from 0: what is done, what comes next, and two ways that are as good as each other.
-pub fn pause(commands: &mut Commands, fonts: &Fonts, book: &Book, done: usize, all: &[Skill], screen: Vec2, on: Scene) {
+/// The page before a part, from 0, with so many tasks: what is done, what comes next, and two ways that are as good as each other.
+pub fn pause(
+    commands: &mut Commands,
+    fonts: &Fonts,
+    book: &Book,
+    (done, count): (usize, usize),
+    all: &[Skill],
+    screen: Vec2,
+    on: Scene,
+) {
     let Some(next) = all.get(done) else { return };
     let low = is_low(screen);
     // Whoever is there looks over the card, or stands beside it.
@@ -443,7 +451,7 @@ pub fn pause(commands: &mut Commands, fonts: &Fonts, book: &Book, done: usize, a
                     Skill::Speaking => "part.speaking",
                 };
                 p.spawn(label(tr(book, what), &fonts.text, 17.0, INK));
-                p.spawn(label(tr(book, "part.rule"), &fonts.text, 15.0, QUIET));
+                p.spawn(label(tr(book, "part.rule").replace("{n}", &count.to_string()), &fonts.text, 15.0, QUIET));
                 let row = Node { column_gap: px(10), margin: UiRect::top(px(6)), ..default() };
                 p.spawn((row, Pickable::IGNORE)).with_children(|p| {
                     let node = Node {
@@ -457,7 +465,7 @@ pub fn pause(commands: &mut Commands, fonts: &Fonts, book: &Book, done: usize, a
                         |colour| (Tap::default(), Moves::up(0.6), ui::unseen(), paper_button(colour), node.clone());
                     let word =
                         |key| (label(tr(book, key), &fonts.bold, 18.0, INK), TextLayout::justify(Justify::Center));
-                    p.spawn((Out, button(OPEN))).with_child(word("part.pause"));
+                    p.spawn((Out, button(OPEN))).with_child(word(if done > 0 { "part.pause" } else { "back" }));
                     p.spawn((GoOn, button(SUN))).with_child(word(if done > 0 { "part.next" } else { "exam.start" }));
                 });
             });
@@ -521,7 +529,15 @@ mod tests {
                 for done in 0..5 {
                     for all in [&PARTS[..], &[Skill::Listening, Skill::Writing, Skill::Interaction]] {
                         if done < all.len() {
-                            pause(&mut app.world_mut().commands(), &fonts, &book, done, all, screen, Scene::Round);
+                            pause(
+                                &mut app.world_mut().commands(),
+                                &fonts,
+                                &book,
+                                (done, 12),
+                                all,
+                                screen,
+                                Scene::Round,
+                            );
                             check(&mut app, format!("{from:?} pause {done} of {}", all.len()));
                         }
                     }

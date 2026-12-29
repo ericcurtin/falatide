@@ -38,11 +38,11 @@ use bevy::{
 };
 use falatide_core::{
     content::{Who, asked},
-    path::CHECKPOINT,
+    path::{CHECKPOINT, Game},
     play::{Answer, Moment, Play, Said},
     progress::Save,
     rng::Rng,
-    round::{Task, pieces},
+    round::{Round, Task, pieces},
     store::Store,
 };
 use std::{collections::HashMap, path::PathBuf, time::Duration};
@@ -668,6 +668,17 @@ fn the_exam_waits_in_a_break_and_gives_its_badge_once() {
         p.escape();
         assert_eq!(left(&p), Some(at), "it waits as long as it takes");
         p.begin(Goal::Exam);
+        // How large its parts are depends on the voices that are there.
+        let count = |task: usize| {
+            let round = p.get::<Running>().play.as_ref().unwrap().round();
+            let (_, at, all) = crate::parts::place(round, task).unwrap();
+            format!(" {at} / {all}")
+        };
+        let (count, first) = (count(at), count(0));
+        assert_ne!(count, first);
+        let world = p.app.world_mut();
+        let says = world.query::<&Text>().iter(world).any(|t| t.0.ends_with(&count));
+        assert!(says, "it says {count} from the start");
         p.rest(8);
         assert_eq!(p.get::<Running>().at, at, "it goes on where it was");
         assert!(p.round(usize::MAX));
@@ -789,64 +800,121 @@ fn every_button_of_the_new_pages_does_something() {
     assert!(count > 20, "{count}");
 }
 
-/// After two tasks in a row that ran out of time the clock stands still. Whoever presses something, leaves and comes back, or
-/// starts the game again is there, and has a clock again.
-#[test]
-fn the_clock_goes_again_when_somebody_is_there() {
-    // Without voices in the program nobody is asked for a reply, and hardly two tasks in a row have a clock.
-    if !falatide_core::voice::pack(falatide_core::Lang::Pt).is_some_and(|v| v.has("hello")) {
-        return;
-    }
-    let clock = |p: &Player| p.get::<Running>().question.as_ref().and_then(|q| q.seconds);
-    let left_alone = |p: &Player| p.get::<Running>().play.as_ref().is_some_and(Play::is_left_alone);
-    // An exam in which nobody answers what has a clock, until the clock stands still.
-    let nobody = |name: &str| {
-        let mut p = Player::new(name, 100);
-        p.rest(40);
-        // Nothing hurries in the very first round, nor where it was not read yet how an exercise goes.
-        p.begin(Goal::Stage("u01", 0));
-        assert!(p.round(usize::MAX));
-        p.rest(20);
-        let told = ["letter", "counter", "causeway"].map(String::from);
-        p.app.world_mut().resource_mut::<Book>().save.told.extend(told);
-        p.begin(Goal::Exam);
-        for _ in 0..6_000 {
-            let r = p.get::<Running>();
-            let (open, page) = (r.is_open() && r.exercise != Exercise::None, matches!(r.step, Step::Tip | Step::Pause));
-            if open && left_alone(&p) {
-                assert_eq!(clock(&p), None, "it stands still");
-                return Some(p);
-            } else if p.scene() != Scene::Round {
-                return None;
-            } else if open && clock(&p).is_none() {
-                p.answer();
-            } else if page {
-                p.press(KeyCode::Enter);
-            }
-            p.picture();
-        }
-        None
-    };
-    // Two that have a clock may never follow each other in one exam, but not in all of them.
-    let nobody =
-        |name: &str| (0..5).find_map(|n| nobody(&format!("{name}-{n}"))).expect("the clock never stands still");
-    // A press that answers nothing is enough, and it gives all of the time.
-    let mut p = nobody("away-press");
-    let at = p.get::<Running>().at;
+/// Somebody who has played before is in an exam, and its first task waits with its clock. It has sentences to lay only, for what
+/// is asked by ear depends on the voices that are there.
+fn at_a_clock(name: &str) -> Player {
+    let mut p = Player::new(name, 100);
     p.rest(40);
-    p.app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
-    p.picture();
-    p.app.world_mut().resource_mut::<ButtonInput<MouseButton>>().reset_all();
-    assert!(!left_alone(&p) && clock(&p).is_some());
-    assert!(p.get::<Running>().t < 0.5 && p.get::<Running>().at == at);
-    // Leaving and coming back.
-    let mut p = nobody("away-back");
+    // Nothing hurries in the very first round, nor where it was not read yet how an exercise goes.
+    p.begin(Goal::Stage("u01", 0));
+    assert!(p.round(usize::MAX));
+    p.rest(20);
+    let direction = falatide_core::Direction::DEFAULT;
+    let all = crate::laid::exam(direction).1.into_iter();
+    let tasks: Vec<Task> = all.filter(|t| matches!(t, Task::Build { .. })).take(4).collect();
+    assert_eq!(tasks.len(), 4);
+    let can = vec!["I2"; tasks.len()];
+    let round = Round { game: Game::Exam, at: None, meet: Vec::new(), tasks, talk: None, can };
+    let mut book = p.app.world_mut().resource_mut::<Book>();
+    book.save.told.insert("causeway".into());
+    let play = Play::new(round, direction, &book.save.settings);
+    book.save.keep_open(&play);
+    p.begin(Goal::Exam);
+    for _ in 0..200 {
+        let r = p.get::<Running>();
+        if r.is_open() && r.left().is_some() {
+            return p;
+        }
+        assert!(!r.is_open(), "a sentence without a clock");
+        if r.step == Step::Pause {
+            p.press(KeyCode::Enter);
+        }
+        p.picture();
+    }
+    panic!("{:?} {:?}", p.get::<Running>().step, p.get::<Running>().question.is_some());
+}
+
+/// Whoever puts the phone down in an exam loses nothing. The task stays, without a word about its answer, and the clock stands
+/// still. It goes again for who presses something, leaves and comes back, or starts the game again.
+#[test]
+fn who_walks_away_from_an_exam_loses_nothing() {
+    let clock = |p: &Player| p.get::<Running>().question.as_ref().and_then(|q| q.seconds);
+    let alone = |p: &Player| p.get::<Running>().play.as_ref().is_some_and(Play::is_left_alone);
+    let done = |p: &Player| p.get::<Running>().play.as_ref().map_or(0, |p| p.results().len());
+    let click = |p: &mut Player| {
+        p.app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
+        p.picture();
+        p.app.world_mut().resource_mut::<ButtonInput<MouseButton>>().reset_all();
+    };
+    let mut p = at_a_clock("walks-away");
+    let (at, before) = (p.get::<Running>().at, done(&p));
+    // A quarter of an hour.
+    let nobody = |p: &mut Player| {
+        p.rest(3_600);
+        assert!(alone(p) && p.get::<Running>().is_open() && clock(p).is_none());
+        assert_eq!((p.get::<Running>().at, done(p)), (at, before));
+    };
+    nobody(&mut p);
     p.escape();
     p.begin(Goal::Exam);
-    assert!(!left_alone(&p));
-    // The game is closed while nobody is there.
-    let mut p = nobody("away-restart");
+    assert!(!alone(&p));
+    nobody(&mut p);
     p.restart();
     p.begin(Goal::Exam);
-    assert!(!left_alone(&p));
+    assert!(!alone(&p));
+    nobody(&mut p);
+    // A press that answers nothing is enough, and gives all of the time.
+    click(&mut p);
+    assert!(!alone(&p) && clock(&p).is_some());
+    assert!(p.get::<Running>().t < 0.5 && p.get::<Running>().at == at);
+    // From now on it counts: one task is lost, and the next one waits.
+    p.rest(3_600);
+    assert!(alone(&p) || clock(&p).is_none());
+    assert_eq!(done(&p), before + 1);
+}
+
+/// The press that answers a task is none for the task after it.
+#[test]
+fn an_answer_does_not_touch_the_next_task() {
+    let mut p = at_a_clock("next-task");
+    let before = p.get::<Running>().play.as_ref().unwrap().results().len();
+    p.answer();
+    p.press(KeyCode::KeyA);
+    p.picture();
+    p.rest(3_600);
+    let play = p.get::<Running>().play.as_ref().unwrap();
+    assert_eq!(play.results().len(), before + 1, "the next one still waits");
+}
+
+/// Out of a round with the arrow and into it again: it goes on where it was. The test of a unit waits also when something else
+/// is played in between, or the game is closed.
+#[test]
+fn a_round_goes_on_after_the_arrow() {
+    let mut p = Player::new("arrow", 100);
+    p.rest(40);
+    let at = |p: &Player| p.get::<Running>().play.as_ref().unwrap().results().len();
+    let (stage, test) = (Goal::Stage("u01", 1), Goal::Stage("u02", CHECKPOINT));
+    p.begin(stage);
+    p.round(3);
+    let done = at(&p);
+    assert!(done > 0);
+    p.escape();
+    p.begin(stage);
+    assert_eq!(at(&p), done);
+    p.escape();
+    p.begin(test);
+    p.round(4);
+    let tested = at(&p);
+    assert!(tested > 0);
+    p.escape();
+    p.begin(stage);
+    assert_eq!(at(&p), done, "a test takes the place of no other round");
+    assert!(p.round(usize::MAX));
+    p.rest(20);
+    p.restart();
+    p.begin(test);
+    assert_eq!(at(&p), tested);
+    assert!(p.round(usize::MAX));
+    let open = p.save().open_test(falatide_core::Direction::DEFAULT, "u02");
+    assert!(open.is_none() && p.save().round.is_none());
 }

@@ -36,6 +36,11 @@ fn build(id: &str, pieces: &str) -> Task {
     Task::Build { line: line(id), pieces: pieces.split(' ').map(String::from).collect() }
 }
 
+fn serve() -> Task {
+    let order = &a1().unit("u05").unwrap().orders[2];
+    Task::Serve { order, shelf: ["egg", "beer", "salad", "lemon"].map(word).to_vec() }
+}
+
 struct Table {
     play: Play,
     save: Save,
@@ -361,14 +366,17 @@ fn time_limits_stop_for_those_who_want_calm_or_are_away() {
     assert!(t.play.answer(&mut t.save, Answer::TimeOut, 99.0, NOW).is_none(), "no time to run out");
     (t.play.calm, t.play.slow) = (false, false);
     assert!(t.after(fast as f32 - 0.5, Answer::Choose(0)).just_in_time);
-    assert!(t.give(Answer::TimeOut).back && t.give(Answer::TimeOut).back);
+    t.play.touch();
+    assert!(t.give(Answer::TimeOut).back);
+    assert!(t.seconds().is_some(), "who touches something is there");
+    assert!(t.give(Answer::TimeOut).back);
     assert_eq!(t.seconds(), None, "nobody is there");
     t.give(Answer::Choose(1));
     assert!(t.seconds().is_some());
 
     // Whoever comes back is there, and a save that says otherwise is not believed.
     let mut t = Table::new(Game::Catch, vec![hear("hello"), hear("crab"), hear("boat"), read("shell")]);
-    (0..2).for_each(|_| _ = t.give(Answer::TimeOut));
+    t.give(Answer::TimeOut);
     assert!(t.play.is_left_alone() && t.seconds().is_none());
     let saved = serde_json::to_value(&t.play).unwrap();
     assert_eq!(saved["away"], 2, "older versions want to read it");
@@ -377,11 +385,43 @@ fn time_limits_stop_for_those_who_want_calm_or_are_away() {
     t.play.somebody_is_there();
     assert!(t.seconds().is_some());
 
+    // Nor does it go on at a tray or a sentence that nobody touched, whatever is said about them.
+    for (game, task) in [(Game::Causeway, build("u01-l15", "é o meu barco sim")), (Game::Counter, serve())] {
+        let mut t = Table::new(game, vec![task, hear("crab")]);
+        t.give(Answer::TimeOut);
+        assert!(t.play.is_left_alone() && t.seconds().is_none());
+    }
+
     // What is laid when the time runs out still counts.
     let mut t = Table::new(Game::Causeway, vec![build("u01-l15", "é o meu barco sim")]);
     (0..4).for_each(|p| assert!(t.play.lay(p)));
     let out = t.give(Answer::TimeOut);
     assert_eq!((out.mark, out.just_in_time, out.points), (Mark::Right, true, 10));
+}
+
+/// Whoever puts the phone down in a test loses nothing. The task that nobody touched waits, and nothing is said about its
+/// answer. Once somebody touched it, it is over when its time is.
+#[test]
+fn a_test_waits_for_who_walked_away() {
+    for game in [Game::Exam, Game::Checkpoint] {
+        for task in [build("u01-l15", "é o meu barco sim"), serve(), hear("crab")] {
+            let mut t = Table::new(game, vec![task, read("shell")]);
+            while t.play.next(0.0) {}
+            let (all, before) = (t.seconds().unwrap(), t.save.clone());
+            for _ in 0..3 {
+                assert!(t.play.answer(&mut t.save, Answer::TimeOut, 99.0, NOW).is_none());
+                assert!(t.play.is_left_alone() && t.seconds().is_none() && t.play.results().is_empty());
+                assert_eq!((t.play.progress().0, t.play.tally().wrong), (0, 0));
+                // Also when it was left and opened again.
+                t.play.somebody_is_there();
+                assert_eq!(t.seconds(), Some(all));
+            }
+            assert_eq!(t.save.xp, before.xp);
+            t.play.touch();
+            let out = t.play.answer(&mut t.save, Answer::TimeOut, 99.0, NOW).expect("it was touched");
+            assert_eq!((out.mark, t.play.results().len(), t.play.is_left_alone()), (Mark::Wrong, 1, false));
+        }
+    }
 }
 
 #[test]

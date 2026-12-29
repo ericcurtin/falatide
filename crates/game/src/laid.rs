@@ -22,7 +22,7 @@ use bevy::{
         NodeMeasure, UiGlobalTransform, UiScale, sync_font_size_to_em_size, ui_layout_system, ui_surface::UiSurface,
         update::propagate_ui_target_cameras,
     },
-    window::PrimaryWindow,
+    window::{PrimaryWindow, WindowEvent},
 };
 use falatide_core::{
     Direction,
@@ -184,7 +184,7 @@ pub struct Given(pub Vec<Answer>);
 
 /// Fingers reach the pages as they do in the game, and answers are written down.
 pub fn with_fingers(app: &mut App) {
-    app.init_resource::<Given>().init_resource::<Touches>().add_message::<TouchInput>();
+    app.init_resource::<Given>().init_resource::<Touches>().add_message::<TouchInput>().add_message::<WindowEvent>();
     app.init_resource::<ButtonInput<MouseButton>>().init_resource::<ButtonInput<KeyCode>>();
     app.add_systems(PreUpdate, (touch_screen_input_system, ui::touch).chain());
     app.add_observer(|on: On<Give>, mut given: ResMut<Given>| given.0.push(on.0.clone()));
