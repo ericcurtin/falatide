@@ -11,6 +11,7 @@ use crate::{
     finale,
     frame::{Goal, Only, Running, Scene, big_button, lamps, life, tr},
     paint::{Colour, Paints},
+    parts,
     person::{Mood, Person, joy, tall},
     pictures::Signs,
     pieces,
@@ -162,8 +163,25 @@ fn festival(
     mut gaze: ResMut<Gaze>,
     mut people: Query<&mut Person>,
     mut effects: MessageWriter<Effect>,
-    (ui, windows, args): (Res<UiScale>, Query<&Window, With<PrimaryWindow>>, Res<Args>),
+    (ui, windows, args, lines): (Res<UiScale>, Query<&Window, With<PrimaryWindow>>, Res<Args>, Res<parts::Result>),
 ) {
+    if args.page.as_deref() == Some("pause") {
+        let screen = windows.single().map_or(Vec2::new(390.0, 845.0), |w| w.size() / ui.0);
+        parts::pause(
+            &mut commands,
+            &fonts,
+            &book,
+            args.stage.map_or(1, |s| s.saturating_sub(1)).min(4),
+            &parts::PARTS,
+            screen,
+            Scene::Festival,
+        );
+        return;
+    }
+    if args.page.as_deref() == Some("lines") {
+        parts::open(&mut commands, parts::example(&book));
+        return;
+    }
     gaze.want = here.shot("end");
     let two = people.iter().count() > 1;
     for mut p in &mut people {
@@ -333,6 +351,9 @@ fn festival(
                     p.spawn((label(text, &fonts.text, 17.0, INK), TextLayout::justify(Justify::Center)));
                 }
                 p.spawn((label(told(&book, end), &fonts.bold, 18.0, INK), TextLayout::justify(Justify::Center)));
+            }
+            if !lines.0.is_empty() {
+                parts::details(p, &fonts, &book, 1.6 + later);
             }
             big_button(p, &fonts, tr(&book, "go-on"), 1.7 + later);
         });
@@ -595,7 +616,7 @@ mod tests {
         );
         let exam = Exam { percent: 90, skills: vec![], weakest: None, repeat: vec![] };
         let passed = End { percent: Some(90), passed: true, exam: Some(exam), ..end.clone() };
-        assert_eq!(result(&book, &passed, false).unwrap(), "This is practice and not a certificate.");
+        assert_eq!(result(&book, &passed, false).unwrap(), tr(&book, "exam.note"));
         let end = End { exam: None, listened: true, ..end };
         let test = result(&book, &end, false).unwrap();
         assert!(!test.contains("60") && test.contains("try again") && !test.contains("Listening"), "{test}");

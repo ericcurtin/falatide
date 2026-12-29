@@ -280,6 +280,7 @@ fn marks(
         Scene::Festival => (format!("{}-end", *round), 3.0),
         Scene::Way => (format!("{}-way", *round), 2.8),
         Scene::Arrival => ("title".into(), 2.8),
+        Scene::Wall => ("wall".into(), 5.0),
         _ => return,
     };
     if now.0 != what {

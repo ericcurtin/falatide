@@ -16,6 +16,7 @@ use crate::{
     stage::{Here, PLACES},
     ui::{self, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label},
     voice::Effect,
+    wall::Visit,
     warm::{NAME, Ready},
     way,
 };
@@ -68,6 +69,8 @@ enum Choice {
     Settings,
     Turn(Switch),
     Plan,
+    /// The badges.
+    Wall,
     Goal(Level),
     Minutes(u32),
     Close,
@@ -291,6 +294,7 @@ fn voices(
 }
 
 fn choose(
+    mut commands: Commands,
     choices: Query<(&Tap, &Choice)>,
     keys: Res<ButtonInput<KeyCode>>,
     mut asking: ResMut<Asking>,
@@ -311,6 +315,10 @@ fn choose(
         Choice::Change => Asking::Speaks,
         Choice::Settings => Asking::Settings,
         Choice::Plan => Asking::Plan,
+        Choice::Wall => {
+            commands.trigger(Visit(Scene::Arrival));
+            return;
+        }
         Choice::Close => Asking::Nothing,
         // The page stays as it is.
         Choice::Turn(_) | Choice::Goal(_) | Choice::Minutes(_) => {
@@ -510,7 +518,12 @@ fn fill(
                 Asking::Plan => below(p, |p| {
                     let wide = low.then(|| px((screen.x - free.left - free.right - LEFT - 12.0).min(640.0)));
                     p.spawn((Moves::up(wait), card(18.0, wide))).with_children(|p| plan_page(p, &fonts, &book, low));
-                    under(p, |p| close(p, &fonts, tr(&book, "close"), late(1), low));
+                    under(p, |p| {
+                        p.spawn((Node { column_gap: px(10), ..default() }, Pickable::IGNORE)).with_children(|p| {
+                            pill(p, &fonts, tr(&book, "close"), 15.0, late(1), Choice::Close);
+                            pill(p, &fonts, tr(&book, "badge.all"), 15.0, late(2), Choice::Wall);
+                        });
+                    });
                 }),
                 Asking::Voices => {
                     p.spawn((Moves::up(wait), card(14.0, None)))
@@ -642,11 +655,13 @@ fn plan_page(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, low: bool
     }
     p.spawn(half.clone()).with_children(|p| {
         p.spawn(label(tr(book, "plan"), &fonts.bold, 25.0, INK));
-        p.spawn(label(tr(book, "plan.goal"), &fonts.text, 15.0, QUIET));
-        let levels = [Level::A1, Level::A2, Level::B1, Level::B2];
-        chips(p, fonts, levels.map(|l| (format!("{l:?}"), Choice::Goal(l))));
+        // Which of them can be reached here stands beside the word for goal.
+        let last = Level::ALL.into_iter().rfind(|l| l.has_course()).unwrap_or(Level::A1);
+        let only = tr(book, "plan.only").replace("{level}", &format!("{last:?}"));
+        p.spawn(label(format!("{} \u{b7} {only}", tr(book, "plan.goal")), &fonts.text, 15.0, QUIET));
+        chips(p, fonts, Level::ALL.map(|l| (format!("{l:?}"), Choice::Goal(l), l.has_course())));
         p.spawn(label(tr(book, "plan.minutes"), &fonts.text, 15.0, QUIET));
-        chips(p, fonts, [10, 20, 45, 90].map(|n| (n.to_string(), Choice::Minutes(n))));
+        chips(p, fonts, [10, 20, 45, 90].map(|n| (n.to_string(), Choice::Minutes(n), true)));
     });
     p.spawn(half).with_children(|p| {
         p.spawn((Told::When, label("", &fonts.bold, 18.0, INK)));
@@ -657,19 +672,22 @@ fn plan_page(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, low: bool
     });
 }
 
-/// One of four, side by side.
-fn chips(p: &mut ChildSpawnerCommands, fonts: &Fonts, all: [(String, Choice); 4]) {
-    p.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() }).with_children(|p| {
-        for (text, choice) in all {
+/// One of some, side by side, and whether it is there already.
+fn chips<const N: usize>(p: &mut ChildSpawnerCommands, fonts: &Fonts, all: [(String, Choice, bool); N]) {
+    let row = Node { justify_content: JustifyContent::SpaceBetween, column_gap: px(3), ..default() };
+    p.spawn(row).with_children(|p| {
+        for (text, choice, there) in all {
             p.spawn((
                 choice,
-                Chip,
+                Chip { there },
                 Tap::default(),
                 UiTransform::default(),
                 BackgroundColor(PAPER),
                 BorderColor::all(QUIET),
                 Node {
-                    width: px(66),
+                    flex_grow: 1.0,
+                    flex_basis: px(0),
+                    max_width: px(66),
                     height: px(49),
                     border: UiRect::all(px(2)),
                     align_items: AlignItems::Center,
@@ -678,13 +696,15 @@ fn chips(p: &mut ChildSpawnerCommands, fonts: &Fonts, all: [(String, Choice); 4]
                     ..default()
                 },
             ))
-            .with_child(label(text, &fonts.bold, 18.0, INK));
+            .with_child(label(text, &fonts.bold, 18.0, if there { INK } else { QUIET }));
         }
     });
 }
 
 #[derive(Component)]
-struct Chip;
+struct Chip {
+    there: bool,
+}
 
 /// Whether the exam of this course is passed.
 fn has_passed(book: &Book) -> bool {
@@ -711,6 +731,7 @@ fn told(what: Told, book: &Book) -> String {
             let hours = plan::hours(s.target, d).unwrap_or(0);
             let text =
                 tr(book, "plan.need").replace("{n}", &hours.to_string()).replace("{level}", &format!("{:?}", s.target));
+            let text = format!("{text} {}", tr(book, "plan.course"));
             match plan::pace(&book.save, now()) {
                 Some(real) => format!("{text} {}", tr(book, "plan.real").replace("{n}", &format!("{real:.0}"))),
                 None => text,
@@ -721,18 +742,27 @@ fn told(what: Told, book: &Book) -> String {
 
 fn forecast(
     book: Res<Book>,
-    mut chips: Query<(&Choice, &mut BackgroundColor, &mut BorderColor), With<Chip>>,
+    mut chips: Query<(&Choice, &Chip, &Children, &mut BackgroundColor, &mut BorderColor)>,
+    mut inks: Query<&mut TextColor>,
     mut lines: Query<(&Told, &mut Text, &mut Node), Without<Chip>>,
 ) {
     let s = &book.save.settings;
-    for (c, mut back, mut edge) in &mut chips {
+    for (c, chip, text, mut back, mut edge) in &mut chips {
         let on = match c {
             Choice::Goal(l) => *l == s.target,
             Choice::Minutes(n) => *n == s.minutes,
             _ => false,
         };
-        back.set_if_neq(BackgroundColor(if on { SUN } else { PAPER }));
-        edge.set_if_neq(BorderColor::all(if on { INK } else { Color::srgba(0.36, 0.39, 0.52, 0.45) }));
+        back.set_if_neq(BackgroundColor(match on {
+            true => SUN,
+            false if chip.there => PAPER,
+            false => way::LOCKED,
+        }));
+        if let Ok(mut ink) = inks.get_mut(text[0]) {
+            ink.set_if_neq(TextColor(if on || chip.there { INK } else { QUIET }));
+        }
+        let pale = if chip.there { 0.45 } else { 0.0 };
+        edge.set_if_neq(BorderColor::all(if on { INK } else { QUIET.with_alpha(pale) }));
     }
     for (what, mut text, mut node) in &mut lines {
         if book.is_changed() || text.is_added() {
@@ -931,8 +961,8 @@ mod tests {
             (book.save.settings.target, book.save.settings.minutes) = (target, minutes);
             told(Told::When, &book)
         };
-        assert_eq!(say(Level::B2, 90), "At this pace: about 14 months.");
-        assert_eq!(say(Level::A1, 90), "At this pace: about 2 months.");
+        assert_eq!(say(Level::B2, 90), "At this pace, here and elsewhere: about 14 months.");
+        assert_eq!(say(Level::A1, 90), "At this pace, here and elsewhere: about 2 months.");
         assert!(say(Level::B2, 0).contains("more than ten years"));
         assert!(say(Level::B2, 10).contains("more than ten years") || say(Level::B2, 10).contains("months"));
     }
@@ -968,8 +998,8 @@ mod tests {
                 assert!(!has(&page(Level::A1, Some(direction)), "plan.after"), "{}", direction.key());
                 continue;
             }
-            // Beside the title, two headings, eight choices and the last lines.
-            let forecasts = |page: &[String]| page.len() - 12;
+            // Beside the title, two headings, ten choices and the last lines.
+            let forecasts = |page: &[String]| page.len() - 14;
             // Another course that was passed does not count.
             let other = Direction::all().into_iter().find(|d| *d != direction);
             for before in [page(Level::A1, None), page(Level::A1, other)] {

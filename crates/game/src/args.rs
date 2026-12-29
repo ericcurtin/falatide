@@ -17,8 +17,9 @@ Usage: falatide [options]
   --scale N       Pixels for each point, as on a phone.
   --pixels N      Millions of pixels for the world, at most.
   --long          Use the longest words, to check the labels.
-  --page NAME     Start with a page open: settings, plan, way, rest for the title page of who stopped for today, or
-                  end for the end of a unit.
+  --page NAME     Start with a page open: settings, plan, way, rest for the title page of who stopped for today,
+                  end for the end of a unit, wall for the badges, sheet for what they stand for, badge for a new
+                  one, pause for the page between two parts of the exam, or lines for its result.
   --place ID      Start in a place: harbour, cafe, market, house, station, school, townhall or island.
   --game NAME     Start with a round: catch, lookout, causeway, counter, odd, talk, echo, letter,
                   checkpoint, tide or exam.

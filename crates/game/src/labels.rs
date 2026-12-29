@@ -205,7 +205,7 @@ pub fn faults(bottles: &[Rect], labels: &[Rect], keep: Keep, screen: Vec2) -> Ve
 }
 
 /// How wide a text is in one row of bold letters, rather a little too much.
-fn long(text: &str, size: f32) -> f32 {
+pub fn long(text: &str, size: f32) -> f32 {
     /// Of a to z, in hundredths of the size.
     const WIDE: [u8; 26] =
         [59, 64, 57, 64, 58, 40, 60, 63, 28, 28, 60, 28, 95, 63, 61, 64, 64, 44, 54, 40, 62, 58, 87, 58, 60, 53];

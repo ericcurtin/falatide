@@ -15,12 +15,14 @@ use crate::{
     insets::Insets,
     letters::{self, Row},
     paint::{self, Colour},
+    parts::PartsPlugin,
     person::Cast,
     stage::{self, Built, Here, PLACES, Trip, chapter},
     talk::{self, Spoken},
     things::Things,
     ui::Fonts,
     voice::{Effect, Say, Unheard},
+    wall::WallPlugin,
     warm::{Lifted, Paper, Ready, Shaders},
     way::{WayPlugin, opens_in},
 };
@@ -95,6 +97,7 @@ fn game(dir: &std::path::Path) -> App {
         .insert_resource(Fonts { bold: default(), text: default() });
     app.world_mut().spawn((Window::default(), PrimaryWindow));
     app.add_plugins((FramePlugin, ArrivalPlugin, WayPlugin, FestivalPlugin, FinalePlugin));
+    app.add_plugins((WallPlugin, PartsPlugin));
     paint::without_card(&mut app);
     stage::without_models(&mut app);
     app.insert_resource(Built);

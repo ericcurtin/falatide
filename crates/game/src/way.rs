@@ -21,6 +21,7 @@ use crate::{
     ui::{self, Fits, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label},
     verdict,
     voice::{self, Effect},
+    wall::Visit,
 };
 use bevy::{input::keyboard::Key, prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
@@ -63,6 +64,8 @@ enum Choice {
     Back,
     /// What comes after the course.
     Plan,
+    /// The badges.
+    Wall,
     Locked,
 }
 
@@ -404,7 +407,10 @@ fn lay(
             ..default()
         };
         p.spawn((column.clone(), Pickable::IGNORE)).with_children(|p| {
-            head(p, fonts, pictures, tr(book, &format!("place.{}", PLACES[page.chapter])), page.chapter, first, sides);
+            let name = tr(book, &format!("place.{}", PLACES[page.chapter]));
+            let ways = [page.chapter.checked_sub(1), Some(page.chapter + 1).filter(|n| *n < PLACES.len())];
+            let ways = ways.map(|n| n.map(Choice::Chapter));
+            head(p, fonts, pictures, name, ways, first, (sides.open, sides.is_narrow()));
             // Held sideways a phone has room for the open one only. The others stand over the buttons.
             for (n, at) in mine.iter().enumerate().filter(|(_, at)| !low || **at == page.stop) {
                 let wait = first + 0.08 * n as f32;
@@ -468,7 +474,9 @@ fn lay(
             }
             // The plan of a contrast course says nothing about later.
             let plans = over && free && !book.direction().is_contrast();
-            if over || offers {
+            // The first evenings have enough that is new, and the plan leads to them from the first day on.
+            let badges = sides.roomy && (!journey.passed.is_empty() || !book.save.badges_won().is_empty());
+            if over || offers || badges {
                 p.spawn((row, Pickable::IGNORE)).with_children(|p| {
                     if plans {
                         let text = label(tr(book, "way.then"), &fonts.bold, 15.0, INK);
@@ -476,6 +484,10 @@ fn lay(
                     }
                     if over {
                         small_one(p, tr(book, "game.exam"), Goal::Exam, free);
+                    }
+                    if badges {
+                        let text = label(tr(book, "badge.all"), &fonts.bold, 15.0, INK);
+                        p.spawn((slim(PAPER, first + 0.38, sides), Choice::Wall)).with_child(text);
                     }
                     if offers {
                         let text = tr(book, key(Game::HighTide, by_the_water(Goal::Tide, book)));
@@ -494,6 +506,8 @@ struct Sides {
     low: bool,
     /// Not a low one, but not high enough for everything as large as usual.
     short: bool,
+    /// So high that there is room for one more button.
+    roomy: bool,
     open: f32,
     beside: f32,
     tile: f32,
@@ -505,13 +519,23 @@ impl Sides {
         const OPEN: f32 = 350.0;
         const BESIDE: f32 = 300.0;
         const AIR: f32 = 10.0;
-        let usual = Sides { low: is_low(screen), short: false, open: OPEN, beside: BESIDE, tile: 72.0, gap: 11.0 };
+        let usual = Sides {
+            low: is_low(screen),
+            short: false,
+            roomy: false,
+            open: OPEN,
+            beside: BESIDE,
+            tile: 72.0,
+            gap: 11.0,
+        };
         // Off the edges as in `panel`.
         let across = screen.x - free.left - free.right - 28.0;
         if !usual.low {
             // The buttons stand below the units, and all of it needs the whole height of the smallest.
-            let short = screen.y - free.top - free.bottom < 700.0;
-            return if short { Sides { short, tile: 63.0, gap: 7.0, ..usual } } else { usual };
+            let high = screen.y - free.top - free.bottom;
+            let short = high < 700.0;
+            let roomy = high > 710.0;
+            return if short { Sides { short, tile: 63.0, gap: 7.0, ..usual } } else { Sides { roomy, ..usual } };
         }
         if across >= OPEN + AIR + BESIDE {
             return Sides { gap: 8.0, ..usual };
@@ -564,20 +588,19 @@ fn button(colour: Color, wait: f32, high: f32) -> (Tap, Moves, impl Bundle, impl
     )
 }
 
-/// The name of the place, between the ways to the places before and after it.
-fn head(
+/// The name of a place, or of a wall, between the ways to those before and after it.
+pub fn head(
     p: &mut ChildSpawnerCommands,
     fonts: &Fonts,
     pictures: &Pictures,
     name: &str,
-    at: usize,
+    ways: [Option<impl Component>; 2],
     wait: f32,
-    sides: Sides,
+    (wide, narrow): (f32, bool),
 ) {
-    let narrow = sides.is_narrow();
     p.spawn((
         Node {
-            width: px(sides.open),
+            width: px(wide),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::SpaceBetween,
             margin: UiRect::bottom(px(4)),
@@ -586,8 +609,7 @@ fn head(
         Pickable::IGNORE,
     ))
     .with_children(|p| {
-        for back in [true, false] {
-            let to = if back { at.checked_sub(1) } else { Some(at + 1).filter(|n| *n < PLACES.len()) };
+        for (to, back) in ways.into_iter().zip([true, false]) {
             if !back {
                 p.spawn((
                     label(name, &fonts.bold, if narrow { 21.0 } else { 25.0 }, INK),
@@ -597,7 +619,7 @@ fn head(
                     // Behind it are roofs.
                     BackgroundColor(PAPER),
                     Node {
-                        max_width: px(sides.open - 114.0),
+                        max_width: px(wide - 114.0),
                         padding: UiRect::axes(px(16), px(5)),
                         border_radius: BorderRadius::all(px(22)),
                         ..default()
@@ -616,11 +638,10 @@ fn head(
                 p.spawn(round);
                 continue;
             };
-            p.spawn((Choice::Chapter(to), Tap::default(), Moves::up(wait), ui::unseen(), paper_button(PAPER), round))
-                .with_child((
-                    pictures.show(Picture::Arrow, false, 26.0),
-                    UiTransform::from_rotation(if back { Rot2::PI } else { Rot2::IDENTITY }),
-                ));
+            p.spawn((to, Tap::default(), Moves::up(wait), ui::unseen(), paper_button(PAPER), round)).with_child((
+                pictures.show(Picture::Arrow, false, 26.0),
+                UiTransform::from_rotation(if back { Rot2::PI } else { Rot2::IDENTITY }),
+            ));
         }
     });
 }
@@ -929,6 +950,7 @@ fn choose(
             *asking = Asking::Plan;
             next.set(Scene::Arrival);
         }
+        Choice::Wall => commands.trigger(Visit(Scene::Way)),
         Choice::Locked => {}
     }
 }
@@ -987,6 +1009,8 @@ fn go_on(
     if scene == Scene::Arrival && new {
         let all = all_stops(book.direction());
         commands.trigger(Begin(self::next(all, &Journey::default(), None, Exam::Closed)));
+    } else if scene == Scene::Festival && book.save.badge_to_show().is_some() {
+        commands.trigger(Visit(Scene::Way));
     } else {
         next.set(Scene::Way);
     }
@@ -999,6 +1023,7 @@ fn is_beginner(book: &Book) -> bool {
 
 /// Escape, Back on Android, or the arrow of a round: out of a round to the way, from there to the title, and out of the game.
 fn back(
+    mut commands: Commands,
     keys: Res<ButtonInput<Key>>,
     out: Query<&Tap, With<Out>>,
     at: Res<State<Scene>>,
@@ -1020,7 +1045,10 @@ fn back(
             book.keep();
             next.set(Scene::Way);
         }
+        Scene::Festival if book.save.badge_to_show().is_some() => commands.trigger(Visit(Scene::Way)),
         Scene::Festival => next.set(Scene::Way),
+        // It has its own way back.
+        Scene::Wall => {}
         Scene::Way if page.asks.is_some() => page.asks = None,
         Scene::Way => next.set(Scene::Arrival),
         // Out of a question first.

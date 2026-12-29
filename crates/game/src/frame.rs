@@ -31,6 +31,7 @@ use crate::{
     touch::{Touchable, covers},
     ui::{self, CORAL, Fonts, Free, INK, Moves, PAPER, QUIET, SEA, SUN, Tap, label, paper},
     voice::{self, Effect, Say, Unheard},
+    wall,
     warm::{Lifted, STUCK, Shaders},
     way,
 };
@@ -58,6 +59,8 @@ pub enum Scene {
     Round,
     /// Everything has its colour back.
     Festival,
+    /// The badges.
+    Wall,
 }
 
 /// What is played at this moment of a round.
@@ -438,7 +441,7 @@ impl Plugin for FramePlugin {
                     (bubble, dots, aside, nudge).chain(),
                 ),
             );
-        for s in [Scene::Arrival, Scene::Way, Scene::Round, Scene::Festival] {
+        for s in [Scene::Arrival, Scene::Way, Scene::Round, Scene::Festival, Scene::Wall] {
             app.add_systems(OnExit(s), move |mut commands: Commands, all: Query<(Entity, &Only)>| {
                 all.iter().filter(|(_, o)| o.0 == s).for_each(|(e, _)| commands.entity(e).try_despawn());
             });
@@ -458,8 +461,12 @@ fn start(
     args: Res<Args>,
     mut resting: ResMut<Resting>,
 ) {
+    if matches!(args.page.as_deref(), Some("wall" | "badge" | "sheet")) {
+        commands.trigger(wall::Visit(Scene::Way));
+        return;
+    }
     resting.0 = args.page.as_deref() == Some("rest");
-    if matches!(args.page.as_deref(), Some("end" | "result")) {
+    if matches!(args.page.as_deref(), Some("end" | "result" | "pause" | "lines")) {
         next.set(Scene::Festival);
         return;
     }

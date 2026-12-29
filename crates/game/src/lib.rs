@@ -43,6 +43,7 @@ mod names;
 mod odd;
 mod onward;
 mod paint;
+mod parts;
 mod passes;
 mod person;
 mod photo;
@@ -68,6 +69,7 @@ mod ui;
 mod unsaved;
 mod verdict;
 mod voice;
+mod wall;
 mod warm;
 mod watch;
 mod way;
@@ -235,6 +237,7 @@ pub fn run() -> AppExit {
             echo::EchoPlugin,
             keyboard::KeyboardPlugin,
             hands::HandsPlugin,
+            (wall::WallPlugin, parts::PartsPlugin),
         ));
     passes::few(&mut app);
     // The processor sorts what to draw: there are so few things that the shaders for it cost more than they save.
