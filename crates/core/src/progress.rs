@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the player has done: memories, points, streak, quests and records.
 
+pub use crate::level::Level;
 use crate::{
+    badges::Badges,
     fsrs::{Grade, Memory},
     play::Play,
     rng::Rng,
     Direction, Lang,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A moment as the engine sees it. `day` counts local days, so a day ends at the player's midnight.
@@ -48,7 +51,7 @@ pub enum Look {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(from = "Written", into = "Written")]
 pub struct Settings {
     pub from: Lang,
     pub to: Lang,
@@ -61,6 +64,9 @@ pub struct Settings {
     pub calm: bool,
     pub minutes: u32,
     pub target: Level,
+    /// What a newer version has written.
+    #[doc(hidden)]
+    pub rest: Map<String, Value>,
 }
 
 impl Default for Settings {
@@ -75,16 +81,55 @@ impl Default for Settings {
             calm: false,
             minutes: 20,
             target: Level::A2,
+            rest: Map::new(),
         }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub enum Level {
-    A1,
-    A2,
-    B1,
-    B2,
+/// The settings as they lie in the save. Versions up to 0.1.79 know four levels, and one that they do not know costs them
+/// the whole save. So `target` stays within these, and `goal` says what is meant.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct Written {
+    from: Lang,
+    to: Lang,
+    look: Look,
+    effects: bool,
+    voices: bool,
+    slow: bool,
+    calm: bool,
+    minutes: u32,
+    target: Level,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    goal: Option<Level>,
+    #[serde(flatten)]
+    rest: Map<String, Value>,
+}
+
+/// The highest level that the versions up to 0.1.79 know.
+const KNOWN: Level = Level::B2;
+
+impl Default for Written {
+    fn default() -> Written {
+        Settings::default().into()
+    }
+}
+
+impl From<Settings> for Written {
+    fn from(s: Settings) -> Written {
+        let Settings { from, to, look, effects, voices, slow, calm, minutes, target, rest } = s;
+        let goal = (target > KNOWN).then_some(target);
+        Written { from, to, look, effects, voices, slow, calm, minutes, target: target.min(KNOWN), goal, rest }
+    }
+}
+
+impl From<Written> for Settings {
+    fn from(w: Written) -> Settings {
+        let Written { from, to, look, effects, voices, slow, calm, minutes, target, goal, rest } = w;
+        // An older version may have changed the one that it knows.
+        let target = goal.filter(|goal| target == KNOWN && *goal > KNOWN).unwrap_or(target);
+        Settings { from, to, look, effects, voices, slow, calm, minutes, target, rest }
+    }
 }
 
 /// What a place had won while its colour was still one circle, before it came back in pieces. All that was in the circle
@@ -128,6 +173,10 @@ pub struct Journey {
     pub said: BTreeMap<String, u32>,
     pub said_on: i64,
     pub repeats: Repeats,
+    /// What a newer version has written.
+    #[serde(flatten)]
+    #[doc(hidden)]
+    pub rest: Map<String, Value>,
 }
 
 /// What came of the words that were asked again.
@@ -504,12 +553,45 @@ pub struct Save {
     pub later: BTreeMap<Lang, usize>,
     /// The newer pack of a language that the player wanted to get later, while an older one is still here.
     pub newer: BTreeMap<Lang, String>,
+    /// See [`crate::badges`].
+    pub badges: Badges,
+    /// What a newer version has written.
+    #[serde(flatten)]
+    #[doc(hidden)]
+    pub rest: Map<String, Value>,
 }
 
 /// A round that no longer fits the course is dropped, and the rest of the save is kept.
 fn whole_or_none<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Play>, D::Error> {
     let value = serde_json::Value::deserialize(from)?;
     Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
+/// Whatever of a value can be read, and as much of the rest as possible: a word that is unknown costs that one thing and not
+/// all that the player has done.
+fn mend(value: Value, fits: &dyn Fn(Value) -> bool) -> Option<Value> {
+    if fits(value.clone()) {
+        return Some(value);
+    }
+    let Value::Object(all) = value else { return None };
+    let mut good = Map::new();
+    for (key, value) in all {
+        let alone = |v: Value| fits(Value::Object(Map::from_iter([(key.clone(), v)])));
+        if let Some(value) = mend(value, &alone) {
+            good.insert(key, value);
+        }
+    }
+    let good = Value::Object(good);
+    fits(good.clone()).then_some(good)
+}
+
+/// Reads a save, also one of a newer version or with something in it that nobody understands.
+pub(crate) fn read(body: &[u8]) -> Option<Save> {
+    if let Ok(save) = serde_json::from_slice(body) {
+        return Some(save);
+    }
+    let value: Value = serde_json::from_slice(body).ok().filter(Value::is_object)?;
+    serde_json::from_value(mend(value, &|v| serde_json::from_value::<Save>(v).is_ok())?).ok()
 }
 
 /// Levels start at 100, 300, 600, 1000 XP and so on.

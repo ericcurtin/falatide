@@ -3,7 +3,9 @@
 //! one who presses anything at all.
 
 use falatide_core::{
+    badges::Badge,
     content::a1,
+    level::Level,
     path::{stops, Game, Stop, PASS, STAGES},
     plan::hours_done,
     play::{endings, Answer, End, Mark, Moment, Note, Outcome, Play, Said},
@@ -242,6 +244,10 @@ fn check(direction: Direction, end: &Finished, name: &str) {
         assert!(stop.units.iter().any(|u| endings(&u.id, &u.talk, journey).iter().any(|e| e.2)), "{key} {}", stop.id);
     }
     assert!(journey.exam.unwrap() >= PASS);
+    let won = end.save.badges_won();
+    assert_eq!(won.len(), 1, "{key}: one exam, one badge");
+    assert_eq!((won[0].0, won[0].1.from), (Badge::of(direction, Level::A1), direction.from()));
+    assert_eq!((Some(won[0].1.percent), won[0].1.shown), (journey.exam, false));
     assert_eq!(end.save.streak.days as i64, end.days);
     let (hours_ok, days_ok) = if direction.is_contrast() { (2.0..20.0, 5..30) } else { (12.0..90.0, 30..120) };
     assert!(hours_ok.contains(&hours) && days_ok.contains(&end.days), "{key} {name}: {hours} hours, {} days", end.days);

@@ -149,7 +149,7 @@ fn example() -> End {
         streak: 1,
         level_up: None,
     };
-    End { report, tally, percent: None, passed: true, listened: true, missed: vec![], exam: None }
+    End { report, tally, percent: None, passed: true, listened: true, missed: vec![], exam: None, badge: None }
 }
 
 fn festival(

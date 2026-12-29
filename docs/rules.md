@@ -113,6 +113,21 @@ gives no points, but what you learned is kept.
 - After that the A1 course is complete. This is practice and not a certificate. From then on old words come first when
   some are about to fade, everything else is free, and the exam can be taken again.
 
+## Levels and badges
+
+- There are six levels, A1 to C2, as in the Common European Framework. `crates/core/src/level.rs` says which of them have a
+  course, and nothing else does. A level without one is shown as not there yet.
+- The exam of a level gives its badge. It belongs to the language learned, whatever it was learned from, and it tells the day
+  of the first passed exam, the language it was learned from then and the best result. The two courses between the kinds of
+  Portuguese have a badge each, without a level.
+- Nothing else gives one: no time, no points, no stage and no test of a unit. Nothing takes one away: no worse exam, no
+  damaged part of a save and no older version of the game that opens it in between.
+- Who passed the exam before there were badges gets one at the next start, with that day as its date.
+- The plan counts with the usual hours of study from nothing to a level: 90, 190, 370, 600, 800 and 1,200. Cambridge
+  English gives 90 to 100, 180 to 200, 350 to 400, 500 to 600, 700 to 800 and 1,000 to 1,200 guided hours
+  (support.cambridgeenglish.org, "Guided learning hours", read on 29 December 2026). They are for English, and only a
+  guide: for other languages and other learners it can be more.
+
 ## What comes back to the town
 
 - Every place has 24 pieces, such as the crab or the bakery: one for each of the eight stages of its three units.

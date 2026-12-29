@@ -2,6 +2,7 @@
 //! Everything in Falatide that is not drawing: the course, the memory model and answer checking.
 
 pub mod answer;
+pub mod badges;
 pub mod card;
 pub mod content;
 mod course;
@@ -11,6 +12,7 @@ pub mod forms;
 pub mod fsrs;
 mod kept;
 pub mod lang;
+pub mod level;
 pub mod mix;
 pub mod packs;
 pub mod path;

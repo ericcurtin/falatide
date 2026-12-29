@@ -7,6 +7,7 @@ use crate::{
 };
 
 /// Usual hours of study from nothing to a level, as schools and exam boards give them, rounded.
+/// `docs/rules.md` names the source.
 /// Between Spanish and Portuguese about 60% of that is a common figure. None between the two kinds
 /// of Portuguese, whose speakers understand each other already.
 pub fn hours(level: Level, direction: Direction) -> Option<u32> {
@@ -18,6 +19,8 @@ pub fn hours(level: Level, direction: Direction) -> Option<u32> {
         Level::A2 => 190,
         Level::B1 => 370,
         Level::B2 => 600,
+        Level::C1 => 800,
+        Level::C2 => 1200,
     };
     let near = direction.from() != Lang::En && direction.to() != Lang::En;
     Some(if near { full * 6 / 10 } else { full })

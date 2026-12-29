@@ -2,7 +2,7 @@
 //! The save file. Each write goes to a temporary file, is flushed, and then replaces the old one,
 //! which is kept as a backup. A checksum in the first line shows whether a file is whole.
 
-use crate::progress::Save;
+use crate::progress::{self, Save};
 use std::{
     fs::{self, File},
     io::{self, Write},
@@ -83,7 +83,7 @@ fn read(path: &Path) -> Option<Save> {
     let header = std::str::from_utf8(&bytes[..end]).ok()?;
     let sum = u64::from_str_radix(header.strip_prefix(MAGIC)?.trim(), 16).ok()?;
     let body = &bytes[end + 1..];
-    (checksum(body) == sum).then(|| serde_json::from_slice(body).ok()).flatten()
+    (checksum(body) == sum).then(|| progress::read(body)).flatten()
 }
 
 /// FNV-1a. It guards against torn writes, not tampering.

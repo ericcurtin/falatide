@@ -606,6 +606,7 @@ fn the_exam_needs_every_skill() {
     let exam = end.exam.unwrap();
     assert!(exam.percent >= PASS && !end.passed, "{exam:?}");
     assert_eq!((exam.weakest, save.journey().unwrap().exam), (Some(Skill::Writing), None));
+    assert!(end.badge.is_none() && save.badges_won().is_empty());
     assert!((1..=3).contains(&exam.repeat.len()));
 
     let (_, end) = test_of(0, true, |i, _| i % 3 == 0);

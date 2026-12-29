@@ -83,6 +83,7 @@ impl Book {
         };
         let mut save = store.load();
         given::settle(&mut save);
+        save.settle_badges(now());
         if let Some(from) = args.from {
             speaks(&mut save.settings, from);
         }

@@ -16,9 +16,11 @@
 
 use crate::{
     answer::{self, Verdict},
+    badges::Badge,
     content::{a1, blank, is_new, Choice, Ending, Hint, Kind, Line, Order, Skill, Step, Talk, Text, Word},
     fsrs::Grade,
     kept::letter_of,
+    level::Level,
     mix::{is_same_swap, is_spelling, swapped},
     path::{stops, Game, CHECKPOINT, PASS},
     progress::{Journey, Now, Report, Save, Settings, Tally, HALF, RIGHT},
@@ -286,6 +288,8 @@ pub struct End {
     /// Words that were not known, by id.
     pub missed: Vec<String>,
     pub exam: Option<Exam>,
+    /// Won with this exam, for the first time.
+    pub badge: Option<Badge>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1048,10 +1052,14 @@ impl Play {
         if let Some(exam) = exam.as_ref().filter(|_| passed) {
             journey.exam = journey.exam.max(Some(exam.percent));
         }
+        let badge = exam.as_ref().filter(|_| passed).and_then(|exam| {
+            let badge = Badge::of(self.direction, Level::A1);
+            save.win(badge, self.direction.from(), exam.percent, now).then_some(badge)
+        });
         save.started = true;
         save.round = None;
         let report = save.finish_round(&self.tally, first, now);
-        Some(End { report, tally: self.tally.clone(), percent, passed, listened: self.listened, missed, exam })
+        Some(End { report, tally: self.tally.clone(), percent, passed, listened: self.listened, missed, exam, badge })
     }
 
     /// The result of the first tries in percent, over some skills.
