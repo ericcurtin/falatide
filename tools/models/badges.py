@@ -626,11 +626,12 @@ def write(out, font, side=640, sheet=384, tiny=160, only=None):
     whole = full(p)
     # Clear glass would lose its colour in some programs, so the height never is nothing.
     whole[..., 3] = 0.02 + 0.98 * whole[..., 3]
-    drawings = np.zeros((2 * sheet, 4 * sheet))
+    # Three drawings lie over each other, one in each colour: a grey picture would take four times the memory of the game.
+    drawings = np.zeros((sheet, 3 * sheet, 3))
     for n, level in enumerate(LEVELS):
         at = (slice((2 - n // 2) * big, (3 - n // 2) * big), slice(n % 2 * big, (n % 2 + 1) * big))
         Image.fromarray(byte(small(whole[at], side, side))).save(f"{out}/badge-{level.lower()}.png", optimize=True)
-        drawings[n // 4 * sheet:(n // 4 + 1) * sheet, n % 4 * sheet:(n % 4 + 1) * sheet] = small(p.lines[at][..., None], sheet, sheet)[..., 0]
+        drawings[:, n // 3 * sheet:(n // 3 + 1) * sheet, n % 3] = small(p.lines[at][..., None], sheet, sheet)[..., 0]
     Image.fromarray(byte(small(whole, 2 * tiny, 3 * tiny))).save(out + "/badge-small.png", optimize=True)
     for n, lang in enumerate(("br", "pt")):
         k = knot(lang, 420)
@@ -645,7 +646,7 @@ def write(out, font, side=640, sheet=384, tiny=160, only=None):
         # The plate is seen smaller than a tile, so a painter draws it with a thicker brush.
         thick = gaussian_filter(maximum_filter(k.lines, 5), 0.8)
         cut = np.pad(thick, 24)[m + 24 - r:m + 24 + r, m + 24 - r:m + 24 + r]
-        drawings[sheet:, (2 + n) * sheet:(3 + n) * sheet] = small(cut[..., None], sheet, sheet)[..., 0]
+        drawings[:, 2 * sheet:, n] = small(cut[..., None], sheet, sheet)[..., 0]
     Image.fromarray(byte(drawings)).save(out + "/badge-lines.png", optimize=True)
 
 

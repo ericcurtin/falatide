@@ -57,32 +57,44 @@ fn seen(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
         + textureSampleLevel(picture, smooth_, at + b, 0.0) + textureSampleLevel(picture, smooth_, at - b, 0.0));
 }
 
-fn drawn(at: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
+// The drawings lie over each other, one in each colour.
+fn drawn(at: vec2<f32>, one: vec3<f32>, dx: vec2<f32>, dy: vec2<f32>) -> f32 {
     let a = 0.25 * dx + 0.25 * dy;
     let b = 0.25 * dx - 0.25 * dy;
-    return 0.25 * (textureSampleLevel(lines, smooth_, at + a, 0.0).r + textureSampleLevel(lines, smooth_, at - a, 0.0).r
-        + textureSampleLevel(lines, smooth_, at + b, 0.0).r + textureSampleLevel(lines, smooth_, at - b, 0.0).r);
+    return 0.25 * dot(one, textureSampleLevel(lines, smooth_, at + a, 0.0).rgb + textureSampleLevel(lines, smooth_, at - a, 0.0).rgb
+        + textureSampleLevel(lines, smooth_, at + b, 0.0).rgb + textureSampleLevel(lines, smooth_, at - b, 0.0).rgb);
 }
 
-// Bare plaster at a place, with what the painter drew on it first. `cell` is the drawing on the sheet, 4 across and 2 down.
+// Bare plaster at a place, with what the painter drew on it first. `cell` is the drawing on the sheet: 3 across, and 3 in each.
 fn plaster(p: vec2<f32>, cell: f32, faint: f32, dx: vec2<f32>, dy: vec2<f32>) -> vec3<f32> {
     let grain = rough(p * 9.0) * 0.55 + rough(p * 31.0) * 0.45;
     let ground = vec3(0.66, 0.56, 0.43) * (0.84 + 0.30 * grain);
     let inside = clamp(fract(p), vec2(0.004), vec2(0.996));
-    let sheet = vec2(4.0, 2.0);
-    let begin = vec2(cell % 4.0, floor(cell / 4.0));
-    let ink = drawn((begin + inside) / sheet, dx / sheet, dy / sheet) * (0.70 + 0.30 * rough(p * 47.0));
-    return mix(ground, EARTH, ink * mix(0.88, 0.50, faint));
+    let sheet = vec2(3.0, 1.0);
+    let begin = vec2(floor(cell / 3.0 + 0.01), 0.0);
+    let which = cell - 3.0 * begin.x;
+    let one = vec3(step(which, 0.5), step(0.5, which) * step(which, 1.5), step(1.5, which));
+    let ink = drawn((begin + inside) / sheet, one, dx / sheet, dy / sheet);
+    // The level is to be read on a dim screen too, so it is never faint. It stands at the lower right.
+    let level = cell < 5.5 && inside.x > 0.70 && inside.y > 0.78;
+    let share = select(mix(1.0, 0.84, faint) * (0.78 + 0.22 * rough(p * 47.0)), 1.0, level);
+    return mix(ground, EARTH, ink * share);
 }
 
 fn state(n: i32) -> f32 {
     return glaze.states[n / 4][n % 4];
 }
 
-// One cell of a pattern: how much of it is cream.
-fn pattern(at: vec2<f32>, corner: f32) -> f32 {
-    let inside = clamp(at, vec2(0.01), vec2(0.99));
-    return textureSampleLevel(frames, smooth_, (vec2(glaze.paint.w, corner) + inside) / vec2(4.0, 2.0), 0.0).r;
+// One cell of a pattern: how much of it is cream, over so much of the cell as a pixel covers. Without that it has steps where it is
+// small.
+fn pattern(at: vec2<f32>, corner: f32, wide: f32) -> f32 {
+    var sum = 0.0;
+    for (var k = 0; k < 16; k++) {
+        let off = (vec2(f32(k % 4), f32(k / 4)) - 1.5) * 0.25 * wide;
+        let inside = clamp(at + off, vec2(0.01), vec2(0.99));
+        sum += textureSampleLevel(frames, smooth_, (vec2(glaze.paint.w, corner) + inside) / vec2(4.0, 2.0), 0.0).r;
+    }
+    return sum / 16.0;
 }
 
 fn wall(uv: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
@@ -141,10 +153,11 @@ fn wall(uv: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
         axis = select(vec2(1.0, 0.0), vec2(0.0, 1.0), beside);
     }
     let kind = select(0.0, 1.0, corner);
+    let wide = 1.5 * one / edge;
     let step_ = max(0.02, one / edge);
-    let ink = pattern(cell, kind);
-    let slope = vec2(pattern(cell + vec2(step_, 0.0), kind) - pattern(cell - vec2(step_, 0.0), kind),
-        pattern(cell + vec2(0.0, step_), kind) - pattern(cell - vec2(0.0, step_), kind));
+    let ink = pattern(cell, kind, wide);
+    let slope = vec2(pattern(cell + vec2(step_, 0.0), kind, wide) - pattern(cell - vec2(step_, 0.0), kind, wide),
+        pattern(cell + vec2(0.0, step_), kind, wide) - pattern(cell - vec2(0.0, step_), kind, wide));
     // Back to how it lies on the page.
     var lean = slope;
     if (!corner) {
@@ -160,7 +173,7 @@ fn wall(uv: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
     let away = sign(p - 0.5 * many) * select(vec2(0.0, 1.0), vec2(1.0, 0.0), beside);
     n += vec3(away * (smoothstep(0.93, 1.0, out / edge) - 1.4 * (1.0 - smoothstep(0.0, 0.07, out / edge))), 0.0);
     let ground = glaze.paint.rgb * (0.90 + 0.20 * rough(p * 6.0));
-    let c = mix(ground, CREAM, max(smoothstep(0.25, 0.75, ink), rim));
+    let c = mix(ground, CREAM, max(mix(smoothstep(0.25, 0.75, ink), ink, clamp(wide * 6.0, 0.0, 1.0)), rim));
     return vec4(lit(c, normalize(n), vec3(0.0, 0.0, 1.0), 0.6), 1.0 - smoothstep(edge - one, edge, out));
 }
 
