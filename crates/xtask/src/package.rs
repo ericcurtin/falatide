@@ -195,9 +195,10 @@ fn macos() -> Result<PathBuf> {
     crate::run(Command::new("codesign").args(["--force", "--deep", "--sign", "-"]).arg(&app))?;
     crate::run(Command::new("ln").args(["-s", "/Applications"]).arg(stage.join("Applications")))?;
     let dmg = dist().join("falatide-macos.dmg");
+    // The strongest format, which every system since macOS 10.15 opens.
     crate::run(
         Command::new("hdiutil")
-            .args(["create", "-ov", "-format", "UDZO", "-volname", "Falatide", "-srcfolder"])
+            .args(["create", "-ov", "-format", "ULMO", "-volname", "Falatide", "-srcfolder"])
             .arg(&stage)
             .arg(&dmg),
     )?;
@@ -249,6 +250,6 @@ fn ios(simulator: bool) -> Result<PathBuf> {
     };
     let out = dist().join(name);
     let _ = std::fs::remove_file(&out);
-    crate::run(Command::new("zip").current_dir(stage).args(["-qry"]).arg(&out).arg(inside))?;
+    crate::run(Command::new("zip").current_dir(stage).args(["-qry9"]).arg(&out).arg(inside))?;
     Ok(out)
 }

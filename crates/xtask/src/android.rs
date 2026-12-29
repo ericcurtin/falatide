@@ -173,6 +173,12 @@ const ICON: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 </adaptive-icon>
 "#;
 
+/// The strongest there is for what is not kept as it is.
+fn options(how: CompressionMethod) -> SimpleFileOptions {
+    let level = (how == CompressionMethod::Deflated).then_some(9);
+    SimpleFileOptions::default().compression_method(how).compression_level(level)
+}
+
 /// `emulator` builds for a computer's processor, to try the game without a phone.
 pub fn package(emulator: bool) -> Result<PathBuf> {
     let (triple, abi, name) = if emulator {
@@ -213,8 +219,7 @@ pub fn package(emulator: bool) -> Result<PathBuf> {
     let mut zip = ZipWriter::new(fs::File::create(&plain).map_err(|e| e.to_string())?);
     let mut put = |name: &str, bytes: &[u8], how: CompressionMethod| -> Result {
         let align = if name.ends_with(".so") { 16 * 1024 } else { 4 };
-        zip.start_file(name, SimpleFileOptions::default().compression_method(how).with_alignment(align))
-            .map_err(fail)?;
+        zip.start_file(name, options(how).with_alignment(align)).map_err(fail)?;
         zip.write_all(bytes).map_err(|e| e.to_string())
     };
     let load = |file: &Path| fs::read(file).map_err(|e| format!("{}: {e}", file.display()));
