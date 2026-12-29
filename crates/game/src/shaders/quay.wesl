@@ -119,7 +119,9 @@ fn fragment(in: VertexOutput) -> FragmentOutput {
     let sun = smoothstep(-0.25, 1.0, dot(n, SUN)) * smoothstep(shade + 0.012, shade - 0.012, p.y);
     let open = mix(0.62, 1.0, smoothstep(CAP.x, 0.27, p.y)) * mix(0.8, 1.0, smoothstep(0.0, 0.12, p.y));
     var light = SUNLIGHT * sun + mix(GROUND, SKY, n.y * 0.5 + 0.5) * open;
-    light = light * day + vec3(1.0, 0.66, 0.36) * stone.look.z * dusk * open * (0.62 + 0.3 * n.z);
+    // The lamps stand on the quay, so little of their light comes down here. Glaze catches more of it.
+    let lamps = stone.look.z * dusk * mix(0.12, 0.40, glazed);
+    light = light * day + vec3(1.0, 0.66, 0.36) * lamps * open * (0.62 + 0.3 * n.z);
     light = mix(light * vec3(0.86, 0.93, 1.02) * 0.86, light, life);
 
     let nh = max(dot(n, normalize(SUN + eye)), 0.0);
