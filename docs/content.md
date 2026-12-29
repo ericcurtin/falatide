@@ -86,3 +86,7 @@ A card in `a1/tips/` has a title and a text. Its first sentence is the rule and 
   pick; choices differ in what happens next, and at least two endings differ, one of them `great`.
   Something mildly funny should happen on the way.
 - `letter`: four or five lines of a card, note or form, each with one `[blank]` to type.
+- `can`: the can-do that a notice, an order or a letter tests, by its id in `can-do.toml`, or two; the first one counts. A line has
+  it only if the exam may ask for it, and the skill says how: interaction to put in order, with four pieces or more in every
+  language, writing to type as a whole, speaking to say. Give a line to writing only if it is short and you are sure that every
+  good wording is listed. Not one with a number, which somebody types in figures.

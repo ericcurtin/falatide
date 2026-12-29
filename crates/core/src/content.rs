@@ -86,6 +86,20 @@ pub fn spoken(unit: &Unit) -> Vec<(String, Text)> {
     out
 }
 
+/// Everything the exam may ask: its id, the can-dos it tests, and the skills that such a task can test.
+fn tested(unit: &Unit) -> Vec<(&str, &[String], &'static [Skill])> {
+    let mut out: Vec<(&str, &[String], &'static [Skill])> = Vec::new();
+    for notice in &unit.notices {
+        let skill: &[Skill] = if notice.heard { &[Skill::Listening] } else { &[Skill::Reading] };
+        out.push((&notice.id, &notice.can, skill));
+    }
+    out.extend(unit.orders.iter().map(|o| (o.id.as_str(), o.can.as_slice(), [Skill::Listening].as_slice())));
+    let line: &[Skill] = &[Skill::Interaction, Skill::Writing, Skill::Speaking];
+    out.extend(unit.lines.iter().filter(|l| !l.can.is_empty()).map(|l| (l.id.as_str(), l.can.as_slice(), line)));
+    out.push(("the letter", &unit.letter.can, &[Skill::Writing]));
+    out
+}
+
 impl Course {
     pub fn unit(&self, id: &str) -> Option<&Unit> {
         self.units.iter().find(|u| u.id == id)
@@ -105,6 +119,20 @@ impl Course {
 
     pub fn note(&self, point: &str, direction: Direction) -> Option<&Note> {
         self.tips.iter().find(|(to, tip)| *to == direction.to() && tip.id == point)?.1.note(direction.from())
+    }
+
+    /// One or two can-dos that exist, of the skills that such a task can test.
+    fn check_can(&self, id: &str, can: &[String], skills: &[Skill], say: &mut dyn FnMut(String)) {
+        if can.len() > 2 || can.is_empty() || can.first() == can.get(1) {
+            say(format!("{id} needs one or two different can-dos"));
+        }
+        for can in can {
+            match self.can_do.iter().find(|c| c.id == *can) {
+                None => say(format!("{id} tests can-do {can}, which does not exist")),
+                Some(c) if !skills.contains(&c.skill) => say(format!("{id} cannot test {can}")),
+                Some(_) => {}
+            }
+        }
     }
 
     /// Everything wrong with the course, in words a content writer can act on.
@@ -127,6 +155,9 @@ impl Course {
             }
             for id in unit.can_do.iter().filter(|id| !statements.contains(id.as_str())) {
                 say(format!("can-do {id} does not exist"));
+            }
+            for (id, can, skills) in tested(unit) {
+                self.check_can(id, can, skills, &mut say);
             }
             known.extend(unit.words.iter().map(|w| w.id.as_str()));
             let mut used: BTreeSet<&str> = BTreeSet::new();
@@ -319,13 +350,23 @@ mod tests {
         unit.lines[1].es = "Hola!".into();
         unit.talk.steps[0].choices[0].go = "nowhere".into();
         unit.letter.lines[0].pt = "Olá, Lia!".into();
+        unit.letter.can = vec!["L1".into()];
+        unit.notices[0].can.clear();
+        unit.notices[1].can = vec!["L9".into()];
         for choice in &mut course.units[1].talk.steps[1].choices {
             choice.go = "b".into();
         }
         let text = course.problems().join("\n");
-        for part in
-            ["uses tea-cosy", "opening ¿ or ¡", "leads to nowhere", "needs one [blank] in pt", "no way out of b"]
-        {
+        for part in [
+            "uses tea-cosy",
+            "opening ¿ or ¡",
+            "leads to nowhere",
+            "needs one [blank] in pt",
+            "no way out of b",
+            "the letter cannot test L1",
+            "u01-n1 needs one or two different can-dos",
+            "u01-n2 tests can-do L9, which does not exist",
+        ] {
             assert!(text.contains(part), "{part} not in\n{text}");
         }
     }

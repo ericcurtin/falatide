@@ -99,6 +99,9 @@ pub struct Line {
     /// The grammar point it shows, by id.
     #[serde(default)]
     pub point: Option<String>,
+    /// The can-dos it tests in the exam. Their skill says how: put in order, typed or said. Without any it is not asked there.
+    #[serde(default)]
+    pub can: Vec<String>,
     #[serde(default)]
     pub hint: Option<Hint>,
     pub en: String,
@@ -119,6 +122,8 @@ pub struct Item {
 #[serde(deny_unknown_fields)]
 pub struct Order {
     pub id: String,
+    /// The can-do it tests, by id.
+    pub can: Vec<String>,
     pub who: Who,
     pub items: Vec<Item>,
     pub en: String,
@@ -132,6 +137,8 @@ pub struct Order {
 #[serde(deny_unknown_fields)]
 pub struct Notice {
     pub id: String,
+    /// The can-do it tests, by id. The first one counts.
+    pub can: Vec<String>,
     /// Who wrote or says it. Without anybody the calm voice of `you` reads it.
     #[serde(default)]
     pub who: Option<Who>,
@@ -191,6 +198,8 @@ pub struct Talk {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Letter {
+    /// The can-do that its gaps test, by id.
+    pub can: Vec<String>,
     pub title: Text,
     pub lines: Vec<Text>,
 }
