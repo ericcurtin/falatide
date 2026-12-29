@@ -24,6 +24,8 @@ mod finale;
 mod focus;
 mod frame;
 mod given;
+#[allow(dead_code)]
+mod glazed;
 mod hands;
 mod heat;
 mod how;
@@ -215,6 +217,7 @@ pub fn run() -> AppExit {
             arrival::ArrivalPlugin,
             way::WayPlugin,
             festival::FestivalPlugin,
+            glazed::GlazedPlugin,
             finale::FinalePlugin,
             how::HowPlugin,
             focus::FocusPlugin,

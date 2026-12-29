@@ -7,7 +7,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from glaze import BLUE, COBALT, CORAL, GREEN, LEAF, OCHRE, PALE, PLUM, ROSE, SAND, TERRA, Painter, box, curve, oval, rgb  # noqa: E402
+from glaze import BLUE, COBALT, CORAL, GREEN, LEAF, OCHRE, PALE, PLUM, ROSE, SAND, TERRA, WHITE, Painter, box, curve, oval, rgb  # noqa: E402
 
 LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"]
 DUSK, DEEPSEA, STONE, CREAM, LAMP = "#3F4FA6", "#1D6FA8", "#CFC6B8", "#FBEBC8", "#FFD24A"
@@ -21,10 +21,10 @@ def sky(p):
     p.ink += (red[:, None] * (1 + 0.1 * p.grain))[..., None] * -np.log(rgb(CORAL))
     p.wash(box(-0.1, 2.40, 2.1, 3.1), DUSK, deep=1.05, pool=0, over=False, fade=((0, 2.92), (0, 2.41), 0.0))
     # The sun goes down behind the hill of the town.
-    p.wash(oval(1.17, 2.36, 0.235), OCHRE, deep=0.9, pool=0.5)
-    p.wash(oval(1.17, 2.36, 0.235), CORAL, deep=0.25, pool=1.4, over=False)
-    for r in (0.29, 0.345):
-        p.line(oval(1.17, 2.36, r), 0.006, OCHRE, deep=0.8, closed=True, smooth=False)
+    p.wash(oval(1.165, 2.505, 0.205), OCHRE, deep=0.9, pool=0.5)
+    p.wash(oval(1.165, 2.505, 0.205), CORAL, deep=0.25, pool=1.4, over=False)
+    for r in (0.255, 0.305):
+        p.line(oval(1.165, 2.505, r), 0.006, OCHRE, deep=0.8, closed=True, smooth=False)
     for x, y, long, c in ((0.18, 2.55, 0.30, ROSE), (0.84, 2.62, 0.34, ROSE), (0.13, 2.38, 0.22, OCHRE), (0.86, 2.24, 0.20, CORAL), (1.70, 2.88, 0.40, ROSE), (0.90, 2.90, 0.3, PALE)):
         for k in range(3):
             dx, dy = p.rng.uniform(-0.05, 0.05), 0.022 * k
@@ -233,56 +233,89 @@ def quay(p):
     p.wash(land, DUSK, deep=0.55, pool=0, over=False, fade=((0, 2.45), (0, 1.9), 0.1))
     p.line(hill, 0.010, taper=0)
     # The way up, from the harbour to the church.
-    road = curve([(1.985, 1.10), (1.985, 1.62), (1.90, 1.80), (1.62, 1.88), (1.44, 1.97), (1.50, 2.08), (1.60, 2.16), (1.52, 2.27), (1.58, 2.41)])
+    road = curve([(2.10, 1.70), (1.93, 1.795), (1.72, 1.850), (1.640, 1.930), (1.655, 2.030), (1.640, 2.130), (1.560, 2.30), (1.55, 2.40)])
     p.line(road, 0.062, "#FFFFFF", deep=0.1, taper=0.25, over=True)
     p.line(road, 0.062, SAND, deep=1.0, taper=0.25)
-    for k, (x, y) in enumerate(((1.10, 1.80), (1.23, 1.86), (1.72, 1.745), (1.16, 1.70), (1.62, 1.985), (1.90, 1.69))):
+    for k, (x, y) in enumerate(((1.09, 1.80), (1.225, 1.865), (1.42, 1.925), (1.865, 1.885), (1.09, 1.905))):
         r = 0.034 + 0.005 * (k % 3)
         p.drawn(curve([(x, y + 1.8 * r), (x + 0.75 * r, y + r), (x + 0.6 * r, y), (x - 0.6 * r, y), (x - 0.75 * r, y + r)], closed=True, n=6), GREEN if k % 2 else LEAF, 0.007, up=0.6, pool=0.9)
-    wall = np.vstack([curve([(1.015, 1.135), (1.3, 1.125), (1.7, 1.120), (2.1, 1.125)]), [(2.1, 0.965), (1.03, 0.965)]])
+    wall = np.vstack([curve([(1.015, 1.062), (1.3, 1.056), (1.7, 1.054), (2.1, 1.056)]), [(2.1, 0.955), (1.03, 0.955)]])
     p.drawn(wall, STONE, 0.011, pool=0.9, up=0.5, round_=0.03)
-    for y, n, off in ((1.075, 9, 0.0), (1.020, 9, 0.06)):
+    for y, n, off in ((1.006, 9, 0.04),):
         p.line([(1.02, y), (1.5, y - 0.004), (2.05, y)], 0.005, deep=0.55, taper=0)
         for x in np.linspace(1.08, 2.0, n) + off:
             p.line([(x, y), (x + 0.002, y + 0.05)], 0.005, deep=0.55, smooth=False, taper=0)
 
 
 def b2(p):
-    """The houses of the harbour, and the tram."""
-    house(p, 1.045, 1.315, 1.125, 1.640, ROSE, windows=2, floors=2)
-    house(p, 1.335, 1.640, 1.125, 1.800, "#EAF1FA", windows=2, floors=3, door=False)
+    """The houses of the harbour, and the tram that comes down its street."""
+    foot = 1.210
+    house(p, 1.040, 1.300, foot, 1.675, ROSE, windows=2, floors=2)
+    house(p, 1.325, 1.650, foot, 1.840, "#EAF1FA", windows=2, floors=3, door=False)
     for i in range(8):
         for j in range(2):
-            x, y = 1.335 + 0.0381 * (i + 0.5), 1.500 + 0.0381 * (j + 0.5)
-            p.wash(oval(x, y, 0.0165, n=4), BLUE, pool=0.2)
-    house(p, 1.660, 1.955, 1.125, 1.600, OCHRE, windows=2, floors=2)
-    # Little flags from house to house.
-    rope = curve([(1.06, 1.70), (1.25, 1.655), (1.45, 1.665), (1.70, 1.655), (1.95, 1.70)])
+            p.wash(oval(1.325 + 0.0406 * (i + 0.5), 1.590 + 0.0406 * (j + 0.5), 0.0175, n=4), BLUE, pool=0.2)
+    house(p, 1.675, 1.965, foot, 1.640, OCHRE, windows=2, floors=2)
+    # The street, paved, and the two rails in it.
+    street = np.array([(1.02, 1.055), (2.10, 1.055), (2.10, foot + 0.012), (1.02, foot + 0.012)])
+    p.wash(street, "#E2D9C8", deep=1.0, pool=0.4, up=0.25, round_=0.02)
+    for _ in range(46):
+        x, y = p.rng.uniform(1.04, 2.0), p.rng.uniform(1.07, foot)
+        p.line([(x - 0.016, y), (x, y + 0.007), (x + 0.018, y - 0.002)], 0.005, COBALT, deep=0.45, taper=1)
+    p.line([(1.02, foot + 0.012), (1.5, foot + 0.010), (2.10, foot + 0.012)], 0.008, taper=0)
+    for near, far in ((1.165, 1.290), (1.445, 1.490)):
+        for wide, colour, deep in ((0.034, "#59606E", 1.0), (0.013, "#F6F7F8", 0.6)):
+            a, b = wide / 2, wide / 2 * 0.7
+            p.wash(np.array([(near - a, 1.056), (near + a, 1.056), (far + b, foot), (far - b, foot)]), colour, deep=deep, pool=0)
+    p.line([(1.015, 1.058), (1.5, 1.055), (2.10, 1.056)], 0.011, taper=0)
+    # The wire, and little flags from house to house.
+    p.line([(1.02, 1.792), (1.5, 1.776), (2.10, 1.792)], 0.006, taper=0)
+    rope = curve([(1.06, 1.735), (1.25, 1.692), (1.45, 1.697), (1.70, 1.692), (1.95, 1.735)])
     p.line(rope, 0.005, taper=0)
-    for k, t in enumerate(np.linspace(0.06, 0.94, 13)):
+    for k, t in enumerate(np.linspace(0.04, 0.96, 13)):
         x, y = rope[int(t * (len(rope) - 1))]
         p.drawn(np.array([(x - 0.022, y), (x + 0.022, y), (x, y - 0.052)]), (CORAL, OCHRE, GREEN, BLUE)[k % 4], 0.004)
-    # The tram, from its side and a little from before.
-    p.move(0.94, (1.52, 1.1), (1.415, 1.1))
-    p.wash(oval(1.52, 1.115, 0.31, 0.020), COBALT, deep=0.55, pool=0, soft=0.006, over=False)
-    body = curve([(1.235, 1.160), (1.225, 1.30), (1.245, 1.420), (1.30, 1.445), (1.76, 1.445), (1.812, 1.420), (1.828, 1.30), (1.820, 1.160)], n=8)
-    p.drawn(body, OCHRE, 0.014, pool=0.8, up=1.0, round_=0.05)
-    p.wash(box(1.2, 1.305, 1.9, 1.5), CREAM, inside=body, pool=0.5)
-    p.wash(box(1.2, 1.285, 1.9, 1.305), CORAL, inside=body, pool=0.3)
-    p.line(body, 0.014, smooth=False, closed=True)
-    p.drawn(curve([(1.215, 1.435), (1.27, 1.478), (1.52, 1.492), (1.78, 1.478), (1.84, 1.435)], n=8), CORAL, 0.011, up=0.7, pool=0.8)
-    for x in np.linspace(1.300, 1.756, 5):
-        p.drawn(box(x - 0.038, 1.322, x + 0.038, 1.412), "#BFDDF2", 0.008, pool=1.0)
-        p.line([(x - 0.020, 1.345), (x + 0.012, 1.395)], 0.007, "#FFFFFF", deep=0.1, over=True)
-    p.drawn(box(1.490, 1.165, 1.566, 1.290), GREEN, 0.007, pool=0.7)
-    p.drawn(oval(1.262, 1.225, 0.024), "#FFF3B8", 0.008, up=0.3)
-    for x in (1.355, 1.705):
-        p.drawn(oval(x, 1.140, 0.046), PLUM, 0.009, up=0.5)
-        p.wash(oval(x, 1.140, 0.017), STONE)
-    p.line([(1.56, 1.485), (1.70, 1.575)], 0.010, taper=0, smooth=False)
-    p.line([(1.02, 1.575), (1.5, 1.572), (2.10, 1.585)], 0.005, taper=0)
+    p.move(1.0, (0, 0), (0, 0.040))
+    tram(p)
     p.move()
-    p.line([(1.03, 1.098), (2.0, 1.098)], 0.009, PLUM, smooth=False, taper=0)
+
+
+def tram(p):
+    """The one of the harbour: from before and a little from its side."""
+    p.wash(np.array([(1.20, 1.105), (1.53, 1.100), (1.76, 1.160), (1.60, 1.185), (1.24, 1.170)]), COBALT, deep=0.55, pool=0, soft=0.008, over=False)
+    x0, x1, x2 = 1.215, 1.525, 1.745
+    # Something on the side: along from 0 to 1, up from the skirt.
+    side = lambda q: np.array([(x1 + (x2 - x1) * a, 1.150 + 0.030 * a + b * (1 - 0.13 * a)) for a, b in q])
+    # Small wheels, half hidden behind the skirt, on the rail.
+    for a in (0.20, 0.72):
+        c = side([(a, -0.010)])[0]
+        p.drawn(oval(c[0], c[1], 0.019, 0.026), "#59606E", 0.007, pool=0.5)
+    p.drawn(side([(0, 0), (1, 0), (1, 0.200), (0, 0.200)]), "#DE9A12", 0.011, pool=0.6, up=0.7, round_=0.03)
+    p.drawn(side([(0, 0.200), (1, 0.200), (1, 0.405), (0, 0.405)]), "#EADBB4", 0.011, pool=0.6, up=0.7, round_=0.03)
+    p.drawn(side([(0, 0.188), (1, 0.188), (1, 0.216), (0, 0.216)]), CORAL, 0.007)
+    for a in (0.08, 0.38, 0.68):
+        p.drawn(side([(a, 0.245), (a + 0.23, 0.245), (a + 0.23, 0.375), (a, 0.375)]), "#A9CFE4", 0.008, pool=0.8)
+    # The roof in two steps, and the pole up to the wire.
+    p.drawn(np.array([(x0 - 0.018, 1.548), (x1 + 0.012, 1.548), (x2 + 0.020, 1.522), (x2 + 0.014, 1.552), (x1 + 0.004, 1.588), (x0 - 0.006, 1.588)]), CREAM, 0.011, up=0.8, pool=0.5)
+    p.drawn(np.array([(x0 + 0.055, 1.588), (x1 - 0.030, 1.588), (x2 - 0.035, 1.562), (x2 - 0.045, 1.588), (x1 - 0.040, 1.618), (x0 + 0.065, 1.618)]), OCHRE, 0.010, up=0.8, pool=0.6)
+    p.line([(1.500, 1.612), (1.690, 1.738)], 0.012, taper=0, smooth=False, up=0.3)
+    p.drawn(oval(1.692, 1.740, 0.013), PLUM, 0.005)
+    # Its face.
+    low = curve([(x0, 1.345), (x0, 1.170), (x0 + 0.020, 1.148), (x1 - 0.020, 1.148), (x1, 1.170), (x1, 1.345)], n=6)
+    p.drawn(low, OCHRE, 0.013, pool=0.8, up=1.0, round_=0.04)
+    p.drawn(box(x0, 1.340, x1, 1.552), CREAM, 0.013, pool=0.6, up=1.0, round_=0.04)
+    p.drawn(box(x0 - 0.004, 1.330, x1 + 0.004, 1.358), CORAL, 0.008, pool=0.3)
+    m = (x0 + x1) / 2
+    for a, b in ((-0.133, -0.057), (-0.042, 0.042), (0.057, 0.133)):
+        p.drawn(box(m + a, 1.383, m + b, 1.495), "#BFDDF2", 0.009, pool=0.9)
+        p.line([(m + a + 0.016, 1.405), (m + a + 0.044, 1.470)], 0.008, "#FFFFFF", deep=0.1, over=True)
+    p.drawn(box(m - 0.080, 1.512, m + 0.080, 1.572), COBALT, 0.008, pool=0.3, up=0.6)
+    p.wash(box(m - 0.062, 1.527, m + 0.062, 1.558), CREAM, deep=0.6)
+    p.drawn(oval(m, 1.252, 0.047), "#FFFFFF", 0.011, deep=0.2, up=0.9)
+    p.drawn(oval(m, 1.252, 0.030), "#FFE48A", 0.007, pool=0.8)
+    for x in (m - 0.112, m + 0.112):
+        p.drawn(oval(x, 1.232, 0.016), CORAL, 0.006, up=0.4)
+    p.drawn(np.array([(x0 + 0.015, 1.112), (x1 - 0.015, 1.112), (x1 - 0.010, 1.156), (x0 + 0.010, 1.156)]), CORAL, 0.010, pool=0.7, up=0.8)
 
 
 def c1(p):
@@ -322,27 +355,31 @@ def c1(p):
 
 def c2(p):
     """The whole town goes up the hill, and its windows are lit."""
-    rows = [
-        (2.215, 0.150, [(1.215, ROSE), (1.385, "#D9C3DE"), (1.560, OCHRE), (1.735, "#C9D6EE"), (1.900, ROSE)]),
-        (2.090, 0.170, [(1.140, "#C9D6EE"), (1.325, OCHRE), (1.655, ROSE), (1.850, "#D9C3DE")]),
-        (1.930, 0.190, [(1.075, OCHRE), (1.255, ROSE), (1.770, "#C9D6EE")]),
-    ]
-    # The church on the top.
-    p.drawn(box(1.470, 2.400, 1.690, 2.560), CREAM, 0.010, pool=0.8, up=0.5)
-    p.drawn(np.array([(1.455, 2.560), (1.705, 2.560), (1.580, 2.655)]), TERRA, 0.010, up=0.5)
-    p.drawn(box(1.690, 2.400, 1.800, 2.700), CREAM, 0.010, pool=0.8, up=0.7)
-    p.drawn(np.vstack([[(1.680, 2.700), (1.810, 2.700)], oval(1.745, 2.700, 0.065, 0.085, n=16, end=np.pi)]), BLUE, 0.010, up=0.9)
-    p.line([(1.745, 2.785), (1.745, 2.850)], 0.008, taper=0, smooth=False)
-    p.drawn(curve([(1.700, 2.838), (1.735, 2.856), (1.772, 2.840), (1.795, 2.858), (1.795, 2.820), (1.772, 2.836), (1.735, 2.820)], closed=True, n=6), OCHRE, 0.006)
-    p.drawn(np.vstack([box(1.722, 2.590, 1.768, 2.640)[[3, 0, 1, 2]], oval(1.745, 2.640, 0.023, n=10, end=np.pi)]), LAMP, 0.007, pool=0.2)
-    p.drawn(oval(1.580, 2.585, 0.022), LAMP, 0.007, pool=0.2)
-    p.drawn(np.vstack([box(1.555, 2.400, 1.605, 2.470)[[3, 0, 1, 2]], oval(1.580, 2.470, 0.025, n=10, end=np.pi)]), PLUM, 0.007)
-    for y, w, all_ in rows:
-        for x, wall in all_:
-            tall = 0.150 * p.rng.uniform(0.92, 1.12)
-            house(p, x - w / 2, x + w / 2, y, y + tall, wall, lit=True, windows=2, floors=2, small=1.0, line=0.0075)
-    for x, y, r in ((1.045, 2.215, 0.040), (1.485, 2.150, 0.045), (1.955, 2.170, 0.040), (1.300, 2.395, 0.034), (1.900, 2.420, 0.038)):
-        p.drawn(curve([(x, y + 2.1 * r), (x + 0.55 * r, y + r), (x + 0.45 * r, y), (x - 0.45 * r, y), (x - 0.55 * r, y + r)], closed=True, n=6), LEAF, 0.007, up=0.6, pool=0.9)
+    def tree(x, y, r):
+        p.drawn(curve([(x, y + 2.3 * r), (x + 0.60 * r, y + r), (x + 0.48 * r, y), (x - 0.48 * r, y), (x - 0.60 * r, y + r)], closed=True, n=6), LEAF, 0.008, up=0.6, pool=0.9)
+
+    # The church on the top, with a fish for the wind.
+    p.drawn(box(1.420, 2.340, 1.660, 2.560), CREAM, 0.012, pool=0.8, up=0.5)
+    p.drawn(np.array([(1.400, 2.560), (1.680, 2.560), (1.540, 2.668)]), TERRA, 0.012, up=0.5)
+    p.drawn(box(1.660, 2.340, 1.790, 2.725), CREAM, 0.012, pool=0.8, up=0.7)
+    p.drawn(np.vstack([[(1.648, 2.725), (1.802, 2.725)], oval(1.725, 2.725, 0.077, 0.098, n=16, end=np.pi)]), BLUE, 0.012, up=0.9)
+    p.line([(1.725, 2.820), (1.725, 2.885)], 0.009, taper=0, smooth=False)
+    fish = np.array([(1.672, 2.878), (1.712, 2.898), (1.755, 2.880), (1.782, 2.900), (1.782, 2.856), (1.755, 2.874), (1.712, 2.857)])
+    p.drawn(curve(fish, closed=True, n=6), OCHRE, 0.007)
+    p.drawn(np.vstack([box(1.697, 2.605, 1.753, 2.660)[[3, 0, 1, 2]], oval(1.725, 2.660, 0.028, n=10, end=np.pi)]), LAMP, 0.008, pool=0.2)
+    p.drawn(oval(1.540, 2.595, 0.026), LAMP, 0.008, pool=0.2)
+    for x in (1.478, 1.602):
+        p.drawn(np.vstack([box(x - 0.020, 2.420, x + 0.020, 2.490)[[3, 0, 1, 2]], oval(x, 2.490, 0.020, n=10, end=np.pi)]), LAMP, 0.007, pool=0.2)
+    tree(1.900, 2.400, 0.050)
+    # Three rows of houses, the nearest in front.
+    for x, y, w, h, wall in (
+        (1.215, 2.265, 0.250, 0.185, ROSE), (1.880, 2.265, 0.235, 0.185, OCHRE), (1.545, 2.165, 0.270, 0.180, "#D9C3DE"),
+        (1.335, 2.105, 0.265, 0.190, "#C9D6EE"), (1.780, 2.100, 0.255, 0.190, ROSE),
+        (1.165, 2.015, 0.270, 0.195, OCHRE), (1.495, 2.010, 0.250, 0.185, ROSE)):
+        house(p, x - w / 2, x + w / 2, y, y + h, wall, lit=True, windows=2, floors=1 if h < 0.18 else 2, line=0.0085)
+    tree(1.055, 2.225, 0.044)
+    tree(1.670, 2.045, 0.040)
+    tree(1.955, 2.225, 0.044)
 
 
 FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../generated/fonts/falatide-bold.ttf")
@@ -472,26 +509,141 @@ def bare(p, seed=8):
 def save(p, path):
     from PIL import Image
     Image.fromarray((p.picture() * 255).astype(np.uint8)).save(path + ".png")
-    Image.fromarray((np.clip(p.height / 1.6, 0, 1) * 65535).astype(np.uint16)).save(path + "-height.png")
+    from scipy.ndimage import gaussian_filter
+    Image.fromarray((np.clip(gaussian_filter(p.height, 0.0032 * p.s) / 1.6, 0, 1) * 65535).astype(np.uint16)).save(path + "-height.png")
     Image.fromarray((np.clip(p.lines, 0, 1) * 255).astype(np.uint8)).save(path + "-lines.png")
 
 
-if __name__ == "__main__":
+def rope(p, middle, colour, wide=0.040):
+    """A twisted rope over the picture: `middle` is a line of (x, y, height), in units of its thickness for the height."""
+    from scipy.ndimage import gaussian_filter
+    q = np.asarray(middle, float)
+    c = np.stack([curve(np.stack([q[:, k], q[:, k]], 1), n=40)[:, 0] for k in range(3)], 1)
+    way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c[:, :2], axis=0), axis=1))]
+    u = np.linspace(0, way[-1], int(way[-1] * p.s * 2.5))
+    c = np.stack([np.interp(u, way, c[:, k]) for k in range(3)], 1)
+    d = np.gradient(c[:, :2], axis=0)
+    d /= np.linalg.norm(d, axis=1)[:, None]
+    side = np.linspace(-1, 1, int(wide * 2 * p.s * 2.2))
+    x = c[:, :1] - d[:, 1:] * side * wide
+    y = c[:, 1:2] + d[:, :1] * side * wide
+    # Round, and three strands that go around each other.
+    twist = np.abs(np.sin(u[:, None] / wide * 0.95 + side * 1.25))
+    up = np.sqrt(1 - side ** 2) * 0.75 + 0.30 * twist ** 0.7 + c[:, 2:]
+    ink = np.where((np.abs(side) > 0.86) | (twist < 0.20), 1.0, 0.0)
+    return np.stack([x.ravel(), y.ravel(), up.ravel(), ink.ravel()], 1), rgb(colour)
+
+
+def tie(p, x, y, k=0.40):
+    """The knot between the two shells. Where one rope is over the other the higher one is seen."""
+    from scipy.ndimage import gaussian_filter
+    ends = [(-1.12, 1.18, 0.1), (-1.22, 0.72, 0.0)]
+    one = ends + [(-0.95, 0.22, 0.3), (-0.50, 0.13, 1.0), (0.0, 0.27, -1.0), (0.40, 0.34, 0.4), (0.62, 0.0, 1.2), (0.40, -0.34, 0.4), (0.0, -0.27, -1.0), (-0.50, -0.13, 1.0), (-1.0, -0.24, 0.3), (-1.35, -0.52, 0.0), (-1.62, -0.42, 0.0)]
+    two = ends + [(-0.95, 0.22, -0.1), (-0.50, 0.13, -1.0), (0.0, 0.27, 1.0), (0.40, 0.34, -0.2), (0.62, 0.0, -1.0), (0.40, -0.34, -0.2), (0.0, -0.27, 1.0), (-0.50, -0.13, -1.0), (-1.0, -0.24, -0.1), (-1.35, -0.52, 0.0), (-1.62, -0.42, 0.0)]
+    top = np.full((p.h, p.w), -9.0)
+    paint = np.zeros((p.h, p.w, 3))
+    for line, s, colour in ((one, 1, FRAMES["pt"][0]), (two, -1, FRAMES["br"][0])):
+        dots, c = rope(p, [(x + s * k * a, y + k * b, 0.9 * h) for a, b, h in line], colour)
+        col = np.clip((dots[:, 0] * p.s).astype(int), 0, p.w - 1)
+        row = np.clip((p.h - dots[:, 1] * p.s).astype(int), 0, p.h - 1)
+        order = np.argsort(dots[:, 2])
+        col, row, up, ink = col[order], row[order], dots[order, 2], dots[order, 3]
+        # Later ones win, and these are the higher ones.
+        mine = np.full((p.h, p.w), -9.0)
+        mine[row, col] = up
+        dark = np.zeros((p.h, p.w))
+        dark[row, col] = ink
+        see = mine > top
+        top = np.where(see, mine, top)
+        shade = (0.72 + 0.28 * np.clip(mine, 0, 1.2) / 1.2)[..., None]
+        paint = np.where(see[..., None], (c * (1 - dark[..., None]) + rgb(COBALT) * dark[..., None]) * np.where(dark[..., None] > 0, 1, shade), paint)
+    on = (top > -8).astype(np.float32)
+    soft = gaussian_filter(np.roll(on, (round(0.02 * p.s), round(0.02 * p.s)), (0, 1)), 0.018 * p.s) * (1 - on)
+    p.ink += (soft * 0.55)[..., None] * -np.log(rgb(COBALT))
+    share = gaussian_filter(on, 0.7)[..., None]
+    p.ink = p.ink * (1 - share) + share * -np.log(np.clip(paint / WHITE, 0.02, 1))
+    p.height = np.where(on > 0, np.maximum(p.height, 0.62 + 0.42 * np.clip(top + 0.9, 0, 3)), p.height)
+    edge = gaussian_filter(on, 0.006 * p.s)
+    p.lines = np.maximum(p.lines * (1 - on), np.clip(1 - np.abs(edge - 0.5) * 3.2, 0, 1) * 0.9)
+
+
+def pattern(lang, corner, side=128):
+    """One cell of a border, that goes on at both ends, or what is in the corner. White is cream, and high."""
+    p = Painter(1, 1, side * 4, 2)
+    white = dict(colour="#000000", pool=0, deep=1.0)
+    p.grain[:] = 0
+    v = lambda q: np.asarray(q, float) * [1, 1] + [0.5, 0.5]
+    kind = FRAMES[lang][1]
+    for m in (0,) if corner else (-1, 0, 1):
+        at = lambda q: v(q) + [m, 0]
+        if corner:
+            if kind == "waves":
+                t = np.linspace(0.6, 9.2, 60)
+                r = 0.035 + 0.026 * t
+                p.line(at(np.stack([r * np.cos(t), r * np.sin(t)], 1)), 0.105, "#000000", deep=1, taper=0.3, smooth=False)
+            elif kind == "leaves":
+                for k in range(4):
+                    a = np.pi / 4 + k * np.pi / 2
+                    u, w = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+                    p.wash(at(curve([0.05 * u, 0.20 * u + 0.11 * w, 0.40 * u, 0.20 * u - 0.11 * w], closed=True)), **white)
+            elif kind == "stars":
+                p.wash(at([((0.34 if i % 2 == 0 else 0.20) * np.sin(i * np.pi / 8), (0.34 if i % 2 == 0 else 0.20) * np.cos(i * np.pi / 8)) for i in range(16)]), **white)
+                p.wash(at(oval(0, 0, 0.09)), "#FFFFFF", pool=0, deep=0.01)
+            else:
+                p.wash(at(oval(0, 0, 0.31)), **white)
+                p.wash(at(oval(0, 0, 0.19)), "#FFFFFF", pool=0, deep=0.01)
+                p.wash(at(oval(0, 0, 0.09)), **white)
+        elif kind == "waves":
+            p.line(at([(-0.56, -0.20), (-0.27, -0.16), (0.0, 0.17), (0.22, 0.20), (0.29, 0.02), (0.10, -0.01)]), 0.125, "#000000", deep=1, taper=0.4)
+        elif kind == "leaves":
+            for s in (-1, 1):
+                p.wash(at(curve([(-0.36, 0.05 * s), (0.0, 0.29 * s), (0.42, 0.26 * s), (0.13, 0.09 * s)], closed=True)), **white)
+            p.line(at([(-0.6, 0), (0.6, 0)]), 0.055, "#000000", deep=1, taper=0, smooth=False)
+        elif kind == "stars":
+            p.wash(at([((0.29 if i % 2 == 0 else 0.17) * np.sin(i * np.pi / 8), (0.29 if i % 2 == 0 else 0.17) * np.cos(i * np.pi / 8)) for i in range(16)]), **white)
+            p.wash(at(oval(0, 0, 0.075)), "#FFFFFF", pool=0, deep=0.01)
+        else:
+            p.wash(at(curve([(-0.52, -0.22), (-0.20, -0.21), (0.52, 0.22), (0.20, 0.21)], closed=True)), **white)
+    from scipy.ndimage import gaussian_filter
+    ink = gaussian_filter(np.clip(p.ink[..., 0] / 3.0, 0, 1), side * 4 * 0.012)
+    return ink.reshape(side, 4, side, 4).mean((1, 3))
+
+
+def write(out, font, side=640, sheet=384, tiny=160):
+    """The files of the game: a picture for each tile and plate with its height behind the colours, the drawings, the patterns."""
     from PIL import Image
-    out, scale, font = sys.argv[1], int(sys.argv[2]), sys.argv[3]
-    only = sys.argv[4] if len(sys.argv) > 4 else "all"
-    if only in ("all", "bay"):
-        whole = bay(scale, font=font)
-        save(whole, out + "/bay")
-        Image.fromarray((bare(whole) * 255).astype(np.uint8)).save(out + "/bare.png")
-    if only == "bay":
-        sys.exit()
-    names = {"pt": "Português", "br": "Português do Brasil", "es": "Español", "en": "English"}
-    for lang in FRAMES:
-        save(frame(lang, 2, 3, scale=scale // 2), f"{out}/wall-{lang}")
-        save(frame(lang, 1, 1, edge=0.13, scale=scale // 2), f"{out}/one-{lang}")
-        save(sign(names[lang], 1.25 if lang != "br" else 1.7, 0.21, font=font), f"{out}/name-{lang}")
-        save(sign(names[lang], 0.92, 0.23, font=font, below="29.12.2026"), f"{out}/date-{lang}")
-    save(sign("not there yet", 0.62, 0.13, font=font, colour=PLUM), out + "/later")
-    for lang in ("pt", "br"):
-        save(knot(lang), f"{out}/knot-{lang}")
+    from scipy.ndimage import gaussian_filter
+    os.makedirs(out, exist_ok=True)
+    big = 960
+    p = bay(big, font=font)
+    small = lambda a, w, h: np.stack([np.asarray(Image.fromarray(a[..., k].astype(np.float32)).resize((w, h), Image.LANCZOS)) for k in range(a.shape[-1])], -1)
+    byte = lambda a: (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)
+    full = lambda q: np.concatenate([q.picture(), np.clip(gaussian_filter(q.height, 0.0035 * q.s) / 1.9, 0, 1)[..., None]], -1)
+    whole = full(p)
+    # Clear glass would lose its colour in some programs, so the height never is nothing.
+    whole[..., 3] = 0.02 + 0.98 * whole[..., 3]
+    drawings = np.zeros((2 * sheet, 4 * sheet))
+    for n, level in enumerate(LEVELS):
+        at = (slice((2 - n // 2) * big, (3 - n // 2) * big), slice(n % 2 * big, (n % 2 + 1) * big))
+        Image.fromarray(byte(small(whole[at], side, side))).save(f"{out}/badge-{level.lower()}.png", optimize=True)
+        drawings[n // 4 * sheet:(n // 4 + 1) * sheet, n % 4 * sheet:(n % 4 + 1) * sheet] = small(p.lines[at][..., None], sheet, sheet)[..., 0]
+    Image.fromarray(byte(small(whole, 2 * tiny, 3 * tiny))).save(out + "/badge-small.png", optimize=True)
+    for n, lang in enumerate(("br", "pt")):
+        k = knot(lang, 420)
+        tie(k, 1.2, 0.80)
+        a = full(k)
+        a[..., 3] = 0.02 + 0.98 * a[..., 3]
+        # Without the empty corners: the plate ends 1.165 from its middle, and that is 0.4854 of its side.
+        r = round(1.165 / 0.9708 * 420)
+        m = k.h // 2
+        cut = np.pad(a, ((24, 24), (24, 24), (0, 0)), mode="edge")[m + 24 - r:m + 24 + r, m + 24 - r:m + 24 + r]
+        Image.fromarray(byte(small(cut, side, side))).save(f"{out}/badge-knot-{lang}.png", optimize=True)
+        cut = np.pad(k.lines, 24)[m + 24 - r:m + 24 + r, m + 24 - r:m + 24 + r]
+        drawings[sheet:, (2 + n) * sheet:(3 + n) * sheet] = small(cut[..., None], sheet, sheet)[..., 0]
+    Image.fromarray(byte(drawings)).save(out + "/badge-lines.png", optimize=True)
+    rows = [np.hstack([pattern(l, corner) for l in ("pt", "br", "es", "en")]) for corner in (False, True)]
+    Image.fromarray(byte(np.vstack(rows))).save(out + "/badge-frames.png", optimize=True)
+
+
+if __name__ == "__main__":
+    write(sys.argv[1] if len(sys.argv) > 1 else "generated/signs", sys.argv[2] if len(sys.argv) > 2 else FONT)
