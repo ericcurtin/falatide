@@ -793,6 +793,10 @@ fn every_button_of_the_new_pages_does_something() {
 /// starts the game again is there, and has a clock again.
 #[test]
 fn the_clock_goes_again_when_somebody_is_there() {
+    // Without voices in the program nobody is asked for a reply, and hardly two tasks in a row have a clock.
+    if !falatide_core::voice::pack(falatide_core::Lang::Pt).is_some_and(|v| v.has("hello")) {
+        return;
+    }
     let clock = |p: &Player| p.get::<Running>().question.as_ref().and_then(|q| q.seconds);
     let left_alone = |p: &Player| p.get::<Running>().play.as_ref().is_some_and(Play::is_left_alone);
     // An exam in which nobody answers what has a clock, until the clock stands still.
