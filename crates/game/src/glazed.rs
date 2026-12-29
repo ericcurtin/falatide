@@ -4,7 +4,13 @@
 //!
 //! The pictures are only in memory as long as one of these is there.
 
-use bevy::{asset::embedded_asset, prelude::*, render::render_resource::AsBindGroup, shader::ShaderRef};
+use bevy::{
+    asset::{RenderAssetUsages, embedded_asset},
+    image::ImageLoaderSettings,
+    prelude::*,
+    render::render_resource::AsBindGroup,
+    shader::ShaderRef,
+};
 use falatide_core::{Lang, level::Level};
 use std::path::Path;
 
@@ -179,6 +185,11 @@ impl Plugin for GlazedPlugin {
     }
 }
 
+/// Once the graphics card has a picture nobody else needs it.
+fn only_drawn(s: &mut ImageLoaderSettings) {
+    s.asset_usage = RenderAssetUsages::RENDER_WORLD;
+}
+
 fn paint(
     mut commands: Commands,
     new: Query<(Entity, &Glazed), Changed<Glazed>>,
@@ -195,7 +206,7 @@ fn paint(
         if !files.iter().flatten().all(there) {
             continue;
         }
-        let pictures = files.map(|f| f.map(|f| server.load::<Image>(f)));
+        let pictures = files.map(|f| f.map(|f| server.load_builder().with_settings(only_drawn).load::<Image>(f)));
         for picture in pictures.iter().flatten() {
             if !kept.0.contains(picture) {
                 kept.0.push(picture.clone());
@@ -210,7 +221,10 @@ fn paint(
     }
 }
 
-fn turn(all: Query<(&Turn, &MaterialNode<Glaze>), Or<(Changed<Turn>, Added<MaterialNode<Glaze>>)>>, mut glazes: ResMut<Assets<Glaze>>) {
+fn turn(
+    all: Query<(&Turn, &MaterialNode<Glaze>), Or<(Changed<Turn>, Added<MaterialNode<Glaze>>)>>,
+    mut glazes: ResMut<Assets<Glaze>>,
+) {
     for (turn, glaze) in &all {
         if let Some(mut glaze) = glazes.get_mut(&glaze.0) {
             let edge = glaze.turn.w;
@@ -226,8 +240,8 @@ mod tests {
     #[test]
     fn the_six_are_one_picture_with_the_first_ones_below() {
         assert_eq!(spot(Level::A1), Vec2::new(EDGE, 2.0 + EDGE));
-        assert_eq!(spot(Level::A2) - spot(Level::A1), Vec2::X);
-        assert_eq!(spot(Level::B1) - spot(Level::A1), Vec2::NEG_Y);
+        assert!((spot(Level::A2) - spot(Level::A1)).distance(Vec2::X) < 1e-5);
+        assert!((spot(Level::B1) - spot(Level::A1)).distance(Vec2::NEG_Y) < 1e-5);
         assert_eq!(spot(Level::C2), Vec2::new(1.0 + EDGE, EDGE));
         for level in Level::ALL {
             let end = spot(level) + 1.0;

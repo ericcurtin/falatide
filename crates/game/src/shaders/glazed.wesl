@@ -36,12 +36,13 @@ fn rough(p: vec2<f32>) -> f32 {
     return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 
-// Glaze: some light from everywhere, the sun, and its mirror image in the wet surface.
-fn lit(colour: vec3<f32>, n: vec3<f32>, gloss: f32) -> vec3<f32> {
-    let sun = max(dot(n, SUN), 0.0) / SUN.z;
-    let half_ = normalize(SUN + vec3(0.0, 0.0, 1.0));
-    let mirror = pow(max(dot(n, half_), 0.0), 70.0);
-    return colour * (0.42 + 0.58 * sun) + vec3(1.0, 0.97, 0.90) * mirror * gloss;
+// Glaze: some light from everywhere, the sun, and its mirror image in the wet surface. `eye` is where whoever looks is seen from.
+fn lit(colour: vec3<f32>, n: vec3<f32>, eye: vec3<f32>, gloss: f32) -> vec3<f32> {
+    let sun = min(max(dot(n, SUN), 0.0) / SUN.z, 1.22);
+    let mirror = max(dot(n, normalize(SUN + eye)), 0.0);
+    // A small bright point, and a little shine around it.
+    let shine = 0.55 * smoothstep(0.0, 1.0, pow(mirror, 420.0)) + 0.16 * pow(mirror, 40.0);
+    return colour * (0.44 + 0.56 * sun) + vec3(1.0, 0.97, 0.90) * shine * gloss;
 }
 
 fn over(below: vec4<f32>, above: vec3<f32>, share: f32) -> vec4<f32> {
@@ -109,7 +110,7 @@ fn wall(uv: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
             let w = vec2(max(0.0065, 0.6 * one)) / sheet;
             let hx = textureSampleLevel(picture, smooth_, at_ + vec2(w.x, 0.0), 0.0).a - textureSampleLevel(picture, smooth_, at_ - vec2(w.x, 0.0), 0.0).a;
             let hy = textureSampleLevel(picture, smooth_, at_ + vec2(0.0, w.y), 0.0).a - textureSampleLevel(picture, smooth_, at_ - vec2(0.0, w.y), 0.0).a;
-            c = lit(seen(at_, dx / sheet, dy / sheet).rgb, normalize(vec3(-vec2(hx, hy) * 3.0, 1.0)), 0.5);
+            c = lit(seen(at_, dx / sheet, dy / sheet).rgb, normalize(vec3(-vec2(hx, hy) * 3.0, 1.0)), vec3(0.0, 0.0, 1.0), 0.6);
         }
         // The joints between them, and the shadow of the frame and of every tile that lies there already.
         let j = abs(fract(p) - 0.5);
@@ -160,7 +161,13 @@ fn wall(uv: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
     n += vec3(away * (smoothstep(0.93, 1.0, out / edge) - 1.4 * (1.0 - smoothstep(0.0, 0.07, out / edge))), 0.0);
     let ground = glaze.paint.rgb * (0.90 + 0.20 * rough(p * 6.0));
     let c = mix(ground, CREAM, max(smoothstep(0.25, 0.75, ink), rim));
-    return vec4(lit(c, normalize(n), 0.55), 1.0 - smoothstep(edge - one, edge, out));
+    return vec4(lit(c, normalize(n), vec3(0.0, 0.0, 1.0), 0.6), 1.0 - smoothstep(edge - one, edge, out));
+}
+
+fn lean(at: vec2<f32>, w: f32) -> vec2<f32> {
+    let x = textureSampleLevel(picture, smooth_, at + vec2(w, 0.0), 0.0).a - textureSampleLevel(picture, smooth_, at - vec2(w, 0.0), 0.0).a;
+    let y = textureSampleLevel(picture, smooth_, at + vec2(0.0, w), 0.0).a - textureSampleLevel(picture, smooth_, at - vec2(0.0, w), 0.0).a;
+    return vec2(x, y) / w;
 }
 
 // A tile or a plate, seen by an eye that stands four of its sides away.
@@ -206,19 +213,19 @@ fn thing(uv: vec2<f32>) -> vec4<f32> {
             at += slide * (textureSampleLevel(picture, smooth_, at, 0.0).a - 0.15);
             at = clamp(at, vec2(0.002), vec2(0.998));
             let paint = seen(at, d1, d2);
-            let w = max(0.0024, 0.6 * one);
-            let hx = textureSampleLevel(picture, smooth_, at + vec2(w, 0.0), 0.0).a - textureSampleLevel(picture, smooth_, at - vec2(w, 0.0), 0.0).a;
-            let hy = textureSampleLevel(picture, smooth_, at + vec2(0.0, w), 0.0).a - textureSampleLevel(picture, smooth_, at - vec2(0.0, w), 0.0).a;
-            var n = vec3(-vec2(hx, hy) * 0.052 / w, 1.0);
+            // How it leans, over a short and a longer way: a height has only 256 steps, and one way alone would show them.
+            let w = max(0.0030, 0.9 * one);
+            let slope = 0.45 * lean(at, w) + 0.55 * lean(at, 2.6 * w);
+            var n = vec3(-slope * 0.052, 1.0);
             // The glaze is never quite even, and round at the edge.
             n += vec3(rough(at * 7.0) - 0.5, rough(at * 7.0 + 40.0) - 0.5, 0.0) * 0.05;
-            let end = select(smoothstep(0.470, 0.5, abs(q)) * sign(q), normalize(q + 1e-5) * smoothstep(0.462, 0.4854, length(q)), is_round);
+            let end = select(smoothstep(vec2(0.470), vec2(0.5), abs(q)) * sign(q), normalize(q + 1e-5) * smoothstep(0.462, 0.4854, length(q)), is_round);
             n += vec3(end * 0.9, 0.0);
             n = normalize(n);
             let world = normalize(right * n.x + down * n.y + front * n.z);
-            var c = lit(paint.rgb, world, 0.75);
-            // A window somewhere behind whoever looks: it wanders over the glaze when the tile turns.
             let view = normalize(ray);
+            var c = lit(paint.rgb, world, -view, 1.0);
+            // A window somewhere behind whoever looks: it wanders over the glaze when the tile turns.
             let r = reflect(view, world);
             let pane = smoothstep(0.10, 0.03, abs(r.x + 0.42)) * smoothstep(0.30, 0.16, abs(r.y + 0.30));
             c += vec3(0.80, 0.90, 1.0) * pane * 0.42;

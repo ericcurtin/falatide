@@ -574,7 +574,7 @@ def pattern(lang, corner, side=128):
     p.grain[:] = 0
     v = lambda q: np.asarray(q, float) * [1, 1] + [0.5, 0.5]
     kind = FRAMES[lang][1]
-    for m in (0,) if corner else (-1, 0, 1):
+    for m in (-1, 0, 1) if kind == "leaves" and not corner else (0,):
         at = lambda q: v(q) + [m, 0]
         if corner:
             if kind == "waves":
@@ -594,7 +594,7 @@ def pattern(lang, corner, side=128):
                 p.wash(at(oval(0, 0, 0.19)), "#FFFFFF", pool=0, deep=0.01)
                 p.wash(at(oval(0, 0, 0.09)), **white)
         elif kind == "waves":
-            p.line(at([(-0.56, -0.20), (-0.27, -0.16), (0.0, 0.17), (0.22, 0.20), (0.29, 0.02), (0.10, -0.01)]), 0.125, "#000000", deep=1, taper=0.4)
+            p.line(at([(-0.46, -0.20), (-0.24, -0.16), (0.0, 0.17), (0.23, 0.20), (0.31, 0.02), (0.12, -0.01)]), 0.125, "#000000", deep=1, taper=0.4)
         elif kind == "leaves":
             for s in (-1, 1):
                 p.wash(at(curve([(-0.36, 0.05 * s), (0.0, 0.29 * s), (0.42, 0.26 * s), (0.13, 0.09 * s)], closed=True)), **white)
@@ -603,21 +603,25 @@ def pattern(lang, corner, side=128):
             p.wash(at([((0.29 if i % 2 == 0 else 0.17) * np.sin(i * np.pi / 8), (0.29 if i % 2 == 0 else 0.17) * np.cos(i * np.pi / 8)) for i in range(16)]), **white)
             p.wash(at(oval(0, 0, 0.075)), "#FFFFFF", pool=0, deep=0.01)
         else:
-            p.wash(at(curve([(-0.52, -0.22), (-0.20, -0.21), (0.52, 0.22), (0.20, 0.21)], closed=True)), **white)
+            p.wash(at(curve([(-0.47, -0.22), (-0.18, -0.21), (0.47, 0.22), (0.18, 0.21)], closed=True)), **white)
     from scipy.ndimage import gaussian_filter
     ink = gaussian_filter(np.clip(p.ink[..., 0] / 3.0, 0, 1), side * 4 * 0.012)
     return ink.reshape(side, 4, side, 4).mean((1, 3))
 
 
-def write(out, font, side=640, sheet=384, tiny=160):
+def write(out, font, side=640, sheet=384, tiny=160, only=None):
     """The files of the game: a picture for each tile and plate with its height behind the colours, the drawings, the patterns."""
     from PIL import Image
-    from scipy.ndimage import gaussian_filter
+    from scipy.ndimage import gaussian_filter, maximum_filter
     os.makedirs(out, exist_ok=True)
+    byte = lambda a: (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)
+    rows = [np.hstack([pattern(l, corner) for l in ("pt", "br", "es", "en")]) for corner in (False, True)]
+    Image.fromarray(byte(np.vstack(rows))).save(out + "/badge-frames.png", optimize=True)
+    if only == "frames":
+        return
     big = 960
     p = bay(big, font=font)
     small = lambda a, w, h: np.stack([np.asarray(Image.fromarray(a[..., k].astype(np.float32)).resize((w, h), Image.LANCZOS)) for k in range(a.shape[-1])], -1)
-    byte = lambda a: (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)
     full = lambda q: np.concatenate([q.picture(), np.clip(gaussian_filter(q.height, 0.0035 * q.s) / 1.9, 0, 1)[..., None]], -1)
     whole = full(p)
     # Clear glass would lose its colour in some programs, so the height never is nothing.
@@ -638,12 +642,12 @@ def write(out, font, side=640, sheet=384, tiny=160):
         m = k.h // 2
         cut = np.pad(a, ((24, 24), (24, 24), (0, 0)), mode="edge")[m + 24 - r:m + 24 + r, m + 24 - r:m + 24 + r]
         Image.fromarray(byte(small(cut, side, side))).save(f"{out}/badge-knot-{lang}.png", optimize=True)
-        cut = np.pad(k.lines, 24)[m + 24 - r:m + 24 + r, m + 24 - r:m + 24 + r]
+        # The plate is seen smaller than a tile, so a painter draws it with a thicker brush.
+        thick = gaussian_filter(maximum_filter(k.lines, 5), 0.8)
+        cut = np.pad(thick, 24)[m + 24 - r:m + 24 + r, m + 24 - r:m + 24 + r]
         drawings[sheet:, (2 + n) * sheet:(3 + n) * sheet] = small(cut[..., None], sheet, sheet)[..., 0]
     Image.fromarray(byte(drawings)).save(out + "/badge-lines.png", optimize=True)
-    rows = [np.hstack([pattern(l, corner) for l in ("pt", "br", "es", "en")]) for corner in (False, True)]
-    Image.fromarray(byte(np.vstack(rows))).save(out + "/badge-frames.png", optimize=True)
 
 
 if __name__ == "__main__":
-    write(sys.argv[1] if len(sys.argv) > 1 else "generated/signs", sys.argv[2] if len(sys.argv) > 2 else FONT)
+    write(sys.argv[1] if len(sys.argv) > 1 else "generated/signs", sys.argv[2] if len(sys.argv) > 2 else FONT, only=sys.argv[3] if len(sys.argv) > 3 else None)
