@@ -1,0 +1,45 @@
+# Only for measuring: two published versions in turn on one Mac.
+name: mac-ab
+on:
+  push:
+    branches: [mac-ab]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; sw_vers
+          for v in 79 81; do
+            curl -fsSL --retry 5 -o $v.dmg https://github.com/ericcurtin/falatide/releases/download/v0.1.$v/falatide-macos.dmg
+            curl -fsSL --retry 5 https://github.com/ericcurtin/falatide/releases/download/v0.1.$v/SHA256SUMS | grep macos.dmg
+            shasum -a 256 $v.dmg
+            m=$(hdiutil attach -nobrowse -readonly $v.dmg | grep -o '/Volumes/.*' | tail -1)
+            mkdir -p app$v logs; cp -Rp "$m/Falatide.app" app$v/; hdiutil detach "$m" >/dev/null
+            app$v/Falatide.app/Contents/MacOS/falatide --version
+          done
+          n=0
+          # The first start of each prepares its shaders and does not count.
+          for v in 79 81  79 81 81 79 79 81 81 79; do
+            n=$((n + 1)); f=logs/$(printf %02d $n)-$v.log; saves=$(mktemp -d)
+            echo "$f begins $(date -u +%T), load $(sysctl -n vm.loadavg)"
+            app$v/Falatide.app/Contents/MacOS/falatide --save "$saves" --from en --to pt --unit u01 --stage 1 --auto --pace > "$f" 2>&1 &
+            p=$!
+            for i in $(seq 300); do
+              grep -q '"stages":{"u01":1' "$saves/save.json" 2>/dev/null && break
+              kill -0 $p 2>/dev/null || { echo "it ended by itself"; break; }
+              sleep 1
+            done
+            sleep 5; top -l 2 -n 6 -o cpu -stats command,cpu | tail -6 > logs/$(printf %02d $n)-$v.top
+            kill $p; wait $p 2>/dev/null || true; sleep 5
+          done
+          for f in logs/*.log; do echo "=== $f"; python3 .github/late.py "$f" | tee "${f%.log}.late"; done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mac-ab
+          path: logs
+          retention-days: 7
