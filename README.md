@@ -31,8 +31,8 @@ internet for nothing else and sends nothing about you.
 > rests on, and what it does not say, is in [docs/exam.md](docs/exam.md). It is not an official certificate.
 >
 > In European Portuguese and in English everybody speaks: each person has a voice of their own, a woman's for women and a
-> man's for men, and every recording is measured for that before a release. 20 of 4,034 recordings are missing in
-> European Portuguese and 6 in English. In Brazilian Portuguese and Spanish everybody speaks too: at the usual speed 4
+> man's for men, and every recording is measured for that before a release. 14 of 4,034 recordings are missing in
+> European Portuguese and one in English. In Brazilian Portuguese and Spanish everybody speaks too: at the usual speed 4
 > of 2,017 recordings are missing in Brazilian Portuguese and none in Spanish, and slow ones exist for only some lines.
 > Lia is modelled on native speakers
 > there. What has no recording is shown as text. The voices are
