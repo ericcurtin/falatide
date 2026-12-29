@@ -5,6 +5,7 @@ pub use crate::level::Level;
 use crate::{
     badges::Badges,
     fsrs::{Grade, Memory},
+    open::Exams,
     play::Play,
     rng::Rng,
     Direction, Lang,
@@ -551,6 +552,8 @@ pub struct Save {
     /// A round that was left open when the game was sent away.
     #[serde(deserialize_with = "whole_or_none")]
     pub round: Option<Play>,
+    /// See [`crate::open`].
+    pub exams: Exams,
     /// The last unit when the player wanted to get the rest of a language's voices later.
     pub later: BTreeMap<Lang, usize>,
     /// The newer pack of a language that the player wanted to get later, while an older one is still here.
@@ -589,11 +592,13 @@ fn mend(value: Value, fits: &dyn Fn(Value) -> bool) -> Option<Value> {
 
 /// Reads a save, also one of a newer version or with something in it that nobody understands.
 pub(crate) fn read(body: &[u8]) -> Option<Save> {
-    if let Ok(save) = serde_json::from_slice(body) {
-        return Some(save);
-    }
-    let value: Value = serde_json::from_slice(body).ok().filter(Value::is_object)?;
-    serde_json::from_value(mend(value, &|v| serde_json::from_value::<Save>(v).is_ok())?).ok()
+    let mended = || {
+        let value: Value = serde_json::from_slice(body).ok().filter(Value::is_object)?;
+        serde_json::from_value(mend(value, &|v| serde_json::from_value::<Save>(v).is_ok())?).ok()
+    };
+    let mut save: Save = serde_json::from_slice(body).ok().or_else(mended)?;
+    save.settle_exams();
+    Some(save)
 }
 
 /// Levels start at 100, 300, 600, 1000 XP and so on.

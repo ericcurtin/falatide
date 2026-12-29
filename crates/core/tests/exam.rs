@@ -284,9 +284,9 @@ fn it_goes_on_where_somebody_left() {
         let (mut pauses, mut answered) = (Vec::new(), 0);
         loop {
             // After every single step the game is closed and opened again.
-            save.round = Some(play.clone());
-            let mut back: Save = serde_json::from_str(&serde_json::to_string(&save).unwrap()).unwrap();
-            let kept = back.round.take().expect("an exam is kept");
+            save.keep_open(&play);
+            let back: Save = serde_json::from_str(&serde_json::to_string(&save).unwrap()).unwrap();
+            let kept = back.open_exam(d).cloned().expect("an exam is kept");
             assert_eq!(kept, play);
             (play, save) = (kept, back);
             assert_eq!(play.results().len(), answered);
@@ -311,7 +311,9 @@ fn it_goes_on_where_somebody_left() {
         let want: Vec<_> = PARTS.iter().enumerate().map(|(i, s)| (i + 1, 5, *s, if i < 4 { 12 } else { 5 })).collect();
         assert_eq!((pauses, answered), (want, 53), "{}", d.key());
         let end = play.finish(&mut save, day(9)).unwrap();
-        assert!(save.round.is_none() && end.exam.is_some());
+        assert!(save.open_exam(d).is_none() && end.exam.is_some());
+        save.keep_open(&play);
+        assert!(save.open_exam(d).is_none(), "what is finished is not open");
         assert_eq!(save.journey().unwrap().examined.len(), 53);
     }
 }

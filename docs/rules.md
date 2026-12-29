@@ -125,6 +125,9 @@ gives no points, but what you learned is kept.
 - In a whole sentence one wrong letter is forgiven, with a note, unless it makes another word. In a single word it is not.
 - To speak, the meaning stands there first. You say it, then you hear the voice, and then you judge.
 - The result shows each can-do as "went well" or "look at again". One to four tasks are too few to say that somebody cannot do it.
+- An open exam has a place of its own in the save, one in each direction. Other rounds, another language and an update leave
+  it alone. It goes when it is finished, or when the player begins again. It does not get too old: every answer was given
+  without help, and the badge bears the day on which the exam was finished.
 - The exam between the two kinds of Portuguese asks only for what is wrong in the other country if one writes as at home.
   It has three parts of twelve: hear a word and choose your own for it, type words, and type six gaps and six whole
   sentences. It needs 27 of 36 and at least 7 in each part. It does not test whether you sound like the other country.

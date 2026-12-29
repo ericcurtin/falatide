@@ -431,6 +431,11 @@ impl Play {
         &self.round
     }
 
+    /// Booked in the save, see [`Play::finish`].
+    pub fn is_finished(&self) -> bool {
+        self.finished
+    }
+
     pub fn direction(&self) -> Direction {
         self.direction
     }
@@ -1163,7 +1168,11 @@ impl Play {
             save.win(badge, self.direction.from(), exam.percent, now).then_some(badge)
         });
         save.started = true;
-        save.round = None;
+        if exam.is_some() {
+            save.drop_exam(self.direction);
+        } else {
+            save.round = None;
+        }
         let report = save.finish_round(&self.tally, first, now);
         Some(End { report, tally: self.tally.clone(), percent, passed, listened: self.listened, missed, exam, badge })
     }

@@ -685,7 +685,11 @@ fn begin(
     }
     let goal = on.0;
     let direction = book.direction();
-    let kept = book.save.round.take().filter(|p| p.direction() == direction && Goal::of(p.round()) == goal);
+    let kept = if goal == Goal::Exam {
+        book.save.open_exam(direction).cloned()
+    } else {
+        book.save.round.take().filter(|p| p.direction() == direction && Goal::of(p.round()) == goal)
+    };
     // Recordings may be gone since then, or voices switched off.
     let kept = kept.and_then(|p| {
         let seed = now().secs as u64;
@@ -1555,7 +1559,9 @@ pub fn run(
         }
     }
     // The game may be closed at any time.
-    book.save.round = r.play.clone();
+    if let Some(play) = &r.play {
+        book.save.keep_open(play);
+    }
 }
 
 /// The stop that begins with this round.
@@ -1881,7 +1887,7 @@ fn give(
     }
     let (Some(play), t) = (&mut r.play, r.t) else { return };
     let Some(outcome) = play.answer(&mut book.save, on.0.clone(), t, now()) else { return };
-    book.save.round = Some(play.clone());
+    book.save.keep_open(play);
     book.keep();
     debug!("{} answers are kept", play.results().len());
     if r.exercise == Exercise::Talk {

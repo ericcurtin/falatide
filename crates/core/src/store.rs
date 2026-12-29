@@ -49,6 +49,7 @@ impl Store {
         if old.as_ref().is_some_and(|old| old.writes > save.writes) {
             return Ok(());
         }
+        save.mark_exams();
         let body = serde_json::to_vec(save)?;
         let mut file = File::create(&tmp)?;
         writeln!(file, "{MAGIC} {:016x}", checksum(&body))?;

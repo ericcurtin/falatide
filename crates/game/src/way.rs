@@ -855,7 +855,7 @@ fn asks_first(book: &Book, goal: Goal) -> bool {
         return false;
     }
     match goal {
-        Goal::Exam => true,
+        Goal::Exam => book.save.open_exam(book.direction()).is_none(),
         Goal::Stage(id, CHECKPOINT) => {
             let learned = |j: &Journey| j.passed.contains_key(id) || (0..CHECKPOINT).all(|s| j.finished(id, s));
             !book.save.journey().is_some_and(learned)
@@ -1043,8 +1043,11 @@ fn back(
     }
     match at.get() {
         Scene::Round => {
-            // What was learned so far is kept, the round is not.
-            (book.save.round, running.play) = (None, None);
+            // What was learned so far is kept, the round is not. An exam waits.
+            match running.play.take() {
+                Some(play) if play.is_exam() => book.save.keep_open(&play),
+                _ => book.save.round = None,
+            }
             book.keep();
             next.set(Scene::Way);
         }

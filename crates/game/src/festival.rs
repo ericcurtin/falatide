@@ -205,7 +205,6 @@ fn festival(
     let completes = !had_exam && end.as_ref().is_some_and(|e| e.passed && e.exam.is_some());
     if end.is_some() {
         book.save.started = true;
-        book.save.round = None;
         book.keep();
     }
     // On the command line: `--page result --life 0.5` is the result of the twelfth piece, on a card as after its stage.
