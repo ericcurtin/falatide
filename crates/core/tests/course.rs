@@ -192,6 +192,13 @@ fn texts(lang: Lang, all: bool) -> Vec<(String, String)> {
             [&notice.ask, &notice.right].into_iter().chain(&notice.wrong).for_each(|t| add(&notice.id, t));
         }
     }
+    for notice in &a1().exam.notices {
+        let asked = [&notice.text, &notice.ask, &notice.right].into_iter().chain(&notice.wrong);
+        asked.for_each(|t| add(&notice.id, t));
+    }
+    for letter in &a1().exam.letters {
+        [&letter.title].into_iter().chain(&letter.lines).for_each(|t| add("exam", t));
+    }
     a1().can_do.iter().for_each(|c| add(&c.id, &c.text));
     for (place, piece) in PLACES.iter().flat_map(|p| pieces(p).iter().map(move |piece| (p, piece))) {
         [&piece.name, &piece.line].into_iter().for_each(|t| add(place, t));
