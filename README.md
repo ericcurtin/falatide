@@ -8,6 +8,11 @@ the beach, and each word you learn brings a piece of the town back.
 English, European Portuguese, Brazilian Portuguese and Spanish, each from any of the others. No
 account, no adverts, no tracking, no server.
 
+**Levels.** Only the first level of the CEFR, A1, exists so far: simple everyday talk with people who speak slowly. A2 to
+C2 are planned, one after the other, and are not there yet. No native speaker has reviewed the course. The game trains
+listening, reading and writing short sentences; you judge your speaking yourself, and nothing in it replaces talking
+with people.
+
 Everything works without internet. The recorded voices that are ready so far are in the packages. Phones carry those
 of the first half of the course in European Portuguese and of the first three units of the other languages; all voices of
 a language are one file, which the game downloads from this project's releases when you press the button for it, and at no other time. It asks the
