@@ -563,9 +563,10 @@ fn result(book: &Book, end: &End, learns: bool) -> Option<String> {
         head = head.replace(key, &n.to_string());
     }
     let mut out = vec![head];
-    if let Some(skill) = exam.weakest {
-        let skill = tr(book, &format!("skill.{}", format!("{skill:?}").to_lowercase()));
-        out.push(tr(book, "exam.weakest").replace("{skill}", skill));
+    if !exam.weakest.is_empty() {
+        let name = |s: &Skill| tr(book, &format!("skill.{s:?}").to_lowercase());
+        let names: Vec<&str> = exam.weakest.iter().map(name).collect();
+        out.push(tr(book, "exam.weakest").replace("{skill}", &names.join(", ")));
     }
     let places: Vec<&str> =
         exam.repeat.iter().filter_map(|id| a1().unit(id)).map(|u| u.title.get(book.from())).collect();
@@ -718,7 +719,7 @@ mod tests {
         let exam = Exam {
             percent: 60,
             skills: vec![],
-            weakest: Some(Skill::Writing),
+            weakest: vec![Skill::Writing],
             repeat: vec!["u01", "u05"],
             of: 48,
             ..default()
@@ -733,7 +734,7 @@ mod tests {
                 && text.contains("Washed ashore, "),
             "{text}"
         );
-        let exam = Exam { percent: 90, skills: vec![], weakest: None, ..default() };
+        let exam = Exam { percent: 90, skills: vec![], weakest: vec![], ..default() };
         let passed = End { percent: Some(90), passed: true, exam: Some(exam), ..end.clone() };
         assert_eq!(result(&book, &passed, false).unwrap(), tr(&book, "exam.note"));
         let end = End { exam: None, listened: true, ..end };
@@ -788,7 +789,7 @@ mod tests {
                     let exam = Exam {
                         percent: 88,
                         skills: all.map(|s| (s, some(s).then_some(88))).to_vec(),
-                        weakest: Some(Skill::Interaction),
+                        weakest: vec![Skill::Listening, Skill::Reading, Skill::Interaction],
                         // Those with the longest names.
                         repeat: vec!["u03", "u15", "u20"],
                         of: 48,

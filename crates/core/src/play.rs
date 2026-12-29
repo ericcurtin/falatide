@@ -330,7 +330,8 @@ pub struct Exam {
     pub percent: u8,
     /// None where everything was skipped. Speaking is judged by the player and does not count.
     pub skills: Vec<(Skill, Option<u8>)>,
-    pub weakest: Option<Skill>,
+    /// Where most is left to learn, of the skills that count. Nothing where all of them are as good as each other.
+    pub weakest: Vec<Skill>,
     /// The units with the most mistakes, at most three.
     pub repeat: Vec<&'static str>,
     /// Tasks that were right, of those that count.
@@ -1245,7 +1246,13 @@ impl Play {
         });
         let can = can.collect();
         let skills: Vec<_> = exam::PARTS.into_iter().map(|skill| (skill, self.percent(|s| s == skill))).collect();
-        let weakest = skills.iter().filter(|(_, p)| p.is_some_and(|p| p < 100)).min_by_key(|(_, p)| *p).map(|s| s.0);
+        let counted: Vec<(Skill, u8)> =
+            skills.iter().filter(|s| s.0 != Skill::Speaking).filter_map(|(s, p)| Some((*s, (*p)?))).collect();
+        let least = counted.iter().map(|s| s.1).min();
+        let mut weakest: Vec<Skill> = counted.iter().filter(|s| Some(s.1) == least).map(|s| s.0).collect();
+        if weakest.len() == counted.len() {
+            weakest.clear();
+        }
         let mut units: Vec<(usize, &'static str)> = Vec::new();
         let all = stops(a1(), self.direction);
         for id in self.missed_tasks().filter_map(unit_of) {

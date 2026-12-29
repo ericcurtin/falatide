@@ -424,6 +424,69 @@ fn a_test_waits_for_who_walked_away() {
     }
 }
 
+/// The result names what there is most to learn in, of the parts that count: one, or all that share the last place, and nothing
+/// where all of them are as good as each other. In both kinds of exam.
+#[test]
+fn the_result_names_the_weakest_parts() {
+    use Skill::{Interaction, Listening, Reading, Speaking, Writing};
+    let level = Direction::DEFAULT;
+    let between = Direction::new(Lang::Pt, Lang::Br).unwrap();
+    // So many tasks of a part are wrong.
+    let weakest = |direction: Direction, wrong: &[(Skill, usize)]| {
+        let mut save = Save::default();
+        (save.settings.from, save.settings.to) = (direction.from(), direction.to());
+        let (all, blank) = (stops(a1(), direction), Journey::default());
+        let mut maker = Maker { course: a1(), stops: &all, direction, journey: &blank, now: NOW, rng: Rng::new(3) };
+        let mut play = Play::new(maker.exam(), direction, &save.settings);
+        let mut left: Vec<(Skill, usize)> = wrong.to_vec();
+        while play.now() != Moment::Done {
+            if play.next(0.0) {
+                continue;
+            }
+            let Moment::Task(ask) = play.now() else { unreachable!() };
+            let (task, skill) = (ask.task.clone(), play.round().skill(play.progress().0).unwrap());
+            let right = right_answer(&mut play, &task, direction.to());
+            let miss = left.iter_mut().find(|l| l.0 == skill && l.1 > 0).map(|l| l.1 -= 1).is_some();
+            let answer = match right {
+                _ if !miss => right,
+                Answer::Choose(n) => Answer::Choose((n + 1) % 3),
+                Answer::Type(_) => Answer::Type("xyz".into()),
+                Answer::Said(_) => Answer::Said(Said::Close),
+                Answer::Ready | Answer::TimeOut => {
+                    play.laid().to_vec().into_iter().for_each(|p| _ = play.lift(p));
+                    let tray: Vec<usize> = play.tray().keys().copied().collect();
+                    tray.into_iter().for_each(|t| while play.take(t) {});
+                    Answer::Ready
+                }
+            };
+            play.answer(&mut save, answer, 5.0, NOW).unwrap();
+        }
+        assert!(left.iter().all(|l| l.1 == 0), "{left:?}");
+        play.finish(&mut save, NOW).unwrap().exam.unwrap().weakest
+    };
+    for (wrong, want) in [
+        (&[][..], &[][..]),
+        (&[(Listening, 1), (Reading, 1), (Interaction, 1), (Writing, 1)], &[]),
+        (&[(Listening, 1)], &[Listening]),
+        (&[(Listening, 1), (Reading, 1), (Interaction, 1), (Writing, 2)], &[Writing]),
+        (&[(Reading, 2), (Writing, 2), (Listening, 1)], &[Reading, Writing]),
+        (&[(Reading, 1), (Interaction, 1), (Writing, 1)], &[Reading, Interaction, Writing]),
+        // It is judged by the player.
+        (&[(Speaking, 4)], &[]),
+        (&[(Speaking, 4), (Reading, 1)], &[Reading]),
+    ] {
+        assert_eq!(weakest(level, wrong), want, "{wrong:?}");
+    }
+    for (wrong, want) in [
+        (&[][..], &[][..]),
+        (&[(Listening, 2), (Writing, 2), (Interaction, 2)], &[]),
+        (&[(Interaction, 1)], &[Interaction]),
+        (&[(Listening, 3), (Writing, 3), (Interaction, 1)], &[Listening, Writing]),
+    ] {
+        assert_eq!(weakest(between, wrong), want, "{wrong:?}");
+    }
+}
+
 #[test]
 fn a_round_moves_a_card_up_only_once() {
     let mut t = Table::new(Game::Catch, vec![hear("hello"), hear("hello"), hear("hello"), read("hello")]);
@@ -456,6 +519,33 @@ fn speaking_is_judged_by_the_player_and_costs_nothing() {
     assert_eq!(t.finish().1.percent, Some(100));
 }
 
+/// The right answer in a test. What has to be laid or put on the tray is there then.
+fn right_answer(play: &mut Play, task: &Task, to: Lang) -> Answer {
+    match task {
+        Task::Pick { right, .. } => Answer::Choose(*right),
+        Task::Notice { right, .. } | Task::Reply { right, .. } => Answer::Choose(*right),
+        Task::Sentence { line } => Answer::Type(line.text().get(to).into()),
+        Task::Serve { order, shelf } => {
+            for item in &order.items {
+                let place = shelf.iter().position(|w| w.id == item.word).unwrap();
+                (0..item.count).for_each(|_| assert!(play.put(place)));
+            }
+            Answer::Ready
+        }
+        Task::Build { line, pieces } => {
+            for piece in falatide_core::round::pieces(line.text().get(to)) {
+                let free = (0..pieces.len()).find(|p| pieces[*p] == piece && !play.laid().contains(p));
+                play.lay(free.unwrap());
+            }
+            Answer::Ready
+        }
+        Task::Write { word } => Answer::Type(word.text().get(to).into()),
+        Task::Fill { answers, .. } => Answer::Type(answers[0].clone()),
+        Task::Say { .. } => Answer::Said(Said::Good),
+        other => panic!("{other:?}"),
+    }
+}
+
 /// The test of the first place, answered right except for the tasks `miss` picks.
 fn test_of(at: usize, exam: bool, miss: impl Fn(usize, &Task) -> bool) -> (Save, End) {
     let mut save = Save::default();
@@ -475,29 +565,7 @@ fn test_of(at: usize, exam: bool, miss: impl Fn(usize, &Task) -> bool) -> (Save,
             Moment::Done => break,
             other => panic!("nothing new in a test: {other:?}"),
         };
-        let answer = match &task {
-            Task::Pick { right, .. } => Answer::Choose(*right),
-            Task::Notice { right, .. } | Task::Reply { right, .. } => Answer::Choose(*right),
-            Task::Sentence { line } => Answer::Type(line.text().get(Lang::Pt).into()),
-            Task::Serve { order, shelf } => {
-                for item in &order.items {
-                    let place = shelf.iter().position(|w| w.id == item.word).unwrap();
-                    (0..item.count).for_each(|_| assert!(play.put(place)));
-                }
-                Answer::Ready
-            }
-            Task::Build { line, pieces } => {
-                for piece in falatide_core::round::pieces(line.text().get(Lang::Pt)) {
-                    let free = (0..pieces.len()).find(|p| pieces[*p] == piece && !play.laid().contains(p));
-                    play.lay(free.unwrap());
-                }
-                Answer::Ready
-            }
-            Task::Write { word } => Answer::Type(word.text().get(Lang::Pt).into()),
-            Task::Fill { answers, .. } => Answer::Type(answers[0].clone()),
-            Task::Say { .. } => Answer::Said(Said::Good),
-            other => panic!("{other:?}"),
-        };
+        let answer = right_answer(&mut play, &task, Lang::Pt);
         let answer = match answer {
             Answer::Choose(right) if miss(i, &task) => Answer::Choose((right + 1) % 3),
             Answer::Type(_) if miss(i, &task) => Answer::Type("xyz".into()),
@@ -665,14 +733,14 @@ fn high_tide_shows_only_what_was_taught() {
 fn the_exam_needs_every_skill() {
     let (save, end) = test_of(0, true, |_, _| false);
     let exam = end.exam.unwrap();
-    assert_eq!((exam.percent, exam.weakest, exam.repeat.len(), end.passed), (100, None, 0, true));
+    assert_eq!((exam.percent, exam.weakest, exam.repeat.len(), end.passed), (100, vec![], 0, true));
     assert_eq!((exam.skills.len(), save.journey().unwrap().exam), (5, Some(100)));
 
     // Half of the writing and more is wrong: 83% in all, and still not enough.
     let (save, end) = test_of(0, true, |i, t| t.skill() == Skill::Writing && i % 3 != 0);
     let exam = end.exam.unwrap();
     assert!(exam.percent >= PASS && !end.passed, "{exam:?}");
-    assert_eq!((exam.weakest, save.journey().unwrap().exam), (Some(Skill::Writing), None));
+    assert_eq!((exam.weakest, save.journey().unwrap().exam), (vec![Skill::Writing], None));
     assert!(end.badge.is_none() && save.badges_won().is_empty());
     assert!((1..=3).contains(&exam.repeat.len()));
 
