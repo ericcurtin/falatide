@@ -185,11 +185,16 @@ fn festival(
         let size = windows.single().map_or(Vec2::new(390.0, 845.0), |w| w.size() / ui.0);
         let free = windows.single().map_or_else(|_| Insets::default(), |w| insets.units(w, ui.0));
         let lines = parts::example(&book);
-        let skills = lines.iter().map(|p| (p.skill, Some((p.right * 100 / p.asked) as u8))).collect();
-        let exam = Exam { percent: 77, skills, of: 48, right: 37, ..default() };
+        let level = !book.direction().is_contrast();
+        // Between the two kinds of Portuguese nobody is asked to read or to speak.
+        let asked = |s: Skill| level || !matches!(s, Skill::Reading | Skill::Speaking);
+        let share = |p: &parts::Part| asked(p.skill).then_some((p.right * 100 / p.asked) as u8);
+        let skills = lines.iter().map(|p| (p.skill, share(p))).collect();
+        let weakest = vec![Skill::Interaction, Skill::Writing];
+        let exam = Exam { percent: 77, skills, weakest, of: 48, right: 37, ..default() };
         let end = End { percent: Some(77), exam: Some(exam), ..example() };
-        commands.insert_resource(parts::Result(lines));
-        exam_card(&mut commands, &fonts, &book, &end, true, size, free, 0.0);
+        commands.insert_resource(parts::Result(if level { lines } else { Vec::new() }));
+        exam_card(&mut commands, &fonts, &book, &end, level, size, free, 0.0);
         return;
     }
     if args.page.as_deref() == Some("lines") {

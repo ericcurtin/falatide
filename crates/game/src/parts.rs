@@ -119,7 +119,7 @@ pub fn example(book: &Book) -> Vec<Part> {
         });
         Part { skill, right, asked: if skill == Skill::Speaking { 5 } else { 12 }, lines: lines.collect() }
     };
-    PARTS.into_iter().zip([10, 11, 9, 7, 3]).map(|(skill, right)| part(skill, right)).collect()
+    PARTS.into_iter().zip([10, 11, 8, 8, 3]).map(|(skill, right)| part(skill, right)).collect()
 }
 
 fn name(book: &Book, skill: Skill) -> &'static str {
