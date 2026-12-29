@@ -6,13 +6,13 @@ use crate::{
     args::Args,
     arrival::Asking,
     book::Book,
-    frame::{Only, Scene, big_button, paper_button, tr},
-    glazed::{self, State, Turn},
+    frame::{GoOn, Only, Scene, big_button, paper_button, tr},
+    glazed::{self, Glaze, Glazed, State, Turn},
     insets::Insets,
     labels,
     ui::{self, Fonts, Free, INK, Moves, PAPER, Tap, label},
     voice::Effect,
-    warm::Lifted,
+    warm::{Calm, Lifted, Shaders},
 };
 use bevy::{input::keyboard::Key, prelude::*, ui::UiScale, window::PrimaryWindow};
 use chrono::Datelike;
@@ -53,6 +53,10 @@ struct Wall {
     sheet: bool,
     /// The badge that is being set into the wall, and for how many seconds.
     new: Option<(Badge, f32)>,
+    /// Whether all of it can be drawn. Nothing moves before that.
+    calm: Calm,
+    drawn: bool,
+    waited: f32,
 }
 
 impl Wall {
@@ -98,7 +102,10 @@ impl Plugin for WallPlugin {
             .add_systems(Update, greet.run_if(in_state(Scene::Arrival)).run_if(resource_exists::<Lifted>))
             .add_systems(
                 Update,
-                (choose, fill, comes, tell).chain().run_if(in_state(Scene::Wall)).run_if(resource_exists::<Wall>),
+                (choose, fill, draws, comes, tell)
+                    .chain()
+                    .run_if(in_state(Scene::Wall))
+                    .run_if(resource_exists::<Wall>),
             );
     }
 }
@@ -113,7 +120,15 @@ fn visit(
     let sample = (args.page.as_deref() == Some("badge")).then(|| Badge::of(book.direction(), Level::A1));
     let new = book.save.badge_to_show().map(|b| b.0).or(sample).map(|b| (b, 0.0));
     let shelf = new.map_or_else(|| shelf(Badge::of(book.direction(), Level::A1)), |(b, _)| shelf(b));
-    commands.insert_resource(Wall { shelf, back: on.0, sheet: args.page.as_deref() == Some("sheet"), new });
+    commands.insert_resource(Wall {
+        shelf,
+        back: on.0,
+        sheet: args.page.as_deref() == Some("sheet"),
+        new,
+        calm: Calm::default(),
+        drawn: false,
+        waited: 0.0,
+    });
     next.set(Scene::Wall);
 }
 
@@ -138,12 +153,12 @@ const AGAIN: f32 = 3.45;
 const TOLD: f32 = 3.8;
 
 fn choose(
-    choices: Query<(&Tap, &Choice)>,
+    (choices, large): (Query<(&Tap, &Choice)>, Query<&Tap, With<GoOn>>),
     windows: Query<&Window, With<PrimaryWindow>>,
     (mouse, touches): (Res<ButtonInput<MouseButton>>, Res<Touches>),
     (keys, named): (Res<ButtonInput<KeyCode>>, Res<ButtonInput<Key>>),
     (time, args): (Res<Time>, Res<Args>),
-    mut book: ResMut<Book>,
+    book: Res<Book>,
     mut wall: ResMut<Wall>,
     mut next: ResMut<NextState<Scene>>,
     mut effects: MessageWriter<Effect>,
@@ -166,7 +181,9 @@ fn choose(
         n.and_then(|n| all.get(n)).map(|s| Choice::Shelf(*s)).filter(|_| wall.new.is_none() && !wall.sheet)
     };
     let by_key = match () {
-        () if out || enter || args.auto && *waited > 9.0 => Some(Choice::Close),
+        () if out || enter || args.auto && args.hands.is_none() && *waited > 9.0 => Some(Choice::Close),
+        // The large button below a new badge.
+        () if large.iter().any(|t| t.hit) => Some(Choice::Close),
         () if keys.just_pressed(KeyCode::ArrowRight) => side(Some(at + 1)),
         () if keys.just_pressed(KeyCode::ArrowLeft) => side(at.checked_sub(1)),
         () => None,
@@ -178,10 +195,7 @@ fn choose(
         Choice::Sheet => wall.sheet = true,
         Choice::Close if wall.sheet => wall.sheet = false,
         Choice::Close => {
-            if let Some((seen, _)) = wall.new.take() {
-                book.save.badge_shown(seen);
-                book.keep();
-            }
+            wall.new = None;
             next.set(wall.back);
         }
     }
@@ -581,9 +595,59 @@ fn knot(p: &mut ChildSpawnerCommands, book: &Book, wall: &Wall, size: f32) {
     });
 }
 
+/// Lies over the wall until all of it can be drawn.
+#[derive(Component)]
+struct Cover;
+
+/// Pictures and light programs come beside the game, on a slow phone a second later. The wall comes to light with all of it.
+fn draws(
+    mut commands: Commands,
+    time: Res<Time>,
+    server: Res<AssetServer>,
+    (shaders, glazes): (Res<Shaders>, Option<Res<Assets<Glaze>>>),
+    parts: Query<Option<&MaterialNode<Glaze>>, With<Glazed>>,
+    mut wall: ResMut<Wall>,
+    mut covers: Query<(Entity, &mut BackgroundColor), With<Cover>>,
+) {
+    /// Where a picture is missing nobody waits for it for long.
+    const MOST: f32 = 4.0;
+    let wall = wall.bypass_change_detection();
+    if !wall.drawn {
+        let there = |m: Option<&MaterialNode<Glaze>>| {
+            m.zip(glazes.as_ref()).and_then(|(m, all)| all.get(&m.0)).is_some_and(|g| g.is_there(&server))
+        };
+        let seconds = time.delta_secs();
+        wall.waited += seconds.min(0.25);
+        let all = !parts.is_empty() && parts.iter().all(there);
+        wall.drawn = wall.calm.after(seconds, all, &shaders) || wall.waited > MOST || wall.sheet;
+        if covers.is_empty() {
+            let all =
+                Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() };
+            commands.spawn((
+                Cover,
+                Only(Scene::Wall),
+                BackgroundColor(PLASTER),
+                GlobalZIndex(6),
+                all,
+                Pickable::IGNORE,
+            ));
+        }
+        return;
+    }
+    for (e, mut c) in &mut covers {
+        let left = c.0.alpha() - time.delta_secs().min(0.1) * 3.5;
+        if left > 0.0 {
+            c.0.set_alpha(left);
+        } else {
+            commands.entity(e).try_despawn();
+        }
+    }
+}
+
 /// It is in its place: what is said about it comes now.
 fn tell(
     mut commands: Commands,
+    mut book: ResMut<Book>,
     wall: Res<Wall>,
     later: Query<(Entity, &Later)>,
     high: Query<Entity, (With<Comes>, With<GlobalZIndex>)>,
@@ -595,6 +659,11 @@ fn tell(
         commands.entity(e).remove::<Later>().insert((Moves::up(wait.0), ui::unseen(), Visibility::Inherited));
     }
     high.iter().for_each(|e| _ = commands.entity(e).remove::<GlobalZIndex>());
+    // Now it was seen, also by those who leave the game here.
+    if let Some((new, _)) = wall.new.filter(|(b, _)| book.save.badge(*b).is_some_and(|w| !w.shown)) {
+        book.save.badge_shown(new);
+        book.keep();
+    }
 }
 
 /// From the middle of the screen to its place in the wall.
@@ -606,6 +675,9 @@ fn comes(
     mut new: Query<(&ChildOf, &mut UiTransform, &mut Turn), With<Comes>>,
     mut effects: MessageWriter<Effect>,
 ) {
+    if !wall.drawn {
+        return;
+    }
     let (Ok(w), Some((_, t))) = (windows.single(), &mut wall.bypass_change_detection().new) else { return };
     let before = *t;
     *t += time.delta_secs().min(0.25);
@@ -724,8 +796,15 @@ mod tests {
                         assert_eq!(book.save.badges_won().len(), 6);
                     }
                     let shelf = if state == 3 { shelves(&book)[1] } else { own };
-                    let wall =
-                        Wall { shelf, back: Scene::Way, sheet: false, new: (state == 2).then_some((own, TOLD + 1.0)) };
+                    let wall = Wall {
+                        shelf,
+                        back: Scene::Way,
+                        sheet: false,
+                        new: (state == 2).then_some((own, TOLD + 1.0)),
+                        calm: Calm::default(),
+                        drawn: true,
+                        waited: 0.0,
+                    };
                     let fonts = Fonts { bold: default(), text: default() };
                     lay(&mut app.world_mut().commands(), &fonts, &book, &wall, screen, holes);
                     let tile = Sizes::of(screen, holes, &Words::of(&book, &wall)).tile;

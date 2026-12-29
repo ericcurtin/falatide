@@ -68,11 +68,17 @@ struct Player {
 }
 
 fn game(dir: &std::path::Path) -> App {
+    game_at(dir, None)
+}
+
+/// The same with one page open from the start.
+fn game_at(dir: &std::path::Path, page: Option<&str>) -> App {
     let mut app = App::new();
     let args = Args {
         from: Some(falatide_core::Lang::En),
         to: Some(falatide_core::Lang::Pt),
         save: dir.to_str().map(String::from),
+        page: page.map(String::from),
         ..default()
     };
     app.add_plugins((MinimalPlugins, AssetPlugin::default(), StatesPlugin));
@@ -733,4 +739,52 @@ fn an_exam_that_waits_is_lost_only_when_a_new_one_begins() {
         p.restart();
         assert_eq!(left(&p), Some(0));
     }
+}
+
+/// Every button of every page that has to do with the exam and the badges does something when it is pressed. A page that
+/// goes away by itself, as for a player without hands, would hide that.
+#[test]
+fn every_button_of_the_new_pages_does_something() {
+    /// All that can be read, and what is chosen.
+    fn seen(p: &mut Player) -> String {
+        let settings = format!("{:?} {:?}", p.scene(), p.save().settings);
+        let world = p.app.world_mut();
+        let all: Vec<String> = world.query::<&Text>().iter(world).map(|t| t.0.clone()).collect();
+        settings + &all.join("|")
+    }
+    /// The words on each button, and nothing for one with a picture.
+    fn buttons(p: &mut Player) -> Vec<(Entity, String)> {
+        let world = p.app.world_mut();
+        let texts: HashMap<Entity, String> =
+            world.query::<(&Text, &ChildOf)>().iter(world).map(|(t, c)| (c.parent(), t.0.clone())).collect();
+        let mut all = world.query_filtered::<Entity, With<Tap>>();
+        all.iter(world).map(|e| (e, texts.get(&e).cloned().unwrap_or_default())).collect()
+    }
+    // What is chosen already stays so.
+    let chosen = ["A1", "20"];
+    let mut count = 0;
+    for page in ["wall", "badge", "sheet", "pause", "exam", "lines", "plan"] {
+        let open = |n: usize| {
+            let mut p = Player::new(&format!("buttons-{page}-{n}"), 100);
+            p.app = game_at(&p.dir, Some(page));
+            p.rest(44);
+            p
+        };
+        let all = buttons(&mut open(0)).len();
+        assert!(all > 0, "{page} has no button");
+        for n in 0..all {
+            let mut p = open(n + 1);
+            let before = seen(&mut p);
+            let (button, words) = buttons(&mut p)[n].clone();
+            p.app.world_mut().get_mut::<Tap>(button).unwrap().hit = true;
+            p.picture();
+            if let Some(mut tap) = p.app.world_mut().get_mut::<Tap>(button) {
+                tap.hit = false;
+            }
+            p.rest(6);
+            assert!(seen(&mut p) != before || chosen.contains(&words.as_str()), "{page}: {words:?} does nothing");
+            count += 1;
+        }
+    }
+    assert!(count > 20, "{count}");
 }

@@ -181,6 +181,17 @@ fn festival(
         );
         return;
     }
+    if args.page.as_deref() == Some("exam") {
+        let size = windows.single().map_or(Vec2::new(390.0, 845.0), |w| w.size() / ui.0);
+        let free = windows.single().map_or_else(|_| Insets::default(), |w| insets.units(w, ui.0));
+        let lines = parts::example(&book);
+        let skills = lines.iter().map(|p| (p.skill, Some((p.right * 100 / p.asked) as u8))).collect();
+        let exam = Exam { percent: 77, skills, of: 48, right: 37, ..default() };
+        let end = End { percent: Some(77), exam: Some(exam), ..example() };
+        commands.insert_resource(parts::Result(lines));
+        exam_card(&mut commands, &fonts, &book, &end, true, size, free, 0.0);
+        return;
+    }
     if args.page.as_deref() == Some("lines") {
         parts::open(&mut commands, parts::example(&book));
         return;

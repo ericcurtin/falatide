@@ -120,6 +120,13 @@ pub struct Glaze {
     frames: Option<Handle<Image>>,
 }
 
+impl Glaze {
+    /// Whether all of its pictures have come.
+    pub fn is_there(&self, server: &AssetServer) -> bool {
+        [&self.picture, &self.lines, &self.frames].into_iter().flatten().all(|h| server.is_loaded(h))
+    }
+}
+
 impl UiMaterial for Glaze {
     fn fragment_shader() -> ShaderRef {
         "embedded://falatide_game/shaders/glazed.wesl".into()

@@ -481,7 +481,7 @@ fn start(
         return;
     }
     resting.0 = args.page.as_deref() == Some("rest");
-    if matches!(args.page.as_deref(), Some("end" | "result" | "pause" | "lines")) {
+    if matches!(args.page.as_deref(), Some("end" | "result" | "pause" | "lines" | "exam")) {
         next.set(Scene::Festival);
         return;
     }
