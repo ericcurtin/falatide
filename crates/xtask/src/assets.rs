@@ -151,13 +151,16 @@ const SOUNDS: [&str; 7] = ["fountain", "gramophone", "school-bell", "till", "til
 /// Without them the wall of the badges would be empty.
 const BADGES: [&str; 11] = ["a1", "a2", "b1", "b2", "c1", "c2", "frames", "knot-br", "knot-pt", "lines", "small"];
 
+/// What was won, as it is set into the quay.
+const QUAY: &str = "signs/quay-tiles.png";
+
 /// Refuses a package without one of these sounds or badges, or in which a place has a light map but no signs of its pieces.
 fn whole(names: Vec<String>) -> Result<Vec<String>> {
     let places = names.iter().filter_map(|n| n.strip_prefix("models/")?.strip_suffix("-light.png"));
     let signs = places.map(|p| format!("signs/{p}.png"));
     let sounds = SOUNDS.map(|s| format!("sound/{s}.ogg"));
     let badges = BADGES.map(|b| format!("signs/badge-{b}.png"));
-    match signs.chain(sounds).chain(badges).find(|s| !names.contains(s)) {
+    match signs.chain(sounds).chain(badges).chain([QUAY.into()]).find(|s| !names.contains(s)) {
         Some(missing) => Err(format!("the package would have no {missing}")),
         None => Ok(names),
     }
@@ -206,6 +209,7 @@ mod tests {
             &places.map(|p| format!("signs/{p}.png"))[..],
             &SOUNDS.map(|s| format!("sound/{s}.ogg")),
             &BADGES.map(|b| format!("signs/badge-{b}.png")),
+            &[QUAY.to_string()],
         ]
         .concat();
         let all = [&maps[..], &needed].concat();

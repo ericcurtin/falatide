@@ -50,6 +50,7 @@ mod person;
 mod photo;
 mod pictures;
 mod pieces;
+mod quay;
 mod rings;
 mod room;
 mod sharp;
@@ -216,7 +217,7 @@ pub fn run() -> AppExit {
             arrival::ArrivalPlugin,
             way::WayPlugin,
             festival::FestivalPlugin,
-            glazed::GlazedPlugin,
+            (glazed::GlazedPlugin, quay::QuayPlugin),
             finale::FinalePlugin,
             how::HowPlugin,
             focus::FocusPlugin,

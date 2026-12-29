@@ -193,7 +193,7 @@ impl Plugin for GlazedPlugin {
 }
 
 /// Once the graphics card has a picture nobody else needs it.
-fn only_drawn(s: &mut ImageLoaderSettings) {
+pub fn only_drawn(s: &mut ImageLoaderSettings) {
     s.asset_usage = RenderAssetUsages::RENDER_WORLD;
 }
 

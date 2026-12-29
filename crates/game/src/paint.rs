@@ -352,6 +352,15 @@ impl Colour {
         }
     }
 
+    /// From where the colour of a piece spreads, and how far it has come.
+    pub fn wave(&self, piece: usize) -> Vec4 {
+        self.from[piece].extend(self.now[piece])
+    }
+
+    pub fn circle(&self) -> Vec4 {
+        self.circle
+    }
+
     /// Its number and since when it shimmers. The card works out how much, so that nothing is sent to it in every picture.
     fn next(&self) -> Vec4 {
         self.coming.map_or(Vec4::ZERO, |(n, since)| Vec4::new(n, since.unwrap_or(0.0), 0.0, 0.0))
