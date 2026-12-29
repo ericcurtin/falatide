@@ -9,7 +9,7 @@ use crate::{
     faults::Covers,
     focus::Item,
     frame::{Asked, Came, Exercise, Give, OfTask, Running, Step, paper_button, tr},
-    hands::Press,
+    hands::{self, Press},
     keyboard::lang_name,
     person::{Mood, Person, joy},
     stage::Here,
@@ -437,9 +437,59 @@ fn by_itself(
     if echo.beat == Beat::Judge && running.step == Step::Open {
         // Nobody sounds perfect every time.
         let said = if running.errs() { Said::Close } else { Said::Good };
-        match verdicts.iter().find(|v| v.1.0 == said) {
-            Some((e, _)) if args.hands.is_some() => commands.trigger(Press::node(e)),
-            _ => commands.trigger(Give(Answer::Said(said))),
+        let on = verdicts.iter().find(|v| v.1.0 == said).map(|v| Press::node(v.0));
+        hands::answer(&mut commands, &args, on, Answer::Said(said));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The button that says one has spoken, and those with which one judges oneself, hear a finger where they are drawn.
+    #[test]
+    fn a_finger_ends_the_turn_and_judges() {
+        let mut count = 0;
+        for (screen, wide) in [
+            (Vec2::new(390.0, 845.0), (false, false)),
+            (Vec2::new(845.0, 390.0), (true, true)),
+            (Vec2::new(1280.0, 720.0), (true, false)),
+        ] {
+            for direction in falatide_core::Direction::all() {
+                let (book, tasks) = crate::laid::exam(direction);
+                // The exam between the two kinds of Portuguese has none.
+                let Some(task) = tasks.into_iter().find(|t| matches!(t, Task::Say { .. })) else { continue };
+                count += 1;
+                let mut app = crate::laid::app(screen, crate::insets::Insets::default());
+                crate::laid::with_fingers(&mut app);
+                let there = |mut all: Query<&mut Moves>| all.iter_mut().for_each(|mut m| (m.t, m.wait) = (1.0, 0.0));
+                app.add_systems(Update, (there, judge, beat).chain()).add_message::<Say>().init_resource::<Speech>();
+                app.insert_resource(crate::laid::asks(&task, Exercise::Echo));
+                app.insert_resource(Echo { beat: Beat::You, t: 1.0, long: 60.0, ..default() });
+                let fonts = Fonts { bold: default(), text: default() };
+                let mut commands = app.world_mut().commands();
+                yours(&mut commands, &fonts, &book, Some(("Bom dia!".into(), true)), wide);
+                app.insert_resource(Fonts { bold: default(), text: default() }).insert_resource(book);
+                (0..3).for_each(|_| app.update());
+                let world = app.world_mut();
+                let ready = world.query_filtered::<Entity, With<Ready>>().single(world).unwrap();
+                let at = crate::laid::rect(&app, ready).center();
+                assert_eq!(crate::laid::finger(&mut app, at), []);
+                assert!(app.world().resource::<Echo>().beat == Beat::Again, "{screen} {}", direction.key());
+                crate::laid::clear(&mut app);
+                for said in [Said::Close, Said::Good, Said::Skipped] {
+                    app.insert_resource(Echo { beat: Beat::Judge, ..default() });
+                    let (book, _) = crate::laid::exam(direction);
+                    verdicts(&mut app.world_mut().commands(), &fonts, &book, wide);
+                    (0..3).for_each(|_| app.update());
+                    let world = app.world_mut();
+                    let one = world.query::<(Entity, &Verdict)>().iter(world).find(|v| v.1.0 == said).unwrap().0;
+                    let at = crate::laid::rect(&app, one).center();
+                    assert_eq!(crate::laid::finger(&mut app, at), [Answer::Said(said)], "{screen} {}", direction.key());
+                    crate::laid::clear(&mut app);
+                }
+            }
         }
+        assert!(count > 24, "{count}");
     }
 }

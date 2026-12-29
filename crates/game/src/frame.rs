@@ -193,6 +193,22 @@ pub struct Question {
     pub second_try: bool,
 }
 
+#[cfg(test)]
+impl Question {
+    pub fn of(task: Task) -> Self {
+        Question {
+            task,
+            hear: None,
+            read: None,
+            aloud: false,
+            model: None,
+            hint: None,
+            seconds: None,
+            second_try: false,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Step {
     /// Somebody says a new word and what it means.
@@ -447,6 +463,7 @@ impl Plugin for FramePlugin {
             .add_observer(give)
             .add_observer(speak)
             .add_systems(Update, start.run_if(resource_added::<Built>))
+            .add_systems(PostUpdate, wakes.run_if(in_state(Scene::Round)))
             .add_systems(OnEnter(Scene::Round), enter)
             .add_systems(OnExit(Scene::Round), leave)
             .add_systems(
@@ -709,6 +726,10 @@ fn begin(
     let kept = kept.and_then(|p| {
         let seed = now().secs as u64;
         with_maker(&book.save, seed, |maker| p.refit(maker, |id| voice::hears(&book.save, id)))
+    });
+    let kept = kept.map(|mut p| {
+        p.somebody_is_there();
+        p
     });
     let to = if args.place.is_some() { here.place } else { goal.place(&book) };
     let new = || {
@@ -1132,6 +1153,31 @@ fn dot(i: usize, size: f32) -> impl Bundle {
         BorderColor::all(Color::NONE),
         Node { width: px(size), height: px(size), border_radius: BorderRadius::all(px(6)), ..default() },
     )
+}
+
+/// The clock stands still when nobody seems to be there. Whatever is touched or pressed starts it again, with all of its time.
+fn wakes(
+    mut running: ResMut<Running>,
+    (mouse, touches, keys): (Res<ButtonInput<MouseButton>>, Res<Touches>, Res<ButtonInput<KeyCode>>),
+) {
+    let any = mouse.get_just_pressed().len() > 0
+        || touches.iter_just_pressed().next().is_some()
+        || keys.get_just_pressed().len() > 0;
+    if !any || !running.play.as_ref().is_some_and(Play::is_left_alone) {
+        return;
+    }
+    let r = &mut *running;
+    let Some(play) = &mut r.play else { return };
+    play.somebody_is_there();
+    // An answer has been taken by now, and then the next task has its time anyway.
+    if matches!(r.step, Step::Coming | Step::Open)
+        && let (Moment::Task(ask), Some(q)) = (play.now(), &mut r.question)
+    {
+        q.seconds = ask.seconds.map(|s| s as f32);
+        if r.step == Step::Open {
+            r.t = 0.0;
+        }
+    }
 }
 
 /// The part of the exam in the place of the dots, such as "Reading 3 / 12".

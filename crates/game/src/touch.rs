@@ -111,7 +111,7 @@ fn meant(all: &[(usize, Rect)], p: Vec2, reach: f32) -> Option<usize> {
     (near.0 <= 1.0).then_some(near.1)
 }
 
-fn touch(
+pub fn touch(
     mut commands: Commands,
     running: Res<Running>,
     windows: Query<&Window, With<PrimaryWindow>>,

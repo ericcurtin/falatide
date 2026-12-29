@@ -356,4 +356,72 @@ mod tests {
             assert_eq!(tray, [2, 0, 1, if errs { 0 } else { 1 }]);
         }
     }
+
+    /// Whatever stands on the shelf, the tray and the bell hear a finger where the eye sees them, for every order of every
+    /// exam and in every place, and nothing else hears it.
+    #[test]
+    fn a_finger_reaches_all_that_is_offered() {
+        use crate::{
+            camera::{Eye, angle},
+            touch::touch,
+        };
+        use bevy::camera::{CameraProjection, ComputedCameraValues, RenderTargetInfo};
+        #[derive(Resource, Default)]
+        struct Reached(Vec<usize>);
+        let screen = Vec2::new(390.0, 845.0);
+        let shape = screen.x / screen.y;
+        let mut app = crate::laid::app(screen, crate::insets::Insets::default());
+        crate::laid::with_fingers(&mut app);
+        app.init_resource::<Reached>().add_systems(Update, touch);
+        app.add_observer(|on: On<Touched>, mut all: ResMut<Reached>| all.0.push(on.n));
+        let (_, tasks) = crate::laid::exam(falatide_core::Direction::DEFAULT);
+        let orders: Vec<Task> = tasks.into_iter().filter(|t| matches!(t, Task::Serve { .. })).collect();
+        assert!(!orders.is_empty());
+        for place in crate::stage::PLACES {
+            for task in &orders {
+                let here = Here::at(place);
+                let mut running = crate::laid::asks(task, Exercise::Counter);
+                running.shape = shape;
+                let count = serve(&running).unwrap().1.len();
+                let spots = places(&here, count);
+                let edge = [Vec3::new(0.40, 0.0, 0.22), Vec3::new(-0.20, 0.0, 0.22)].map(|v| here.tray() + v);
+                let seen: Vec<Vec3> = spots.iter().chain(&edge).copied().collect();
+                let shot = table::shot(&here, &running, &seen, Vec2::new(0.24, 0.40))[0];
+                let info = RenderTargetInfo { physical_size: screen.as_uvec2(), scale_factor: 1.0 };
+                let lens = PerspectiveProjection { fov: angle(shape), aspect_ratio: shape, ..default() };
+                let lens = lens.get_clip_from_view();
+                let computed = ComputedCameraValues { target_info: Some(info), clip_from_view: lens, ..default() };
+                let from = Transform::from_translation(shot.eye()).with_rotation(shot.turn());
+                let eye = (Eye, Camera { computed, is_active: false, ..default() });
+                let eye = app.world_mut().spawn((eye, GlobalTransform::from(from))).id();
+                let half = count / 2;
+                let mut all: Vec<(Touchable, Transform)> = Vec::new();
+                for (n, at) in spots.iter().enumerate() {
+                    let touch =
+                        Touchable { row: usize::from(n >= half), scale: LARGE, ..Touchable::new(n, 0.15 * LARGE) };
+                    all.push((touch, Transform::from_translation(*at).with_scale(Vec3::splat(LARGE))));
+                }
+                let tray = here.tray();
+                all.push((Touchable { row: 2, ..Touchable::new(TRAY, 0.12) }, Transform::from_translation(tray)));
+                let bell = Transform::from_translation(tray + Vec3::new(0.56, 0.0, 0.02));
+                all.push((Touchable { row: 2, ..Touchable::new(BELL, 0.09) }, bell));
+                let things: Vec<Entity> = all
+                    .iter()
+                    .map(|(t, at)| app.world_mut().spawn((*t, *at, GlobalTransform::from(*at))).id())
+                    .collect();
+                app.insert_resource(running);
+                app.update();
+                for (touch, at) in &all {
+                    let world = app.world_mut();
+                    let (camera, own) =
+                        world.query_filtered::<(&Camera, &GlobalTransform), With<Eye>>().single(world).unwrap();
+                    let spot = touch.covers(&GlobalTransform::from(*at), (camera, own), screen, 1.0).unwrap().center();
+                    crate::laid::finger(&mut app, spot);
+                    let reached = std::mem::take(&mut app.world_mut().resource_mut::<Reached>().0);
+                    assert_eq!(reached, [touch.n], "{place} at {spot}");
+                }
+                things.into_iter().chain([eye]).for_each(|e| _ = app.world_mut().despawn(e));
+            }
+        }
+    }
 }

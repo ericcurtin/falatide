@@ -9,7 +9,7 @@ use crate::{
     faults::Covers,
     focus::Item,
     frame::{Asked, Came, Exercise, Give, Helped, Only, Roles, Running, Scene},
-    hands::Press,
+    hands::{self, Press},
     how::{self, How},
     insets::Insets,
     labels,
@@ -1050,10 +1050,8 @@ fn by_itself(
     let ends: Vec<&str> = talk.steps.iter().filter(|s| s.ending.is_some()).map(|s| s.id.as_str()).collect();
     let end = ends[(args.end.unwrap_or(1).max(1) - 1) % ends.len()];
     let n = towards(talk, &ask.step.id, end);
-    match offers.iter().find(|o| o.1.0 == n) {
-        Some((e, _)) if args.hands.is_some() => commands.trigger(Press::node(e)),
-        _ => commands.trigger(Give(Answer::Choose(n))),
-    }
+    let on = offers.iter().find(|o| o.1.0 == n).map(|o| Press::node(o.0));
+    hands::answer(&mut commands, &args, on, Answer::Choose(n));
 }
 
 #[cfg(test)]

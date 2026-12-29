@@ -292,8 +292,15 @@ pub struct Play {
     results: Vec<FirstTry>,
     /// Words that were not known, by id.
     missed: Vec<String>,
+    /// Tasks in a row that ran out of time. Whoever opens a save is there again.
+    #[serde(default, deserialize_with = "there")]
     away: u8,
     finished: bool,
+}
+
+/// Reads whatever stands there as nobody being away.
+fn there<'de, D: serde::Deserializer<'de>>(from: D) -> Result<u8, D::Error> {
+    serde::de::IgnoredAny::deserialize(from).map(|_| 0)
 }
 
 /// How a round ended.
@@ -570,8 +577,18 @@ impl Play {
         }
     }
 
+    /// Whether the clock has stopped because nobody seems to be there.
+    pub fn is_left_alone(&self) -> bool {
+        self.away >= AWAY
+    }
+
+    /// Somebody is there: they came back to the round, or touched something. The clock goes again.
+    pub fn somebody_is_there(&mut self) {
+        self.away = 0;
+    }
+
     fn limit(&self, task: &Task) -> Option<u32> {
-        if self.calm || self.away >= AWAY {
+        if self.calm || self.is_left_alone() {
             return None;
         }
         let l = LIMITS;

@@ -1440,4 +1440,73 @@ mod tests {
             }
         }
     }
+
+    /// Every sentence of every exam can be laid with a finger, word by word, and handed in with the button.
+    #[test]
+    fn a_finger_lays_every_sentence_of_the_exam() {
+        use falatide_core::{
+            Direction,
+            play::{Moment, Play},
+            round::Round,
+        };
+        let mut count = 0;
+        for direction in Direction::all() {
+            let (book, tasks) = crate::laid::exam(direction);
+            let mut app = crate::laid::app(SCREEN, Insets::default());
+            crate::laid::with_fingers(&mut app);
+            app.add_systems(Update, taps).add_message::<Effect>();
+            let settings = book.save.settings.clone();
+            app.insert_resource(book);
+            for task in tasks.into_iter().filter(|t| matches!(t, Task::Build { .. })) {
+                let Task::Build { pieces, .. } = &task else { continue };
+                let mut running = crate::laid::asks(&task, Exercise::Causeway);
+                let (game, tasks) = (falatide_core::path::Game::Exam, vec![task.clone()]);
+                let round = Round { game, at: None, meet: Vec::new(), tasks, talk: None, can: Vec::new() };
+                let mut play = Play::new(round, direction, &settings);
+                while !matches!(play.now(), Moment::Task(_)) {
+                    play.next(0.0);
+                }
+                running.play = Some(play);
+                let spot = |n: usize| {
+                    Rect::from_corners(Vec2::new(20.0, 60.0 * n as f32), Vec2::new(180.0, 60.0 * n as f32 + 48.0))
+                };
+                let place = |n: usize| {
+                    let r = spot(n);
+                    let position_type = PositionType::Absolute;
+                    Node {
+                        position_type,
+                        left: px(r.min.x),
+                        top: px(r.min.y),
+                        width: px(160),
+                        height: px(48),
+                        ..default()
+                    }
+                };
+                let words: Vec<Entity> = (0..pieces.len())
+                    .map(|n| app.world_mut().spawn((Word(n), Tap::default(), UiTransform::default(), place(n))).id())
+                    .collect();
+                let cross = (Cross, Tap::default(), UiTransform::default(), place(pieces.len()));
+                let cross = app.world_mut().spawn(cross).id();
+                app.insert_resource(Way { home: (0..pieces.len()).map(spot).collect(), ..default() });
+                app.insert_resource(running);
+                let order = right_order(app.world().resource::<Running>(), app.world().resource::<Book>()).unwrap();
+                (0..2).for_each(|_| app.update());
+                for n in &order {
+                    let at = crate::laid::rect(&app, words[*n]).center();
+                    assert_eq!(crate::laid::finger(&mut app, at), []);
+                }
+                assert_eq!(
+                    app.world().resource::<Running>().play.as_ref().unwrap().laid(),
+                    order,
+                    "{}",
+                    direction.key()
+                );
+                let at = crate::laid::rect(&app, cross).center();
+                assert_eq!(crate::laid::finger(&mut app, at), [Answer::Ready]);
+                crate::laid::clear(&mut app);
+                count += 1;
+            }
+        }
+        assert!(count > 40, "{count}");
+    }
 }

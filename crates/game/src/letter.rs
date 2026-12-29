@@ -9,7 +9,7 @@ use crate::{
     faults::Covers,
     focus::Item,
     frame::{Asked, Came, Exercise, Give, Helped, OfTask, Roles, Running, Step, in_words, is_exam, tr},
-    hands::{Aim, Press},
+    hands::{self, Aim, Press},
     insets::Insets,
     keyboard::{self, Board, Fingers, Keyboard, Typed},
     labels,
@@ -774,11 +774,14 @@ fn choose(
     keys: Res<ButtonInput<KeyCode>>,
     options: Query<(&Choice, &Tap)>,
 ) {
-    let Some(Task::Notice { options: all, .. }) = running.task() else { return };
+    let count = match running.task() {
+        Some(Task::Notice { options, .. }) => options.len(),
+        Some(Task::Reply { options, .. }) => options.len(),
+        _ => return,
+    };
     if !running.is_open() {
         return;
     }
-    let count = all.len();
     let numbers = [KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3];
     let by_number = numbers.iter().position(|k| keys.just_pressed(*k)).filter(|n| *n < count);
     let by_hand = options.iter().find(|o| o.1.hit).map(|o| o.0.0);
@@ -956,20 +959,16 @@ fn by_itself(
         Some(Task::Notice { right, options, .. }) => {
             if running.t > 2.2 {
                 let n = if running.errs() { (right + 1) % options.len() } else { *right };
-                match choices.iter().find(|c| c.1.0 == n) {
-                    Some((e, _)) if args.hands.is_some() => commands.trigger(Press::node(e)),
-                    _ => commands.trigger(Give(Answer::Choose(n))),
-                }
+                let on = choices.iter().find(|c| c.1.0 == n).map(|c| Press::node(c.0));
+                hands::answer(&mut commands, &args, on, Answer::Choose(n));
             }
             return;
         }
         Some(Task::Reply { right, options, .. }) => {
             if running.t > 2.2 {
                 let n = if running.errs() { (right + 1) % options.len() } else { *right };
-                match choices.iter().find(|c| c.1.0 == n) {
-                    Some((e, _)) if args.hands.is_some() => commands.trigger(Press::node(e)),
-                    _ => commands.trigger(Give(Answer::Choose(n))),
-                }
+                let on = choices.iter().find(|c| c.1.0 == n).map(|c| Press::node(c.0));
+                hands::answer(&mut commands, &args, on, Answer::Choose(n));
             }
             return;
         }
@@ -1244,5 +1243,94 @@ mod tests {
         println!("{count} sheets");
         let some: Vec<_> = bad.iter().step_by(bad.len() / 40 + 1).cloned().collect();
         assert!(bad.is_empty(), "{}\n{}", bad.len(), some.join("\n"));
+    }
+
+    /// Every question with answers to choose from, in every exam: a finger on the screen, where the answer is drawn, gives
+    /// this answer.
+    #[test]
+    fn a_finger_on_an_answer_gives_it() {
+        let mut kinds = [0; 2];
+        for (screen, free) in [crate::laid::SCREENS[0], (Vec2::new(611.0, 390.0), Insets::default())] {
+            let mut app = crate::laid::app(screen, free);
+            crate::laid::with_fingers(&mut app);
+            app.init_resource::<Sheet>().add_systems(Update, choose);
+            for direction in Direction::all() {
+                let (book, tasks) = crate::laid::exam(direction);
+                for task in tasks.into_iter().filter(|t| matches!(t, Task::Notice { .. } | Task::Reply { .. })) {
+                    kinds[usize::from(matches!(task, Task::Reply { .. }))] += 1;
+                    let fonts = Fonts { bold: default(), text: default() };
+                    let across = 300.0;
+                    let node = Node { width: px(across), flex_direction: FlexDirection::Column, ..default() };
+                    let sheet = app.world_mut().spawn(node).id();
+                    let mut commands = app.world_mut().commands();
+                    let small = (screen.y < 760.0, false, false);
+                    commands.entity(sheet).with_children(|p| content(p, &fonts, &book, &task, small, across));
+                    app.insert_resource(crate::laid::asks(&task, Exercise::Letter));
+                    (0..2).for_each(|_| app.update());
+                    let world = app.world_mut();
+                    let mut options: Vec<(usize, Entity)> =
+                        world.query::<(Entity, &Choice)>().iter(world).map(|(e, c)| (c.0, e)).collect();
+                    options.sort();
+                    assert_eq!(options.len(), 3);
+                    for (n, e) in options {
+                        let at = crate::laid::rect(&app, e).center();
+                        let given = crate::laid::finger(&mut app, at);
+                        assert_eq!(given, [Answer::Choose(n)], "{} {:?}", direction.key(), task.keys());
+                    }
+                    crate::laid::clear(&mut app);
+                }
+            }
+        }
+        assert!(kinds.iter().all(|n| *n > 60), "{kinds:?}");
+    }
+
+    /// Every gap and every sentence of every exam can be written with a finger on the keys of the screen, letter by letter,
+    /// and handed in there.
+    #[test]
+    fn a_finger_writes_every_answer_of_the_exam() {
+        let mut count = 0;
+        for (n, (screen, how)) in
+            [(Vec2::new(390.0, 845.0), Keyboard::Upright), (Vec2::new(845.0, 390.0), Keyboard::Right)]
+                .into_iter()
+                .enumerate()
+        {
+            for direction in Direction::all() {
+                let (book, tasks) = crate::laid::exam(direction);
+                let mut app = crate::laid::app(screen, Insets::default());
+                crate::laid::with_fingers(&mut app);
+                app.add_plugins(keyboard::KeyboardPlugin).add_observer(typed);
+                app.init_resource::<Sheet>().init_resource::<crate::focus::Focus>();
+                app.add_message::<Effect>().add_message::<bevy::input::keyboard::KeyboardInput>();
+                app.insert_resource(crate::args::Args::default());
+                let fonts = Fonts { bold: default(), text: default() };
+                keyboard::spawn(&mut app.world_mut().commands(), &fonts, &book, how, false, (0.0, 0.0), screen);
+                app.insert_resource(book).insert_resource(fonts);
+                let writes = |t: &Task| match t {
+                    Task::Write { word } => Some(word.text().get(direction.to()).to_string()),
+                    Task::Fill { answers, .. } => Some(answers[0].clone()),
+                    Task::Sentence { line } => Some(line.text().get(direction.to()).to_string()),
+                    _ => None,
+                };
+                let all: Vec<(Task, String)> = tasks.into_iter().filter_map(|t| writes(&t).map(|w| (t, w))).collect();
+                assert!(all.len() >= 10, "{}", direction.key());
+                for (task, text) in all.iter().step_by(1 + n) {
+                    app.insert_resource(Sheet::default()).insert_resource(crate::laid::asks(task, Exercise::Letter));
+                    (0..2).for_each(|_| app.update());
+                    let fits = |c: &char| c.is_alphabetic() || matches!(c, ' ' | '-' | '\'');
+                    let text: String = text.to_lowercase().chars().filter(fits).collect();
+                    for b in text.chars().map(Board::Letter).chain([Board::Ready]) {
+                        let world = app.world_mut();
+                        let key = world.query::<(Entity, &Board)>().iter(world).find(|k| *k.1 == b).map(|k| k.0);
+                        let key = key.unwrap_or_else(|| panic!("{}: no key {b:?} for {text:?}", direction.key()));
+                        let at = crate::laid::rect(&app, key).center();
+                        let given = crate::laid::finger(&mut app, at);
+                        let want = if b == Board::Ready { vec![Answer::Type(text.trim().into())] } else { Vec::new() };
+                        assert_eq!(given, want, "{} {b:?}", direction.key());
+                    }
+                    count += 1;
+                }
+            }
+        }
+        assert!(count > 180, "{count}");
     }
 }

@@ -788,3 +788,61 @@ fn every_button_of_the_new_pages_does_something() {
     }
     assert!(count > 20, "{count}");
 }
+
+/// After two tasks in a row that ran out of time the clock stands still. Whoever presses something, leaves and comes back, or
+/// starts the game again is there, and has a clock again.
+#[test]
+fn the_clock_goes_again_when_somebody_is_there() {
+    let clock = |p: &Player| p.get::<Running>().question.as_ref().and_then(|q| q.seconds);
+    let left_alone = |p: &Player| p.get::<Running>().play.as_ref().is_some_and(Play::is_left_alone);
+    // An exam in which nobody answers what has a clock, until the clock stands still.
+    let nobody = |name: &str| {
+        let mut p = Player::new(name, 100);
+        p.rest(40);
+        // Nothing hurries in the very first round, nor where it was not read yet how an exercise goes.
+        p.begin(Goal::Stage("u01", 0));
+        assert!(p.round(usize::MAX));
+        p.rest(20);
+        let told = ["letter", "counter", "causeway"].map(String::from);
+        p.app.world_mut().resource_mut::<Book>().save.told.extend(told);
+        p.begin(Goal::Exam);
+        for _ in 0..6_000 {
+            let r = p.get::<Running>();
+            let (open, page) = (r.is_open() && r.exercise != Exercise::None, matches!(r.step, Step::Tip | Step::Pause));
+            if open && left_alone(&p) {
+                assert_eq!(clock(&p), None, "it stands still");
+                return Some(p);
+            } else if p.scene() != Scene::Round {
+                return None;
+            } else if open && clock(&p).is_none() {
+                p.answer();
+            } else if page {
+                p.press(KeyCode::Enter);
+            }
+            p.picture();
+        }
+        None
+    };
+    // Two that have a clock may never follow each other in one exam, but not in all of them.
+    let nobody =
+        |name: &str| (0..5).find_map(|n| nobody(&format!("{name}-{n}"))).expect("the clock never stands still");
+    // A press that answers nothing is enough, and it gives all of the time.
+    let mut p = nobody("away-press");
+    let at = p.get::<Running>().at;
+    p.rest(40);
+    p.app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
+    p.picture();
+    p.app.world_mut().resource_mut::<ButtonInput<MouseButton>>().reset_all();
+    assert!(!left_alone(&p) && clock(&p).is_some());
+    assert!(p.get::<Running>().t < 0.5 && p.get::<Running>().at == at);
+    // Leaving and coming back.
+    let mut p = nobody("away-back");
+    p.escape();
+    p.begin(Goal::Exam);
+    assert!(!left_alone(&p));
+    // The game is closed while nobody is there.
+    let mut p = nobody("away-restart");
+    p.restart();
+    p.begin(Goal::Exam);
+    assert!(!left_alone(&p));
+}

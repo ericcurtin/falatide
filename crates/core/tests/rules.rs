@@ -366,6 +366,17 @@ fn time_limits_stop_for_those_who_want_calm_or_are_away() {
     t.give(Answer::Choose(1));
     assert!(t.seconds().is_some());
 
+    // Whoever comes back is there, and a save that says otherwise is not believed.
+    let mut t = Table::new(Game::Catch, vec![hear("hello"), hear("crab"), hear("boat"), read("shell")]);
+    (0..2).for_each(|_| _ = t.give(Answer::TimeOut));
+    assert!(t.play.is_left_alone() && t.seconds().is_none());
+    let saved = serde_json::to_value(&t.play).unwrap();
+    assert_eq!(saved["away"], 2, "older versions want to read it");
+    let again: Play = serde_json::from_value(saved).unwrap();
+    assert!(!again.is_left_alone());
+    t.play.somebody_is_there();
+    assert!(t.seconds().is_some());
+
     // What is laid when the time runs out still counts.
     let mut t = Table::new(Game::Causeway, vec![build("u01-l15", "é o meu barco sim")]);
     (0..4).for_each(|p| assert!(t.play.lay(p)));

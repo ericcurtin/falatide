@@ -8,7 +8,7 @@ use crate::{
     args::Args,
     camera::{Eye, on_screen},
     focus::Focus,
-    frame::{Came, GoOn, Running, Scene, Step},
+    frame::{Came, Give, GoOn, Running, Scene, Step},
     keyboard::Form,
     paint::Colour,
     stage::Here,
@@ -26,6 +26,7 @@ use bevy::{
     render::view::screenshot::{Screenshot, save_to_disk},
     window::PrimaryWindow,
 };
+use falatide_core::play::Answer;
 
 /// Something on the screen to press.
 #[derive(Clone, Copy, Debug)]
@@ -66,6 +67,24 @@ pub fn take(commands: &mut Commands, args: &Args, touched: Touched) {
     }
 }
 
+/// Answers the way the round is played: with a press on what is there for it, or at once. Where nothing is there no hand can
+/// answer, and nobody does it for the hand.
+pub fn answer(commands: &mut Commands, args: &Args, on: Option<Press>, answer: Answer) {
+    match on {
+        _ if args.hands.is_none() => commands.trigger(Give(answer)),
+        Some(press) => commands.trigger(press),
+        None => {}
+    }
+}
+
+/// No answer may come from inside while hands play: that would hide a button that does not work.
+fn honest(on: On<Give>, args: Res<Args>, finger: Res<Finger>, mut last: Local<usize>) {
+    let count = std::mem::replace(&mut *last, finger.count);
+    if by_touch(args) && count == finger.count && on.0 != Answer::TimeOut {
+        error!("hand: {:?} was answered without a press", on.0);
+    }
+}
+
 /// The finger, where it is, and for how long it has been down.
 #[derive(Resource, Default)]
 struct Finger {
@@ -97,6 +116,7 @@ impl Plugin for HandsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Finger>()
             .add_observer(press)
+            .add_observer(honest)
             .add_systems(PreUpdate, touch.before(InputSystems).run_if(by_touch))
             .add_systems(PreUpdate, (leave, rest, turn, type_on.run_if(by_keys)).before(InputSystems))
             .add_observer(tell)

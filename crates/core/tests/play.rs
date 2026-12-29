@@ -367,6 +367,8 @@ fn press_anything(play: Play, save: &mut Save, dice: &mut Rng, at: Now) {
                 if dice.below(8) == 0 {
                     let text = serde_json::to_string(&play).unwrap();
                     let back: Play = serde_json::from_str(&text).unwrap();
+                    // Whoever opens a save is there. All the rest stays as it was.
+                    play.somebody_is_there();
                     assert_eq!(back, play);
                     play = back;
                 }

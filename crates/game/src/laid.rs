@@ -2,7 +2,10 @@
 //! Lays pages out in tests, without a window and without the fonts, which only the finished game has.
 
 use crate::{
+    args::Args,
+    book::Book,
     faults::Covers,
+    frame::{Exercise, Give, Question, Running, Step},
     insets::Insets,
     names::tests as names,
     ui::{self, Fonts, Tap},
@@ -11,6 +14,7 @@ use bevy::{
     app::{HierarchyPropagatePlugin, PropagateSet, TaskPoolPlugin},
     camera::{ComputedCameraValues, RenderTargetInfo},
     ecs::schedule::ApplyDeferred,
+    input::touch::{TouchInput, TouchPhase, touch_screen_input_system},
     prelude::*,
     text::{FontCx, FontSize, RemSize},
     ui::{
@@ -19,6 +23,15 @@ use bevy::{
         update::propagate_ui_target_cameras,
     },
     window::PrimaryWindow,
+};
+use falatide_core::{
+    Direction,
+    content::a1,
+    path::stops,
+    play::Answer,
+    progress::Journey,
+    rng::Rng,
+    round::{Maker, Task},
 };
 
 const NONE: Insets = Insets::new([0.0; 4]);
@@ -163,4 +176,44 @@ pub fn clear(app: &mut App) {
     let roots: Vec<Entity> =
         app.world_mut().query_filtered::<Entity, (With<Node>, Without<ChildOf>)>().iter(app.world()).collect();
     roots.into_iter().for_each(|e| app.world_mut().entity_mut(e).despawn());
+}
+
+/// What was answered.
+#[derive(Resource, Default)]
+pub struct Given(pub Vec<Answer>);
+
+/// Fingers reach the pages as they do in the game, and answers are written down.
+pub fn with_fingers(app: &mut App) {
+    app.init_resource::<Given>().init_resource::<Touches>().add_message::<TouchInput>();
+    app.init_resource::<ButtonInput<MouseButton>>().init_resource::<ButtonInput<KeyCode>>();
+    app.add_systems(PreUpdate, (touch_screen_input_system, ui::touch).chain());
+    app.add_observer(|on: On<Give>, mut given: ResMut<Given>| given.0.push(on.0.clone()));
+}
+
+/// A finger touches the screen there and leaves it. Returns what was answered by that.
+pub fn finger(app: &mut App, position: Vec2) -> Vec<Answer> {
+    let world = app.world_mut();
+    let window = world.query_filtered::<Entity, With<PrimaryWindow>>().single(world).unwrap();
+    for phase in [TouchPhase::Started, TouchPhase::Ended] {
+        app.world_mut().write_message(TouchInput { phase, position, window, force: None, id: 1 });
+        app.update();
+    }
+    std::mem::take(&mut app.world_mut().resource_mut::<Given>().0)
+}
+
+/// The tasks of the exam in this direction.
+pub fn exam(direction: Direction) -> (Book, Vec<Task>) {
+    let (from, to) = (Some(direction.from()), Some(direction.to()));
+    let book = Book::open(&Args { auto: true, from, to, ..default() });
+    let (blank, all) = (Journey::default(), stops(a1(), direction));
+    let (now, rng) = (crate::book::now(), Rng::new(3));
+    (book, Maker { course: a1(), stops: &all, direction, journey: &blank, now, rng }.exam().tasks)
+}
+
+/// A round in which this is asked and waits for its answer.
+pub fn asks(task: &Task, exercise: Exercise) -> Running {
+    let mut running = Running::default();
+    (running.question, running.exercise) = (Some(Question::of(task.clone())), exercise);
+    running.step = Step::Open;
+    running
 }

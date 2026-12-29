@@ -62,7 +62,7 @@ pub fn press(w: &Window, mouse: &ButtonInput<MouseButton>, touches: &Touches) ->
     touches.iter_just_pressed().map(|t| t.position()).next().or(mouse)
 }
 
-fn touch(
+pub fn touch(
     time: Res<Time>,
     windows: Query<&Window, With<PrimaryWindow>>,
     mouse: Res<ButtonInput<MouseButton>>,

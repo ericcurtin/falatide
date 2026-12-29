@@ -9,7 +9,7 @@ use crate::{
     faults::Covers,
     focus::Item,
     frame::{Asked, Came, Exercise, Give, Helped, OfTask, Question, Running, Step},
-    hands::Press,
+    hands::{self, Press},
     insets::Insets,
     labels,
     paint::Colour,
@@ -387,10 +387,8 @@ fn by_itself(
             commands.trigger(Press::node(e));
             return;
         }
-        match bottles.iter().find(|b| b.0.lane == n) {
-            Some((_, at)) if args.hands.is_some() => commands.trigger(Press::world(at.translation)),
-            _ => commands.trigger(Give(Answer::Choose(n))),
-        }
+        let on = bottles.iter().find(|b| b.0.lane == n).map(|(_, at)| Press::world(at.translation));
+        hands::answer(&mut commands, &args, on, Answer::Choose(n));
     }
 }
 
