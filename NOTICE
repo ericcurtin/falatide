@@ -26,8 +26,10 @@ Voices
     Qwen3-TTS 1.7B by the Qwen team, speaking after recordings of          Apache-2.0
       the Sharvard Corpus by Vincent Aubanel and others (Spanish)          CC BY 3.0
       readers of LibriVox (Spanish and Brazilian Portuguese)               public domain
+        Spanish: Carlos Uer, DreamVoz, Eduardo Mendez, Mongope, Nessi, Tux
+        Brazilian Portuguese: brianna, Dey Andriotti, Liana Leite, Miramontes, Rachel Moraes
     Kokoro-82M by hexgrad (English)                                        Apache-2.0
-    Piper voices faber and cadu (Brazilian Portuguese), davefx (Spanish)   CC0-1.0
+    Piper voices faber and cadu (Brazilian Portuguese)                     CC0-1.0
     Piper voice ljspeech (English)                                         public domain
   Which person of the game has which voice is in content/cast.toml.
   Models: https://huggingface.co/samuel-vitorino/sopro-v2-turbo

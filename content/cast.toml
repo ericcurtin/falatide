@@ -182,11 +182,11 @@ licence = "CC0-1.0"
 model = "Piper, voice under the same licence"
 
 [bruno.es]
-voice = "davefx"
+voice = "Eduardo Mendez"
 sex = "male"
-source = "Open Home Foundation voice datasets, es_ES-dave, https://github.com/OHF-Voice/voice-datasets"
-licence = "CC0-1.0"
-model = "Piper, voice under the same licence"
+source = "LibriVox reader 7393, https://librivox.org/reader/7393"
+licence = "public domain"
+model = "Qwen3-TTS 1.7B Base, Apache-2.0"
 
 [you]
 sex = "any"
