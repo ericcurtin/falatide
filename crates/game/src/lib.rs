@@ -243,6 +243,9 @@ pub fn run() -> AppExit {
             (wall::WallPlugin, parts::PartsPlugin),
         ));
     passes::few(&mut app);
+    if std::env::var_os("FALATIDE_ASSETS").is_some_and(|f| !std::path::Path::new(&f).join("models").is_dir()) {
+        warn!("no models in FALATIDE_ASSETS, so the assets are those in {}", assets());
+    }
     // The processor sorts what to draw: there are so few things that the shaders for it cost more than they save.
     // `PbrPlugin` was told above, the rest of the engine is here.
     if let Some(render) = app.get_sub_app_mut(RenderApp) {

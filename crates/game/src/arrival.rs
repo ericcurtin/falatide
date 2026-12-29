@@ -4,7 +4,7 @@
 use crate::{
     args::Args,
     book::{Book, now, speaks},
-    camera::{Gaze, Shot},
+    camera::{Gaze, SWAY, Shot, angle},
     download::{self, On},
     finale::{Resting, until},
     frame::{Only, Scene, big_button, lamps, life, paper_button, tr, whole},
@@ -169,10 +169,7 @@ fn arrival(
     mut people: Query<&mut Person>,
     mut promise: ResMut<Promise>,
 ) {
-    // On an upright screen the name stands in the sky, and other places than the harbour have high roofs.
-    let [tall, wide] = here.shot("title");
-    let lower = if here.place == PLACES[0] { 0.0 } else { -0.17 };
-    gaze.want = [tall.put(tall.at, Vec2::new(0.0, lower), tall.away * 1.04, 0.46), wide];
+    gaze.want = [upright(&here), here.shot("title")[1]];
     (colour.lamps_want, colour.dusk_want) = (lamps(&book), 0.0);
     *promise = Promise((!book.save.started && args.life.is_none()).then_some(0.0));
     if promise.0.is_some() {
@@ -242,16 +239,70 @@ const BELOW: f32 = 40.0;
 const WIDE: f32 = 318.0;
 const LEFT: f32 = 24.0;
 
-/// Low windows of a computer are not as wide as a phone, and the buttons reach as far as Lia.
+type Placed = (&'static ComputedNode, &'static UiGlobalTransform);
+
+/// On an upright screen the name stands in the sky, and other places than the harbour have high roofs.
+fn upright(here: &Here) -> Shot {
+    let tall = here.shot("title")[0];
+    let lower = if here.place == PLACES[0] { 0.0 } else { -0.17 };
+    tall.put(tall.at, Vec2::new(0.0, lower), tall.away * 1.04, 0.46)
+}
+
+/// The top of the lighthouse, and where the quay meets the water.
+const LAMP: Vec3 = Vec3::new(-0.96, 6.16, -13.4);
+const WATER: Vec3 = Vec3::new(0.0, 0.0, 0.04);
+
+/// Looks up as far as it takes for the lighthouse to stand below the line that ends at `line`. None if the quay would come to
+/// the buttons, which begin at `buttons`.
+fn below_the_line(shot: Shot, screen: Vec2, line: f32, buttons: f32) -> Option<Shot> {
+    let shape = screen.x / screen.y;
+    let high = |at: Vec3, shot: &Shot| shot.sees(at, shape).map_or(0.0, |s| s.y);
+    // How steeply something is seen that stands so high in the picture.
+    let steep = |y: f32| (y * (angle(shape) / 2.0).tan()).atan();
+    let more = steep(high(LAMP, &shot)) + SWAY.y - steep(1.0 - 2.0 * line / screen.y);
+    if more <= 0.0 {
+        return Some(shot);
+    }
+    // The eye stays where it is and turns: so what is far goes down as much as what is near.
+    let turned = Shot { pitch: shot.pitch - more, ..shot };
+    let new = Shot { at: shot.eye() - turned.turn() * Vec3::Z * shot.away, ..turned };
+    let ends = (1.0 - high(WATER, &new)) * screen.y / 2.0;
+    (ends <= buttons).then_some(new)
+}
+
+/// Nothing stands behind the line below the name, or it has a light ground. And low windows of a computer are not as wide as a
+/// phone, and the buttons reach as far as Lia.
 fn clear(
     windows: Query<&Window, With<PrimaryWindow>>,
     (ui, insets): (Res<UiScale>, Res<Insets>),
-    here: Res<Here>,
+    (here, asking): (Res<Here>, Res<Asking>),
     mut gaze: ResMut<Gaze>,
+    (titles, panels): (Query<Placed, With<Title>>, Query<Placed, With<Panel>>),
+    mut slogans: Query<(&Text, &mut BackgroundColor), With<Slogan>>,
 ) {
     let Ok(w) = windows.single() else { return };
     let mut shot = here.shot("title")[1];
     let screen = w.size() / ui.0;
+    // Behind it is the sky of the harbour, but the roofs of other places. In a low window of a computer it reaches down to the
+    // roofs too.
+    let mut free = here.place == PLACES[0] && !is_low(screen) && (screen.x <= screen.y * 1.2 || screen.y >= ROOFS);
+    if free && screen.x <= screen.y * 1.2 {
+        let ends = |(node, at): (&ComputedNode, &UiGlobalTransform), end: f32| {
+            (at.translation.y + node.size().y * end) * node.inverse_scale_factor()
+        };
+        let line = titles.iter().next().map_or(0.0, |t| ends(t, 0.5));
+        let buttons = panels.iter().next().map_or(screen.y, |p| ends(p, -0.5));
+        let own = upright(&here);
+        let new = below_the_line(own, screen, line, buttons);
+        free = new.is_some();
+        // Cards hide most of the town, and it need not move behind them.
+        if *asking == Asking::Nothing && gaze.want[0] != new.unwrap_or(own) {
+            gaze.want[0] = new.unwrap_or(own);
+        }
+    }
+    for (text, mut ground) in &mut slogans {
+        ground.set_if_neq(BackgroundColor(if free || text.0.is_empty() { Color::NONE } else { PAPER }));
+    }
     if is_low(screen) {
         let left = insets.left / w.scale_factor() / ui.0;
         shot = past_buttons(shot, here.stand(false, Who::Lia).translation, screen, left);
@@ -440,18 +491,16 @@ fn fill(
     (book, resting): (Res<Book>, Res<Resting>),
     asking: Res<Asking>,
     panels: Query<(Entity, Ref<Panel>)>,
-    mut slogans: Query<(&mut Text, &mut BackgroundColor), With<Slogan>>,
+    mut slogans: Query<&mut Text, With<Slogan>>,
     here: Res<Here>,
     (windows, ui, insets): (Query<&Window, With<PrimaryWindow>>, Res<UiScale>, Res<Insets>),
     mut titles: Query<&mut Fits, With<Title>>,
-    mut was: Local<(bool, bool)>,
+    mut was: Local<bool>,
 ) {
     let screen = windows.single().map_or(Vec2::new(390.0, 845.0), |w| w.size() / ui.0);
     let free = windows.single().map_or_else(|_| Insets::default(), |w| insets.units(w, ui.0));
     let low = is_low(screen);
-    // In a low window of a computer the line reaches down to the roofs too.
-    let roofs = low || screen.x > screen.y * 1.2 && screen.y < ROOFS;
-    let turned = std::mem::replace(&mut *was, (low, roofs)) != (low, roofs);
+    let turned = std::mem::replace(&mut *was, low) != low;
     for (e, panel) in &panels {
         if !panel.is_added() && !asking.is_changed() && !turned {
             continue;
@@ -461,8 +510,7 @@ fn fill(
         let want = if covers { Display::None } else { Display::Flex };
         titles.iter_mut().for_each(|mut t| (t.tall.display, t.wide.display) = (want, want));
         let wait = if panel.is_added() { 1.1 } else { 0.05 };
-        let first = here.place == PLACES[0];
-        for (mut s, mut ground) in &mut slogans {
+        for mut s in &mut slogans {
             s.0 = if matches!(*asking, Asking::Speaks | Asking::Voices) {
                 String::new()
             } else {
@@ -470,8 +518,6 @@ fn fill(
                 let rest = resting.0.then(|| until(&book)).flatten();
                 rest.unwrap_or_else(|| slogan(&book, here.place, now().day, *asking != Asking::Learns))
             };
-            // Behind it is the sky of the harbour, but the roofs of other places, and roofs everywhere on a low screen.
-            ground.0 = if first && !roofs || s.0.is_empty() { Color::NONE } else { PAPER };
         }
         commands.entity(e).despawn_related::<Children>().with_children(|p| {
             let late = |n: usize| wait + n as f32 * 0.07;
@@ -876,6 +922,42 @@ mod tests {
             let phone = past_buttons(shot, feet, Vec2::new(844.0, 390.0), 0.0);
             assert_eq!(phone, shot, "{place}: a phone has room");
         }
+    }
+
+    #[test]
+    fn the_lighthouse_stands_below_the_line() {
+        let own = upright(&Here::at(PLACES[0]));
+        // Screens with what the camera hole and the bar take, and whether the town has room to go down for two rows.
+        let all = [
+            (360.0, 640.0, 24.0, 0.0, false),
+            (375.0, 667.0, 20.0, 0.0, false),
+            (360.0, 780.0, 24.0, 24.0, true),
+            (375.0, 812.0, 47.0, 34.0, true),
+            (390.0, 845.0, 59.0, 34.0, true),
+            (412.0, 915.0, 24.0, 24.0, true),
+            (430.0, 932.0, 59.0, 34.0, true),
+            (768.0, 1024.0, 24.0, 0.0, true),
+        ];
+        for (wide, high, top, bottom, room) in all {
+            let screen = Vec2::new(wide, high);
+            // The large button, the small ones and the space below them.
+            let buttons = high - bottom - 26.0 - 48.0 - 11.0 - 64.0;
+            for rows in [1.0, 2.0] {
+                let line = top + ABOVE + 86.0 + rows * 23.0;
+                let new = below_the_line(own, screen, line, buttons);
+                assert!(new.is_some() || !room, "{screen}, {rows} rows");
+                // Also where the eye has turned down as far as it does while it rests.
+                let Some(new) = new else { continue };
+                let low = Shot { pitch: new.pitch + SWAY.y, ..new };
+                let [lamp, water] = [(LAMP, low), (WATER, new)]
+                    .map(|(at, shot)| (1.0 - shot.sees(at, wide / high).unwrap().y) * high / 2.0);
+                assert!(
+                    lamp > line - 1.0 && water <= buttons,
+                    "{screen}, {rows} rows: {lamp} {line}, {water} {buttons}"
+                );
+            }
+        }
+        assert_eq!(below_the_line(own, Vec2::new(390.0, 845.0), 0.0, 660.0).map(|s| s.at.y), Some(own.at.y));
     }
 
     #[test]

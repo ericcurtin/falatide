@@ -381,6 +381,9 @@ fn drag(
     }
 }
 
+/// How far the eye turns to and fro while it rests: around the axis upwards and the one across, in radians.
+pub const SWAY: Vec2 = Vec2::new(0.022, 0.010);
+
 fn glide(
     time: Res<Time>,
     mut gaze: ResMut<Gaze>,
@@ -399,7 +402,7 @@ fn glide(
     g.now.pitch += (want.pitch - g.now.pitch) * k;
     g.goes_around(want, ways.iter().map(|(w, at)| (at.0.translation, w.0)), time.delta_secs());
     let t = time.elapsed_secs();
-    let sway = if g.calm { Vec2::ZERO } else { Vec2::new((t * 0.31).sin() * 0.022, (t * 0.23).cos() * 0.010) };
+    let sway = if g.calm { Vec2::ZERO } else { Vec2::new((t * 0.31).sin(), (t * 0.23).cos()) * SWAY };
     let (yaw, pitch) = (g.now.yaw + g.drag.x + sway.x, (g.now.pitch + g.drag.y + sway.y).clamp(0.02, PI / 3.0));
     let turn = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-pitch);
     for (mut place, mut lens) in &mut eyes {
