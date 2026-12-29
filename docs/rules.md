@@ -109,8 +109,8 @@ gives no points, but what you learned is kept.
 - The test of a unit is open from the start, for those who know it already. If you pass, its words come by
   among the old words to be checked. If you do not, words you have not met yet are taught as new.
 - The exam needs 36 of its 48 tasks, which is 75%, and at least 7 of 12 in each of listening, reading, sentences and
-  writing. You judge your speaking yourself, so it is shown but does not count.
-- After that the A1 course is complete. This is practice and not a certificate. From then on old words come first when
+  writing. You judge your speaking yourself or skip it, so it is shown but does not count.
+- After that the player has the badge of A1. It is not an official certificate. From then on old words come first when
   some are about to fade, everything else is free, and the exam can be taken again.
 
 ## The exam
@@ -120,8 +120,10 @@ gives no points, but what you learned is kept.
 - Every exam asks for every can-do of the level. `docs/can-do.md` says with how many tasks.
 - It has five parts: listening, reading, sentences, writing, speaking. Before each of them is a pause. What is answered
   stays answered when somebody leaves or closes the game, and the open task comes again. Nothing can be tried twice.
-- 16 of the 48 tasks are met nowhere else: questions on lines that are heard, six times what to answer to somebody, a new
-  form, and three whole sentences to type. Everything in them is known from the course, but not what to do with it.
+- 16 of the 48 tasks are met nowhere else: three questions on lines that are heard, two written directions, six times what
+  to answer to somebody, two gaps in a new form, and three whole sentences to type. Everything in them is known from the course, but not what to do with it.
+- What is heard may be heard again, also slowly, as often as one likes: A1 is following slow, clear speech. There is no other
+  help. Replies, sentences to lay and orders have twice the time of a round.
 - In a whole sentence one wrong letter is forgiven, with a note, unless it makes another word. In a single word it is not.
 - To speak, the meaning stands there first. You say it, then you hear the voice, and then you judge.
 - The result shows each can-do as "went well" or "look at again". One to four tasks are too few to say that somebody cannot do it.

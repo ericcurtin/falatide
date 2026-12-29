@@ -6,7 +6,15 @@ were chosen, and what the badge cannot say. It is not an official certificate.
 ## What is asked
 
 48 tasks count, 12 for each of listening, reading, sentences and writing. Five more are for speaking. They come in five
-parts with a pause after each, about 40 minutes in all. That time is an estimate and has not been measured. There is one try and no help.
+parts with a pause between them, about 40 minutes in all. That time is an estimate and has not been measured. There is one try for each task
+and no help.
+
+- **What is heard may be heard again,** as often as one likes and also slowly. That is no help but part of the level: A1 is following speech
+  that is slow and clear. So a pass does not say that somebody follows people at their usual speed.
+- **Time:** choosing an answer has 40 seconds, putting a sentence in order 64 or more, an order in the café 50 or more. That is twice as long as
+  in the rounds, and "No time limits" in the settings takes it away. Everything else has no limit.
+- **Spelling:** in a whole sentence one wrong letter is forgiven, unless it makes another word. In a missing word it is not, because that word is
+  all that is asked for. A missing accent is forgiven in both, unless it makes another word.
 
 Every statement of the [can-do table](can-do.md) is asked in every exam, some more often:
 
@@ -16,7 +24,7 @@ Every statement of the [can-do table](can-do.md) is asked in every exam, some mo
 | Reading | Signs 3, messages 3, menus, timetables and prices 3, written directions 3 |
 | Sentences | Twelve tasks on nine statements, from greeting to asking for help: six times choose what one answers, six times put a sentence in order |
 | Writing | Forms 3, postcards 3, sentences about people 3, messages 3. Nine are missing words, three are whole sentences |
-| Speaking | Each of the five statements once. The player speaks first, then hears the voice and judges. This does not count |
+| Speaking | Each of the five statements once. The player speaks first, then hears the voice and judges, or skips it. This does not count |
 
 16 of the 48 are never asked outside the exam, so that nobody passes from memory alone.
 
@@ -56,9 +64,10 @@ cannot do it.
 
 ## Between the two kinds of Portuguese
 
-These two courses teach only what differs, and so does their exam: 12 words to hear, 12 to type, and 12 sentences that are wrong in the
-other country if one writes them as at home. It needs 27 of 36, and at least 7 of 12 in each part. Of those who get 85% right 4 in 100
-fail, of those who get 65% right 13 in 100 pass. The badge says "the differences" and names no level.
+These two courses teach only what differs, and so does their exam: 12 words to hear, 12 words to type, six missing words
+and six whole sentences. All that is written there is wrong in the other country if one writes it as at home. It takes about 20 minutes, which
+is an estimate too. It needs 27 of 36, and at least 7 of 12 in each part. Of those who get 85% right 4 in 100
+fail, of those who get 65% right 13 in 100 pass. The badge says that it is about what is different, and names no level.
 
 ## Compared with
 
