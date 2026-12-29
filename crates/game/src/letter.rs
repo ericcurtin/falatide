@@ -12,6 +12,7 @@ use crate::{
     hands::{Aim, Press},
     insets::Insets,
     keyboard::{self, Board, Fingers, Keyboard, Typed},
+    labels,
     labels::is_low,
     person::{Mood, Person, tall},
     stage::Here,
@@ -107,7 +108,22 @@ impl Plugin for LetterPlugin {
 }
 
 fn is_written(running: &Running) -> bool {
-    matches!(running.task(), Some(Task::Write { .. } | Task::Fill { .. }))
+    running.task().is_some_and(writes)
+}
+
+/// Whether somebody needs the keys for it. Every kind of task has its place here, or nobody could answer it.
+fn writes(task: &Task) -> bool {
+    match task {
+        Task::Write { .. } | Task::Fill { .. } | Task::Sentence { .. } => true,
+        Task::Pick { .. }
+        | Task::Find { .. }
+        | Task::Serve { .. }
+        | Task::Odd { .. }
+        | Task::Build { .. }
+        | Task::Say { .. }
+        | Task::Notice { .. }
+        | Task::Reply { .. } => false,
+    }
 }
 
 /// Where the heads begin below a sheet that lies beside the keys, and what the buttons take beside a sheet to read.
@@ -326,7 +342,8 @@ fn high(book: &Book, task: &Task, (short, small): (bool, bool)) -> f32 {
                 let count = (o.text().get(to).chars().count() as f32 * 18.0 * LETTER / (LINE - 36.0)).ceil();
                 gap + (count * 21.6 + 22.0).max(each)
             });
-            2.0 * 21.6 + answers.sum::<f32>()
+            // What was heard may need two rows, and the question has one.
+            2.0 * 21.6 + gap + 21.6 + answers.sum::<f32>()
         }
         _ => 0.0,
     };
@@ -442,8 +459,9 @@ fn content(
             told(p, fonts, size);
         }
         Task::Fill { text, before, after, .. } => {
-            let unit = a1().units.iter().find(|u| u.letter.lines.iter().any(|l| std::ptr::eq(l, *text)));
-            let title = unit.map_or("", |u| u.letter.title.get(to));
+            let all = a1().units.iter().map(|u| &u.letter).chain(&a1().exam.letters);
+            let own = all.into_iter().find(|l| l.lines.iter().any(|l| std::ptr::eq(l, *text)));
+            let title = own.map_or("", |l| l.title.get(to));
             p.spawn(label(title, &fonts.bold, 15.0, SEA));
             let row = Node {
                 flex_wrap: FlexWrap::Wrap,
@@ -500,8 +518,9 @@ fn content(
             to_choose(p, fonts, options.iter().map(|o| o.get(from).to_string()), short || small);
         }
         Task::Sentence { line } => {
-            let (least, size) = if beside { NARROW } else { (250.0, 21.0) };
-            p.spawn(label(ask_for(book), &fonts.bold, 15.0, SEA));
+            let (least, size) = if beside { NARROW } else { (250.0, long_line(line.text().get(to))) };
+            let ask = tr(book, "line.type").replace("{lang}", keyboard::lang_name(book));
+            p.spawn(label(ask, &fonts.bold, 15.0, SEA));
             p.spawn(label(line.text().get(from), &fonts.bold, 21.0, INK));
             let row = Node { margin: UiRect::vertical(px(8)), ..default() };
             p.spawn((row, Pickable::IGNORE)).with_children(|p| gap(p, fonts, least, size));
@@ -512,6 +531,7 @@ fn content(
             let node = if silent { Node::default() } else { hidden() };
             let text = a1().line(&reply.hear).map_or(String::new(), |l| l.text().get(to).into());
             p.spawn((Told::Heard, node, label(text, &fonts.bold, 18.0, INK)));
+            p.spawn(label(tr(book, "reply.ask"), &fonts.bold, 18.0, SEA));
             to_choose(p, fonts, options.iter().map(|o| o.text().get(to).to_string()), short || small);
         }
         _ => {}
@@ -554,14 +574,26 @@ fn ask_for(book: &Book) -> String {
     tr(book, "word.type").replace("{lang}", keyboard::lang_name(book))
 }
 
-/// Where the player writes: letters, the place of the next one, and a line below.
+/// Letters in which a whole sentence stands on one line of an upright phone.
+fn long_line(text: &str) -> f32 {
+    /// As wide as a sheet, without its edges and the place of the next letter.
+    const LINE: f32 = 288.0;
+    // Another wording may be a little longer.
+    let fits = |size: &f32| labels::long(&format!("{text}xx"), *size) <= LINE;
+    [21.0, 19.0, 18.0, 17.0].into_iter().find(fits).unwrap_or(15.0)
+}
+
+/// Where the player writes: letters, the place of the next one, and a line below. Of what is longer the end is seen.
 fn gap(p: &mut ChildSpawnerCommands, fonts: &Fonts, least: f32, size: f32) {
     p.spawn((
         Line,
         BorderColor::all(SEA),
         Node {
             min_width: px(least),
+            max_width: percent(100),
             min_height: px(36),
+            justify_content: JustifyContent::End,
+            overflow: Overflow::clip_x(),
             align_items: AlignItems::Baseline,
             padding: UiRect::axes(px(5), px(2)),
             border: UiRect::bottom(px(3)),
@@ -584,6 +616,8 @@ fn gap(p: &mut ChildSpawnerCommands, fonts: &Fonts, least: f32, size: f32) {
             },
             Pickable::IGNORE,
         ));
+        // It takes the room that is left, so that what is short begins at the left.
+        p.spawn((Node { flex_grow: 1.0, ..default() }, Pickable::IGNORE));
     });
 }
 
@@ -868,7 +902,10 @@ fn by_itself(
         Some(Task::Reply { right, options, .. }) => {
             if running.t > 2.2 {
                 let n = if running.errs() { (right + 1) % options.len() } else { *right };
-                commands.trigger(Give(Answer::Choose(n)));
+                match choices.iter().find(|c| c.1.0 == n) {
+                    Some((e, _)) if args.hands.is_some() => commands.trigger(Press::node(e)),
+                    _ => commands.trigger(Give(Answer::Choose(n))),
+                }
             }
             return;
         }
@@ -971,16 +1008,28 @@ mod tests {
                 let words = unit.words.iter().step_by(9).map(|word| Task::Write { word });
                 fills.chain(notices).chain(words).map(move |t| (n, t)).collect::<Vec<_>>()
             });
+            // The exam is at the harbour.
+            let own = |id: &String| a1().line(id).unwrap();
+            let replies = a1().exam.replies.iter().map(|reply| {
+                let options = [&reply.right].into_iter().chain(&reply.wrong).map(own).collect();
+                (0, Task::Reply { reply, options, right: 0 })
+            });
+            let typed = a1().lines().filter(|l| l.can.iter().any(|c| c.starts_with('W')));
+            let tasks = tasks.chain(replies).chain(typed.map(|line| (0, Task::Sentence { line })));
             for (unit, task) in tasks {
                 for (tall_, over, under) in phones {
                     let screen = Vec2::new(390.0, tall_);
-                    let (short, writes) = (tall_ < 760.0, !matches!(task, Task::Notice { .. }));
+                    let (short, writes) = (tall_ < 760.0, super::writes(&task));
                     let up = if short || writes { 54.0 } else { 0.0 };
                     let bottom = tall_ - under - if writes { keyboard::height(true) + 46.0 } else { 122.0 };
                     let needs = [false, true].map(|small| high(&book, &task, (short, small)));
                     for place in ["harbour", "market"] {
                         let here = Here::at(place);
                         for (first, second) in people {
+                            // Who types a sentence in the exam is alone with Lia.
+                            if matches!(task, Task::Sentence { .. }) && (first, second) != (Who::Lia, None) {
+                                continue;
+                            }
                             let roles = Roles { first, second, voice: second.or(Some(first)) };
                             let shot = here.shot("talk")[0];
                             let u = above(

@@ -244,7 +244,7 @@ impl Words {
             Badge::Between(_) => tr(book, "badge.knot.won").into(),
         };
         let head = told.replace("{lang}", tr(book, &format!("lang.{}", new.to().key())));
-        Words { head, open: String::new(), what: tr(book, "badge.what"), others: vec![] }
+        Words { head, open: String::new(), what: tr(book, stands_for(wall.shelf)), others: vec![] }
     }
 
     /// Of the head. Many dates are smaller.
@@ -262,6 +262,11 @@ impl Words {
         let texts = rows(&self.head, self.letters(style)) + rows(&self.open, style.text) + rows(self.what, style.text);
         texts + if self.others.is_empty() { 64.0 } else { style.small + 3.0 + 2.4 * style.text + gap + 48.0 }
     }
+}
+
+/// What was tested for a badge. In the courses between the two kinds of Portuguese that is less.
+fn stands_for(badge: Badge) -> &'static str {
+    if matches!(badge, Badge::Between(_)) { "badge.what.between" } else { "badge.what" }
 }
 
 /// The levels that are not won yet, those with a course and those without one, each kind once.
@@ -506,7 +511,7 @@ fn sheet(commands: &mut Commands, fonts: &Fonts, book: &Book, shelf: Badge, scre
     commands.spawn((Page, Only(Scene::Wall), Free, page, BackgroundColor(PLASTER))).with_children(|p| {
         p.spawn((ui::paper(PAPER), card)).with_children(|p| {
             p.spawn(label(tr(book, "badge.about"), &fonts.bold, 21.0, INK));
-            for text in ["badge.what", "badge.person"]
+            for text in [stands_for(shelf), "badge.person"]
                 .map(|key| tr(book, key).to_string())
                 .into_iter()
                 .chain(hours(book, shelf))
@@ -644,7 +649,10 @@ fn turned(t: f32) -> Turn {
     let k = 1.0 - (t / LARGE).min(1.0);
     let waits = ((t - LARGE) / (GOES - LARGE)).clamp(0.0, 1.0);
     let sway = (waits * std::f32::consts::TAU).sin() * 0.06;
-    Turn { by: Vec2::new(0.5, -0.35) * k * k + Vec2::new(sway * 0.4, sway), light: ((t - AGAIN) / 0.9).clamp(0.0, 1.0) }
+    Turn {
+        by: Vec2::new(-0.45, 0.40) * k * k + Vec2::new(sway * 0.4, sway),
+        light: ((t - AGAIN) / 0.9).clamp(0.0, 1.0),
+    }
 }
 
 #[cfg(test)]

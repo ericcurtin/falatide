@@ -5,8 +5,7 @@
 use crate::{
     book::Book,
     festival::AsksNext,
-    finale::Enough,
-    frame::{GoOn, Only, Scene, paper_button, tr},
+    frame::{GoOn, OfTask, Only, Out, Scene, paper_button, tr},
     insets::Insets,
     labels::is_low,
     pictures::Pictures,
@@ -16,10 +15,30 @@ use crate::{
     way::{self, OPEN},
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
-use falatide_core::content::{Skill, a1};
+use falatide_core::{
+    content::{Skill, a1},
+    exam::PARTS,
+    play::{CanDone, Exam, Play},
+    round::Round,
+};
 
-/// The parts in their order.
-pub const PARTS: [Skill; 5] = [Skill::Listening, Skill::Reading, Skill::Interaction, Skill::Writing, Skill::Speaking];
+/// The skills of a round, one for each part of it, in their order.
+pub fn of(round: &Round) -> Vec<Skill> {
+    let mut all: Vec<Skill> = (0..round.tasks.len()).filter_map(|i| round.skill(i)).collect();
+    all.dedup();
+    all
+}
+
+/// Where a task is in its part: the skill, which one it is, from 1, and how many there are.
+pub fn place(round: &Round, task: usize) -> Option<(Skill, usize, usize)> {
+    let last = round.tasks.len().checked_sub(1)?;
+    let task = task.min(last);
+    let skill = round.skill(task)?;
+    let same = |i: &usize| round.skill(*i) == Some(skill);
+    let before = (0..task).rev().take_while(same).count();
+    let after = (task + 1..=last).take_while(same).count();
+    Some((skill, before + 1, before + 1 + after))
+}
 
 /// One thing that a learner can do.
 #[derive(Clone, Debug, PartialEq)]
@@ -43,6 +62,19 @@ pub struct Part {
 /// The result of the last exam. The card with the points leads to it.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct Result(pub Vec<Part>);
+
+/// What an exam showed, skill by skill. Between the two kinds of Portuguese there is no such table.
+pub fn result(book: &Book, exam: &Exam) -> Vec<Part> {
+    let title = |id: &str| a1().unit(id).map_or("", |u| u.title.get(book.from())).to_string();
+    let text = |id: &str| a1().can_do.iter().find(|c| c.id == id).map_or("", |c| c.text.get(book.from())).to_string();
+    let part = |skill: Skill| {
+        let own: Vec<_> = exam.can.iter().filter(|c| c.skill == skill).collect();
+        let lines = own.iter().map(|c| Line { text: text(c.id), good: c.went_well(), place: title(c.unit) }).collect();
+        let sum = |of: fn(&CanDone) -> u32| own.iter().map(|c| of(c)).sum::<u32>() as usize;
+        Part { skill, right: sum(|c| c.right), asked: sum(|c| c.of), lines }
+    };
+    PARTS.into_iter().map(part).filter(|p| !p.lines.is_empty()).collect()
+}
 
 /// Leads from the card to the lines.
 #[derive(Component)]
@@ -92,6 +124,19 @@ pub fn example(book: &Book) -> Vec<Part> {
 
 fn name(book: &Book, skill: Skill) -> &'static str {
     tr(book, &format!("skill.{skill:?}").to_lowercase())
+}
+
+/// The part that an exam goes on with, such as "Part 3 of 5: Sentences".
+pub fn next(book: &Book, play: &Play) -> String {
+    let all = of(play.round());
+    let Some((skill, ..)) = place(play.round(), play.progress().0) else { return String::new() };
+    let at = all.iter().position(|s| *s == skill).unwrap_or(0);
+    title(book, at, &all)
+}
+
+fn title(book: &Book, at: usize, all: &[Skill]) -> String {
+    let text = tr(book, "part.name").replace("{n}", &(at + 1).to_string()).replace("{all}", &all.len().to_string());
+    text.replace("{skill}", name(book, all[at]))
 }
 
 /// How the lines fit a screen.
@@ -245,7 +290,7 @@ fn lay(
             });
         });
         let button = Node { min_height: px(if sizes.low { 50 } else { 60 }), ..button_node() };
-        p.spawn((GoOn, Tap::default(), UiTransform::default(), paper_button(SUN), button)).with_child(label(
+        p.spawn((GoOn, Tap::default(), Moves::up(0.2), ui::unseen(), paper_button(SUN), button)).with_child(label(
             tr(book, "go-on"),
             &fonts.bold,
             21.0,
@@ -304,16 +349,41 @@ pub fn details(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, wait: f
     ));
 }
 
+/// The button that goes on from the result, beside the other one where there is little height.
+pub fn on(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, short: bool, wait: f32) {
+    let node = Node { min_height: px(if short { 50 } else { 64 }), ..button_node() };
+    p.spawn((GoOn, Tap::default(), Moves::up(wait), ui::unseen(), paper_button(SUN), node)).with_child(label(
+        tr(book, "go-on"),
+        &fonts.bold,
+        if short { 18.0 } else { 21.0 },
+        INK,
+    ));
+}
+
 /// The page before a part, from 0: what is done, what comes next, and two ways that are as good as each other.
 pub fn pause(commands: &mut Commands, fonts: &Fonts, book: &Book, done: usize, all: &[Skill], screen: Vec2, on: Scene) {
     let Some(next) = all.get(done) else { return };
     let low = is_low(screen);
-    commands.spawn((Only(on), Free, middle(), Pickable::IGNORE)).with_children(|p| {
+    // Whoever is there looks over the card, or stands beside it.
+    let wide = screen.x > screen.y * 1.2;
+    let whole = match () {
+        () if low => middle(),
+        () if wide => Node { align_items: AlignItems::End, ..middle() },
+        () => Node { justify_content: JustifyContent::End, ..middle() },
+    };
+    // The arrow that leads out is below it.
+    let around = match () {
+        () if low => UiRect::ZERO,
+        () if wide => UiRect::right(percent(5)),
+        () => UiRect::bottom(px(52)),
+    };
+    commands.spawn((Only(on), OfTask, Free, whole, Pickable::IGNORE)).with_children(|p| {
         let halves = Node {
             flex_direction: if low { FlexDirection::Row } else { FlexDirection::Column },
             align_items: if low { AlignItems::Center } else { AlignItems::Stretch },
             column_gap: px(26),
             row_gap: px(14),
+            margin: around,
             ..card(if low { 560.0 } else { 350.0 }, low)
         };
         p.spawn((Moves::up(0.3), ui::unseen(), paper(PAPER), halves)).with_children(|p| {
@@ -359,10 +429,13 @@ pub fn pause(commands: &mut Commands, fonts: &Fonts, book: &Book, done: usize, a
                 if done > 0 {
                     p.spawn(label(tr(book, "part.done"), &fonts.bold, 15.0, SEA));
                 }
-                let head = tr(book, "part.name").replace("{n}", &(done + 1).to_string());
-                let head = head.replace("{all}", &all.len().to_string()).replace("{skill}", name(book, *next));
+                let head = title(book, done, all);
                 p.spawn(label(head, &fonts.bold, 21.0, INK));
+                // The exam between the two kinds of Portuguese asks in its own way.
                 let what = match next {
+                    Skill::Listening if book.direction().is_contrast() => "part.between.listening",
+                    Skill::Writing if book.direction().is_contrast() => "part.between.writing",
+                    Skill::Interaction if book.direction().is_contrast() => "part.between.interaction",
                     Skill::Listening => "part.listening",
                     Skill::Reading => "part.reading",
                     Skill::Interaction => "part.interaction",
@@ -380,10 +453,11 @@ pub fn pause(commands: &mut Commands, fonts: &Fonts, book: &Book, done: usize, a
                         padding: UiRect::axes(px(8), px(8)),
                         ..button_node()
                     };
-                    let button = |colour| (Tap::default(), UiTransform::default(), paper_button(colour), node.clone());
+                    let button =
+                        |colour| (Tap::default(), Moves::up(0.6), ui::unseen(), paper_button(colour), node.clone());
                     let word =
                         |key| (label(tr(book, key), &fonts.bold, 18.0, INK), TextLayout::justify(Justify::Center));
-                    p.spawn((Enough, button(OPEN))).with_child(word("part.pause"));
+                    p.spawn((Out, button(OPEN))).with_child(word("part.pause"));
                     p.spawn((GoOn, button(SUN))).with_child(word(if done > 0 { "part.next" } else { "exam.start" }));
                 });
             });
@@ -429,7 +503,13 @@ mod tests {
                 laid::clear(app);
             };
             for from in Lang::ALL {
-                let to = if from == Lang::En { Lang::Pt } else { Lang::En };
+                // The two kinds of Portuguese with each other, for that exam has words of its own.
+                let to = match from {
+                    Lang::Pt => Lang::Br,
+                    Lang::Br => Lang::Pt,
+                    Lang::En => Lang::Es,
+                    Lang::Es => Lang::En,
+                };
                 let book = Book::open(&Args { auto: true, from: Some(from), to: Some(to), ..default() });
                 let mut all = example(&book);
                 all.iter_mut().flat_map(|p| &mut p.lines).for_each(|l| l.good = false);
@@ -439,12 +519,42 @@ mod tests {
                     check(&mut app, format!("{from:?} page {at}"));
                 }
                 for done in 0..5 {
-                    pause(&mut app.world_mut().commands(), &fonts, &book, done, &PARTS, screen, Scene::Round);
-                    check(&mut app, format!("{from:?} pause {done}"));
+                    for all in [&PARTS[..], &[Skill::Listening, Skill::Writing, Skill::Interaction]] {
+                        if done < all.len() {
+                            pause(&mut app.world_mut().commands(), &fonts, &book, done, all, screen, Scene::Round);
+                            check(&mut app, format!("{from:?} pause {done} of {}", all.len()));
+                        }
+                    }
                 }
             }
         }
         let some: Vec<_> = bad.iter().step_by(bad.len() / 30 + 1).cloned().collect();
         assert!(bad.is_empty(), "{}\n{}", bad.len(), some.join("\n"));
+    }
+
+    /// Every exam in every direction has its parts, and each task its place in one.
+    #[test]
+    fn every_task_has_its_place_in_a_part() {
+        use falatide_core::{Direction, path::stops, progress::Journey, rng::Rng, round::Maker};
+        for direction in Direction::all() {
+            let (all, blank) = (stops(a1(), direction), Journey::default());
+            let mut maker = Maker {
+                course: a1(),
+                stops: &all,
+                direction,
+                journey: &blank,
+                now: crate::book::now(),
+                rng: Rng::new(5),
+            };
+            let round = maker.exam();
+            let parts = of(&round);
+            assert_eq!(parts.len(), if direction.is_contrast() { 3 } else { 5 }, "{}", direction.key());
+            let places: Vec<_> = (0..round.tasks.len()).filter_map(|i| place(&round, i)).collect();
+            assert_eq!(places.len(), round.tasks.len());
+            for skill in parts {
+                let own: Vec<_> = places.iter().filter(|p| p.0 == skill).collect();
+                assert!(own.iter().enumerate().all(|(n, p)| p.1 == n + 1 && p.2 == own.len()), "{skill:?} {own:?}");
+            }
+        }
     }
 }

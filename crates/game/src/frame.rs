@@ -22,6 +22,7 @@ use crate::{
     labels,
     onward::Onward,
     paint::Colour,
+    parts,
     person::{Cast, Mood, Person, joy, tall},
     pictures::{Picture, Pictures},
     pieces,
@@ -181,6 +182,10 @@ pub struct Question {
     /// A clip to play, and a text to show.
     pub hear: Option<String>,
     pub read: Option<String>,
+    /// What is read is to be said as it stands there, and not its meaning.
+    pub aloud: bool,
+    /// The player speaks first, and then hears this clip.
+    pub model: Option<String>,
     /// Whom a sentence is for, where that settles what is right.
     pub hint: Option<Hint>,
     /// Seconds until the time is up.
@@ -194,6 +199,8 @@ pub enum Step {
     Meet,
     /// A page about grammar waits to be read.
     Tip,
+    /// The page before a part of the exam.
+    Pause,
     /// What the unit that begins will teach.
     Goal,
     /// The things of the task come.
@@ -394,8 +401,6 @@ impl Running {
         self.pictured = false;
         (self.comes, self.stays, self.late) = (1.2, 1.9, 0.0);
         let Some(play) = &mut self.play else { return false };
-        // The parts of an exam follow each other until there is a page between them.
-        while matches!(play.now(), Moment::Pause(_)) && play.next(0.0) {}
         self.at = play.progress().0;
         // No time runs out before somebody knows what there is to do, nor in the very first round.
         self.fresh = save.journey().is_none_or(Journey::is_fresh);
@@ -415,13 +420,16 @@ impl Running {
                     task: ask.task.clone(),
                     hear: ask.hear,
                     read: ask.read,
+                    aloud: ask.aloud,
+                    model: ask.model,
                     hint: ask.hint,
                     seconds: ask.seconds.map(|s| s as f32),
                     second_try: ask.second_try,
                 });
             }
             Moment::Talk(_) => (self.step, self.exercise) = (Step::Coming, Exercise::Talk),
-            Moment::Pause(_) | Moment::Done => return false,
+            Moment::Pause(_) => self.step = Step::Pause,
+            Moment::Done => return false,
         }
         true
     }
@@ -444,7 +452,7 @@ impl Plugin for FramePlugin {
                 Update,
                 (
                     (unheard, listen, run, sinks, level, veils).chain().run_if(in_state(Scene::Round)),
-                    (bubble, dots, aside, nudge).chain(),
+                    (bubble, dots, part_name, aside, nudge).chain(),
                 ),
             );
         for s in [Scene::Arrival, Scene::Way, Scene::Round, Scene::Festival, Scene::Wall] {
@@ -959,11 +967,8 @@ fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &
     commands
         .spawn((Only(Scene::Round), Free, Controls::default(), UiTransform::default(), whole, Pickable::IGNORE))
         .with_children(|p| {
-            // Keys lead out of a round too, but not everybody has them. An exam would begin again.
+            // Keys lead out of a round too, but not everybody has them.
             let out = |p: &mut ChildSpawnerCommands| {
-                if is_exam(running) {
-                    return;
-                }
                 let round = Node {
                     width: px(ARROW),
                     height: px(ARROW),
@@ -994,7 +999,7 @@ fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &
                     paper(PAPER),
                     Node {
                         min_height: px(26),
-                        padding: UiRect::axes(px(SIDE), px(7)),
+                        padding: UiRect::axes(px(SIDE), px(if is_exam(running) { 4 } else { 7 })),
                         align_items: AlignItems::Center,
                         column_gap: px(gap),
                         max_width: px(widest),
@@ -1002,7 +1007,14 @@ fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &
                         ..default()
                     },
                 ))
-                .with_children(|p| (0..count).for_each(|i| _ = p.spawn(dot(i, size))));
+                .with_children(|p| {
+                    if is_exam(running) {
+                        // So many dots would have no room. The name of the part and a number say more.
+                        p.spawn((PartName, label("", &fonts.bold, 15.0, INK), TextLayout::no_wrap()));
+                    } else {
+                        (0..count).for_each(|i| _ = p.spawn(dot(i, size)));
+                    }
+                });
             });
             p.spawn((
                 Node {
@@ -1110,6 +1122,27 @@ fn dot(i: usize, size: f32) -> impl Bundle {
     )
 }
 
+/// The part of the exam in the place of the dots, such as "Reading 3 / 12".
+#[derive(Component)]
+struct PartName;
+
+fn part_name(
+    running: Res<Running>,
+    book: Res<Book>,
+    mut names: Query<&mut Text, With<PartName>>,
+    mut rows: Query<&mut Node, With<Row>>,
+) {
+    let (Ok(mut name), Some(round)) = (names.single_mut(), running.play.as_ref().map(Play::round)) else { return };
+    // The page before a part says it larger.
+    let display = if running.step == Step::Pause { Display::None } else { Display::Flex };
+    rows.iter_mut().filter(|n| n.display != display).for_each(|mut n| n.display = display);
+    let Some((skill, at, all)) = parts::place(round, running.at) else { return };
+    let text = format!("{} {at} / {all}", tr(&book, &format!("skill.{skill:?}").to_lowercase()));
+    if name.0 != text {
+        name.0 = text;
+    }
+}
+
 /// One dot for each task, with those that come back at the end of the row.
 fn dots(
     mut commands: Commands,
@@ -1119,6 +1152,9 @@ fn dots(
     mut all: Query<(&Dot, &mut Node, &mut BackgroundColor, &mut BorderColor), Without<Row>>,
 ) {
     let (Some(play), Ok((row, mut node))) = (&running.play, rows.single_mut()) else { return };
+    if is_exam(&running) {
+        return;
+    }
     let results = play.results();
     let (done, count) = play.progress();
     // A talk is not counted.
@@ -1286,7 +1322,7 @@ fn listen(
 }
 
 pub fn is_exam(running: &Running) -> bool {
-    running.play.as_ref().is_some_and(|p| p.round().game == path::Game::Exam)
+    running.play.as_ref().is_some_and(|p| p.is_exam())
 }
 
 /// The time that is left, as water in the large button. Where nothing can be heard the row of dots empties instead.
@@ -1404,7 +1440,7 @@ pub fn run(
     let size = windows.single().map_or(r.size, |w| w.size());
     let other = r.size != Vec2::ZERO && ((size - r.size).abs() / r.size.max(Vec2::ONE)).max_element() > 0.06;
     r.turned = if other { r.turned + time.delta_secs() } else { 0.0 };
-    let open = matches!(r.step, Step::Coming | Step::Open | Step::Tip | Step::Meet);
+    let open = matches!(r.step, Step::Coming | Step::Open | Step::Tip | Step::Meet | Step::Pause);
     if r.turned > 0.3 && open && !on && !r.held {
         if r.pictured {
             r.measures(windows.single().ok(), ui.0, &insets);
@@ -1441,7 +1477,7 @@ pub fn run(
             let t = r.t;
             on = r.play.as_mut().is_some_and(|p| p.next(t));
         }
-        Step::Tip => {
+        Step::Tip | Step::Pause => {
             let yes = pressed.iter().any(|t| t.hit) || keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]);
             if yes || args.auto && args.hands.is_none() && r.t > 3.5 {
                 let t = r.t;
@@ -1526,6 +1562,13 @@ pub fn run(
         r.play.as_mut().map(|p| p.next(0.0));
         r.began = false;
         return;
+    }
+    if r.step == Step::Pause
+        && let Some(play) = &r.play
+        && let Moment::Pause(part) = play.now()
+    {
+        let screen = Vec2::new(r.shape * high, high);
+        parts::pause(&mut commands, &fonts, &book, part.part - 1, &parts::of(play.round()), screen, Scene::Round);
     }
     if r.exercise != Exercise::None {
         commands.trigger(Asked(r.exercise));

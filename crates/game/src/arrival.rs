@@ -717,7 +717,7 @@ fn told(what: Told, book: &Book) -> String {
         let last = Level::ALL.into_iter().rfind(|l| l.has_course()).unwrap_or(Level::A1);
         let line = match s.target {
             goal if goal.has_course() => tr(book, "plan.only").replace("{level}", &format!("{last:?}")),
-            goal => format!("{goal:?}: {}", tr(book, "badge.none")),
+            goal => tr(book, "plan.none").replace("{level}", &format!("{goal:?}")),
         };
         return format!("{} \u{b7} {line}", tr(book, "plan.goal"));
     }

@@ -279,7 +279,7 @@ impl Player {
             let what = format!("{:?} {:?} {:?}", r.play.as_ref().and_then(|p| p.round().at), r.exercise, r.step);
             let (open, tip, waits) = (
                 r.is_open() && r.exercise != Exercise::None && r.t > 0.2,
-                r.step == Step::Tip,
+                matches!(r.step, Step::Tip | Step::Pause),
                 r.exercise == Exercise::None && n % 9 == 0,
             );
             self.what = what;
@@ -623,4 +623,45 @@ fn nothing_that_was_said_stays_when_the_window_turns() {
     assert_eq!(speaks(&mut p), 1);
     turn(&mut p, 1000.0, 500.0);
     assert_eq!((p.said(), p.get::<Running>().is_open(), p.get::<Running>().shape), (1, true, 2.0));
+}
+
+/// What is done of an exam is kept in a break, also when the game is closed in it. At its end there is a badge, which is set
+/// into the wall once, and who fails gets none.
+#[test]
+fn the_exam_waits_in_a_break_and_gives_its_badge_once() {
+    for (name, skill) in [("exam", 100), ("exam-again", 0)] {
+        let mut p = Player::new(name, skill);
+        p.rest(40);
+        p.begin(Goal::Exam);
+        assert!(!p.round(14), "it has more than one part");
+        let at = p.get::<Running>().at;
+        assert_eq!(at, 14);
+        p.escape();
+        let left = |p: &Player| p.save().open_exam(falatide_core::Direction::DEFAULT).map(|e| e.progress().0);
+        assert_eq!(left(&p), Some(at));
+        p.restart();
+        assert_eq!(left(&p), Some(at), "it was on the disk");
+        // Another round in between takes nothing from it.
+        p.begin(Goal::Stage("u01", 0));
+        p.round(2);
+        p.escape();
+        assert_eq!(left(&p), Some(at), "it waits as long as it takes");
+        p.begin(Goal::Exam);
+        p.rest(8);
+        assert_eq!(p.get::<Running>().at, at, "it goes on where it was");
+        assert!(p.round(usize::MAX));
+        assert_eq!(left(&p), None);
+        let passed = skill == 100;
+        assert_eq!(p.save().badges_won().len(), usize::from(passed));
+        p.rest(20);
+        p.press(KeyCode::Enter);
+        p.rest(8);
+        assert_eq!(p.scene(), if passed { Scene::Wall } else { Scene::Way });
+        if passed {
+            p.rest(40);
+            p.press(KeyCode::Enter);
+            p.rest(8);
+            assert_eq!((p.scene(), p.save().badge_to_show()), (Scene::Way, None));
+        }
+    }
 }

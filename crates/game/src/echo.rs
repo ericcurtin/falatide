@@ -10,6 +10,7 @@ use crate::{
     focus::Item,
     frame::{Asked, Came, Exercise, Give, OfTask, Running, Step, paper_button, tr},
     hands::Press,
+    keyboard::lang_name,
     person::{Mood, Person, joy},
     stage::Here,
     talk::{self, Spoken},
@@ -30,6 +31,8 @@ enum Beat {
     Rest,
     /// They say it.
     Hear,
+    /// The player reads what to say, and nobody has said it.
+    First,
     /// The player says it into the horn.
     You,
     /// It is heard once more.
@@ -104,7 +107,10 @@ fn asked(
 ) {
     let (Exercise::Echo, Some(line)) = (on.0, line(&running)) else { return };
     let text = line.text().get(book.to()).to_string();
-    *echo = Echo { beat: Beat::Hear, long: takes(&text), ..default() };
+    // In the exam the player speaks first, from what it means, and hears it afterwards.
+    let alone = running.question.as_ref().is_some_and(|q| q.model.is_some());
+    let long = takes(&text) * if alone { 2.0 } else { 1.0 };
+    *echo = Echo { beat: if alone { Beat::First } else { Beat::Hear }, long, ..default() };
     // The line is said here, and the turn of the player comes after more than that.
     (running.comes, running.own_ask) = (f32::MAX, true);
     let shot = talk::view(&here, running.roles, running.shape, 1.0);
@@ -152,6 +158,13 @@ fn beat(
     };
     let next = |e: &mut Echo, beat| (e.beat, e.t, e.heard) = (beat, 0.0, false);
     match e.beat {
+        Beat::First if e.t > 0.7 => {
+            next(e, Beat::You);
+            horns.iter_mut().for_each(|mut h| (h.wait, h.t) = (0.0, 0.0));
+            people.iter_mut().for_each(|mut p| (p.act, p.mood, p.look) = (Some("listen"), Mood::Glad, None));
+            let shown = running.question.as_ref().and_then(|q| Some((q.read.clone()?, q.aloud)));
+            yours(&mut commands, &fonts, &book, shown, (running.shape > 1.2, running.low.is_some()));
+        }
         Beat::Hear => {
             const FIRST: f32 = 0.7;
             if e.t >= FIRST && !e.said {
@@ -172,7 +185,7 @@ fn beat(
                 next(e, Beat::You);
                 horns.iter_mut().for_each(|mut h| (h.wait, h.t) = (0.0, 0.0));
                 people.iter_mut().for_each(|mut p| (p.speaks, p.act) = (false, Some("listen")));
-                yours(&mut commands, &fonts, &book, (running.shape > 1.2, running.low.is_some()));
+                yours(&mut commands, &fonts, &book, None, (running.shape > 1.2, running.low.is_some()));
             }
         }
         // Nobody hurries: twice as long as it took them, and a breath.
@@ -183,6 +196,10 @@ fn beat(
                 panels.iter().for_each(|p| commands.entity(p).despawn());
                 say.write(clip(false));
                 let who = running.roles.voice;
+                if running.question.as_ref().is_some_and(|q| q.model.is_some()) {
+                    let speaker = (who.unwrap_or(Who::You), running.roles.taker().0);
+                    talk::speak(&mut commands, &fonts, &book, speaker, (words, meaning), true, talk::LINE);
+                }
                 people.iter_mut().for_each(|mut p| p.speaks = Some(p.who) == who);
             }
         }
@@ -265,7 +282,8 @@ fn button(
     ));
 }
 
-fn yours(commands: &mut Commands, fonts: &Fonts, book: &Book, wide: (bool, bool)) {
+/// The player's turn. In the exam it says what to say, and whether that is to be read as it stands there.
+fn yours(commands: &mut Commands, fonts: &Fonts, book: &Book, shown: Option<(String, bool)>, wide: (bool, bool)) {
     // The horn is open for the player: rings go into it from all around.
     for i in 0..3 {
         commands.spawn((
@@ -285,7 +303,26 @@ fn yours(commands: &mut Commands, fonts: &Fonts, book: &Book, wide: (bool, bool)
             Pickable::IGNORE,
         ));
     }
-    panel(commands, wide, |p| button(p, fonts, tr(book, "say.now"), Ready, (21.0, SEA), 0.25));
+    panel(commands, wide, |p| {
+        if let Some((text, aloud)) = shown {
+            let card = Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: px(6),
+                max_width: px(if wide.1 { ROW } else { 340.0 }),
+                padding: UiRect::axes(px(20), px(12)),
+                border_radius: BorderRadius::all(px(24)),
+                ..default()
+            };
+            p.spawn((Moves::up(0.0), ui::unseen(), Covers("choice"), paper(PAPER), card)).with_children(|p| {
+                let ask = tr(book, if aloud { "line.read" } else { "line.say" }).replace("{lang}", lang_name(book));
+                p.spawn(label(ask, &fonts.bold, 15.0, SEA));
+                let size = if wide.1 || text.chars().count() > 60 { 18.0 } else { 21.0 };
+                p.spawn((label(text, &fonts.bold, size, INK), TextLayout::justify(Justify::Center)));
+            });
+        }
+        button(p, fonts, tr(book, "say.now"), Ready, (21.0, SEA), 0.25);
+    });
 }
 
 fn verdicts(commands: &mut Commands, fonts: &Fonts, book: &Book, wide: (bool, bool)) {

@@ -169,10 +169,11 @@ fn look(
     mut bad: Local<usize>,
     (time, mut held): (Res<Time>, Local<(Vec<String>, f32)>),
 ) {
-    let settled = (running.is_open() || matches!(running.step, Step::Told | Step::Tip)) && running.t > 0.9;
+    let settled =
+        (running.is_open() || matches!(running.step, Step::Told | Step::Tip | Step::Pause)) && running.t > 0.9;
     let coming = running.step == Step::Coming;
     // Who plays by itself keeps a picture of each grammar card.
-    let looks = args.long || args.auto && args.out.is_some() && running.step == Step::Tip;
+    let looks = args.long || args.auto && args.out.is_some() && matches!(running.step, Step::Tip | Step::Pause);
     if !looks || !settled && !coming {
         return;
     }
@@ -187,8 +188,10 @@ fn look(
     let found = if held.1 > if coming { 0.15 } else { 0.6 } { now } else { vec![] };
     seen.0 += 1;
     seen.1 += usize::from(!found.is_empty());
-    let key =
-        running.at * 2 + usize::from(running.step == Step::Told) + 1 + if running.step == Step::Tip { 500 } else { 0 };
+    let key = running.at * 2
+        + usize::from(running.step == Step::Told)
+        + 1
+        + if matches!(running.step, Step::Tip | Step::Pause) { 500 } else { 0 };
     // The first picture of each task and of each outcome, and the first one with a fault.
     let news = !found.is_empty() && *bad != key;
     if !found.is_empty() && *last != found {

@@ -10,6 +10,8 @@ use crate::{
     download::{self, On},
     finale,
     frame::{Goal, Only, Running, Scene, big_button, lamps, life, tr},
+    insets::Insets,
+    labels::is_low,
     paint::{Colour, Paints},
     parts,
     person::{Mood, Person, joy, tall},
@@ -23,8 +25,9 @@ use crate::{
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
-    content::{Word, a1},
-    path::{CHECKPOINT, Game, STAGES, all_stops},
+    content::{Skill, Word, a1},
+    exam::NEED_EACH,
+    path::{CHECKPOINT, Game, PASS, STAGES, all_stops},
     play::{End, Exam, HOPELESS, Play},
     progress::{Points, Record, Report, Tally},
     rng::Rng,
@@ -163,7 +166,7 @@ fn festival(
     mut gaze: ResMut<Gaze>,
     mut people: Query<&mut Person>,
     mut effects: MessageWriter<Effect>,
-    (ui, windows, args, lines): (Res<UiScale>, Query<&Window, With<PrimaryWindow>>, Res<Args>, Res<parts::Result>),
+    (ui, windows, args, insets): (Res<UiScale>, Query<&Window, With<PrimaryWindow>>, Res<Args>, Res<Insets>),
 ) {
     if args.page.as_deref() == Some("pause") {
         let screen = windows.single().map_or(Vec2::new(390.0, 845.0), |w| w.size() / ui.0);
@@ -172,7 +175,7 @@ fn festival(
             &fonts,
             &book,
             args.stage.map_or(1, |s| s.saturating_sub(1)).min(4),
-            &parts::PARTS,
+            &falatide_core::exam::PARTS,
             screen,
             Scene::Festival,
         );
@@ -201,6 +204,8 @@ fn festival(
     let back = play.as_ref().filter(|_| tide).map_or(vec![], came_back);
     let had_exam = book.save.journey().is_some_and(|j| j.exam.is_some());
     let end = play.and_then(|mut p| p.finish(&mut book.save, now()));
+    let lines = end.as_ref().and_then(|e| e.exam.as_ref()).map_or(vec![], |e| parts::result(&book, e));
+    commands.insert_resource(parts::Result(lines.clone()));
     // The course is complete once.
     let completes = !had_exam && end.as_ref().is_some_and(|e| e.passed && e.exam.is_some());
     if end.is_some() {
@@ -289,6 +294,14 @@ fn festival(
         finale::show(&mut commands, &fonts, &book, &stop, &score, wide, size.y, later);
         return;
     }
+    if let Some(end) = end.as_ref().filter(|e| e.exam.is_some()) {
+        let free = windows.single().map_or_else(|_| Insets::default(), |w| insets.units(w, ui.0));
+        let mut card = exam_card(&mut commands, &fonts, &book, end, !lines.is_empty(), size, free, later);
+        if voices.asks(&book) && high {
+            card.insert(AsksNext);
+        }
+        return;
+    }
     let mut card = commands.spawn((Only(Scene::Festival), Free, below(wide), Pickable::IGNORE));
     card.with_children(|p| {
         p.spawn((Moves::up(1.3 + later), ui::unseen(), paper(PAPER), self::card(wide))).with_children(|p| {
@@ -298,13 +311,7 @@ fn festival(
             let unit = unit
                 .or_else(|| a1().units.iter().rev().find(|u| u.words.iter().any(|w| met.iter().any(|m| m.id == w.id))));
             let unit = unit.unwrap_or(&a1().units[0]);
-            let exam = end.as_ref().and_then(|e| e.exam.as_ref());
             let title = match () {
-                () if exam.is_some() && end.as_ref().is_some_and(|e| e.passed) => {
-                    p.spawn(label(tr(&book, "game.exam"), &fonts.bold, 15.0, SEA));
-                    tr(&book, "exam.done")
-                }
-                () if exam.is_some() => tr(&book, "game.exam"),
                 () if tide => tr(&book, way::key(Game::HighTide, here.has_water())),
                 () => unit.title.get(book.from()),
             };
@@ -327,7 +334,7 @@ fn festival(
                 signs(p, &shares, Some(n));
             }
             // The town only gets something back for what was passed.
-            let text = if exam.is_some() || end.as_ref().is_some_and(|e| !e.passed) {
+            let text = if end.as_ref().is_some_and(|e| !e.passed) {
                 String::new()
             } else {
                 let all = if tide { &back } else { met };
@@ -345,14 +352,10 @@ fn festival(
                 if end.percent.is_some() || counted.1 > 0 {
                     p.spawn(label(score, &fonts.bold, 34.0, if end.passed { SEA } else { INK }));
                 }
-                exam.into_iter().for_each(|e| skills(p, &fonts, &book, e));
                 if let Some(text) = result(&book, end, running.then.is_some()) {
                     p.spawn((label(text, &fonts.text, 17.0, INK), TextLayout::justify(Justify::Center)));
                 }
                 p.spawn((label(told(&book, end), &fonts.bold, 18.0, INK), TextLayout::justify(Justify::Center)));
-            }
-            if !lines.0.is_empty() {
-                parts::details(p, &fonts, &book, 1.6 + later);
             }
             big_button(p, &fonts, tr(&book, "go-on"), 1.7 + later);
         });
@@ -362,6 +365,90 @@ fn festival(
         card.insert(AsksNext);
     }
 }
+
+/// The result of an exam: how much of each skill was right, what that says, and the way to its lines. Held sideways a phone
+/// has the numbers and the words side by side.
+fn exam_card<'a>(
+    commands: &'a mut Commands,
+    fonts: &Fonts,
+    book: &Book,
+    end: &End,
+    lines: bool,
+    screen: Vec2,
+    free: Insets,
+    later: f32,
+) -> EntityCommands<'a> {
+    let (wide, low) = (screen.x > screen.y * 1.2, is_low(screen));
+    let room = screen - Vec2::new(free.left + free.right, free.top + free.bottom);
+    let short = room.y < 700.0;
+    let (gap, letters) = if short { (6.0, 15.0) } else { (10.0, 17.0) };
+    let column = || Node {
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        row_gap: px(gap),
+        flex_shrink: 0.0,
+        ..default()
+    };
+    let whole = if low { Node { justify_content: JustifyContent::Center, ..below(true) } } else { below(wide) };
+    let width = if low { (room.x - 24.0).min(680.0) } else { 350.0 };
+    let card = Node {
+        width: px(width),
+        max_width: px(width),
+        flex_direction: if low { FlexDirection::Row } else { FlexDirection::Column },
+        justify_content: JustifyContent::SpaceBetween,
+        column_gap: px(18),
+        row_gap: px(gap),
+        padding: UiRect::axes(px(if low { 18 } else { 22 }), px(if short { 12 } else { 20 })),
+        margin: if low { UiRect::ZERO } else { self::card(wide).margin },
+        ..self::card(wide)
+    };
+    let centred = || TextLayout::justify(Justify::Center);
+    let mut all = commands.spawn((Only(Scene::Festival), Free, whole, Pickable::IGNORE));
+    all.with_children(|p| {
+        p.spawn((Moves::up(1.3 + later), ui::unseen(), paper(PAPER), card)).with_children(|p| {
+            p.spawn((column(), Pickable::IGNORE)).with_children(|p| {
+                // The courses between the two kinds of Portuguese have no level.
+                let done = end.passed && !book.direction().is_contrast();
+                if done {
+                    p.spawn(label(tr(book, "game.exam"), &fonts.bold, 15.0, SEA));
+                }
+                p.spawn((
+                    label(tr(book, if done { "exam.done" } else { "game.exam" }), &fonts.bold, 25.0, INK),
+                    centred(),
+                ));
+                let percent = format!("{} %", end.percent.unwrap_or(0));
+                p.spawn(label(percent, &fonts.bold, 34.0, if end.passed { SEA } else { INK }));
+                end.exam.iter().for_each(|e| skills(p, fonts, book, e));
+            });
+            let words = if low { Node { width: px(width - 36.0 - 18.0 - SKILLS), ..column() } } else { column() };
+            p.spawn((words, Pickable::IGNORE)).with_children(|p| {
+                if let Some(text) = result(book, end, false) {
+                    p.spawn((label(text, &fonts.text, letters, INK), centred()));
+                }
+                p.spawn((label(told(book, end), &fonts.bold, if short { 15.0 } else { 18.0 }, INK), centred()));
+                let row = Node {
+                    flex_direction: if short { FlexDirection::Row } else { FlexDirection::Column },
+                    flex_wrap: FlexWrap::Wrap,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    column_gap: px(8),
+                    row_gap: px(gap),
+                    ..default()
+                };
+                p.spawn((row, Pickable::IGNORE)).with_children(|p| {
+                    if lines {
+                        parts::details(p, fonts, book, 1.6 + later);
+                    }
+                    parts::on(p, fonts, book, short, 1.7 + later);
+                });
+            });
+        });
+    });
+    all
+}
+
+/// How wide the skills are with their numbers.
+const SKILLS: f32 = 312.0;
 
 /// The result after which the rest of the voices is offered, on a card of its own.
 #[derive(Component)]
@@ -405,10 +492,12 @@ pub fn ask_for_voices(commands: &mut Commands, wide: bool) {
 fn skills(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, exam: &Exam) {
     const LONG: f32 = 118.0;
     // As high as its rows, whatever the card thinks of the words before it knows their width.
-    let high = exam.skills.len() as f32 * 23.0;
+    // Between the two kinds of Portuguese nobody is asked to read or to speak.
+    let asked = |s: &&(Skill, Option<u8>)| s.1.is_some() || !book.direction().is_contrast();
+    let high = exam.skills.iter().filter(asked).count() as f32 * 23.0;
     let column = Node { flex_direction: FlexDirection::Column, height: px(high), flex_shrink: 0.0, ..default() };
     p.spawn((column, Pickable::IGNORE)).with_children(|p| {
-        for (skill, percent) in &exam.skills {
+        for (skill, percent) in exam.skills.iter().filter(asked) {
             let row = Node { height: px(23), column_gap: px(10), align_items: AlignItems::Center, ..default() };
             p.spawn((row, Pickable::IGNORE)).with_children(|p| {
                 let name = tr(book, &format!("skill.{skill:?}").to_lowercase());
@@ -449,7 +538,13 @@ fn result(book: &Book, end: &End, learns: bool) -> Option<String> {
         let all: Vec<String> = fail.into_iter().chain(unheard).collect();
         return (!all.is_empty()).then(|| all.join("\n"));
     };
-    let mut out = vec![tr(book, if end.passed { "exam.note" } else { "exam.fail" }).to_string()];
+    // How much is enough stands in the rules, and the game says it with the numbers of this exam.
+    let need = (exam.of * u32::from(PASS)).div_ceil(100);
+    let mut head = tr(book, if end.passed { "exam.note" } else { "exam.fail" }).to_string();
+    for (key, n) in [("{need}", need), ("{all}", exam.of), ("{each}", NEED_EACH.0), ("{of}", NEED_EACH.1)] {
+        head = head.replace(key, &n.to_string());
+    }
+    let mut out = vec![head];
     if let Some(skill) = exam.weakest {
         let skill = tr(book, &format!("skill.{}", format!("{skill:?}").to_lowercase()));
         out.push(tr(book, "exam.weakest").replace("{skill}", skill));
@@ -541,7 +636,6 @@ mod tests {
     use super::*;
     use crate::args::Args;
     use falatide_core::{
-        content::Skill,
         path::stops,
         play::{Answer, Exam, Mark, Moment},
         round::Maker,
@@ -608,13 +702,15 @@ mod tests {
             skills: vec![],
             weakest: Some(Skill::Writing),
             repeat: vec!["u01", "u05"],
+            of: 48,
             ..default()
         };
         let end = End { percent: Some(60), passed: false, exam: Some(exam), ..end };
         let text = result(&book, &end, false).unwrap();
         assert!(
             !text.contains("60")
-                && text.contains("75%")
+                && text.contains("36 of 48")
+                && text.contains("7 of 12")
                 && text.contains("Writing")
                 && text.contains("Washed ashore, "),
             "{text}"
@@ -657,5 +753,43 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "{}\n{}", bad.len(), bad[..bad.len().min(24)].join("\n"));
+    }
+
+    /// The result of an exam with all that it can say, in every direction and on every screen.
+    #[test]
+    fn the_result_of_an_exam_is_seen_whole() {
+        let mut bad = Vec::new();
+        for (screen, holes) in crate::laid::SCREENS {
+            let mut app = crate::laid::app(screen, holes);
+            let fonts = Fonts { bold: default(), text: default() };
+            for d in falatide_core::Direction::all() {
+                for passed in [true, false] {
+                    let book = Book::open(&Args { auto: true, from: Some(d.from()), to: Some(d.to()), ..default() });
+                    let all = [Skill::Listening, Skill::Reading, Skill::Interaction, Skill::Speaking, Skill::Writing];
+                    let some = |s| !d.is_contrast() || !matches!(s, Skill::Reading | Skill::Speaking);
+                    let exam = Exam {
+                        percent: 88,
+                        skills: all.map(|s| (s, some(s).then_some(88))).to_vec(),
+                        weakest: Some(Skill::Interaction),
+                        // Those with the longest names.
+                        repeat: vec!["u03", "u15", "u20"],
+                        of: 48,
+                        ..default()
+                    };
+                    let mut end = End { percent: Some(88), passed, exam: Some(exam), ..example() };
+                    end.report.records = vec![(Record::DayRight, 100, 90)];
+                    let lines = !d.is_contrast();
+                    let mut commands = app.world_mut().commands();
+                    exam_card(&mut commands, &fonts, &book, &end, lines, screen, holes, 0.0);
+                    (0..3).for_each(|_| app.update());
+                    let found = crate::laid::cut_off(&mut app, screen, holes);
+                    let found = found.into_iter().chain(crate::laid::words_cut_off(&mut app, screen, holes));
+                    bad.extend(found.map(|b| format!("{screen} {} {} {passed}: {b}", holes.top, d.key())));
+                    crate::laid::clear(&mut app);
+                }
+            }
+        }
+        let some: Vec<_> = bad.iter().step_by(bad.len() / 30 + 1).cloned().collect();
+        assert!(bad.is_empty(), "{}\n{}", bad.len(), some.join("\n"));
     }
 }

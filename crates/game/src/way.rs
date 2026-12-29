@@ -15,6 +15,7 @@ use crate::{
     labels::is_low,
     leave::leave,
     paint::Colour,
+    parts,
     pictures::{self, Picture, Pictures, Room, Signs},
     pieces,
     stage::{Here, PLACES, chapter},
@@ -67,6 +68,8 @@ enum Choice {
     Plan,
     /// The badges.
     Wall,
+    /// An exam that waits is given up for a new one.
+    Anew,
     Locked,
 }
 
@@ -460,6 +463,11 @@ fn lay(
                 row_gap: px(sides.gap),
                 ..default()
             };
+            // Whoever took a break in the exam finds the way back, whatever comes next.
+            let waiting = book.save.open_exam(book.direction()).filter(|_| exam == Exam::Open);
+            let waits = waiting.is_some();
+            let on_the_way = waiting.map_or(String::new(), |play| parts::next(book, play));
+            let exam_name = tr(book, if waits { "part.back" } else { "game.exam" });
             // After the exam nothing has to be done any more.
             let (over, free) = (journey.exam.is_some() && exam == Exam::Open, goal == Goal::Exam);
             if over && free {
@@ -470,6 +478,7 @@ fn lay(
                 let on = matches!(goal, Goal::Stage(..)) && moves_on(book, here.place);
                 let place = format!("place.{}", goal.place(book));
                 let (text, small) = match on {
+                    _ if goal == Goal::Exam && waits => (exam_name, on_the_way.as_str()),
                     true => (tr(book, &place), tr(book, "place.next")),
                     false => (tr(book, key(game, water)), small.as_str()),
                 };
@@ -479,14 +488,19 @@ fn lay(
             let plans = over && free && !book.direction().is_contrast();
             // The first evenings have enough that is new, and the plan leads to them from the first day on.
             let badges = sides.roomy && (!journey.passed.is_empty() || !book.save.badges_won().is_empty());
-            if over || offers || badges {
+            if over || offers || badges || waits {
                 p.spawn((row, Pickable::IGNORE)).with_children(|p| {
                     if plans {
                         let text = label(tr(book, "way.then"), &fonts.bold, 15.0, INK);
                         p.spawn((slim(PAPER, first + 0.3, sides), Choice::Plan)).with_child(text);
                     }
-                    if over {
-                        small_one(p, tr(book, "game.exam"), Goal::Exam, free);
+                    if over || waits && goal != Goal::Exam {
+                        small_one(p, exam_name, Goal::Exam, free);
+                    }
+                    // Whoever has passed it can do without, where there is little room.
+                    if waits && (sides.roomy || !over) {
+                        let text = label(tr(book, "exam.anew"), &fonts.bold, 15.0, INK);
+                        p.spawn((slim(PAPER, first + 0.38, sides), Choice::Anew)).with_child(text);
                     }
                     if badges {
                         let text = label(tr(book, "badge.all"), &fonts.bold, 15.0, INK);
@@ -882,7 +896,10 @@ fn question(
             let names: Vec<&str> = units.iter().map(|u| u.title.get(book.from())).collect();
             (Game::Checkpoint, tr(book, "test.ask").replace("{unit}", &names.join(", ")), "place.skip")
         }
-        _ => (Game::Exam, tr(book, "exam.ask").replace("{n}", "53"), "exam.start"),
+        _ => {
+            let key = if book.direction().is_contrast() { "exam.ask.between" } else { "exam.ask" };
+            (Game::Exam, tr(book, key).into(), "exam.start")
+        }
     };
     let card = Node {
         width: px(350),
@@ -909,7 +926,7 @@ fn question(
 
 fn choose(
     mut commands: Commands,
-    book: Res<Book>,
+    mut book: ResMut<Book>,
     choices: Query<(&Tap, &Choice, Has<GoOn>)>,
     keys: Res<ButtonInput<KeyCode>>,
     args: Res<Args>,
@@ -947,7 +964,16 @@ fn choose(
         }
         Choice::Stop(stop) => page.stop = stop,
         Choice::Play(goal) if page.asks != Some(goal) && asks_first(&book, goal) => page.asks = Some(goal),
-        Choice::Play(goal) => commands.trigger(Begin(goal)),
+        // Whoever is asked although an exam waits wants a new one.
+        Choice::Anew => page.asks = Some(Goal::Exam),
+        Choice::Play(goal) => {
+            if goal == Goal::Exam && page.asks == Some(goal) {
+                let direction = book.direction();
+                book.save.drop_exam(direction);
+                book.keep();
+            }
+            commands.trigger(Begin(goal));
+        }
         Choice::Back => page.asks = None,
         Choice::Plan => {
             *asking = Asking::Plan;
@@ -1070,7 +1096,7 @@ mod tests {
     use super::*;
 
     use crate::laid;
-    use falatide_core::{Direction, Lang, path::stops};
+    use falatide_core::{Lang, path::stops, play::Play, progress::Settings, round::Maker};
 
     #[test]
     fn the_game_opens_where_the_next_stage_is() {
@@ -1323,22 +1349,35 @@ mod tests {
             let sides = Sides::of(screen, holes);
             for (n, from) in Lang::ALL.into_iter().enumerate() {
                 let to = Lang::ALL.into_iter().rev().find(|l| Direction::new(from, *l).is_some()).unwrap();
-                for state in 0..6 {
+                for state in 0..8 {
                     let mut book = Book::open(&Args { auto: true, ..default() });
                     (book.save.settings.from, book.save.settings.to) = (from, to);
                     let all = all_stops(book.direction());
-                    let done = [0, all.len() / 2, all.len(), all.len(), all.len(), all.len()][state];
+                    let done = if state == 0 {
+                        0
+                    } else if state == 1 {
+                        all.len() / 2
+                    } else {
+                        all.len()
+                    };
                     for stop in &all[..done] {
                         (0..STAGES).for_each(|s| _ = book.save.journey_mut().finish(stop.id, s));
                         book.save.journey_mut().passed.insert(stop.id.into(), 90);
                     }
-                    if matches!(state, 1 | 5) {
+                    if matches!(state, 1 | 5 | 7) {
                         for w in a1().units.iter().flat_map(|u| &u.words).take(60) {
                             book.save.journey_mut().learn(&w.id, falatide_core::fsrs::Grade::Good, long_ago);
                         }
                         book.save.journey_mut().repeats.stages = 9;
                     }
-                    book.save.journey_mut().exam = (state > 3).then_some(80);
+                    book.save.journey_mut().exam = matches!(state, 4 | 5 | 7).then_some(80);
+                    if state > 5 {
+                        // An exam waits, before the first one was passed and after it.
+                        let (direction, blank) = (book.direction(), Journey::default());
+                        let rng = falatide_core::rng::Rng::new(3);
+                        let mut maker = Maker { course: a1(), stops: all, direction, journey: &blank, now: now(), rng };
+                        book.save.keep_open(&Play::new(maker.exam(), direction, &Settings::default()));
+                    }
                     let exam = if state == 2 { Exam::Rest } else { Exam::Open };
                     // Every other one, and all of them in some language.
                     for chapter in (0..PLACES.len()).filter(|c| (c + n + state) % 2 == 0 || state == 3 && *c == n) {
