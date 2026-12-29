@@ -13,7 +13,7 @@ use lang::Lang;
 
 use serde::{de::DeserializeOwned, Deserialize};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
 };
@@ -109,14 +109,10 @@ fn voices(content: &Path, course: &course::Course, out: &Path) -> String {
                 units = (!whole).then(|| early(lang));
                 if !whole {
                     let pack = fs::read(&path).unwrap();
-                    let words = course.units.iter().take(early(lang)).flat_map(|u| &u.words).map(|w| w.id.as_str());
-                    let words: HashSet<&str> = words.collect();
+                    let words = cut::words(course.units.iter().map(|u| u.words.iter().map(|w| w.id.as_str())));
+                    let is_early = |id: &str| cut::unit(id, &words).is_some_and(|unit| unit <= early(lang));
                     path = out.join(format!("voices-{}.bin", lang.key()));
-                    fs::write(
-                        &path,
-                        cut::cut(&pack, |id| cut::is_early(id, early(lang), &words)).expect("a damaged voice pack"),
-                    )
-                    .unwrap();
+                    fs::write(&path, cut::cut(&pack, is_early).expect("a damaged voice pack")).unwrap();
                 }
                 format!("Some(include_bytes!({path:?}))")
             }

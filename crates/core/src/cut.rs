@@ -1,12 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Makes a voice pack smaller. The build script uses it too, so it needs nothing else from here.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
-/// Whether a clip belongs to the first units. Sentences carry the number of their unit in the id, words do not.
-pub fn is_early(id: &str, units: usize, words: &HashSet<&str>) -> bool {
-    let unit = id.strip_prefix('u').and_then(|r| r.split_once('-')).and_then(|(n, _)| n.parse::<usize>().ok());
-    unit.map_or_else(|| words.contains(id), |n| n <= units)
+/// The number of the unit that a clip belongs to, from 1. Sentences carry it in the id, and for words there is a list.
+pub fn unit(id: &str, words: &HashMap<&str, usize>) -> Option<usize> {
+    let unit = id.strip_prefix('u').and_then(|r| r.split_once('-')).and_then(|(n, _)| n.parse().ok());
+    unit.or_else(|| words.get(id).copied())
+}
+
+/// The unit in which each word comes first, from the words of each unit.
+pub fn words<'a, W: Iterator<Item = &'a str>>(units: impl Iterator<Item = W>) -> HashMap<&'a str, usize> {
+    let mut all = HashMap::new();
+    for (n, words) in (1..).zip(units) {
+        for word in words {
+            all.entry(word).or_insert(n);
+        }
+    }
+    all
 }
 
 /// A pack with only the clips whose id is wanted, or `None` when it is damaged. `voice.rs` describes the format.

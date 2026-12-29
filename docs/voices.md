@@ -8,6 +8,7 @@ pack for each language, and a build without packs simply has no voices.
 | --- | --- |
 | `cargo xtask voices list` | Prints what has to be spoken: id, language, text and speaker, tab-separated |
 | `cargo xtask voices pack DIR` | Packs `DIR/LANG/ID.opus` and `ID.slow.opus` into `generated/voices-a1-LANG.bin` |
+| `cargo xtask voices blocks NUMBER` | Makes the downloads for players from `generated/` into `dist/`, and prints their lines for `content/voices.toml` |
 | `cargo xtask voices check DIR` | Measures finished packs `DIR/voices-a1-LANG.bin` and names clips that do not fit their speaker |
 | `cargo xtask voices fetch` | Downloads the packs named in `content/voices.toml` and checks their SHA-256 |
 
@@ -42,5 +43,14 @@ together.
 - Normal speed is about five syllables a second, which is unhurried. The slow reading is made
   slow while it is spoken, not by stretching the finished sound.
 - European Portuguese is spoken by a European voice, never a Brazilian one.
+
+## Downloads
+
+Phones carry the first units, and the rest is fetched while the player is in the game. For that, the clips of each unit
+are one block, packed with `zstd --ultra -22` and a window of at most 4 MB, and named by the SHA-256 of what is in it. The
+blocks of a language lie one behind the other in one file. A new clip changes the block of its unit and no other, so an
+update fetches that one only. Opus hardly shrinks: the packs of A1 have 48.4 MB together instead of 49.4.
+
+`voices blocks` needs the program `zstd`. Publish the packs before a program that names them.
 
 The pack format is described at the top of `crates/core/src/voice.rs`. The voices are credited in `NOTICE`.

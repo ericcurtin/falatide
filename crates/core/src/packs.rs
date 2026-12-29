@@ -3,15 +3,25 @@
 //! the game can go on playing it until its own pack is here.
 
 use crate::{
-    said,
-    voice::{lean_on, pack, take_over},
+    content::a1,
+    cut, said,
+    voice::{lean_on, pack, take_over, Voices},
     Lang,
 };
 use std::{
+    collections::HashMap,
     fs,
     io::{self, ErrorKind},
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
+
+/// The block of a unit, which counts from 1: a pack with its clips and no others.
+pub fn block(voices: &Voices, unit: usize) -> Option<Vec<u8>> {
+    static WORDS: OnceLock<HashMap<&str, usize>> = OnceLock::new();
+    let words = WORDS.get_or_init(|| cut::words(a1().units.iter().map(|u| u.words.iter().map(|w| w.id.as_str()))));
+    voices.part(|id| cut::unit(id, words) == Some(unit))
+}
 
 /// What a language can play beside the clips in the program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

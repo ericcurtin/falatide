@@ -6,6 +6,9 @@
 //! and u16 pre-skip, both at 24 kHz. A clip is Opus packets, each led by its u16 length. Numbers are little-endian.
 //!
 //! Of a pack that is a file only the index is in memory, and each clip is read when somebody asks for it.
+//!
+//! What is downloaded comes in blocks: small packs with the clips of one unit each, whose names are their checksums. So a
+//! new clip changes one block and no other. A voice is made of as many packs as there are.
 
 use crate::{said, Lang};
 use ropus::{Channels, DecodeMode, Decoder};
@@ -17,7 +20,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU32, Ordering::Relaxed},
-        Arc, Mutex, OnceLock, PoisonError, RwLock,
+        Arc, OnceLock, PoisonError, RwLock,
     },
 };
 
@@ -37,22 +40,23 @@ pub struct Remote {
     pub bytes: u64,
 }
 
+#[derive(Default)]
 pub struct Voices {
-    /// What goes before this pack: the clips in the program are newer than an older download.
-    first: Option<Box<Voices>>,
-    pack: Pack,
+    packs: Vec<Pack>,
     clips: HashMap<Box<str>, Clip>,
-    /// The file could not be read any more.
+    /// A file could not be read any more.
     lost: AtomicBool,
 }
 
 enum Pack {
     Memory(Cow<'static, [u8]>),
-    /// It stays open: whoever deletes it or puts a new one in its place does not disturb a clip.
-    File(Mutex<File>),
+    /// It is opened for each clip. A course in many blocks would keep more files open than a phone allows.
+    File(PathBuf),
 }
 
 struct Clip {
+    /// Which of the packs it is in.
+    pack: usize,
     /// Place in the pack.
     start: u64,
     length: usize,
@@ -174,8 +178,8 @@ fn index(mut from: impl Read, size: u64) -> io::Result<HashMap<Box<str>, Clip>> 
         let [start, length, samples] = [take(&mut from)?, take(&mut from)?, take(&mut from)?].map(u32::from_le_bytes);
         let skip = u16::from_le_bytes(take(&mut from)?).into();
         end += 1 + key.len() as u64 + 14;
-        clips
-            .insert(key.into(), Clip { start: start.into(), length: length as usize, samples: samples as usize, skip });
+        let (start, length, samples) = (start.into(), length as usize, samples as usize);
+        clips.insert(key.into(), Clip { pack: 0, start, length, samples, skip });
     }
     for clip in clips.values_mut() {
         clip.start += end;
@@ -190,14 +194,44 @@ impl Voices {
     pub fn open(pack: impl Into<Cow<'static, [u8]>>) -> Option<Voices> {
         let pack = pack.into();
         let clips = index(&*pack, pack.len() as u64).ok()?;
-        Some(Voices { first: None, pack: Pack::Memory(pack), clips, lost: false.into() })
+        Some(Voices { packs: vec![Pack::Memory(pack)], clips, lost: false.into() })
     }
 
     /// The pack in a file. For one that is damaged the error is `InvalidData` or `UnexpectedEof`.
-    pub fn at(file: &Path) -> io::Result<Voices> {
-        let file = File::open(file)?;
+    pub fn at(path: &Path) -> io::Result<Voices> {
+        let file = File::open(path)?;
         let clips = index(BufReader::new(&file), file.metadata()?.len())?;
-        Ok(Voices { first: None, pack: Pack::File(file.into()), clips, lost: false.into() })
+        Ok(Voices { packs: vec![Pack::File(path.into())], clips, lost: false.into() })
+    }
+
+    /// Adds what others have and this one has not.
+    pub fn and(mut self, more: Voices) -> Voices {
+        let before = self.packs.len();
+        self.packs.extend(more.packs);
+        for (key, clip) in more.clips {
+            self.clips.entry(key).or_insert(Clip { pack: before + clip.pack, ..clip });
+        }
+        self
+    }
+
+    /// A pack of the clips whose id is wanted, in the order of their keys. The same clips always make the same bytes.
+    /// `None` when there are none, or when one cannot be read.
+    pub fn part(&self, wanted: impl Fn(&str) -> bool) -> Option<Vec<u8>> {
+        let mut clips: Vec<_> = self.clips.iter().filter(|(key, _)| wanted(said::id(key))).collect();
+        clips.sort_unstable_by_key(|(key, _)| *key);
+        let (mut out, mut data) = (MAGIC.to_vec(), Vec::new());
+        out.extend(u32::try_from(clips.len()).ok().filter(|n| *n > 0)?.to_le_bytes());
+        for (key, clip) in clips {
+            out.push(key.len().try_into().ok()?);
+            out.extend(key.as_bytes());
+            for n in [data.len(), clip.length, clip.samples] {
+                out.extend(u32::try_from(n).ok()?.to_le_bytes());
+            }
+            out.extend(u16::try_from(clip.skip).ok()?.to_le_bytes());
+            data.extend_from_slice(&self.read(clip)?);
+        }
+        out.extend(data);
+        Some(out)
     }
 
     /// The pack in a file whose clips `said` something, after a `first` one. Only what is said `now` too counts.
@@ -212,7 +246,7 @@ impl Voices {
         if old.clips.is_empty() {
             return Err(ErrorKind::InvalidData.into());
         }
-        Ok(Voices { first: first.map(Box::new), ..old })
+        Ok(first.unwrap_or_default().and(old))
     }
 
     fn is_lost(&self) -> bool {
@@ -221,30 +255,29 @@ impl Voices {
 
     /// The packets of a clip.
     fn read(&self, clip: &Clip) -> Option<Cow<'_, [u8]>> {
-        match &self.pack {
+        match self.packs.get(clip.pack)? {
             Pack::Memory(all) => all.get(clip.start as usize..)?.get(..clip.length).map(Cow::Borrowed),
-            Pack::File(file) => {
+            Pack::File(path) => {
                 let mut bytes = vec![0; clip.length];
-                let mut file = file.lock().unwrap_or_else(PoisonError::into_inner);
-                match file.seek(SeekFrom::Start(clip.start)).and_then(|_| file.read_exact(&mut bytes)) {
-                    Ok(()) => Some(bytes.into()),
-                    Err(_) => {
-                        self.lost.store(true, Relaxed);
-                        None
-                    }
+                let read = File::open(path).and_then(|mut file| {
+                    file.seek(SeekFrom::Start(clip.start))?;
+                    file.read_exact(&mut bytes)
+                });
+                if read.is_err() {
+                    self.lost.store(true, Relaxed);
                 }
+                read.ok().map(|()| bytes.into())
             }
         }
     }
 
     /// Every clip: its id, with `~` after it for the slow reading.
     pub fn keys(&self) -> impl Iterator<Item = &str> {
-        let first = self.first.iter().flat_map(|f| f.clips.keys());
-        first.chain(self.clips.keys().filter(|key| self.first.as_ref().is_none_or(|f| !f.has(key)))).map(|k| k.as_ref())
+        self.clips.keys().map(AsRef::as_ref)
     }
 
     pub fn has(&self, id: &str) -> bool {
-        self.find(id).is_some()
+        self.clips.contains_key(id)
     }
 
     /// Whether this clip has a slow reading of its own.
@@ -258,12 +291,6 @@ impl Voices {
         slow.len() * 10 >= usual.len() * 9
     }
 
-    /// The clip with a key, and the pack that it is in.
-    fn find(&self, key: &str) -> Option<(&Voices, &Clip)> {
-        let first = self.first.as_ref().and_then(|f| f.find(key));
-        first.or_else(|| self.clips.get(key).map(|clip| (self, clip)))
-    }
-
     /// What is played when somebody asks for a clip. Where nobody has read it slowly yet, the usual reading is better than
     /// silence.
     pub fn best(&self, id: &str, slow: bool) -> Option<Vec<i16>> {
@@ -272,11 +299,11 @@ impl Voices {
 
     /// The clip as 24 kHz mono, or `None` when there is none or it is damaged.
     pub fn clip(&self, id: &str, slow: bool) -> Option<Vec<i16>> {
-        let (pack, clip) = if slow { self.find(&format!("{id}~")) } else { self.find(id) }?;
+        let clip = if slow { self.clips.get(&*format!("{id}~")) } else { self.clips.get(id) }?;
         let mut decoder = Decoder::new(RATE, Channels::Mono).ok()?;
         let mut pcm = Vec::new();
         let mut frame = [0; LONGEST];
-        let bytes = pack.read(clip)?;
+        let bytes = self.read(clip)?;
         let mut rest = &*bytes;
         while !rest.is_empty() {
             let length = u16::from_le_bytes(take(&mut rest).ok()?);
@@ -365,18 +392,18 @@ mod tests {
     fn a_cut_pack_ends_with_a_unit() {
         use crate::{
             content::a1,
-            cut::{cut, is_early},
+            cut::{cut, unit, words},
         };
         for (lang, count) in Lang::ALL.into_iter().flat_map(|l| [3, 12].map(|n| (l, n))) {
             let Some(pack) = embedded(lang) else { continue };
-            let words: std::collections::HashSet<&str> =
-                a1().units.iter().take(count).flat_map(|u| &u.words).map(|w| w.id.as_str()).collect();
+            let words = words(a1().units.iter().map(|u| u.words.iter().map(|w| w.id.as_str())));
             let all = Voices::open(pack).unwrap();
-            let some = Voices::open(cut(pack, |id| is_early(id, count, &words)).unwrap()).unwrap();
+            let is_early = |id: &str| unit(id, &words).is_some_and(|unit| unit <= count);
+            let some = Voices::open(cut(pack, is_early).unwrap()).unwrap();
             for (at, unit) in a1().units.iter().enumerate() {
                 let sentences = all.keys().filter(|k| k.starts_with(&format!("{}-", unit.id)));
                 for key in unit.words.iter().map(|w| w.id.as_str()).chain(sentences.map(|k| k.trim_end_matches('~'))) {
-                    let wanted = all.has(key) && (at < count || words.contains(key));
+                    let wanted = all.has(key) && (at < count || words.get(key).is_some_and(|unit| *unit <= count));
                     assert_eq!(some.has(key), wanted, "{lang:?} {} {key} with {count} units", unit.id);
                 }
             }
@@ -502,8 +529,7 @@ mod tests {
         let one = Voices::open(crate::cut::cut(&tiny_pack(), |id| id == "fast").unwrap()).unwrap();
         let v = Voices::older(Some(one), &file, &[1, 2].into(), &now(&[("tone", 1), ("fast", 3)])).unwrap();
         assert_eq!(heard(&v), ["fast", "tone", "tone~"]);
-        assert!(std::ptr::eq(v.find("fast").unwrap().0, &**v.first.as_ref().unwrap()));
-        assert!(std::ptr::eq(v.find("tone").unwrap().0, &v));
+        assert_eq!((v.clips["fast"].pack, v.clips["tone"].pack), (0, 1));
 
         // With a list as it is written, of what is said today.
         said::write(&list, Lang::Es, ["hello", "u20-l01~", "not an id"].into_iter()).unwrap();
@@ -544,8 +570,6 @@ mod tests {
         for pack in real.chain([tiny_pack()]) {
             std::fs::write(&path, &pack).unwrap();
             let (file, memory) = (Voices::at(&path).unwrap(), Voices::open(pack).unwrap());
-            // Whoever has it open can go on after it is deleted.
-            std::fs::remove_file(&path).unwrap();
             assert_eq!(file.clips.len(), memory.clips.len());
             for (key, clip) in &memory.clips {
                 assert_eq!(file.read(&file.clips[key]), memory.read(clip), "{key}");

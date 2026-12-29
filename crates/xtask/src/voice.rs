@@ -4,13 +4,16 @@
 use crate::{cast, fetch, read, root, write, Result};
 use falatide_core::{
     content::{a1, spoken},
+    packs::block,
     voice::{Voices, MAGIC, RATE},
     Lang,
 };
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, HashMap},
+    io::Write,
     path::{Path, PathBuf},
+    process::{Command, Stdio},
 };
 
 pub fn list() -> Result {
@@ -112,6 +115,50 @@ pub fn check(dir: &Path) -> Result {
     }
 }
 
+/// Makes what players download: the block of each unit, packed for itself, one behind the other in one file for each
+/// language. Prints what `content/voices.toml` has to say about them.
+pub fn blocks(number: &str) -> Result {
+    for lang in Lang::ALL {
+        let path = file(lang);
+        let voices = Voices::at(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let (mut all, mut list) = (Vec::new(), String::new());
+        for unit in 1..=a1().units.len() {
+            let block = block(&voices, unit).ok_or_else(|| format!("{}: unit {unit} says nothing", lang.key()))?;
+            let packed = squeeze(&block)?;
+            list += &format!("  [\"{}\", {}, {}],\n", fetch::sum_of(&block), packed.len(), block.len());
+            all.extend(packed);
+        }
+        let name = format!("voices-a1-{}.pack", lang.key());
+        write(&crate::dist().join(&name), &all)?;
+        println!("[{}]\npack = \"{RELEASES}/assets-{number}/{name}\"\nblocks = [\n{list}]\n", lang.key());
+    }
+    Ok(())
+}
+
+const RELEASES: &str = "https://github.com/ericcurtin/falatide/releases/download";
+
+/// As small as zstd can make it. A window of 4 MB is what a phone has to keep in memory at most.
+fn squeeze(bytes: &[u8]) -> Result<Vec<u8>> {
+    let failed = |e| format!("zstd: {e}");
+    let mut zstd = Command::new("zstd")
+        .args(["--ultra", "-22", "--zstd=wlog=22", "--no-check", "--quiet", "--stdout"])
+        .arg(format!("--stream-size={}", bytes.len()))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(failed)?;
+    let mut to = zstd.stdin.take().ok_or("zstd takes nothing")?;
+    let out = std::thread::scope(|s| {
+        s.spawn(move || _ = to.write_all(bytes));
+        zstd.wait_with_output().map_err(failed)
+    })?;
+    if out.status.success() {
+        Ok(out.stdout)
+    } else {
+        Err(format!("zstd ended with {}", out.status))
+    }
+}
+
 fn file(lang: Lang) -> PathBuf {
     root().join("generated").join(format!("voices-a1-{}.bin", lang.key()))
 }
@@ -195,6 +242,12 @@ struct Source {
     url: String,
     sha256: String,
     bytes: u64,
+    /// The same clips in blocks, for players.
+    #[allow(dead_code)]
+    pack: String,
+    /// Of each unit's block the checksum, the size in the pack and the size unpacked.
+    #[allow(dead_code)]
+    blocks: Vec<(String, u32, u32)>,
 }
 
 pub fn fetch() -> Result {
@@ -221,6 +274,26 @@ pub fn fetch() -> Result {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Otherwise players would download other clips than those in the program.
+    #[test]
+    fn the_blocks_are_those_of_the_packs() {
+        let sources: BTreeMap<Lang, Source> =
+            toml::from_str(&read(&root().join("content/voices.toml")).unwrap()).unwrap();
+        for (lang, source) in sources {
+            assert_eq!(source.blocks.len(), a1().units.len(), "{lang:?}");
+            assert!(source.pack.starts_with("https://"));
+            // A build without voices has nothing to compare, and new ones are published later.
+            if fetch::sum(&super::file(lang)) != Some(source.sha256) {
+                continue;
+            }
+            let voices = Voices::at(&super::file(lang)).unwrap();
+            for (unit, (sum, _, bytes)) in (1..).zip(source.blocks) {
+                let block = block(&voices, unit).unwrap();
+                assert_eq!((fetch::sum_of(&block), block.len()), (sum, bytes as usize), "{lang:?} unit {unit}");
+            }
+        }
+    }
 
     fn page(position: i64, sizes: &[u8], body: &[u8]) -> Vec<u8> {
         let mut out = b"OggS\0\0".to_vec();

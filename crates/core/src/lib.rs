@@ -6,7 +6,7 @@ pub mod badges;
 pub mod card;
 pub mod content;
 mod course;
-#[cfg(test)]
+#[cfg_attr(not(test), allow(dead_code))]
 mod cut;
 pub mod exam;
 pub mod forms;

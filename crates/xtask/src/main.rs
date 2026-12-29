@@ -39,6 +39,7 @@ const HELP: &str = "Usage: cargo xtask <command>
   assets pack DIR NUMBER  Pack DIR for the release assets-NUMBER into dist
   voices list             Print every spoken text: id, language, text, speaker
   voices pack DIR         Pack DIR/LANG/ID.opus and ID.slow.opus into generated
+  voices blocks NUMBER    Make the downloads for the release assets-NUMBER from generated into dist
   voices check DIR        Measure the finished packs in DIR: does each clip fit its speaker?
   voices fetch            Download the voice packs named in content/voices.toml";
 
@@ -56,6 +57,7 @@ fn main() -> ExitCode {
         ["assets", "pack", dir, number] => assets::pack(Path::new(dir), number),
         ["voices", "list"] => voice::list(),
         ["voices", "pack", dir] => voice::pack(Path::new(dir)),
+        ["voices", "blocks", number] => voice::blocks(number),
         ["voices", "check", dir] => voice::check(Path::new(dir)),
         ["voices", "fetch"] => voice::fetch(),
         [] | ["help" | "--help" | "-h"] => {
