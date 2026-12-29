@@ -43,7 +43,7 @@ struct Table {
 
 impl Table {
     fn new(game: Game, tasks: Vec<Task>) -> Table {
-        let round = Round { game, at: None, meet: vec![], tasks, talk: None };
+        let round = Round { game, at: None, meet: vec![], tasks, talk: None, can: vec![] };
         let save = Save::default();
         Table { play: Play::new(round, Direction::DEFAULT, &save.settings), save }
     }
@@ -326,6 +326,7 @@ fn every_ending_of_every_talk_can_be_seen() {
                 meet: vec![],
                 tasks: vec![],
                 talk: Some((&unit.id, &unit.talk)),
+                can: vec![],
             };
             let mut play = Play::new(round, Direction::DEFAULT, &save.settings);
             let mut ended = None;
@@ -416,12 +417,24 @@ fn test_of(at: usize, exam: bool, miss: impl Fn(usize, &Task) -> bool) -> (Save,
     for i in 0.. {
         let task = match play.now() {
             Moment::Task(ask) => ask.task.clone(),
+            Moment::Pause(_) => {
+                play.next(0.0);
+                continue;
+            }
             Moment::Done => break,
             other => panic!("nothing new in a test: {other:?}"),
         };
         let answer = match &task {
             Task::Pick { right, .. } => Answer::Choose(*right),
-            Task::Notice { right, .. } => Answer::Choose(*right),
+            Task::Notice { right, .. } | Task::Reply { right, .. } => Answer::Choose(*right),
+            Task::Sentence { line } => Answer::Type(line.text().get(Lang::Pt).into()),
+            Task::Serve { order, shelf } => {
+                for item in &order.items {
+                    let place = shelf.iter().position(|w| w.id == item.word).unwrap();
+                    (0..item.count).for_each(|_| assert!(play.put(place)));
+                }
+                Answer::Ready
+            }
             Task::Build { line, pieces } => {
                 for piece in falatide_core::round::pieces(line.text().get(Lang::Pt)) {
                     let free = (0..pieces.len()).find(|p| pieces[*p] == piece && !play.laid().contains(p));
@@ -438,7 +451,10 @@ fn test_of(at: usize, exam: bool, miss: impl Fn(usize, &Task) -> bool) -> (Save,
             Answer::Choose(right) if miss(i, &task) => Answer::Choose((right + 1) % 3),
             Answer::Type(_) if miss(i, &task) => Answer::Type("xyz".into()),
             Answer::Ready if miss(i, &task) => {
-                play.lift(play.laid()[0]);
+                match play.laid().first().copied() {
+                    Some(first) => _ = play.lift(first),
+                    None => _ = play.take(*play.tray().keys().next().unwrap()),
+                }
                 Answer::Ready
             }
             right => right,
@@ -601,7 +617,7 @@ fn the_exam_needs_every_skill() {
     assert_eq!((exam.percent, exam.weakest, exam.repeat.len(), end.passed), (100, None, 0, true));
     assert_eq!((exam.skills.len(), save.journey().unwrap().exam), (5, Some(100)));
 
-    // Two thirds of the writing are wrong: 83% in all, and still not enough.
+    // Half of the writing and more is wrong: 83% in all, and still not enough.
     let (save, end) = test_of(0, true, |i, t| t.skill() == Skill::Writing && i % 3 != 0);
     let exam = end.exam.unwrap();
     assert!(exam.percent >= PASS && !end.passed, "{exam:?}");

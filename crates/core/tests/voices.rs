@@ -2,19 +2,21 @@
 //! Rounds for packs with all clips, with none and with some of them.
 
 use falatide_core::{
-    content::{a1, Skill},
+    content::a1,
+    exam::{can_examine, clips},
     fsrs::Grade,
     path::{stops, Game, STAGES},
     play::{Answer, Moment, Note, Play, Said},
     progress::{Journey, Now, Save},
     rng::Rng,
-    round::{can_examine, Cue, Maker, Round, Task},
+    round::{Cue, Maker, Round, Task},
+    voice::{is_whole, pack},
     Direction,
 };
 
 const NOW: Now = Now { secs: 1_000_000, day: 11 };
 
-/// Every stage of every place in all directions, high tide and the exam, as fitted to the clips that `has` knows.
+/// Every stage of every place in all directions and high tide, as fitted to the clips that `has` knows.
 fn all(has: impl Fn(&str) -> bool, mut check: impl FnMut(Round, Direction, Vec<Task>)) {
     let blank = Journey::default();
     for direction in Direction::all() {
@@ -27,10 +29,6 @@ fn all(has: impl Fn(&str) -> bool, mut check: impl FnMut(Round, Direction, Vec<T
             let before = round.tasks.clone();
             check(m.voiced(round, &has), direction, before);
         }
-        let mut m = maker(5);
-        let round = m.exam();
-        let before = round.tasks.clone();
-        check(m.voiced(round, &has), direction, before);
         let mut known = Journey::default();
         all.iter().flat_map(|s| &s.words).take(60).for_each(|w| known.learn(&w.id, Grade::Good, NOW));
         let later = Now { secs: NOW.secs + 40 * 86_400, day: NOW.day + 40 };
@@ -188,58 +186,25 @@ fn a_kept_round_is_fitted_to_the_clips_of_today() {
     }
 }
 
+/// The game opens no exam without all its recordings, so a kept one waits for them as it is.
 #[test]
-fn a_kept_exam_that_lost_its_voices_begins_anew() {
+fn a_kept_exam_waits_for_its_voices() {
     let direction = Direction::DEFAULT;
     let all = stops(a1(), direction);
     let blank = Journey::default();
     let mut maker = Maker { course: a1(), stops: &all, direction, journey: &blank, now: NOW, rng: Rng::new(9) };
     let play = Play::new(maker.exam(), direction, &Save::default().settings);
-    assert_eq!(refit(play.clone(), |_| false), None);
-    assert!(refit(play, |_| true).is_some());
+    assert_eq!(refit(play.clone(), |_| false).as_ref(), Some(&play));
 }
 
+/// With the packs that are really there, whole and slow and all.
 #[test]
-fn an_exam_needs_enough_to_listen_to() {
-    let heard: Vec<&str> =
-        a1().units.iter().flat_map(|u| &u.notices).filter(|n| n.heard).map(|n| n.id.as_str()).collect();
-    assert!(can_examine(a1(), |_| true) && !can_examine(a1(), |_| false));
-    assert!(can_examine(a1(), |id| heard[..6].contains(&id)) && !can_examine(a1(), |id| heard[..5].contains(&id)));
-    // As many as it takes are really asked.
-    let direction = Direction::DEFAULT;
-    let all = stops(a1(), direction);
-    let blank = Journey::default();
-    let mut maker = Maker { course: a1(), stops: &all, direction, journey: &blank, now: NOW, rng: Rng::new(1) };
-    let round = maker.exam();
-    let round = maker.voiced(round, |id| heard[..6].contains(&id));
-    assert_eq!(round.tasks.iter().filter(|t| t.skill() == Skill::Listening).count(), 6);
-}
-
-/// Few announcements have a voice in Brazil. A second try on the same day begins with those that did not come in the
-/// first, and brings other sentences.
-#[test]
-fn a_second_exam_asks_for_something_else() {
-    let direction = Direction::all().find(|d| d.key() == "en-br").unwrap();
-    let all = stops(a1(), direction);
-    let heard: Vec<&str> =
-        a1().units.iter().flat_map(|u| &u.notices).filter(|n| n.heard).map(|n| n.id.as_str()).take(8).collect();
-    let has = |id: &str| heard.contains(&id) || !id.contains("-n");
-    let exam = |journey: &Journey, seed| {
-        let mut m = Maker { course: a1(), stops: &all, direction, journey, now: NOW, rng: Rng::new(seed) };
-        let round = m.exam();
-        m.voiced(round, has)
-    };
-    for seed in 0..12 {
-        let mut journey = Journey::default();
-        let first = exam(&journey, seed);
-        let asked: Vec<String> = first.tasks.iter().filter_map(|t| t.sentence(direction.to())).collect();
-        asked.iter().for_each(|s| journey.say(s.clone(), NOW));
-        let again: Vec<Task> = exam(&journey, seed + 100)
-            .tasks
-            .into_iter()
-            .filter(|t| t.sentence(direction.to()).is_some_and(|s| asked.contains(&s)))
-            .collect();
-        assert!(again.len() <= 4, "{seed}: {}", again.len());
-        assert!(again.iter().all(|t| matches!(t, Task::Notice { notice, .. } if notice.heard)), "{seed}: {again:?}");
+fn the_exam_opens_with_the_voices_that_exist() {
+    for direction in Direction::all().filter(|d| is_whole(d.to())) {
+        let pack = pack(direction.to()).expect("a pack");
+        let missing: Vec<_> = clips(a1(), direction).into_iter().filter(|id| !pack.has(id)).collect();
+        println!("{}: no recording of {missing:?}", direction.key());
+        assert!(can_examine(a1(), direction, |id| pack.has(id)), "{}: {missing:?}", direction.key());
+        assert!(missing.len() < 10, "{}: {missing:?}", direction.key());
     }
 }

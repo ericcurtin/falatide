@@ -29,6 +29,8 @@ pub enum Kind {
     Fill,
     Say,
     Notice,
+    Sentence,
+    Reply,
 }
 
 pub fn kind(task: &Task) -> Kind {
@@ -42,6 +44,8 @@ pub fn kind(task: &Task) -> Kind {
         Task::Fill { .. } => Kind::Fill,
         Task::Say { .. } => Kind::Say,
         Task::Notice { .. } => Kind::Notice,
+        Task::Sentence { .. } => Kind::Sentence,
+        Task::Reply { .. } => Kind::Reply,
     }
 }
 

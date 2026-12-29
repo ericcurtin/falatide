@@ -316,6 +316,18 @@ fn high(book: &Book, task: &Task, (short, small): (bool, bool)) -> f32 {
             });
             lines(text, own) + gap + line + lines(notice.ask.get(from), 18.0) + answers.sum::<f32>()
         }
+        Task::Sentence { line } => {
+            let right = lines(line.text().get(to), 25.0) + gap;
+            18.0 + gap + lines(line.text().get(from), 25.0) + gap + 57.0 + near.max(right)
+        }
+        Task::Reply { options, .. } => {
+            let each = if short || small { 48.0 } else { 54.0 };
+            let answers = options.iter().map(|o| {
+                let count = (o.text().get(to).chars().count() as f32 * 18.0 * LETTER / (LINE - 36.0)).ceil();
+                gap + (count * 21.6 + 22.0).max(each)
+            });
+            2.0 * 21.6 + answers.sum::<f32>()
+        }
         _ => 0.0,
     };
     own + 2.0 * edge + ROLLS
@@ -485,26 +497,46 @@ fn content(
                 ));
             }
             p.spawn(label(notice.ask.get(from), &fonts.bold, 18.0, SEA));
-            for (i, o) in options.iter().enumerate() {
-                p.spawn((
-                    (Choice(i), Item, ByColour),
-                    Tap::default(),
-                    UiTransform::default(),
-                    BackgroundColor(INK.with_alpha(0.07)),
-                    BorderColor::all(INK.with_alpha(0.16)),
-                    Node {
-                        min_height: px(if short || small { 48 } else { 54 }),
-                        align_items: AlignItems::Center,
-                        padding: UiRect::axes(px(16), px(9)),
-                        border: UiRect::all(px(2)),
-                        border_radius: BorderRadius::all(px(16)),
-                        ..default()
-                    },
-                ))
-                .with_child(label(o.get(from), &fonts.bold, 18.0, INK));
-            }
+            to_choose(p, fonts, options.iter().map(|o| o.get(from).to_string()), short || small);
+        }
+        Task::Sentence { line } => {
+            let (least, size) = if beside { NARROW } else { (250.0, 21.0) };
+            p.spawn(label(ask_for(book), &fonts.bold, 15.0, SEA));
+            p.spawn(label(line.text().get(from), &fonts.bold, 21.0, INK));
+            let row = Node { margin: UiRect::vertical(px(8)), ..default() };
+            p.spawn((row, Pickable::IGNORE)).with_children(|p| gap(p, fonts, least, size));
+            told(p, fonts, size);
+        }
+        Task::Reply { reply, options, .. } => {
+            let silent = !(book.save.settings.voices && heard(to, &reply.hear));
+            let node = if silent { Node::default() } else { hidden() };
+            let text = a1().line(&reply.hear).map_or(String::new(), |l| l.text().get(to).into());
+            p.spawn((Told::Heard, node, label(text, &fonts.bold, 18.0, INK)));
+            to_choose(p, fonts, options.iter().map(|o| o.text().get(to).to_string()), short || small);
         }
         _ => {}
+    }
+}
+
+/// The answers to choose from, one below the other.
+fn to_choose(p: &mut ChildSpawnerCommands, fonts: &Fonts, options: impl Iterator<Item = String>, low: bool) {
+    for (i, o) in options.enumerate() {
+        p.spawn((
+            (Choice(i), Item, ByColour),
+            Tap::default(),
+            UiTransform::default(),
+            BackgroundColor(INK.with_alpha(0.07)),
+            BorderColor::all(INK.with_alpha(0.16)),
+            Node {
+                min_height: px(if low { 48 } else { 54 }),
+                align_items: AlignItems::Center,
+                padding: UiRect::axes(px(16), px(9)),
+                border: UiRect::all(px(2)),
+                border_radius: BorderRadius::all(px(16)),
+                ..default()
+            },
+        ))
+        .with_child(label(o, &fonts.bold, 18.0, INK));
     }
 }
 
@@ -612,7 +644,8 @@ fn typed(
     if running.exercise != Exercise::Letter || !running.is_open() || !is_written(&running) {
         return;
     }
-    const MOST: usize = 40;
+    // The longest that somebody writes is a sentence in the exam.
+    const MOST: usize = 60;
     match on.0 {
         Board::Letter(c) if sheet.text.chars().count() < MOST => sheet.text.push(c),
         Board::Back => {
@@ -785,7 +818,7 @@ fn ink(
         _ => SEA,
     };
     lines.iter_mut().for_each(|mut l| _ = l.set_if_neq(BorderColor::all(line)));
-    let Some(Task::Notice { right, .. }) = running.task() else { return };
+    let Some(Task::Notice { right, .. } | Task::Reply { right, .. }) = running.task() else { return };
     for (o, mut back, mut edge, children) in &mut options {
         let told = sheet.told.is_some();
         let (b, e, t) = match () {
@@ -832,7 +865,15 @@ fn by_itself(
             }
             return;
         }
+        Some(Task::Reply { right, options, .. }) => {
+            if running.t > 2.2 {
+                let n = if running.errs() { (right + 1) % options.len() } else { *right };
+                commands.trigger(Give(Answer::Choose(n)));
+            }
+            return;
+        }
         Some(Task::Write { word }) => word.text().get(book.to()).chars().collect(),
+        Some(Task::Sentence { line }) => line.text().get(book.to()).chars().collect(),
         Some(Task::Fill { answers, .. }) => answers[0].chars().collect(),
         _ => return,
     };

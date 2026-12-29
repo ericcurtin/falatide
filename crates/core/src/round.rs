@@ -3,7 +3,7 @@
 
 use crate::{
     answer,
-    content::{a1, blank, is_new, Course, Hint, Kind, Line, Notice, Order, Skill, Talk, Text, Word},
+    content::{a1, blank, is_new, Course, Hint, Kind, Line, Notice, Order, Reply, Skill, Talk, Text, Word},
     forms::{shows, shows_as_it_is},
     fsrs::Grade,
     kept::Kept,
@@ -48,6 +48,10 @@ pub enum Task {
     Say { line: &'static Line },
     /// Read or hear a notice and answer a question.
     Notice { notice: &'static Notice, options: Vec<&'static Text>, right: usize },
+    /// Hear somebody and choose what one answers. Only in the exam, as the next one.
+    Reply { reply: &'static Reply, options: Vec<&'static Line>, right: usize },
+    /// Type a whole sentence.
+    Sentence { line: &'static Line },
 }
 
 impl Task {
@@ -57,8 +61,8 @@ impl Task {
             Task::Find { .. } => Skill::Listening,
             Task::Notice { notice, .. } if notice.heard => Skill::Listening,
             Task::Pick { .. } | Task::Odd { .. } | Task::Notice { .. } => Skill::Reading,
-            Task::Build { .. } => Skill::Interaction,
-            Task::Write { .. } | Task::Fill { .. } => Skill::Writing,
+            Task::Build { .. } | Task::Reply { .. } => Skill::Interaction,
+            Task::Write { .. } | Task::Fill { .. } | Task::Sentence { .. } => Skill::Writing,
             Task::Say { .. } => Skill::Speaking,
         }
     }
@@ -66,7 +70,7 @@ impl Task {
     /// The sentence that it is about, whichever way it is asked for.
     pub fn sentence(&self, to: Lang) -> Option<String> {
         let text = match self {
-            Task::Build { line, .. } | Task::Say { line } => line.text().get(to).to_string(),
+            Task::Build { line, .. } | Task::Say { line } | Task::Sentence { line } => line.text().get(to).to_string(),
             Task::Notice { notice, .. } => notice.text.get(to).to_string(),
             Task::Fill { before, answers, after, .. } => format!("{before}{}{after}", answers.first()?),
             _ => return None,
@@ -81,12 +85,12 @@ impl Task {
             Task::Pick { word, .. } | Task::Find { word, .. } => vec![word.id.clone()],
             Task::Odd { options, right } => vec![options[*right].id.clone()],
             Task::Write { word } => vec![format!("{}!", word.id)],
-            Task::Build { line, .. } | Task::Say { line } => {
+            Task::Build { line, .. } | Task::Say { line } | Task::Sentence { line } => {
                 let words = line.uses.iter().map(|w| format!("{w}!"));
                 words.chain(line.point.iter().map(|p| format!("#{p}"))).collect()
             }
             Task::Serve { order, .. } => order.items.iter().map(|i| i.word.clone()).collect(),
-            Task::Fill { .. } | Task::Notice { .. } => Vec::new(),
+            Task::Fill { .. } | Task::Notice { .. } | Task::Reply { .. } => Vec::new(),
         }
     }
 }
@@ -112,17 +116,23 @@ pub struct Round {
     pub meet: Vec<Meet>,
     pub tasks: Vec<Task>,
     pub talk: Option<(&'static str, &'static Talk)>,
+    /// The can-do that each task of an exam tests, or an empty text between the kinds of Portuguese. Nothing in other rounds.
+    pub can: Vec<&'static str>,
 }
 
-/// Tasks for each skill in the exam.
-const EXAM_EACH: usize = 6;
-/// How many questions the exam has.
-pub const EXAM_LONG: usize = EXAM_EACH * 5;
-
-/// Whether there are enough recordings to test listening. A pass without that would promise too much.
-pub fn can_examine(course: &Course, has: impl Fn(&str) -> bool) -> bool {
-    course.units.iter().flat_map(|u| &u.notices).filter(|n| n.heard && has(&n.id)).count() >= EXAM_EACH
+impl Round {
+    /// The skill that a task counts for. Between the kinds of Portuguese the sentences are a part of their own beside the
+    /// words, though both are typed.
+    pub fn skill(&self, task: usize) -> Option<Skill> {
+        let differs = self.can.get(task).is_some_and(|c| c.is_empty());
+        self.tasks.get(task).map(|t| match t {
+            Task::Fill { .. } | Task::Sentence { .. } if differs => Skill::Interaction,
+            t => t.skill(),
+        })
+    }
 }
+
+pub use crate::exam::can_examine;
 
 /// Where the parts of a round come from.
 pub struct Maker<'a> {
@@ -259,7 +269,7 @@ impl Maker<'_> {
         }
         if is_first {
             let tasks = rest;
-            return Round { game, at: Some((stop.id, stage)), meet, tasks, talk };
+            return Round { game, at: Some((stop.id, stage)), meet, tasks, talk, can: Vec::new() };
         }
         let mut tasks = arrange(game, first.clone(), &fresh, rest.clone());
         for _ in 0..MORE {
@@ -268,7 +278,7 @@ impl Maker<'_> {
             rest.push(task);
             tasks = arrange(game, first.clone(), &fresh, rest.clone());
         }
-        Round { game, at: Some((stop.id, stage)), meet, tasks, talk }
+        Round { game, at: Some((stop.id, stage)), meet, tasks, talk, can: Vec::new() }
     }
 
     /// Bottles only: the next few new words of the course, each heard twice, between words whose time
@@ -299,7 +309,7 @@ impl Maker<'_> {
             let place = self.rng.below(tasks.len() + 1);
             tasks.insert(place, task);
         }
-        Round { game: Game::Catch, at: None, meet, tasks, talk: None }
+        Round { game: Game::Catch, at: None, meet, tasks, talk: None, can: Vec::new() }
     }
 
     /// Items whose time has come, the most faded first, topped up with the weakest known ones.
@@ -334,15 +344,26 @@ impl Maker<'_> {
             });
         }
         let tasks = arrange(Game::HighTide, vec![], &[], tasks);
-        Round { game: Game::HighTide, at: None, meet: Vec::new(), tasks, talk: None }
+        Round { game: Game::HighTide, at: None, meet: Vec::new(), tasks, talk: None, can: Vec::new() }
     }
 
     /// Fits a round to the clips that are there, so that nobody has to hear or repeat what has no recording. A word
     /// is read instead, or found by its meaning where its own text would give it away. Lines to repeat are taken
-    /// from those with a voice, and where these run out the line is built or one of its words written. The exam
-    /// leaves out what it cannot test: reading is no measure of listening.
+    /// from those with a voice, and where these run out the line is built or one of its words written. An exam is
+    /// drawn again from what has a recording, see `exam.rs`.
     pub fn voiced(&mut self, mut round: Round, has: impl Fn(&str) -> bool) -> Round {
-        let exam = round.game == Game::Exam;
+        // It is as it is, or another one of what has a recording.
+        if round.game == Game::Exam {
+            let there = |t: &Task| match t {
+                Task::Notice { notice, .. } => !notice.heard || has(&notice.id),
+                Task::Serve { order, .. } => has(&order.id),
+                Task::Reply { reply, .. } => has(&reply.hear) && has(&reply.right),
+                Task::Say { line } => has(&line.id),
+                Task::Pick { word, .. } => has(&word.id),
+                _ => true,
+            };
+            return if round.tasks.iter().all(there) { round } else { self.exam_with(&has) };
+        }
         let stop = round.at.and_then(|(id, _)| self.stops.iter().position(|s| s.id == id));
         let place = stop.unwrap_or(self.stops.len() - 1);
         let near = if stop.is_some() { place..place + 1 } else { 0..place + 1 };
@@ -357,13 +378,9 @@ impl Maker<'_> {
         };
         let free = |id: &str| has(id) && !used(id);
         let mut lines: Vec<_> = near.iter().flat_map(|s| s.lines.iter().copied()).filter(|l| free(&l.id)).collect();
-        let notices = near.iter().flat_map(|s| &s.units).flat_map(|u| &u.notices);
-        let mut notices: Vec<&'static Notice> = notices.filter(|n| n.heard && free(&n.id)).collect();
         self.rng.shuffle(&mut lines);
-        self.rng.shuffle(&mut notices);
         // The last ones are taken first, and those are what did not come today.
         lines.sort_by_cached_key(|l| std::cmp::Reverse(self.times(l)));
-        notices.sort_by_cached_key(|n| std::cmp::Reverse(self.came(&n.text)));
         // Lines with a voice are too good to be only built while others cannot be repeated.
         let mut silent = round.tasks.iter().filter(|t| matches!(t, Task::Say { line } if !has(&line.id))).count();
         silent = silent.saturating_sub(lines.len());
@@ -382,12 +399,8 @@ impl Maker<'_> {
                 }
                 Task::Say { line } if !has(&line.id) => match lines.pop() {
                     Some(line) => Some(Task::Say { line }),
-                    None if exam => None,
                     None => self.instead(line, place, &mut written),
                 },
-                Task::Notice { notice, .. } if exam && notice.heard && !has(&notice.id) => {
-                    notices.pop().map(|n| self.notice(n))
-                }
                 task => Some(task),
             };
             tasks.extend(fits);
@@ -410,45 +423,6 @@ impl Maker<'_> {
             _ if long => Some(self.build(line)),
             _ => words.first().map(|w| self.pick(w, at, false)),
         }
-    }
-
-    /// The mock exam: six tasks for each skill.
-    pub fn exam(&mut self) -> Round {
-        const EACH: usize = EXAM_EACH;
-        let last = self.stops.len() - 1;
-        let mut tasks: Vec<Task> = Vec::new();
-        let units: Vec<_> = self.course.units.iter().collect();
-        let mut heard: Vec<_> = units.iter().flat_map(|u| &u.notices).filter(|n| n.heard).collect();
-        let mut read: Vec<_> = units.iter().flat_map(|u| &u.notices).filter(|n| !n.heard).collect();
-        self.rng.shuffle(&mut heard);
-        self.rng.shuffle(&mut read);
-        // Who tries again on the same day is asked for something else, as far as there is any.
-        heard.sort_by_cached_key(|n| self.came(&n.text));
-        read.sort_by_cached_key(|n| self.came(&n.text));
-        for notice in heard.into_iter().take(EACH).chain(read.into_iter().take(EACH)) {
-            tasks.push(self.notice(notice));
-        }
-        let mut lines: Vec<_> = self.stops.iter().flat_map(|s| s.lines.iter().copied()).collect();
-        self.rng.shuffle(&mut lines);
-        lines.retain(|l| pieces(l.text().get(self.to())).len() >= 4);
-        lines.sort_by_cached_key(|l| self.times(l));
-        for line in lines.iter().take(EACH) {
-            tasks.push(self.build(line));
-        }
-        tasks.extend(lines.iter().skip(EACH).take(EACH).map(|line| Task::Say { line }));
-        let mut fills: Vec<Task> = units.iter().flat_map(|u| self.fills(&u.letter.lines)).collect();
-        self.rng.shuffle(&mut fills);
-        fills.sort_by_cached_key(|t| t.sentence(self.to()).map_or(0, |s| self.journey.times(&s, self.now)));
-        tasks.extend(fills.into_iter().take(EACH));
-        // Top up from words where the course is still short of notices or letters.
-        let mut words = self.stops[last].words.clone();
-        self.rng.shuffle(&mut words);
-        while tasks.len() < EXAM_LONG {
-            let Some(word) = words.pop() else { break };
-            let task = self.pick(word, last, true);
-            tasks.push(task);
-        }
-        Round { game: Game::Exam, at: None, meet: Vec::new(), tasks, talk: None }
     }
 
     /// First hear each word and find its meaning, in the order of the course. Then hear it and find its spelling.
@@ -833,7 +807,7 @@ impl Maker<'_> {
     }
 
     /// An order with what is asked for on the shelf, among things that are like it.
-    fn serve(&mut self, order: &'static Order, at: usize) -> Task {
+    pub(crate) fn serve(&mut self, order: &'static Order, at: usize) -> Task {
         let things: Vec<&'static Word> = self.course.words().filter(|w| w.drawn).collect();
         let mut shelf: Vec<&'static Word> =
             order.items.iter().filter_map(|i| things.iter().copied().find(|w| w.id == i.word)).collect();
@@ -951,7 +925,7 @@ impl Maker<'_> {
         lines.iter().filter_map(fill).collect()
     }
 
-    fn notice(&mut self, notice: &'static Notice) -> Task {
+    pub(crate) fn notice(&mut self, notice: &'static Notice) -> Task {
         let mut options: Vec<&'static Text> = notice.wrong.iter().collect();
         let right = self.rng.below(options.len() + 1);
         options.insert(right, &notice.right);
@@ -959,7 +933,7 @@ impl Maker<'_> {
     }
 
     /// Choose the meaning of a word, or the word for a meaning.
-    fn pick(&mut self, word: &'static Word, at: usize, understand: bool) -> Task {
+    pub(crate) fn pick(&mut self, word: &'static Word, at: usize, understand: bool) -> Task {
         // Things are taken in the hand, so they come among things.
         let options = self.options(word, at, 4, word.drawn);
         let right = options.iter().position(|w| w.id == word.id).unwrap_or(0);
@@ -979,7 +953,7 @@ impl Maker<'_> {
         Task::Find { word, among }
     }
 
-    fn build(&mut self, line: &'static Line) -> Task {
+    pub(crate) fn build(&mut self, line: &'static Line) -> Task {
         let to = self.to();
         let text = line.text();
         let mut own = pieces(text.get(to));
@@ -1574,7 +1548,12 @@ mod tests {
                 assert!(rest.len() == 1 && !rest.contains(&options[*right].group), "{at}");
             }
             Task::Fill { answers, .. } => assert!(!answers.is_empty(), "{at}"),
-            Task::Write { .. } | Task::Say { .. } => {}
+            Task::Reply { reply, options, right } => {
+                assert_eq!(options[*right].id, reply.right, "{at}");
+                let texts: BTreeSet<_> = options.iter().map(|l| l.text().get(direction.to()).to_string()).collect();
+                assert_eq!(texts.len(), options.len(), "{at} {}", reply.id);
+            }
+            Task::Write { .. } | Task::Say { .. } | Task::Sentence { .. } => {}
         }
     }
 

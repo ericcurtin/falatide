@@ -604,7 +604,13 @@ mod tests {
     fn a_failed_exam_says_what_to_practise() {
         let mut book = book();
         let end = played(&mut book);
-        let exam = Exam { percent: 60, skills: vec![], weakest: Some(Skill::Writing), repeat: vec!["u01", "u05"] };
+        let exam = Exam {
+            percent: 60,
+            skills: vec![],
+            weakest: Some(Skill::Writing),
+            repeat: vec!["u01", "u05"],
+            ..default()
+        };
         let end = End { percent: Some(60), passed: false, exam: Some(exam), ..end };
         let text = result(&book, &end, false).unwrap();
         assert!(
@@ -614,7 +620,7 @@ mod tests {
                 && text.contains("Washed ashore, "),
             "{text}"
         );
-        let exam = Exam { percent: 90, skills: vec![], weakest: None, repeat: vec![] };
+        let exam = Exam { percent: 90, skills: vec![], weakest: None, ..default() };
         let passed = End { percent: Some(90), passed: true, exam: Some(exam), ..end.clone() };
         assert_eq!(result(&book, &passed, false).unwrap(), tr(&book, "exam.note"));
         let end = End { exam: None, listened: true, ..end };

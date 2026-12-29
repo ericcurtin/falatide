@@ -93,7 +93,11 @@ impl Exercise {
             Task::Odd { .. } => Exercise::Odd,
             Task::Build { .. } => Exercise::Causeway,
             Task::Say { .. } => Exercise::Echo,
-            Task::Write { .. } | Task::Fill { .. } | Task::Notice { .. } => Exercise::Letter,
+            Task::Write { .. }
+            | Task::Fill { .. }
+            | Task::Notice { .. }
+            | Task::Sentence { .. }
+            | Task::Reply { .. } => Exercise::Letter,
         }
     }
 
@@ -390,6 +394,8 @@ impl Running {
         self.pictured = false;
         (self.comes, self.stays, self.late) = (1.2, 1.9, 0.0);
         let Some(play) = &mut self.play else { return false };
+        // The parts of an exam follow each other until there is a page between them.
+        while matches!(play.now(), Moment::Pause(_)) && play.next(0.0) {}
         self.at = play.progress().0;
         // No time runs out before somebody knows what there is to do, nor in the very first round.
         self.fresh = save.journey().is_none_or(Journey::is_fresh);
@@ -415,7 +421,7 @@ impl Running {
                 });
             }
             Moment::Talk(_) => (self.step, self.exercise) = (Step::Coming, Exercise::Talk),
-            Moment::Done => return false,
+            Moment::Pause(_) | Moment::Done => return false,
         }
         true
     }
@@ -582,6 +588,7 @@ impl Roles {
             Some(Task::Serve { order, .. }) => Some(order.who),
             Some(Task::Build { line, .. } | Task::Say { line }) => line.who,
             Some(Task::Notice { .. }) => None,
+            Some(Task::Reply { reply, .. }) => a1().line(&reply.hear).and_then(|l| l.who),
             _ => Some(Who::Lia),
         };
         let voice = voice.filter(|w| *w != Who::You);
@@ -1665,6 +1672,7 @@ fn said(task: &Task) -> Option<falatide_core::content::Text> {
         Task::Serve { order, .. } => Some(order.text()),
         Task::Say { line } => Some(line.text()),
         Task::Notice { notice, .. } => Some(notice.text.clone()),
+        Task::Reply { reply, .. } => a1().line(&reply.hear).map(|l| l.text()),
         _ => None,
     }
 }

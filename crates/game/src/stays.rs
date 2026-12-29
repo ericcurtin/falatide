@@ -260,7 +260,9 @@ impl Player {
             }
             Task::Write { word } if good => Answer::Type(word.text().get(to).into()),
             Task::Fill { answers, .. } if good => Answer::Type(answers[0].clone()),
-            Task::Write { .. } | Task::Fill { .. } => Answer::Type("zzz".into()),
+            Task::Reply { options, right, .. } => choose(*right, options.len()),
+            Task::Sentence { line } if good => Answer::Type(line.text().get(to).into()),
+            Task::Write { .. } | Task::Fill { .. } | Task::Sentence { .. } => Answer::Type("zzz".into()),
             Task::Say { .. } => Answer::Said(if good { Said::Good } else { Said::Close }),
         };
         world.trigger(Give(answer));

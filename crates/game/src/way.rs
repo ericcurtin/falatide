@@ -25,10 +25,11 @@ use crate::{
 };
 use bevy::{input::keyboard::Key, prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
+    Direction,
     content::a1,
     path::{CHECKPOINT, Game, STAGES, Stop, all_stops, open_stops},
     progress::Journey,
-    round::{EXAM_LONG, Next, can_examine, count_due, offers_repeat, what_next},
+    round::{Next, can_examine, count_due, offers_repeat, what_next},
     voice::is_whole,
 };
 
@@ -155,8 +156,8 @@ enum Exam {
 
 impl Exam {
     /// `made` if it has its scenes, `on` if voices are on, and the clips that are there.
-    fn new(made: bool, on: bool, has: impl Fn(&str) -> bool) -> Self {
-        match (made, can_examine(a1(), has), on) {
+    fn new(direction: Direction, made: bool, on: bool, has: impl Fn(&str) -> bool) -> Self {
+        match (made, can_examine(a1(), direction, has), on) {
             (false, ..) => Exam::Closed,
             (_, false, _) => Exam::Recordings,
             (.., false) => Exam::Voices,
@@ -165,7 +166,9 @@ impl Exam {
     }
 
     fn of(book: &Book) -> Self {
-        match Exam::new(is_made(Game::Exam), book.save.settings.voices, |id| voice::heard(book.to(), id)) {
+        match Exam::new(book.direction(), is_made(Game::Exam), book.save.settings.voices, |id| {
+            voice::heard(book.to(), id)
+        }) {
             Exam::Recordings if !is_whole(book.to()) => Exam::Rest,
             exam => exam,
         }
@@ -879,7 +882,7 @@ fn question(
             let names: Vec<&str> = units.iter().map(|u| u.title.get(book.from())).collect();
             (Game::Checkpoint, tr(book, "test.ask").replace("{unit}", &names.join(", ")), "place.skip")
         }
-        _ => (Game::Exam, tr(book, "exam.ask").replace("{n}", &EXAM_LONG.to_string()), "exam.start"),
+        _ => (Game::Exam, tr(book, "exam.ask").replace("{n}", "53"), "exam.start"),
     };
     let card = Node {
         width: px(350),
@@ -1156,14 +1159,13 @@ mod tests {
             (0..STAGES).for_each(|n| _ = j.finish(s.id, n));
             j.passed.insert(s.id.into(), 90);
         }
-        let heard: Vec<&str> =
-            a1().units.iter().flat_map(|u| &u.notices).filter(|n| n.heard).map(|n| n.id.as_str()).collect();
-        let few = |id: &str| heard[..5].contains(&id);
-        let enough = |id: &str| heard[..6].contains(&id);
-        assert_eq!(Exam::new(true, true, few), Exam::Recordings);
-        assert_eq!(Exam::new(true, true, enough), Exam::Open);
-        assert_eq!(Exam::new(true, false, enough), Exam::Voices);
-        assert_eq!(Exam::new(false, true, enough), Exam::Closed);
+        // Notices alone are not enough: there are orders, questions and sentences to say as well.
+        let few = |id: &str| a1().units.iter().flat_map(|u| &u.notices).any(|n| n.id == id);
+        let enough = |_: &str| true;
+        assert_eq!(Exam::new(Direction::DEFAULT, true, true, few), Exam::Recordings);
+        assert_eq!(Exam::new(Direction::DEFAULT, true, true, enough), Exam::Open);
+        assert_eq!(Exam::new(Direction::DEFAULT, true, false, enough), Exam::Voices);
+        assert_eq!(Exam::new(Direction::DEFAULT, false, true, enough), Exam::Closed);
         assert_eq!(next(&all, &j, None, Exam::Open), Goal::Exam);
         for exam in [Exam::Recordings, Exam::Rest, Exam::Voices, Exam::Closed] {
             assert_eq!(next(&all, &j, None, exam), Goal::Tide, "there is always something to play");

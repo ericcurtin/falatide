@@ -76,6 +76,7 @@ impl Bot {
         let task = match play.now() {
             Moment::Done => return false,
             Moment::Meet(_) => return play.next(7.0),
+            Moment::Pause(_) => return play.next(7.0),
             Moment::Talk(ask) if ask.choices.is_empty() => return play.next(5.0),
             Moment::Talk(ask) => {
                 let count = ask.choices.len();
@@ -90,6 +91,8 @@ impl Bot {
             Task::Pick { .. } | Task::Find { .. } | Task::Odd { .. } => 2.0 + self.dice.below(60) as f32 / 10.0,
             Task::Write { .. } | Task::Fill { .. } | Task::Say { .. } => 10.0,
             Task::Build { .. } | Task::Serve { .. } | Task::Notice { .. } => 20.0,
+            Task::Reply { .. } => 15.0,
+            Task::Sentence { .. } => 30.0,
         };
         let mut typed = String::new();
         let mut choose =
@@ -97,6 +100,7 @@ impl Bot {
         let answer = match &task {
             Task::Pick { options, right, .. } | Task::Odd { options, right } => choose(*right, options.len()),
             Task::Notice { options, right, .. } => choose(*right, options.len()),
+            Task::Reply { options, right, .. } => choose(*right, options.len()),
             Task::Find { word, among } => choose(among.iter().position(|w| w.id == word.id).unwrap(), among.len()),
             Task::Build { line, pieces: all } => {
                 play.laid().to_vec().into_iter().for_each(|p| assert!(play.lift(p)));
@@ -126,8 +130,13 @@ impl Bot {
                 }
                 Answer::Ready
             }
-            Task::Write { .. } | Task::Fill { .. } => {
+            Task::Write { .. } | Task::Fill { .. } | Task::Sentence { .. } => {
                 typed = match &task {
+                    Task::Sentence { line } => {
+                        let text = line.text();
+                        let all: Vec<&str> = text.all(to).collect();
+                        all[self.dice.below(all.len())].to_string()
+                    }
                     Task::Write { word } => word.text().get(to).to_string(),
                     Task::Fill { answers, .. } => answers[self.dice.below(answers.len())].clone(),
                     _ => unreachable!(),
@@ -461,7 +470,9 @@ fn without_mistakes(direction: Direction) -> (Vec<(usize, &'static str)>, usize,
                 false => what_next(&all, &journey, at, last),
             };
             let play = make(&all, &save, bot.dice.roll(), at, |maker| maker.next(next));
-            for task in &play.round().tasks {
+            // Whoever takes the exam over and over is asked again for what it tests.
+            let exam = play.round().game == Game::Exam;
+            for task in play.round().tasks.iter().filter(|_| !exam) {
                 if let Task::Pick { word, .. } | Task::Find { word, .. } | Task::Write { word } = task {
                     let old = journey.knows(&word.id);
                     *again.entry(word.id.as_str()).or_default() += usize::from(old);

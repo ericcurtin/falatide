@@ -17,7 +17,7 @@ these rules, and `crates/core/tests/rules.rs` checks them.
 | Message in a bottle | Read and answer, then write words and fill gaps | One letter off: you see how far it was right and try once more |
 | Harbour test, on land Test | A bit of everything from one unit | The words you missed come back soon |
 | High tide, on land Old friends | Words you have met before and are about to forget | As in the exercise it is asked in |
-| Mock exam | Six tasks for each skill, one try each, no help | You see your weakest skill and the places to visit again |
+| Exam | 48 tasks and five to say, in five parts, one try each, no help | You see what went well and what to look at again, for each can-do |
 
 New words come in the order of the course, each right before the first task that needs it. A task with
 several new words waits until all of them have been shown. A grammar card comes in
@@ -26,7 +26,7 @@ Portuguese a card can be about none of the new words. It then comes right before
 
 Whatever a stage is called, its own game comes as one of the first three tasks and is at least half of them. Nobody
 does the same more than five times in a row; beside the water, words on bottles and words on boards count as two
-things. The exam is an exception, because it has six tasks for each skill. The very first round is short: ten tasks,
+things. The exam is an exception, because it goes from skill to skill. The very first round is short: ten tasks,
 of which the fifth asks for the four words that were just learned, and the last one is a whole sentence of new words.
 `crates/core/src/mix.rs` puts the tasks in their order.
 
@@ -40,7 +40,7 @@ Not every word and line has a voice in every language. Nobody is asked to hear o
 - A word is read instead, or its meaning is given and the word is chosen.
 - Orders and announcements are read. That does not count as understood by ear.
 - Echo takes the lines that have a voice. Where these run out, you lay the line or write one of its words.
-- The exam opens only where listening can be tested: with six recorded announcements, and with voices on.
+- The exam opens only with recordings for all of its parts, and with voices on. It asks for nothing that has none.
 - A harbour test can do without, and then says that listening was not tested.
 - A round that was cut off is fitted again to the recordings that are there when it goes on.
 
@@ -90,7 +90,7 @@ gives no points, but what you learned is kept.
 - An answer with help, at a second try or without its accents counts as "hard", and comes back sooner.
 - Of the four sentences to lay in a harbour test two were practised that day and two were not.
 - Sentences and notices that did not come yet today are taken first. No sentence of a unit comes more
-  than three times in one evening, unless it is missed. The same goes for a mock exam that is tried again.
+  than three times in one evening, unless it is missed. An exam that is tried again asks first for what did not come in the last ones.
 - In one round a word can move up only once. A later mistake still counts.
 - On the day a word was learned it may come again within the rounds. It counts as an old word from the day after.
 - The next stage comes first. Only once a day, when 14 old words are due, these come before it. After
@@ -108,10 +108,31 @@ gives no points, but what you learned is kept.
 - The test of a unit, the harbour test, needs 75%. A second try counts half, and speaking does not count.
 - The test of a unit is open from the start, for those who know it already. If you pass, its words come by
   among the old words to be checked. If you do not, words you have not met yet are taught as new.
-- The mock exam needs 75% in all and at least half in each of listening, reading, sentences and
+- The exam needs 36 of its 48 tasks, which is 75%, and at least 7 of 12 in each of listening, reading, sentences and
   writing. You judge your speaking yourself, so it is shown but does not count.
 - After that the A1 course is complete. This is practice and not a certificate. From then on old words come first when
   some are about to fade, everything else is free, and the exam can be taken again.
+
+## The exam
+
+`crates/core/src/exam.rs` holds its table, and `crates/core/tests/exam.rs` checks it over all directions and many draws.
+
+- Every exam asks for every can-do of the level. `docs/can-do.md` says with how many tasks.
+- It has five parts: listening, reading, sentences, writing, speaking. Before each of them is a pause. What is answered
+  stays answered when somebody leaves or closes the game, and the open task comes again. Nothing can be tried twice.
+- 16 of the 48 tasks are met nowhere else: questions on lines that are heard, six times what to answer to somebody, a new
+  form, and three whole sentences to type. Everything in them is known from the course, but not what to do with it.
+- In a whole sentence one wrong letter is forgiven, with a note, unless it makes another word. In a single word it is not.
+- To speak, the meaning stands there first. You say it, then you hear the voice, and then you judge.
+- The result shows each can-do as "went well" or "look at again". One to four tasks are too few to say that somebody cannot do it.
+- The exam between the two kinds of Portuguese asks only for what is wrong in the other country if one writes as at home.
+  It has three parts of twelve: hear a word and choose your own for it, type words, and type six gaps and six whole
+  sentences. It needs 27 of 36 and at least 7 in each part. It does not test whether you sound like the other country.
+
+Why these limits: somebody who only guesses, one in three where there are three answers, never passes in practice. If every
+task went right with the same chance, 97 of 100 learners who get 85% right would pass at the first try, 55 of those with
+75% and 9 of those with 65%. Real tasks are not all equally hard and not independent, so these numbers helped to choose
+between limits and are no promise.
 
 ## Levels and badges
 

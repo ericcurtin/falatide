@@ -26,6 +26,11 @@ impl Verdict {
     pub fn is_right(&self) -> bool {
         matches!(self, Verdict::Right(_) | Verdict::Capitals(_) | Verdict::Accents(_))
     }
+
+    /// One letter is off.
+    pub fn is_near(&self) -> bool {
+        matches!(self, Verdict::Typo(_))
+    }
 }
 
 /// The base letter of an accented one.

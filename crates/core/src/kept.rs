@@ -3,7 +3,7 @@
 //! the course no longer has one of them.
 
 use crate::{
-    content::{a1, blank, Line, Notice, Text, Word},
+    content::{a1, blank, Letter, Line, Notice, Text, Word},
     path::Game,
     round::{Cue, Meet, Round, Task},
     Lang,
@@ -17,6 +17,9 @@ pub(crate) struct Kept {
     meet: Vec<KeptMeet>,
     tasks: Vec<KeptTask>,
     talk: Option<String>,
+    /// Exams up to 0.1.79 had no can-dos.
+    #[serde(default)]
+    can: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -62,6 +65,14 @@ enum KeptTask {
     Say {
         line: String,
     },
+    Sentence {
+        line: String,
+    },
+    /// The options by number: 0 is the right one.
+    Reply {
+        reply: String,
+        options: Vec<usize>,
+    },
     /// The options by number: 0 is the right one.
     Notice {
         notice: String,
@@ -85,6 +96,7 @@ impl From<Round> for Kept {
             meet: round.meet.iter().map(meet).collect(),
             tasks: round.tasks.into_iter().map(KeptTask::from).collect(),
             talk: round.talk.map(|(unit, _)| unit.into()),
+            can: round.can.iter().map(|c| c.to_string()).collect(),
         }
     }
 }
@@ -107,6 +119,11 @@ impl From<Task> for KeptTask {
                 KeptTask::Fill { unit: unit.into(), place, to }
             }
             Task::Say { line } => KeptTask::Say { line: line.id.clone() },
+            Task::Sentence { line } => KeptTask::Sentence { line: line.id.clone() },
+            Task::Reply { reply, options, .. } => {
+                let number = |o: &&Line| reply.wrong.iter().position(|w| *w == o.id).map_or(0, |i| i + 1);
+                KeptTask::Reply { reply: reply.id.clone(), options: options.iter().map(number).collect() }
+            }
             Task::Notice { notice, options, .. } => {
                 let number = |o: &&Text| notice.wrong.iter().position(|w| w == *o).map_or(0, |i| i + 1);
                 KeptTask::Notice { notice: notice.id.clone(), options: options.iter().map(number).collect() }
@@ -115,9 +132,15 @@ impl From<Task> for KeptTask {
     }
 }
 
+/// All letters with the id of their unit. Those of the exam have none and follow under its name.
+fn letters() -> impl Iterator<Item = (&'static str, &'static Letter)> {
+    let units = a1().units.iter().map(|u| (u.id.as_str(), &u.letter));
+    units.chain(["exam-a", "exam-b", "exam-c", "exam-d"].into_iter().zip(&a1().exam.letters))
+}
+
 /// The unit a letter line stands in, and its place there.
 pub(crate) fn letter_of(text: &Text) -> Option<(&'static str, usize)> {
-    a1().units.iter().find_map(|u| Some((u.id.as_str(), u.letter.lines.iter().position(|l| l == text)?)))
+    letters().find_map(|(unit, letter)| Some((unit, letter.lines.iter().position(|l| l == text)?)))
 }
 
 fn word(id: &str) -> Result<&'static Word, String> {
@@ -150,7 +173,14 @@ impl TryFrom<Kept> for Round {
                 Ok(Meet::Tip(point.ok_or_else(|| gone(&id))?))
             }
         };
+        // An exam that an older version began is another one.
+        if kept.game == Game::Exam && kept.can.len() != kept.tasks.len() {
+            return Err(gone("exam like this"));
+        }
+        let known = || a1().can_do.iter().map(|c| c.id.as_str()).chain([""]);
+        let can = |id: String| known().find(|c| *c == id).ok_or_else(|| gone(&id));
         Ok(Round {
+            can: kept.can.into_iter().map(can).collect::<Result<_, String>>()?,
             game: kept.game,
             at: kept.at.map(|(id, stage)| unit(&id).map(|u| (u.id.as_str(), stage))).transpose()?,
             meet: kept.meet.into_iter().map(meet).collect::<Result<_, String>>()?,
@@ -181,14 +211,30 @@ impl TryFrom<KeptTask> for Task {
             }
             KeptTask::Write { word: id } => Task::Write { word: word(&id)? },
             KeptTask::Fill { unit, place, to } => {
-                let text = a1().unit(&unit).and_then(|u| u.letter.lines.get(place)).ok_or_else(|| gone(&unit))?;
+                let text = letters()
+                    .find(|(u, _)| *u == unit)
+                    .and_then(|(_, l)| l.lines.get(place))
+                    .ok_or_else(|| gone(&unit))?;
                 let (before, answers, after) = blank(text, to).ok_or_else(|| gone(&unit))?;
                 Task::Fill { text, before, answers, after }
             }
             KeptTask::Say { line: id } => Task::Say { line: line(&id)? },
+            KeptTask::Sentence { line: id } => Task::Sentence { line: line(&id)? },
+            KeptTask::Reply { reply: id, options } => {
+                let reply = a1().exam.replies.iter().find(|r| r.id == id).ok_or_else(|| gone(&id))?;
+                let option = |i: &usize| if *i == 0 { Some(&reply.right) } else { reply.wrong.get(*i - 1) };
+                let right = options.iter().position(|i| *i == 0).ok_or_else(|| gone(&id))?;
+                let options = options.iter().map(|i| line(option(i).ok_or_else(|| gone(&id))?));
+                Task::Reply { reply, options: options.collect::<Result<_, _>>()?, right }
+            }
             KeptTask::Notice { notice: id, options } => {
-                let notice: &'static Notice =
-                    a1().units.iter().flat_map(|u| &u.notices).find(|n| n.id == id).ok_or_else(|| gone(&id))?;
+                let notice: &'static Notice = a1()
+                    .units
+                    .iter()
+                    .flat_map(|u| &u.notices)
+                    .chain(&a1().exam.notices)
+                    .find(|n| n.id == id)
+                    .ok_or_else(|| gone(&id))?;
                 let option = |i: &usize| if *i == 0 { Some(&notice.right) } else { notice.wrong.get(*i - 1) };
                 let right = options.iter().position(|i| *i == 0).ok_or_else(|| gone(&id))?;
                 let options = options.iter().map(option).collect::<Option<_>>().ok_or_else(|| gone(&id))?;

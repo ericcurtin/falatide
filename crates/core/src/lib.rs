@@ -8,6 +8,7 @@ pub mod content;
 mod course;
 #[cfg(test)]
 mod cut;
+pub mod exam;
 pub mod forms;
 pub mod fsrs;
 mod kept;

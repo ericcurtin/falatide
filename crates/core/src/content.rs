@@ -117,6 +117,15 @@ impl Course {
         self.units.iter().flat_map(|u| &u.lines)
     }
 
+    pub fn line(&self, id: &str) -> Option<&Line> {
+        self.lines().find(|l| l.id == id)
+    }
+
+    /// The skill of a can-do.
+    pub fn skill(&self, can: &str) -> Option<Skill> {
+        self.can_do.iter().find(|c| c.id == can).map(|c| c.skill)
+    }
+
     pub fn note(&self, point: &str, direction: Direction) -> Option<&Note> {
         self.tips.iter().find(|(to, tip)| *to == direction.to() && tip.id == point)?.1.note(direction.from())
     }

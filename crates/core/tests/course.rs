@@ -3,6 +3,7 @@
 
 use falatide_core::{
     content::{a1, interface, pieces, spoken, Skill, Text, Who},
+    exam::stock,
     forms::shows,
     path::{stops, CHECKPOINT, STAGES},
     progress::{Journey, Now},
@@ -57,13 +58,20 @@ fn coverage() -> BTreeMap<&'static str, (Skill, Vec<&'static str>, Vec<&'static 
 fn every_can_do_is_taught_and_tested_as_the_table_says() {
     let mut table = String::from(
         "# What the A1 course covers\n\nEach statement says what a learner can do at A1, in our own words after the CEFR. \
-         A test keeps this table true.\n\n| | Skill | Can do | Taught in | Tested in the harbour test of |\n| --- | --- | --- | --- | --- |\n",
+         A test keeps this table true.\n\nThe exam asks for all of them \
+         every time. The last two columns say with how many tasks, and how many there are to choose from.\n\n\
+         | | Skill | Can do | Taught in | Tested in the harbour test of | In each exam | There are |\n\
+         | --- | --- | --- | --- | --- | --- | --- |\n",
     );
     for (id, (skill, taught, tested)) in coverage() {
         assert!(!taught.is_empty(), "{id} is taught nowhere");
         assert_eq!(taught, tested, "{id} is not tested everywhere it is taught");
         let text = &a1().can_do.iter().find(|c| c.id == id).unwrap().text.en;
-        table += &format!("| {id} | {skill:?} | {text} | {} | {} |\n", taught.join(", "), tested.join(", "));
+        let ((each, there), taught, tested) =
+            (stock(a1(), Direction::DEFAULT, id), taught.join(", "), tested.join(", "));
+        // Three exams in a row can ask for different things.
+        assert!(each > 0 && there >= 3 * each, "{id}: {there} for {each} in each exam");
+        table += &format!("| {id} | {skill:?} | {text} | {taught} | {tested} | {each} | {there} |\n");
     }
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/can-do.md");
     if std::env::var_os("UPDATE_DOCS").is_some() {

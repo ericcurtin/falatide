@@ -9,6 +9,7 @@
 //!         Moment::Meet(new) => play.next(seconds),
 //!         Moment::Task(ask) => play.answer(&mut save, Answer::Choose(2), seconds, now),
 //!         Moment::Talk(ask) => play.answer(&mut save, Answer::Choose(0), seconds, now), // next() at an ending
+//!         Moment::Pause(part) => play.next(seconds),
 //!         Moment::Done => break play.finish(&mut save, now),
 //!     }
 //! }
@@ -18,6 +19,7 @@ use crate::{
     answer::{self, Verdict},
     badges::Badge,
     content::{a1, blank, is_new, Choice, Ending, Hint, Kind, Line, Order, Skill, Step, Talk, Text, Word},
+    exam::{self, ALOUD, NEED_EACH},
     fsrs::Grade,
     kept::letter_of,
     level::Level,
@@ -55,8 +57,8 @@ const LAST_MOMENT: f32 = 0.85;
 const QUICK: (f32, f32) = (3.0, 6.0);
 /// More than this for one answer is not counted as time spent learning.
 const LONGEST: f32 = 90.0;
-/// Percent below which a skill is too weak to pass the exam, however good the others are.
-pub const HOPELESS: u8 = 50;
+/// Percent below which a skill is too weak to pass the exam, however good the others are: seven of twelve.
+pub const HOPELESS: u8 = (NEED_EACH.0 * 100 / NEED_EACH.1) as u8;
 /// The most of one thing on the tray.
 const MOST: u8 = 20;
 
@@ -88,7 +90,21 @@ pub enum Moment<'a> {
     Meet(&'a Meet),
     Task(Ask<'a>),
     Talk(TalkAsk),
+    /// Before each part of the exam. Nothing is asked, whoever leaves here comes back here, and [`Play::next`] goes on.
+    Pause(Pause),
     Done,
+}
+
+/// The part of the exam that comes now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pause {
+    /// From 1.
+    pub part: usize,
+    pub of: usize,
+    pub skill: Skill,
+    pub tasks: usize,
+    /// About how long it takes.
+    pub minutes: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -106,6 +122,10 @@ pub struct Ask<'a> {
     pub second_try: bool,
     /// Missed before in this round.
     pub again: bool,
+    /// What is read is to be said as it stands there, and not its meaning in the other language.
+    pub aloud: bool,
+    /// In the exam the player speaks first: a clip to play after that and before the judgement.
+    pub model: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -222,13 +242,15 @@ enum Part {
     Meet(usize),
     Task(usize),
     Again(usize),
+    /// Before a part of the exam, by its place among them.
+    Pause(usize),
 }
 
 impl Part {
     fn task(&self) -> Option<usize> {
         match self {
             Part::Task(i) | Part::Again(i) => Some(*i),
-            Part::Meet(_) => None,
+            Part::Meet(_) | Part::Pause(_) => None,
         }
     }
 }
@@ -292,7 +314,7 @@ pub struct End {
     pub badge: Option<Badge>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Exam {
     pub percent: u8,
     /// None where everything was skipped. Speaking is judged by the player and does not count.
@@ -300,6 +322,30 @@ pub struct Exam {
     pub weakest: Option<Skill>,
     /// The units with the most mistakes, at most three.
     pub repeat: Vec<&'static str>,
+    /// Tasks that were right, of those that count.
+    pub right: u32,
+    pub of: u32,
+    /// In the order of the can-do table. Nothing between the two kinds of Portuguese.
+    pub can: Vec<CanDone>,
+}
+
+/// How the tasks of a can-do went. They are too few to say that somebody cannot do it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CanDone {
+    pub id: &'static str,
+    /// Speaking was judged by the player.
+    pub skill: Skill,
+    pub right: u32,
+    pub of: u32,
+    /// The first unit that teaches it.
+    pub unit: &'static str,
+}
+
+impl CanDone {
+    /// Whether all of it went well. If not, it is worth looking at again.
+    pub fn went_well(&self) -> bool {
+        self.right == self.of
+    }
 }
 
 /// What an answer is worth before the rules of the round are applied.
@@ -359,6 +405,10 @@ impl Play {
 
     /// A round that goes on after a while, fitted to the clips that are there now. None if it cannot go on.
     pub fn refit(mut self, maker: &mut Maker, has: impl Fn(&str) -> bool) -> Option<Play> {
+        // An exam stays the same one. Nobody opens it while its recordings are gone.
+        if self.round.game == Game::Exam {
+            return Some(self);
+        }
         let new = maker.voiced(self.round.clone(), has);
         // Something had to be left out, and then nothing is where it was.
         if new.tasks.len() != self.round.tasks.len() {
@@ -400,7 +450,7 @@ impl Play {
 
     /// Tasks done and tasks in all, with those that come back.
     pub fn progress(&self) -> (usize, usize) {
-        let count = |parts: &[Part]| parts.iter().filter(|p| !matches!(p, Part::Meet(_))).count();
+        let count = |parts: &[Part]| parts.iter().filter(|p| p.task().is_some()).count();
         (count(&self.parts[..self.at.min(self.parts.len())]), count(&self.parts))
     }
 
@@ -414,7 +464,7 @@ impl Play {
         match self.parts.get(self.at)? {
             Part::Task(i) => Some((*i, false)),
             Part::Again(i) => Some((*i, true)),
-            Part::Meet(_) => None,
+            Part::Meet(_) | Part::Pause(_) => None,
         }
     }
 
@@ -426,9 +476,18 @@ impl Play {
         if let Some(Part::Meet(i)) = self.parts.get(self.at) {
             return self.round.meet.get(*i).map_or(Moment::Done, Moment::Meet);
         }
-        if let Some((_, again)) = self.open() {
+        if let Some(Part::Pause(i)) = self.parts.get(self.at) {
+            return self.pause(*i).map_or(Moment::Done, Moment::Pause);
+        }
+        if let Some((i, again)) = self.open() {
             let Some(task) = self.task() else { return Moment::Done };
-            let (hear, read) = self.prompt(task);
+            let (mut hear, mut read) = self.prompt(task);
+            let (mut aloud, mut model) = (false, None);
+            if let (Task::Say { line }, Some(can)) = (task, self.round.can.get(i)) {
+                aloud = *can == ALOUD;
+                let lang = if aloud { self.direction.to() } else { self.direction.from() };
+                (hear, read, model) = (None, Some(line.text().get(lang).into()), Some(line.id.clone()));
+            }
             return Moment::Task(Ask {
                 task,
                 hear,
@@ -438,6 +497,8 @@ impl Play {
                 note: self.note.as_ref(),
                 second_try: self.second_try,
                 again,
+                aloud,
+                model,
             });
         }
         self.talk_step().map_or(Moment::Done, |(unit, _, step)| {
@@ -445,6 +506,17 @@ impl Play {
             let choice = |(i, choice): (usize, &'static Choice)| TalkChoice { choice, clip: format!("{clip}{i}") };
             Moment::Talk(TalkAsk { step, choices: step.choices.iter().enumerate().map(choice).collect(), clip })
         })
+    }
+
+    /// The part of an exam: parts are the tasks of one skill after the other.
+    fn pause(&self, part: usize) -> Option<Pause> {
+        /// Seconds for a task, with its answer.
+        const EACH: usize = 40;
+        let skills: Vec<Skill> = (0..self.round.tasks.len()).filter_map(|i| self.round.skill(i)).collect();
+        let all: Vec<&[Skill]> = skills.chunk_by(|a, b| a == b).collect();
+        let (skill, tasks) = all.get(part).map(|c| (c[0], c.len()))?;
+        let minutes = (tasks * EACH).div_ceil(60) as u32;
+        Some(Pause { part: part + 1, of: all.len(), skill, tasks, minutes })
     }
 
     fn talk_step(&self) -> Option<(&'static str, &'static Talk, &'static Step)> {
@@ -469,6 +541,7 @@ impl Play {
                 Task::Pick { cue: Cue::Hear(_), word, .. } | Task::Find { word, .. } => Some(word.text()),
                 Task::Serve { order, .. } => Some(order.text()),
                 Task::Notice { notice, .. } if notice.heard => Some(notice.text.clone()),
+                Task::Reply { reply, .. } => a1().line(&reply.hear).map(Line::text),
                 _ => None,
             };
             if let Some(text) = text {
@@ -486,6 +559,8 @@ impl Play {
             Task::Fill { text, .. } => (None, Some(filled(text, from))),
             Task::Say { line } => (Some(line.id.clone()), read(line.text())),
             Task::Notice { notice, .. } if notice.heard => (Some(notice.id.clone()), None),
+            Task::Reply { reply, .. } => (Some(reply.hear.clone()), None),
+            Task::Sentence { line } => (None, read(line.text())),
             Task::Notice { notice, .. } => (None, Some(notice.text.get(self.direction.to()).into())),
         }
     }
@@ -499,21 +574,28 @@ impl Play {
             Task::Pick { .. } if self.round.game == Game::Catch => l.catch,
             Task::Pick { .. } => l.pick,
             Task::Find { .. } => l.find,
-            Task::Odd { .. } => l.odd,
+            Task::Odd { .. } | Task::Reply { .. } => l.odd,
             Task::Build { line, .. } => {
                 let count = crate::round::pieces(line.text().get(self.direction.to())).len();
                 l.build.0 + l.build.1 * count as u32
             }
             Task::Serve { order, .. } => l.serve.0 + l.serve.1 * order.items.len() as u32,
-            Task::Write { .. } | Task::Fill { .. } | Task::Say { .. } | Task::Notice { .. } => return None,
+            Task::Write { .. } | Task::Fill { .. } | Task::Sentence { .. } | Task::Say { .. } | Task::Notice { .. } => {
+                return None
+            }
         };
         let voice = if self.slow && self.prompt(task).0.is_some() { l.slow } else { 0 };
         // A test is about knowing, not about speed.
         Some((time + voice) * if self.is_test() { 2 } else { 1 })
     }
 
-    /// Goes on after something new or the ending of a talk. Returns false where an answer is due.
+    /// Goes on after something new, a pause or the ending of a talk. Returns false where an answer is due.
     pub fn next(&mut self, seconds: f32) -> bool {
+        // A pause is no time of learning.
+        if let Some(Part::Pause(_)) = self.parts.get(self.at) {
+            self.at += 1;
+            return true;
+        }
         if let Some(Part::Meet(i)) = self.parts.get(self.at) {
             self.tally.met += u32::from(matches!(self.round.meet.get(*i), Some(Meet::Word { .. })));
             self.at += 1;
@@ -598,7 +680,8 @@ impl Play {
             Task::Serve { .. } => Some(Note::Order),
             Task::Write { word } => Some(Note::Start(beginning(word.text().get(to), to))),
             Task::Fill { answers, .. } => Some(Note::Start(beginning(answers.first()?, to))),
-            Task::Say { .. } => None,
+            // Only in the exam, where there is no help.
+            Task::Say { .. } | Task::Sentence { .. } | Task::Reply { .. } => None,
         }?;
         self.helped = true;
         self.note = Some(note.clone());
@@ -652,6 +735,9 @@ impl Play {
         self.count(&task, mark, half);
         let just_in_time = right && limit.is_some_and(|l| timeout || seconds >= l as f32 * LAST_MOMENT);
         let back = mark == Mark::Wrong && !again && !self.is_test();
+        if let Some(name) = exam::name(&task).filter(|_| self.round.game == Game::Exam) {
+            journey.examined.insert(name, now.day);
+        }
         if !again {
             let credit = match mark {
                 Mark::Skipped => None,
@@ -727,7 +813,7 @@ impl Play {
         let before = self.parts.iter().rev().filter_map(|p| match p {
             // The last one is this one, and it is not there yet.
             Part::Task(i) | Part::Again(i) => self.round.tasks.get(*i),
-            Part::Meet(_) => None,
+            Part::Meet(_) | Part::Pause(_) => None,
         });
         let alike = before.take_while(|t| matches!(t, Task::Pick { .. }) && is_spelling(t) == way).count();
         if let (true, Task::Pick { cue: Cue::Hear(_), target, .. }) = (alike >= ALIKE, &mut task) {
@@ -752,7 +838,7 @@ impl Play {
 
     /// How many answers are still to come, on the shortest way through a talk.
     fn left(&self) -> usize {
-        let tasks = self.parts.get(self.at..).unwrap_or_default().iter().filter(|p| !matches!(p, Part::Meet(_)));
+        let tasks = self.parts.get(self.at..).unwrap_or_default().iter().filter(|p| p.task().is_some());
         let mut lines = 0;
         if let Some((_, talk, step)) = self.talk_step() {
             let mut now = vec![step];
@@ -849,6 +935,25 @@ impl Play {
                 let mut judged = self.judge_typed(typed, &accepted, false);
                 judged.given = judged.given.map(|t| format!("{before}{t}{after}"));
                 judged
+            }
+            (Task::Reply { options, right, .. }, Answer::Choose(i)) => {
+                options.get(*i)?;
+                Judged::new(i == right, None)
+            }
+            (Task::Sentence { line }, Answer::Type(typed)) => {
+                let text = line.text();
+                let accepted: Vec<&str> = text.all(to).collect();
+                let judged = self.judge_typed(typed, &accepted, false);
+                // One letter of a whole sentence does not show that somebody cannot write it. In a single word it can.
+                if judged.mark == Mark::Near {
+                    let given = accepted.iter().find(|a| answer::check(typed, [**a], to, false).is_near());
+                    Judged {
+                        unsure: true,
+                        ..Judged::given(given.unwrap_or(&accepted[0]).to_string(), Some(Note::Spelling))
+                    }
+                } else {
+                    judged
+                }
             }
             (Task::Say { .. }, Answer::Said(said)) => {
                 let mark = if *said == Said::Skipped { Mark::Skipped } else { Mark::Right };
@@ -999,7 +1104,8 @@ impl Play {
         let (text, clip) = match task {
             Task::Pick { word, .. } | Task::Find { word, .. } | Task::Write { word } => (word.text(), &word.id),
             Task::Odd { options, right } => (options[*right].text(), &options[*right].id),
-            Task::Build { line, .. } | Task::Say { line } => (line.text(), &line.id),
+            Task::Build { line, .. } | Task::Say { line } | Task::Sentence { line } => (line.text(), &line.id),
+            Task::Reply { options, right, .. } => (options[*right].text(), &options[*right].id),
             Task::Serve { order, .. } => (order.text(), &order.id),
             Task::Notice { notice, .. } => {
                 let (text, meaning) = (notice.text.get(to).to_string(), notice.right.get(from).to_string());
@@ -1064,7 +1170,7 @@ impl Play {
 
     /// The result of the first tries in percent, over some skills.
     fn percent(&self, of: impl Fn(Skill) -> bool) -> Option<u8> {
-        let counts = |r: &&FirstTry| self.round.tasks.get(r.task).is_some_and(|t| of(t.skill()));
+        let counts = |r: &&FirstTry| self.round.skill(r.task).is_some_and(&of);
         let credits: Vec<u32> = self.results.iter().filter(counts).filter_map(|r| r.credit.map(u32::from)).collect();
         (!credits.is_empty()).then(|| (credits.iter().sum::<u32>() * 50 / credits.len() as u32) as u8)
     }
@@ -1076,6 +1182,18 @@ impl Play {
     fn exam(&self) -> Exam {
         const SKILLS: [Skill; 5] =
             [Skill::Listening, Skill::Reading, Skill::Interaction, Skill::Speaking, Skill::Writing];
+        // A skipped task of speaking says nothing.
+        let done = |fits: &dyn Fn(usize) -> bool| {
+            let all = self.results.iter().filter(|r| fits(r.task));
+            all.filter_map(|r| r.credit).fold((0, 0), |(right, of), c| (right + u32::from(c == 2), of + 1))
+        };
+        let (right, of) = done(&|i| self.round.skill(i) != Some(Skill::Speaking));
+        let can = a1().can_do.iter().filter_map(|c| {
+            let (right, of) = done(&|i| self.round.can.get(i).is_some_and(|id| *id == c.id));
+            let unit = a1().units.iter().find(|u| u.can_do.contains(&c.id))?.id.as_str();
+            (of > 0).then_some(CanDone { id: &c.id, skill: c.skill, right, of, unit })
+        });
+        let can = can.collect();
         let skills: Vec<_> = SKILLS.into_iter().map(|skill| (skill, self.percent(|s| s == skill))).collect();
         let weakest = skills.iter().filter(|(_, p)| p.is_some_and(|p| p < 100)).min_by_key(|(_, p)| *p).map(|s| s.0);
         let mut units: Vec<(usize, &'static str)> = Vec::new();
@@ -1090,7 +1208,8 @@ impl Play {
         }
         units.sort_by_key(|(count, id)| (std::cmp::Reverse(*count), *id));
         let percent = self.percent(|s| s != Skill::Speaking).unwrap_or(0);
-        Exam { percent, skills, weakest, repeat: units.into_iter().take(3).map(|u| u.1).collect() }
+        let repeat = units.into_iter().take(3).map(|u| u.1).collect();
+        Exam { percent, skills, weakest, repeat, right, of, can }
     }
 }
 
@@ -1161,6 +1280,9 @@ fn order(round: &Round) -> Vec<Part> {
         let mut here: Vec<usize> = (0..place.len()).filter(|i| place[*i] == task).collect();
         here.sort_by_key(|i| matches!(round.meet[*i], Meet::Word { .. }));
         out.extend(here.into_iter().map(Part::Meet));
+        if round.game == Game::Exam && (task == 0 || round.skill(task) != round.skill(task - 1)) {
+            out.push(Part::Pause(out.iter().filter(|p| matches!(p, Part::Pause(_))).count()));
+        }
         if task < round.tasks.len() {
             out.push(Part::Task(task));
         }
@@ -1282,10 +1404,12 @@ fn unit_of(task: &Task) -> Option<&'static str> {
     let unit = match task {
         Task::Pick { word, .. } | Task::Find { word, .. } | Task::Write { word } => of_word(word),
         Task::Odd { options, right } => of_word(options.get(*right)?),
-        Task::Build { line, .. } | Task::Say { line } => of_id(&line.id),
+        Task::Build { line, .. } | Task::Say { line } | Task::Sentence { line } => of_id(&line.id),
         Task::Serve { order, .. } => of_id(&order.id),
         Task::Notice { notice, .. } => of_id(&notice.id),
-        Task::Fill { text, .. } => return Some(letter_of(text)?.0),
+        Task::Reply { reply, .. } => of_id(&reply.right),
+        // The letters of the exam belong to no unit.
+        Task::Fill { text, .. } => a1().unit(letter_of(text)?.0),
     };
     unit.map(|u| u.id.as_str())
 }

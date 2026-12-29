@@ -167,8 +167,10 @@ pub struct Journey {
     pub passed: BTreeMap<String, u8>,
     /// Endings seen, as `unit-step`.
     pub endings: BTreeSet<String>,
-    /// Best result in percent of a passed mock exam.
+    /// Best result in percent of a passed exam.
     pub exam: Option<u8>,
+    /// What the exams have asked, by its name there, and on which day the last time.
+    pub examined: BTreeMap<String, i64>,
     /// Sentences that were read, laid, said or completed on the day `said_on`, and how often.
     pub said: BTreeMap<String, u32>,
     pub said_on: i64,
