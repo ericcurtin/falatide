@@ -38,6 +38,7 @@ Usage: falatide [options]
   --pace          Print the slowest frames of every scene.
   --refresh N     Ask the screen of a phone for N pictures a second, 60 without this. 0 leaves it to the phone.
   --large-tables  Take as much room for the meshes on a phone as on a computer.
+  --card          With --pace: how long the graphics card needs for the world and for the interface.
   --version       Print the version.
   --help          Print this help.";
 
@@ -71,6 +72,7 @@ pub struct Args {
     pub pace: bool,
     pub refresh: Option<f32>,
     pub large_tables: bool,
+    pub card: bool,
     pub help: bool,
     pub version: bool,
 }
@@ -144,6 +146,7 @@ impl Args {
                 "--pace" => a.pace = true,
                 "--refresh" => a.refresh = all.next().and_then(|n| n.parse().ok()),
                 "--large-tables" => a.large_tables = true,
+                "--card" => a.card = true,
                 "--help" | "-h" => a.help = true,
                 "--version" | "-V" => a.version = true,
                 _ => {}

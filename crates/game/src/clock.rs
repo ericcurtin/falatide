@@ -4,7 +4,7 @@
 use crate::{
     args::Args,
     camera::Sharp,
-    frame::Scene,
+    frame::{Exercise, Running, Scene, Step},
     music::Music,
     paint::Colour,
     stage::Built,
@@ -13,8 +13,12 @@ use crate::{
     watch::{self, Watch},
 };
 use bevy::{
+    diagnostic::{Diagnostic, DiagnosticsStore},
     prelude::*,
-    render::view::screenshot::{Screenshot, save_to_disk},
+    render::{
+        diagnostic::RenderDiagnosticsPlugin,
+        view::screenshot::{Screenshot, save_to_disk},
+    },
     text::FontAtlasSet,
 };
 
@@ -35,6 +39,9 @@ impl Plugin for ClockPlugin {
         if app.world().get_resource::<Args>().is_some_and(|a| a.pace) {
             app.init_resource::<Times>().init_resource::<Moments>().add_systems(Last, (measure, moments, stock));
             watch::begin(app);
+            if app.world().resource::<Args>().card {
+                app.add_plugins(RenderDiagnosticsPlugin).init_resource::<Card>().add_systems(Last, card);
+            }
             #[cfg(target_os = "android")]
             crate::heat::begin();
         }
@@ -174,6 +181,40 @@ fn measure(
     // The engine tells the time of a picture later than it was, so these are pictures of their own.
     for (at, p) in watch.late() {
         info!("why, at {at:.2} s: {}", p.tell());
+    }
+}
+
+/// How long the graphics card needs for the world and for the interface in each picture of a scene.
+#[derive(Resource, Default)]
+struct Card {
+    of: Option<(Scene, Exercise, Option<Step>)>,
+    all: [Vec<f32>; 2],
+}
+
+fn card(
+    all: Res<DiagnosticsStore>,
+    (scene, exercise): (Res<State<Scene>>, Res<State<Exercise>>),
+    running: Res<Running>,
+    mut card: ResMut<Card>,
+) {
+    let of = (*scene.get(), *exercise.get(), (*scene.get() == Scene::Round).then_some(running.step));
+    if card.of != Some(of) {
+        if let Some((scene, exercise, step)) = card.of.filter(|_| card.all[0].len() > 8) {
+            let count = card.all[0].len();
+            let [world, screen] = [0, 1].map(|n| sum_up(&mut card.all[n]).0);
+            info!(
+                "card {scene:?} {exercise:?} {step:?}: half in {world:.2} ms for the world and {screen:.2} ms for the interface, {count} pictures"
+            );
+        }
+        *card = Card { of: Some(of), ..default() };
+    }
+    let last = |name: &str| {
+        let fits = |d: &&Diagnostic| d.path().as_str().contains(name) && d.path().as_str().ends_with("elapsed_gpu");
+        all.iter().find(fits).and_then(Diagnostic::value)
+    };
+    if let (Some(world), Some(screen)) = (last("whole world"), last("whole screen")) {
+        card.all[0].push(world as f32);
+        card.all[1].push(screen as f32);
     }
 }
 

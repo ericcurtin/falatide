@@ -9,11 +9,14 @@ use crate::{
     warm::Lifted,
 };
 use bevy::{
+    asset::embedded_asset,
     camera::{ImageRenderTarget, RenderTarget, Viewport},
     core_pipeline::tonemapping::{DebandDither, Tonemapping},
     image::ImageSampler,
     prelude::*,
-    render::render_resource::{Extent3d, TextureFormat},
+    render::render_resource::{AsBindGroup, Extent3d, RenderPipelineDescriptor, TextureFormat},
+    shader::ShaderRef,
+    ui_render::prelude::UiMaterialKey,
     window::PrimaryWindow,
 };
 use std::f32::consts::PI;
@@ -24,9 +27,28 @@ pub const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
 #[derive(Component)]
 pub struct Eye;
 
-/// The picture of the world on the screen.
-#[derive(Component)]
-struct Pane;
+/// The picture of the world on the screen. It covers all of it, so nothing shines through from below and the card has nothing
+/// to mix.
+#[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
+struct Pane {
+    /// The share of the picture that is drawn, across and down.
+    #[uniform(0)]
+    part: Vec4,
+    #[texture(1)]
+    #[sampler(2)]
+    picture: Handle<Image>,
+}
+
+impl UiMaterial for Pane {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://falatide_game/shaders/pane.wesl".into()
+    }
+
+    fn specialize(descriptor: &mut RenderPipelineDescriptor, _: UiMaterialKey<Self>) {
+        let targets = descriptor.fragment.iter_mut().flat_map(|f| f.targets.iter_mut().flatten());
+        targets.for_each(|t| t.blend = None);
+    }
+}
 
 /// Where the camera looks from. It glides to where it is wanted.
 #[derive(Resource, Clone, Debug)]
@@ -128,6 +150,8 @@ impl Default for Gaze {
 pub struct Sharp {
     picture: Handle<Image>,
     size: UVec2,
+    /// Pictures in which the pane has to look for its picture again, because that is a new one.
+    stale: u8,
     pub share: f32,
     late: u32,
     /// Seconds since the last late picture, and since there were more pixels.
@@ -147,9 +171,11 @@ pub struct CameraPlugin;
 
 impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Gaze>()
+        embedded_asset!(app, "shaders/pane.wesl");
+        app.add_plugins(UiMaterialPlugin::<Pane>::default())
+            .init_resource::<Gaze>()
             .add_systems(PreStartup, spawn)
-            .add_systems(Update, (resize, adapt.run_if(resource_exists::<Lifted>), drag))
+            .add_systems(Update, (resize, adapt.run_if(resource_exists::<Lifted>), look_through, drag).chain())
             .add_systems(PostUpdate, glide.before(TransformSystems::Propagate));
         if app.world().get_resource::<Args>().is_none_or(|a| top(a) >= 1.0) {
             sharp::begin(app);
@@ -183,6 +209,7 @@ fn spawn(
     args: Res<Args>,
     windows: Query<&Window, With<PrimaryWindow>>,
     mut images: ResMut<Assets<Image>>,
+    mut panes: ResMut<Assets<Pane>>,
 ) {
     let screen = windows.single().map_or(UVec2::new(1080, 2460), |w| w.physical_size());
     let size = room(screen, &args);
@@ -215,10 +242,9 @@ fn spawn(
         ))
         .id();
     commands.spawn((
-        Pane,
         UiTargetCamera(front),
         GlobalZIndex(i32::MIN),
-        ImageNode::new(picture.clone()).with_mode(NodeImageMode::Stretch),
+        MaterialNode(panes.add(Pane { part: Vec4::ONE, picture: picture.clone() })),
         Node { position_type: PositionType::Absolute, width: percent(100), height: percent(100), ..default() },
         Pickable::IGNORE,
     ));
@@ -237,7 +263,7 @@ fn resize(
         if let Some(mut i) = images.get_mut(&sharp.picture) {
             i.resize(Extent3d { width: want.x, height: want.y, depth_or_array_layers: 1 });
         }
-        sharp.size = want;
+        (sharp.size, sharp.stale) = (want, 2);
     }
 }
 
@@ -258,7 +284,7 @@ impl Sharp {
         let share = if top < 1.0 { 0.62 } else { 1.0 };
         let fair = (top >= 1.0).then(Fair::default);
         let (late, good, tried, usual) = (0, 0.0, f32::MAX, 16.0);
-        Self { picture, size, share, late, good, tried, usual, top, much: (1.0, 0.0, 0), fair }
+        Self { picture, size, stale: 0, share, late, good, tried, usual, top, much: (1.0, 0.0, 0), fair }
     }
 
     /// The rule for phones. Takes the time of a picture and settles how many pixels the next one has. Two late ones soon
@@ -296,7 +322,6 @@ fn adapt(
     waits: Option<Res<Waits>>,
     mut sharp: ResMut<Sharp>,
     mut eyes: Query<&mut Camera, With<Eye>>,
-    mut panes: Query<&mut ImageNode, With<Pane>>,
 ) {
     let s = &mut *sharp;
     let (ms, before) = (time.delta_secs() * 1000.0, s.share);
@@ -313,11 +338,26 @@ fn adapt(
             c.viewport = Some(Viewport { physical_size: size, ..default() });
         }
     }
-    let part = Rect::from_corners(Vec2::ZERO, size.as_vec2());
-    for mut p in &mut panes {
-        if p.rect != Some(part) {
-            p.rect = Some(part);
-        }
+}
+
+/// The pane shows as much of the picture as was drawn.
+fn look_through(
+    mut sharp: ResMut<Sharp>,
+    eyes: Query<&Camera, With<Eye>>,
+    pane: Query<&MaterialNode<Pane>>,
+    mut panes: ResMut<Assets<Pane>>,
+) {
+    let (Ok(eye), Ok(pane)) = (eyes.single(), pane.single()) else { return };
+    let drawn = eye.viewport.as_ref().map_or(Vec2::ONE, |v| v.physical_size.as_vec2() / sharp.size.as_vec2());
+    let part = drawn.extend(0.0).extend(0.0);
+    let stale = sharp.stale > 0;
+    if stale {
+        sharp.stale -= 1;
+    }
+    if (stale || panes.get(&pane.0).is_some_and(|p| p.part != part))
+        && let Some(mut p) = panes.get_mut(&pane.0)
+    {
+        p.part = part;
     }
 }
 
