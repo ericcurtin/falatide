@@ -650,5 +650,47 @@ def write(out, font, side=640, sheet=384, tiny=160, only=None):
     Image.fromarray(byte(drawings)).save(out + "/badge-lines.png", optimize=True)
 
 
+def in_the_quay(out, side=128):
+    """The tiles in the face of the quay, eight across: the six levels and the two plates. Above glazed and below cut into stone, with
+    the height in alpha. It is made from the finished pictures of `write`."""
+    from PIL import Image
+    from scipy.ndimage import gaussian_filter, map_coordinates, maximum_filter
+    rng = np.random.default_rng(7)
+    light = lambda a: np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)
+    paint = lambda a: np.where(a <= 0.0031308, a * 12.92, 1.055 * np.clip(a, 0, None) ** (1 / 2.4) - 0.055)
+    read = lambda name, form: np.asarray(Image.open(f"{out}/badge-{name}.png").convert(form), float) / 255
+
+    def fewer(a, k):
+        at = (np.arange(side) + 0.5) * k - 0.5
+        return map_coordinates(a, np.meshgrid(at, at, indexing="ij"), order=1, mode="nearest")
+
+    def glazed(name):
+        a = read(name, "RGBA")
+        k = a.shape[0] / side
+        return np.dstack([fewer(gaussian_filter(c, k * 0.38), k) for c in (*np.moveaxis(light(a[..., :3]), 2, 0), a[..., 3])])
+
+    lines = read("lines", "RGB")
+    sheet = lines.shape[0]
+
+    def carved(n):
+        a = gaussian_filter(maximum_filter(lines[:, n // 3 * sheet:(n // 3 + 1) * sheet, n % 3], 4), 1.3)
+        a = np.clip(fewer(a, sheet / side) * 1.2, 0, 1)
+        grain = gaussian_filter(rng.normal(size=(side, side)), 1.2) * 3
+        cloud = gaussian_filter(rng.normal(size=(side, side)), 9) * 18
+        stone = light(np.array([186, 180, 163]) / 255) * (1 + 0.045 * grain + 0.05 * cloud)[..., None]
+        groove = 0.42 * a[..., None]
+        colour = stone * (1 - groove) + light(np.array([120, 84, 66]) / 255) * groove
+        return np.dstack([colour, np.clip(0.62 + 0.03 * grain - 0.42 * a, 0, 1)])
+
+    names = [level.lower() for level in LEVELS] + ["knot-br", "knot-pt"]
+    all_ = np.vstack([np.hstack([glazed(n) for n in names]), np.hstack([carved(n) for n in range(8)])])
+    all_[..., :3] = paint(np.clip(all_[..., :3], 0, 1))
+    Image.fromarray((np.clip(all_, 0, 1) * 255 + 0.5).astype(np.uint8)).save(out + "/quay-tiles.png", optimize=True)
+
+
 if __name__ == "__main__":
-    write(sys.argv[1] if len(sys.argv) > 1 else "generated/signs", sys.argv[2] if len(sys.argv) > 2 else FONT, only=sys.argv[3] if len(sys.argv) > 3 else None)
+    out, only = sys.argv[1] if len(sys.argv) > 1 else "generated/signs", sys.argv[3] if len(sys.argv) > 3 else None
+    if only != "quay":
+        write(out, sys.argv[2] if len(sys.argv) > 2 else FONT, only=only)
+    if only in (None, "quay"):
+        in_the_quay(out)

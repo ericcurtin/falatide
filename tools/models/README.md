@@ -16,6 +16,7 @@ write to `generated/models`, which is not part of the repository.
 | `kit.py` | Shapes, paint, charts for the light map, baking and the `.glb` writer for places |
 | `puppet.py` | The same for people |
 | `things.py` | `things-1.glb` to `things-8.glb`: every word that can be picked up, one file for a chapter, one node for a word. `pieces.glb`: what the exercises need beside them |
+| `badges.py` | The badges: `signs/badge-*.png`, and `signs/quay-tiles.png`, the same ones small and cut into stone. `glaze.py` paints them |
 | `things_*.py` | Used by `things.py`: the shapes they have in common, the things by theme, and `things_thin.py`, which takes away triangles nobody would miss |
 | `pieces.py` | The 24 pieces in which a place gets its colours back, one for each stage: names, numbers and the drawing data of `draft=FILE`. Which name belongs to which piece is in `places/NAME.toml` |
 | `signs.py`, `signs_table.py` | `generated/signs/NAME.png`: the 24 pieces of a place as small pictures for the page of the way, 6 across and 4 down, 144 points a side, piece 1 at the top left. Not in `generated/models`, where every picture is packed as a light map |
