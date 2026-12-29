@@ -9,8 +9,9 @@ were chosen, and what the badge cannot say. It is not an official certificate.
 parts with a pause between them, about 40 minutes in all. That time is an estimate and has not been measured. There is one try for each task
 and no help.
 
-- **What is heard may be heard again,** as often as one likes and also slowly. That is no help but part of the level: A1 is following speech
-  that is slow and clear. So a pass does not say that somebody follows people at their usual speed.
+- **What is heard may be heard again,** as often as one likes, and also slowly where a slow recording exists: for nearly all lines in English,
+  most in European Portuguese, only some in Brazilian Portuguese and few in Spanish. That is no help but part of the level: A1 is following
+  speech that is slow and clear. So a pass does not say that somebody follows people at their usual speed.
 - **Time:** choosing an answer has 40 seconds, putting a sentence in order 64 or more, an order in the café 50 or more. That is twice as long as
   in the rounds, and "No time limits" in the settings takes it away. Everything else has no limit.
 - **Spelling:** in a whole sentence one wrong letter is forgiven, unless it makes another word. In a missing word it is not, because that word is

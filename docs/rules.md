@@ -122,7 +122,8 @@ gives no points, but what you learned is kept.
   stays answered when somebody leaves or closes the game, and the open task comes again. Nothing can be tried twice.
 - 16 of the 48 tasks are met nowhere else: three questions on lines that are heard, two written directions, six times what
   to answer to somebody, two gaps in a new form, and three whole sentences to type. Everything in them is known from the course, but not what to do with it.
-- What is heard may be heard again, also slowly, as often as one likes: A1 is following slow, clear speech. There is no other
+- What is heard may be heard again as often as one likes, also slowly where a slow recording exists (few in Spanish, only some in
+  Brazilian Portuguese): A1 is following slow, clear speech. There is no other
   help. Replies, sentences to lay and orders have twice the time of a round.
 - In a whole sentence one wrong letter is forgiven, with a note, unless it makes another word. In a single word it is not.
 - To speak, the meaning stands there first. You say it, then you hear the voice, and then you judge.
