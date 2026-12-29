@@ -17,7 +17,7 @@ Usage: falatide [options]
   --scale N       Pixels for each point, as on a phone.
   --pixels N      Millions of pixels for the world, at most.
   --long          Use the longest words, to check the labels.
-  --page NAME     Start with a page open: settings, plan, way, rest for the title page of who stopped for today,
+  --page NAME     Start with a page open: settings, store, plan, way, rest for the title page of who stopped for today,
                   end for the end of a unit, wall for the badges, sheet for what they stand for, badge for a new
                   one, pause for the page between two parts of the exam, exam for its result, or
                   lines for that line by line.

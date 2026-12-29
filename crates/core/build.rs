@@ -63,22 +63,23 @@ fn in_order(place: &str, mut pieces: BTreeMap<String, course::Piece>) -> Vec<cou
     (1..=count).map(number).collect()
 }
 
-/// How many units phones have the voices of. Their packages have to stay small, and European Portuguese comes first:
-/// 12 units, which is half of the course and four whole places, take 8.4 MB. The rest is a download, which the game
-/// offers near the end of what is inside. With 0 it does so before the first round.
+/// How many units phones have the voices of: two whole places, and in European Portuguese, which comes first, four. The
+/// game fetches the rest while the first of them are played. Whoever is never online has these.
 fn early(lang: Lang) -> usize {
     match lang {
         Lang::Pt => 12,
-        Lang::En | Lang::Br | Lang::Es => 3,
+        Lang::En | Lang::Br | Lang::Es => 6,
     }
 }
 
-/// Where the whole pack of a language is published.
+/// Where the voices of a language are published.
 #[derive(Deserialize)]
 struct Source {
-    url: String,
-    sha256: String,
-    bytes: u64,
+    #[serde(default)]
+    pack: String,
+    /// Of each unit's block the checksum, the size in the pack and the size unpacked.
+    #[serde(default)]
+    blocks: Vec<(String, u64, u64)>,
 }
 
 /// Functions that give each language's voice pack, for those that are there, and where the whole of a cut one is.
@@ -94,7 +95,7 @@ fn voices(content: &Path, course: &course::Course, out: &Path) -> String {
     let mut packs = String::from("fn embedded(lang: Lang) -> Option<&'static [u8]> {\n    match lang {\n");
     let mut inside = String::from("/// How many units have their voices in the program, when it has less than all.\n");
     inside += "fn units_inside(lang: Lang) -> Option<usize> {\n    match lang {\n";
-    let mut rest = String::from("/// Where the whole pack is, when the program has less.\n");
+    let mut rest = String::from("/// Where the rest is, when the program has less than all.\n");
     rest += "fn published(lang: Lang) -> Option<Remote> {\n    match lang {\n";
     for lang in Lang::ALL {
         let path = dir.join(format!("voices-a1-{}.bin", lang.key()));
@@ -120,9 +121,23 @@ fn voices(content: &Path, course: &course::Course, out: &Path) -> String {
         };
         packs += &format!("        Lang::{lang:?} => {pack},\n");
         let source = match sources.get(&lang) {
-            Some(Source { url, sha256, bytes }) if units.is_some() => {
-                assert!(url.starts_with("https://"), "{url} is not safe");
-                format!("Some(Remote {{ url: {url:?}, sha256: {sha256:?}, bytes: {bytes} }})")
+            // `cargo xtask voices publish` needs this crate to write the blocks. A test sees to it that they are there.
+            Some(Source { blocks, .. }) if blocks.len() != course.units.len() => {
+                println!("cargo:warning=voices.toml has not one block for each unit in {}", lang.key());
+                "None".into()
+            }
+            Some(Source { pack, blocks }) if units.is_some() => {
+                assert!(pack.starts_with("https://"), "{pack} is not safe");
+                let (mut all, mut at) = (String::new(), 0);
+                for (unit, (sha256, packed, bytes)) in (1..).zip(blocks) {
+                    if Some(unit) > units {
+                        all += &format!(
+                            "Block {{ unit: {unit}, sha256: {sha256:?}, at: {at}, packed: {packed}, bytes: {bytes} }}, "
+                        );
+                    }
+                    at += packed;
+                }
+                format!("Some(Remote {{ url: {pack:?}, bytes: {at}, blocks: &[{all}] }})")
             }
             _ => "None".into(),
         };

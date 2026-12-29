@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "falatide-fetch"
-description = "Downloads one file for Falatide, and is the only part of it that uses the network"
+description = "Downloads packs for Falatide, and is the only part of it that uses the network"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,9 +11,13 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+ruzstd = { version = "0.9", default-features = false, features = ["std"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 sha2 = "0.10"
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+
+[target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3"

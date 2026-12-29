@@ -63,6 +63,12 @@ pub struct Settings {
     pub slow: bool,
     /// Games wait for the player instead of the clock.
     pub calm: bool,
+    /// Voices that are missing come by themselves, also where the connection costs money if `mobile` is on.
+    pub fetch: bool,
+    pub mobile: bool,
+    /// The player has been told so, and asked about money. Each happens once.
+    pub told: bool,
+    pub asked: bool,
     pub minutes: u32,
     pub target: Level,
     /// What a newer version has written.
@@ -80,6 +86,10 @@ impl Default for Settings {
             voices: true,
             slow: false,
             calm: false,
+            fetch: true,
+            mobile: false,
+            told: false,
+            asked: false,
             minutes: 20,
             target: Level::A2,
             rest: Map::new(),
@@ -99,6 +109,10 @@ struct Written {
     voices: bool,
     slow: bool,
     calm: bool,
+    fetch: bool,
+    mobile: bool,
+    told: bool,
+    asked: bool,
     minutes: u32,
     target: Level,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -118,18 +132,51 @@ impl Default for Written {
 
 impl From<Settings> for Written {
     fn from(s: Settings) -> Written {
-        let Settings { from, to, look, effects, voices, slow, calm, minutes, target, rest } = s;
+        let Settings { from, to, look, effects, voices, slow, calm, fetch, mobile, told, asked, minutes, target, rest } =
+            s;
         let goal = (target > KNOWN).then_some(target);
-        Written { from, to, look, effects, voices, slow, calm, minutes, target: target.min(KNOWN), goal, rest }
+        Written {
+            from,
+            to,
+            look,
+            effects,
+            voices,
+            slow,
+            calm,
+            fetch,
+            mobile,
+            told,
+            asked,
+            minutes,
+            target: target.min(KNOWN),
+            goal,
+            rest,
+        }
     }
 }
 
 impl From<Written> for Settings {
     fn from(w: Written) -> Settings {
-        let Written { from, to, look, effects, voices, slow, calm, minutes, target, goal, rest } = w;
+        let Written {
+            from,
+            to,
+            look,
+            effects,
+            voices,
+            slow,
+            calm,
+            fetch,
+            mobile,
+            told,
+            asked,
+            minutes,
+            target,
+            goal,
+            rest,
+        } = w;
         // An older version may have changed the one that it knows.
         let target = goal.filter(|goal| target == KNOWN && *goal > KNOWN).unwrap_or(target);
-        Settings { from, to, look, effects, voices, slow, calm, minutes, target, rest }
+        Settings { from, to, look, effects, voices, slow, calm, fetch, mobile, told, asked, minutes, target, rest }
     }
 }
 
@@ -554,10 +601,8 @@ pub struct Save {
     pub round: Option<Play>,
     /// See [`crate::open`].
     pub exams: Exams,
-    /// The last unit when the player wanted to get the rest of a language's voices later.
+    /// What versions until 0.1.80 noted about the download of voices. They have to find it.
     pub later: BTreeMap<Lang, usize>,
-    /// The newer pack of a language that the player wanted to get later, while an older one is still here.
-    pub newer: BTreeMap<Lang, String>,
     /// See [`crate::badges`].
     pub badges: Badges,
     /// What a newer version has written.

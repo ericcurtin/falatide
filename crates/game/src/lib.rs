@@ -36,6 +36,7 @@ mod laid;
 mod leave;
 mod letter;
 mod letters;
+mod line;
 mod lookout;
 mod manner;
 mod moves;

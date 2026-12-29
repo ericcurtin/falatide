@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The rest of a language's voices, for programs that carry only the first ones. The player asks for
-//! it once, and it stays beside the saves. When a new version of the game has a newer pack, the old one goes on playing
-//! what has not changed until the new one is asked for and complete.
+//! The voices that the program lacks. They come by themselves, block by block and the next units first, and stay beside the
+//! saves. Where the connection costs money the player is asked once. When a new version of the game has other clips, the old
+//! ones go on playing what has not changed until the new ones are here.
 
 use crate::{
     book::{self, Book},
-    frame::{GoOn, Scene, tr},
+    frame::{GoOn, tr},
+    line::{self, Line},
     ui::{Fonts, INK, PAPER, QUIET, SEA, SUN, Tap, label},
     voice::Effect,
 };
@@ -13,31 +14,35 @@ use bevy::{prelude::*, tasks::IoTaskPool, window::AppLifecycle};
 use falatide_core::{
     Lang,
     content::a1,
-    packs::{self, Found, place, short},
+    packs::{self, Found, place},
     path::{all_stops, reached},
+    progress::Settings,
     voice::{self, Remote, inside, remote},
 };
-use falatide_fetch::{Download, Rules, State, Trouble, Wanted, begun};
+use falatide_fetch::{Block, Download, Rules, State, Trouble, Wanted};
 use std::{
     path::PathBuf,
     sync::{
-        Arc,
-        atomic::{AtomicU8, Ordering::Relaxed},
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicU8, AtomicUsize, Ordering::Relaxed},
     },
 };
 
-/// Whether the whole pack of a language is on the device.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
-enum Here {
-    /// Nobody has looked yet.
-    Unknown,
-    /// It is being looked for or read.
-    Reading,
-    No,
-    Yes,
-    /// Not this one, but one of an older version, which plays what has not changed.
-    Older,
+/// Nothing comes by itself so soon after the start. The town is still being built then.
+const FIRST: f32 = 60.0;
+/// How often the connection is looked at while something is missing, and how long a failed download rests.
+const LOOKS: f32 = 5.0;
+const RESTS: f32 = 600.0;
+/// The player is asked when this many units are left before the first that is missing.
+const AHEAD: usize = 3;
+
+/// What is known about the folder of voices.
+#[derive(Default)]
+struct Known {
+    /// What each language lacks, once somebody has looked.
+    lacks: [Option<Found>; 4],
+    /// Bytes that each has there.
+    stored: [u64; 4],
 }
 
 #[derive(Resource, Default)]
@@ -45,95 +50,125 @@ pub struct Voices {
     /// What a test wants to see.
     #[cfg(test)]
     shown: Option<(View, usize)>,
-    here: Arc<[AtomicU8; 4]>,
-    job: Option<(Lang, Download)>,
-    /// What ended the last one.
-    trouble: Option<(Lang, Trouble)>,
-    /// Called off by the player, whose wish counts until the button is pressed again.
+    known: Arc<Mutex<Known>>,
+    /// How many are looking at the folder now, one after the other.
+    looking: Arc<AtomicUsize>,
+    line: Arc<AtomicU8>,
+    job: Option<Job>,
+    /// What ended the last one, and when.
+    trouble: Option<(Lang, Trouble, f32)>,
+    /// The player pressed the button for it, whatever the connection costs.
+    wish: Option<Lang>,
+    /// Called off by the player, whose wish counts until the button is pressed or the game starts again.
     unwanted: Option<Lang>,
-    /// Arrived since the start of the game.
-    new: Option<Lang>,
+    /// Whether what is missing comes soon in the course.
+    near: bool,
+}
+
+struct Job {
+    lang: Lang,
+    load: Download,
+    /// Blocks that are in use already.
+    used: usize,
+}
+
+/// What to do about voices that are missing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Plan {
+    Wait,
+    /// Say once that they come by themselves, and that this can be turned off.
+    Tell,
+    Ask,
+    Fetch,
+}
+
+fn plan(settings: &Settings, line: Line, near: bool) -> Plan {
+    if !settings.voices || !settings.fetch {
+        return Plan::Wait;
+    }
+    match line {
+        Line::None => Plan::Wait,
+        Line::Free if settings.told => Plan::Fetch,
+        Line::Free => Plan::Tell,
+        Line::Costs if settings.mobile => Plan::Fetch,
+        Line::Costs if near && !settings.asked => Plan::Ask,
+        Line::Costs => Plan::Wait,
+    }
 }
 
 impl Voices {
-    fn here(&self, lang: Lang) -> Here {
-        let all = [Here::Unknown, Here::Reading, Here::No, Here::Yes, Here::Older];
-        all[usize::from(self.here[lang as usize].load(Relaxed)) % all.len()]
+    fn known(&self) -> std::sync::MutexGuard<'_, Known> {
+        self.known.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Opens a pack beside the game, because it takes longer than a frame.
-    fn read(&self, lang: Lang, from: &'static str) {
-        let here = self.here.clone();
-        here[lang as usize].store(Here::Reading as u8, Relaxed);
+    /// Something about what a language lacks, once that is known.
+    fn about<T>(&self, lang: Lang, tell: impl Fn(&Found) -> T) -> Option<T> {
+        self.known().lacks[lang as usize].as_ref().map(tell)
+    }
+
+    /// Opens the voices beside the game, because it takes longer than a frame. The `first` time those of older versions
+    /// are taken over too.
+    fn read(&self, lang: Lang, from: Remote, first: bool) {
+        // What is found last has to be what counts.
+        static ONE: Mutex<()> = Mutex::new(());
+        let (known, looking) = (self.known.clone(), self.looking.clone());
+        looking.fetch_add(1, Relaxed);
         IoTaskPool::get()
             .spawn(async move {
-                let found = match packs::settle(&folder(), lang, from) {
-                    Found::Nothing => Here::No,
-                    Found::New => Here::Yes,
-                    Found::Older => Here::Older,
-                };
-                here[lang as usize].store(found as u8, Relaxed);
+                let one = ONE.lock();
+                if first {
+                    packs::rescue(&folder(), lang, &from);
+                }
+                let found = packs::settle(&folder(), lang, &from);
+                let stored = Lang::ALL.map(|l| packs::stored(&folder(), l));
+                let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
+                known.lacks[lang as usize] = Some(found);
+                known.stored = stored;
+                drop(known);
+                drop(one);
+                looking.fetch_sub(1, Relaxed);
             })
             .detach();
     }
 
-    fn start(&mut self, lang: Lang, from: Remote) {
-        let wanted = Wanted {
-            url: from.url.into(),
-            sha256: from.sha256.into(),
-            bytes: from.bytes,
-            to: place(&folder(), lang, from.sha256),
-        };
-        (self.trouble, self.unwanted) = (None, None);
-        self.job = Some((lang, Download::start(wanted, Rules::default())));
+    fn plan(&self, book: &Book) -> Plan {
+        let lang = book.to();
+        let lacks = self.about(lang, |f| !f.missing.is_empty()).unwrap_or(false);
+        if self.unwanted == Some(lang) || remote(lang).is_none() || !lacks {
+            return Plan::Wait;
+        }
+        plan(&book.save.settings, Line::from(self.line.load(Relaxed)), self.near)
     }
 
     /// Whether the player should be asked now, between two rounds.
     pub fn asks(&self, book: &Book) -> bool {
-        self.may_ask(book) && self.is_due(book)
+        self.job.is_none() && self.wish.is_none() && self.plan(book) == Plan::Ask
     }
 
-    /// Whether it is time to ask. That goes through the course, and only changes with the save and with
-    /// [`Voices::has_older`].
-    pub fn is_due(&self, book: &Book) -> bool {
-        if self.has_older(book) {
-            return is_news(book, remote(book.to()));
+    /// What the player should be told once, in one line.
+    pub fn tells(&self, book: &Book) -> Option<String> {
+        if !book.save.started || self.plan(book) != Plan::Tell {
+            return None;
         }
-        due(book, inside(book.to()))
+        // Who has those of an older version had all of them already.
+        let older = self.about(book.to(), |f| f.older).unwrap_or(false);
+        let text = tr(book, if older { "newer.tells" } else { "more.tells" });
+        Some(text.replace("{n}", &mb(self.bytes(book.to()))))
     }
 
-    /// Whether the voices of an older version are played.
-    pub fn has_older(&self, book: &Book) -> bool {
-        self.here(book.to()) == Here::Older
+    /// Bytes that are still to be fetched.
+    fn bytes(&self, lang: Lang) -> u64 {
+        self.about(lang, Found::bytes).unwrap_or(0)
     }
 
-    /// Remembers that the player goes on without the rest for now.
-    fn put_off(&self, book: &mut Book) {
-        self.note(book);
-        book.keep();
-    }
-
-    /// The answer counts for the newer pack where an older one is here, and otherwise for as long as [`due`] says.
-    fn note(&self, book: &mut Book) {
-        let to = book.to();
-        match remote(to).filter(|_| self.has_older(book)) {
-            Some(from) => _ = book.save.newer.insert(to, short(from.sha256).into()),
-            None => _ = book.save.later.insert(to, unit(book)),
-        }
-    }
-
-    /// Whether there is something to ask for. Cheap, unlike [`Voices::is_due`].
-    pub fn may_ask(&self, book: &Book) -> bool {
-        !matches!(self.view(book.to()), View::Nothing | View::Done)
-    }
-
-    /// How many units have voices in the program.
+    /// How many units can be heard whole.
     fn units(&self, lang: Lang) -> usize {
         #[cfg(test)]
         if let Some((_, units)) = self.shown {
             return units;
         }
-        inside(lang).unwrap_or(0)
+        let all = a1().units.len();
+        self.about(lang, |f| all - f.missing.len()).or(inside(lang)).unwrap_or(all)
     }
 
     fn view(&self, lang: Lang) -> View {
@@ -141,48 +176,52 @@ impl Voices {
         if let Some((view, _)) = self.shown {
             return view;
         }
-        if remote(lang).is_none() {
+        let Some((lacks, older)) = remote(lang).and_then(|_| self.about(lang, |f| (f.missing.len(), f.older))) else {
             return View::Nothing;
+        };
+        if lacks == 0 {
+            return View::Done;
         }
-        match (self.here(lang), &self.job, self.trouble) {
-            (Here::Yes, ..) if self.new == Some(lang) => View::Done,
-            (Here::Yes, ..) => View::Nothing,
-            (_, Some((l, job)), _) if *l == lang => match job.state() {
+        match (&self.job, self.trouble) {
+            (Some(job), _) if job.lang == lang => match job.load.state() {
                 State::Waiting => View::Waiting,
-                State::Checking | State::Done => View::Checking,
                 _ => View::Loading,
             },
-            (Here::Unknown | Here::Reading, ..) => View::Nothing,
-            (_, _, Some((l, trouble))) if l == lang => View::Failed(trouble),
-            (Here::Older, ..) => View::Newer,
+            (_, Some((l, trouble, _))) if l == lang => View::Failed(trouble),
+            _ if older => View::Newer,
             _ => View::Offer,
         }
     }
+}
+
+/// That was said, and need not be said again.
+pub fn told(book: &mut Book) {
+    book.save.settings.told = true;
+    book.keep();
 }
 
 fn folder() -> PathBuf {
     book::folder().join("voices")
 }
 
-/// What the row shows.
+/// What there is to say about the voices of a language.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum View {
     #[default]
     Nothing,
     Offer,
-    /// There is a newer pack than the one that is here.
+    /// There are newer ones than those that are here.
     Newer,
     Loading,
     Waiting,
-    Checking,
     Done,
     Failed(Trouble),
 }
 
-/// A place for the offer, the progress or the end, whatever there is to say.
+/// A place for the question or for how far it is.
 #[derive(Component)]
 struct Row {
-    view: View,
+    view: Option<View>,
     on: On,
 }
 
@@ -192,12 +231,17 @@ struct Bar;
 #[derive(Component)]
 struct Count;
 
+/// The languages whose voices take room on the device, as they are shown.
+#[derive(Component, Default)]
+struct Stored(Option<[u64; 4]>);
+
 #[derive(Component, Clone, Copy)]
 enum Act {
     Get,
     CallOff,
-    /// Go on without the rest, or while it arrives.
+    /// Not where the connection costs money.
     Later,
+    Remove(Lang),
 }
 
 /// The rows are filled. A page that is taken away has to go after that, or what was just put into it stays behind.
@@ -210,40 +254,38 @@ impl Plugin for DownloadPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Voices>()
             .add_systems(Startup, tidy)
-            .add_systems(Update, (look, act, follow, fill, count).chain().in_set(Rows))
-            .add_systems(OnExit(Scene::Festival), leave);
+            .add_systems(Update, (look, act, fetch, fill, store, count).chain().in_set(Rows));
     }
 }
 
 /// Deletes what this version of the game does not use.
 fn tidy() {
-    let new = |l: Lang| Some((l, place(&folder(), l, remote(l)?.sha256)));
-    IoTaskPool::get().spawn(async move { packs::clear(&folder(), &Lang::ALL.map(new)) }).detach();
+    IoTaskPool::get().spawn(async move { packs::clear(&folder(), remote) }).detach();
 }
 
-/// Takes a pack that is there, and goes on with a download that the player began earlier.
-fn look(book: Res<Book>, mut voices: ResMut<Voices>, mut news: MessageReader<AppLifecycle>) {
+/// Uses what is there, and looks at the connection while something is missing.
+fn look(book: Res<Book>, time: Res<Time<Real>>, mut voices: ResMut<Voices>, mut next: Local<f32>) {
     let lang = book.to();
-    let back = news.read().any(|n| *n == AppLifecycle::Running);
-    let Some(from) = remote(lang) else {
-        // Reading it takes longer than a frame, so it is done before the first word.
-        if voices.here(lang) == Here::Unknown {
-            voices.here[lang as usize].store(Here::Yes as u8, Relaxed);
-            IoTaskPool::get().spawn(async move { _ = voice::pack(lang) }).detach();
+    let Some(first) = voices.about(lang, |f| f.missing.first().map(|b| b.unit)) else {
+        match remote(lang) {
+            Some(from) if voices.looking.load(Relaxed) == 0 => voices.read(lang, from, true),
+            Some(_) => {}
+            // Reading it takes longer than a frame, so it is done before the first word.
+            None => {
+                voices.known().lacks[lang as usize] = Some(Found::default());
+                IoTaskPool::get().spawn(async move { _ = voice::pack(lang) }).detach();
+            }
         }
         return;
     };
-    match voices.here(lang) {
-        Here::Unknown => voices.read(lang, from.sha256),
-        Here::No | Here::Older
-            if voices.job.is_none() && voices.unwanted != Some(lang) && begun(&place(&folder(), lang, from.sha256)) =>
-        {
-            let given_up = voices.trouble.is_some_and(|(l, _)| l == lang);
-            if !given_up || (back && voices.trouble == Some((lang, Trouble::Network))) {
-                voices.start(lang, from);
-            }
-        }
-        _ => {}
+    let Some(first) = first else { return };
+    // It goes through the course, so not in every picture.
+    let now = time.elapsed_secs();
+    if now >= *next {
+        *next = now + LOOKS;
+        voices.near = first <= unit(&book) + AHEAD;
+        let line = voices.line.clone();
+        IoTaskPool::get().spawn(async move { line.store(line::look() as u8, Relaxed) }).detach();
     }
 }
 
@@ -255,45 +297,96 @@ fn act(
 ) {
     let Some((_, act)) = taps.iter().find(|(t, _)| t.hit) else { return };
     effects.write(Effect::Tap);
-    match (act, remote(book.to())) {
-        (Act::Get, Some(from)) => {
-            // Another language may be on its way. Its part stays for later.
-            voices.start(book.to(), from);
-        }
-        (Act::CallOff, _) => {
-            if let Some((_, job)) = voices.job.take() {
-                job.call_off();
-                voices.unwanted = Some(book.to());
+    let lang = book.to();
+    match *act {
+        Act::Get => {
+            (voices.wish, voices.unwanted, voices.trouble) = (Some(lang), None, None);
+            // The answer to the question counts for all that comes later.
+            if voices.plan(&book) == Plan::Ask {
+                (book.save.settings.asked, book.save.settings.mobile) = (true, true);
+                book.keep();
             }
         }
-        (Act::Later, _) => voices.put_off(&mut book),
-        _ => {}
+        Act::CallOff => (voices.job, voices.wish, voices.unwanted) = (None, None, Some(lang)),
+        Act::Later if voices.plan(&book) == Plan::Ask => {
+            book.save.settings.asked = true;
+            book.keep();
+        }
+        Act::Later => {}
+        Act::Remove(gone) => {
+            if gone == lang {
+                (voices.job, voices.wish, voices.unwanted) = (None, None, Some(lang));
+                // Otherwise they would be back with the next start.
+                book.save.settings.fetch = false;
+                book.keep();
+            }
+            packs::forget(&folder(), gone);
+            voices.known().stored[gone as usize] = 0;
+            match remote(gone) {
+                Some(from) if gone == lang => voices.read(gone, from, false),
+                _ => voices.known().lacks[gone as usize] = None,
+            }
+        }
     }
 }
 
-/// Who goes on after a round without an answer gave one, too.
-fn leave(mut book: ResMut<Book>, voices: Res<Voices>, rows: Query<&Row>) {
-    if voices.asks(&book) && rows.iter().any(|r| r.on == On::Festival) {
-        voices.put_off(&mut book);
+/// Begins a download when its time has come, uses what arrives, and stops where it would cost money unasked.
+fn fetch(book: Res<Book>, time: Res<Time<Real>>, mut voices: ResMut<Voices>, mut news: MessageReader<AppLifecycle>) {
+    let (lang, now) = (book.to(), time.elapsed_secs());
+    let back = news.read().any(|n| *n == AppLifecycle::Running);
+    let Some(from) = remote(lang) else { return };
+    let may = voices.wish == Some(lang) || now >= FIRST && voices.plan(&book) == Plan::Fetch;
+    if let Some(job) = &mut voices.job {
+        let (state, arrived) = (job.load.state(), job.load.arrived());
+        let comes = arrived > std::mem::replace(&mut job.used, arrived);
+        let (whose, stays) = (job.lang, job.lang == lang && may);
+        if comes && let Some(from) = remote(whose) {
+            voices.read(whose, from, false);
+        }
+        match state {
+            State::Failed(trouble) => voices.trouble = Some((whose, trouble, now)),
+            // Everything lies there, and yet something is missing.
+            State::Done if arrived == 0 => voices.trouble = Some((whose, Trouble::Disk, now)),
+            State::Done => voices.wish = voices.wish.filter(|l| *l != whose),
+            _ if stays => return,
+            // The part that was cut off is small.
+            _ => {}
+        }
+        voices.job = None;
+        return;
     }
+    if !may || voices.looking.load(Relaxed) > 0 {
+        return;
+    }
+    if let Some((_, trouble, when)) = voices.trouble.filter(|t| t.0 == lang) {
+        let again = match trouble {
+            Trouble::Network | Trouble::Space => back || now - when > RESTS,
+            Trouble::Gone => now - when > RESTS,
+            // With the next start, or when the player wants it.
+            Trouble::Damaged | Trouble::Disk => false,
+        };
+        if !again {
+            return;
+        }
+    }
+    let Some(found) = voices.about(lang, Found::clone).filter(|f| !f.missing.is_empty()) else { return };
+    voices.trouble = None;
+    info!("{} blocks of {} are fetched, {} bytes", found.missing.len(), lang.key(), found.bytes());
+    let load = Download::start(wanted(lang, from, found, unit(&book)), Rules::default());
+    voices.job = Some(Job { lang, load, used: 0 });
 }
 
-fn follow(mut voices: ResMut<Voices>) {
-    let Some((lang, state)) = voices.job.as_ref().map(|(l, job)| (*l, job.state())) else { return };
-    match state {
-        State::Done => {
-            voices.job = None;
-            voices.new = Some(lang);
-            if let Some(from) = remote(lang) {
-                voices.read(lang, from.sha256);
-            }
-        }
-        State::Failed(trouble) => {
-            voices.job = None;
-            voices.trouble = Some((lang, trouble));
-        }
-        _ => {}
-    }
+/// What is missing, from the unit where the player is to the end, and then what lies before.
+fn wanted(lang: Lang, from: Remote, mut found: Found, unit: usize) -> Wanted {
+    found.missing.sort_by_key(|b| (b.unit < unit, b.unit));
+    let block = |b: voice::Block| Block {
+        at: b.at,
+        packed: b.packed,
+        bytes: b.bytes,
+        sha256: b.sha256.into(),
+        to: place(&folder(), lang, b.sha256),
+    };
+    Wanted { url: from.url.into(), bytes: from.bytes, blocks: found.missing.into_iter().map(block).collect() }
 }
 
 /// The last unit that the player has come to.
@@ -302,51 +395,39 @@ fn unit(book: &Book) -> usize {
     reached(a1(), all_stops(book.direction()), book.save.journey().unwrap_or(&blank))
 }
 
-/// Whether nobody has answered yet that this newer pack can wait. There is no hurry, so once is enough.
-fn is_news(book: &Book, from: Option<Remote>) -> bool {
-    let answered = book.save.newer.get(&book.to()).map(String::as_str);
-    book.save.settings.voices && from.is_some_and(|f| answered != Some(short(f.sha256)))
-}
-
-/// Whether it is time to ask for the rest, when the first units are `inside` the program: once when the last of them
-/// begins, and once more in the first unit without voices when the answer was "later". The settings offer it always.
-fn due(book: &Book, inside: Option<usize>) -> bool {
-    let (Some(units), now) = (inside, unit(book)) else { return false };
-    let later = book.save.later.get(&book.to());
-    book.save.settings.voices && now >= units && later.is_none_or(|l| *l <= units && now > units)
-}
-
 /// Where the row stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum On {
+    /// The page of what is stored.
     Settings,
-    /// A question of its own, with an answer that goes on.
+    /// The question, on the title page.
     Title,
-    /// The end of a round, where the answer leads to the way.
+    /// The question after a round, where an answer goes on to the way.
     Festival,
 }
 
-/// What is said beside the offer, when so many units are here already.
-fn offer(units: usize) -> &'static str {
-    match units {
-        0 => "more.none",
-        1 => "more.text.one",
-        _ => "more.text",
-    }
-}
-
-/// Says that more voices can be had, when that is so. The rest happens by itself.
+/// Asks, or says how far it is. The rest happens by itself.
 pub fn row(p: &mut ChildSpawnerCommands, on: On, width: Val) {
     p.spawn((
-        Row { view: View::Nothing, on },
-        Node { width, flex_direction: FlexDirection::Column, row_gap: px(8), display: Display::None, ..default() },
+        Row { view: None, on },
+        Node { width, flex_direction: FlexDirection::Column, row_gap: px(8), ..default() },
         Pickable::IGNORE,
     ));
 }
 
+/// The languages whose voices were fetched, each with its size and a button that removes them.
+pub fn list(p: &mut ChildSpawnerCommands, width: Val) {
+    p.spawn((Stored::default(), Node { width, flex_direction: FlexDirection::Column, ..default() }, Pickable::IGNORE));
+}
+
+/// Whether there is anything to say about voices on the device. Computers have them all in the program.
+pub fn has_store() -> bool {
+    cfg!(test) || Lang::ALL.into_iter().any(|l| remote(l).is_some())
+}
+
 /// Megabytes, as people count them.
 fn mb(bytes: u64) -> String {
-    ((bytes + 500_000) / 1_000_000).to_string()
+    ((bytes + 500_000) / 1_000_000).max(u64::from(bytes > 0)).to_string()
 }
 
 fn fill(
@@ -359,75 +440,113 @@ fn fill(
     let lang = book.to();
     for (e, mut row, mut node) in &mut rows {
         let view = voices.view(lang);
-        if row.view == view {
+        if row.view == Some(view) {
             continue;
         }
-        row.view = view;
+        row.view = Some(view);
         let on = row.on;
         // The end of a round always needs a way on.
         let empty = view == View::Nothing && on != On::Festival;
         node.display = if empty { Display::None } else { Display::Flex };
-        node.margin = UiRect::vertical(px(8));
-        let all = mb(remote(lang).map_or(0, |r| r.bytes));
-        let units = voices.units(lang);
-        let say = |key: &str| tr(&book, key).replace("{n}", &all).replace("{units}", &units.to_string());
+        node.margin = UiRect::vertical(px(if on == On::Settings { 4 } else { 8 }));
+        let (left, units) = (mb(voices.bytes(lang)), voices.units(lang));
+        let all = a1().units.len();
+        let say = |key: &str| {
+            let text = tr(&book, key).replace("{n}", &left);
+            text.replace("{units}", &units.to_string()).replace("{all}", &all.to_string())
+        };
         commands.entity(e).despawn_related::<Children>().with_children(|p| {
             if view != View::Nothing {
-                let head = if units == 0 { say("set.voices") } else { say("more") };
-                let head = if view == View::Newer { say("newer") } else { head };
+                let head = if on == On::Settings {
+                    lang.name().into()
+                } else {
+                    say(if view == View::Newer { "newer" } else { "more" })
+                };
                 p.spawn(label(head, &fonts.bold, 18.0, INK));
             }
             let text = |p: &mut ChildSpawnerCommands, key: &str| {
                 p.spawn(label(say(key), &fonts.text, 15.0, QUIET));
             };
-            // The answer that goes on.
-            let on_with = |p: &mut ChildSpawnerCommands, key: &str, main: bool| match on {
-                On::Settings => {}
-                On::Title => _ = button(p, &fonts, &say(key), Act::Later, main),
-                On::Festival => _ = button(p, &fonts, &say(key), Act::Later, main).insert(GoOn),
+            // Both answers go on after a round.
+            let answer = |p: &mut ChildSpawnerCommands, key: &str, act: Act, main: bool| {
+                let mut b = button(p, &fonts, &say(key), act, main);
+                if on == On::Festival {
+                    b.insert(GoOn);
+                }
             };
-            match view {
-                View::Nothing => on_with(p, "go-on", true),
-                View::Offer => {
-                    text(p, offer(units));
-                    button(p, &fonts, &say("more.get"), Act::Get, true);
-                    on_with(p, if units == 0 { "more.without" } else { "more.later" }, false);
+            match (view, on) {
+                (View::Offer | View::Newer, On::Settings) => {
+                    text(p, if view == View::Newer { "newer.text" } else { "store.units" });
+                    answer(p, "more.get", Act::Get, true);
                 }
-                View::Newer => {
-                    text(p, "newer.text");
-                    button(p, &fonts, &say("more.get"), Act::Get, true);
-                    on_with(p, "more.later", false);
+                (View::Offer | View::Newer, _) => {
+                    text(p, if view == View::Newer { "newer.ask" } else { "more.text" });
+                    // The answer is remembered, and nobody should find that out later.
+                    text(p, "ask.note");
+                    answer(p, "more.get", Act::Get, true);
+                    answer(p, "more.wifi", Act::Later, false);
                 }
-                View::Loading | View::Waiting | View::Checking => {
+                (View::Loading | View::Waiting, On::Settings) => {
                     bar(p);
                     match view {
                         View::Waiting => text(p, "more.wait"),
-                        View::Checking => text(p, "more.check"),
                         _ => _ = p.spawn((Count, label("", &fonts.text, 15.0, QUIET))),
                     }
-                    if on == On::Settings && view != View::Checking {
-                        button(p, &fonts, &say("more.cancel"), Act::CallOff, false);
-                    }
-                    on_with(p, "go-on", true);
+                    answer(p, "more.cancel", Act::CallOff, false);
                 }
-                View::Done => {
-                    text(p, "more.done");
-                    on_with(p, "go-on", true);
+                (View::Failed(trouble), On::Settings) => {
+                    text(p, reason(trouble));
+                    answer(p, "say.again", Act::Get, true);
                 }
-                View::Failed(trouble) => {
-                    text(
-                        p,
-                        match trouble {
-                            Trouble::Network => "more.network",
-                            Trouble::Gone => "more.gone",
-                            Trouble::Damaged => "more.damaged",
-                            Trouble::Space => "more.space",
-                            Trouble::Disk => "more.disk",
-                        },
-                    );
-                    button(p, &fonts, &say("say.again"), Act::Get, true);
-                    on_with(p, "more.later", false);
-                }
+                (View::Done, On::Settings) => text(p, "more.done"),
+                // The question was answered elsewhere, or needs no answer any more.
+                (_, On::Festival) => answer(p, "go-on", Act::Later, true),
+                _ => {}
+            }
+        });
+    }
+}
+
+fn reason(trouble: Trouble) -> &'static str {
+    match trouble {
+        Trouble::Network => "more.network",
+        Trouble::Gone => "more.gone",
+        Trouble::Damaged => "more.damaged",
+        Trouble::Space => "more.space",
+        Trouble::Disk => "more.disk",
+    }
+}
+
+fn store(
+    mut commands: Commands,
+    fonts: Res<Fonts>,
+    book: Res<Book>,
+    voices: Res<Voices>,
+    mut lists: Query<(Entity, &mut Stored)>,
+) {
+    for (e, mut list) in &mut lists {
+        #[cfg(not(test))]
+        let now = voices.known().stored;
+        // As much as there can be.
+        #[cfg(test)]
+        let now = if voices.shown.is_some() { [15_100_000; 4] } else { voices.known().stored };
+        if list.0.replace(now) == Some(now) {
+            continue;
+        }
+        commands.entity(e).despawn_related::<Children>().with_children(|p| {
+            for (lang, bytes) in Lang::ALL.into_iter().zip(now).filter(|l| l.1 > 0) {
+                let row = Node {
+                    min_height: px(48),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::SpaceBetween,
+                    column_gap: px(8),
+                    ..default()
+                };
+                p.spawn((row, Pickable::IGNORE)).with_children(|p| {
+                    let size = format!("{}, {} MB", lang.name(), mb(bytes));
+                    p.spawn(label(size, &fonts.text, 15.0, INK));
+                    button(p, &fonts, tr(&book, "store.remove"), Act::Remove(lang), false);
+                });
             }
         });
     }
@@ -442,6 +561,7 @@ fn button<'a>(p: &'a mut ChildSpawnerCommands, fonts: &Fonts, text: &str, act: A
         BorderColor::all(QUIET),
         Node {
             min_height: px(48),
+            padding: UiRect::horizontal(px(16)),
             border: UiRect::all(px(if main { 0 } else { 2 })),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
@@ -473,8 +593,8 @@ fn count(
     mut bars: Query<&mut Node, With<Bar>>,
     mut counts: Query<&mut Text, With<Count>>,
 ) {
-    let Some((_, job)) = &voices.job else { return };
-    let (done, all) = job.progress();
+    let Some(job) = &voices.job else { return };
+    let (done, all) = job.load.progress();
     // A step for each half percent, so the page is not laid out anew in every frame.
     let width = percent((done * 200 / all.max(1)) as f32 / 2.0);
     for mut b in &mut bars {
@@ -493,66 +613,83 @@ fn count(
 /// What puts something into a row, for tests that look how large it gets.
 #[cfg(test)]
 pub fn fills(app: &mut App) {
-    app.init_resource::<Voices>().add_systems(Update, fill);
+    app.init_resource::<Voices>().add_systems(Update, (fill, store));
 }
 
 /// Shows the next thing that a row can say, and tells which, or nothing after the last one.
 #[cfg(test)]
 pub fn show(app: &mut App, n: usize) -> Option<String> {
     use Trouble::*;
-    let failed = [Network, Gone, Damaged, Space, Disk].map(|t| (View::Failed(t), 9));
-    let all = [View::Nothing, View::Newer, View::Loading, View::Waiting, View::Checking, View::Done].map(|v| (v, 9));
-    let offers = [(View::Offer, 0), (View::Offer, 1), (View::Offer, 9)];
-    let shown = *all.iter().chain(&offers).chain(&failed).nth(n)?;
-    app.insert_resource(Voices { shown: Some(shown), ..default() });
-    Some(format!("{shown:?}"))
+    let failed = [Network, Gone, Damaged, Space, Disk].map(View::Failed);
+    let all = [View::Nothing, View::Offer, View::Newer, View::Loading, View::Waiting, View::Done];
+    let view = *all.iter().chain(&failed).nth(n)?;
+    app.insert_resource(Voices { shown: Some((view, 12)), ..default() });
+    Some(format!("{view:?}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::args::Args;
-    use falatide_core::Direction;
     use falatide_core::path::stops;
 
     #[test]
-    fn a_newer_pack_has_a_place_of_its_own() {
-        let (a, b) = (place(&folder(), Lang::Es, &"a".repeat(64)), place(&folder(), Lang::Es, &"b".repeat(64)));
-        assert!(a != b && a.ends_with("voices/es-aaaaaaaaaaaaaaaa.bin"));
-        assert_eq!((mb(13_253_569), mb(499_999)), ("13".into(), "0".into()));
-    }
-
-    #[test]
-    fn every_end_has_words() {
+    fn everything_has_words() {
+        assert_eq!((mb(13_253_569), mb(499_999), mb(0)), ("13".into(), "1".into(), "0".into()));
+        let troubles = [Trouble::Network, Trouble::Gone, Trouble::Damaged, Trouble::Space, Trouble::Disk].map(reason);
         for from in Lang::ALL {
             let book = Book::open(&Args { auto: true, from: Some(from), ..default() });
             for key in [
                 "more",
                 "more.text",
-                "more.text.one",
-                "more.none",
+                "more.tells",
+                "newer.tells",
+                "more.wifi",
                 "newer",
                 "newer.text",
-                "more.later",
-                "more.without",
+                "newer.ask",
+                "ask.note",
                 "go-on",
-                "set.voices",
-                "more.get",
-                "more.progress",
-                "more.cancel",
-                "more.wait",
-                "more.check",
-                "more.done",
-                "more.network",
-                "more.gone",
-                "more.damaged",
-                "more.space",
-                "more.disk",
-                "say.again",
-            ] {
+                "store.units",
+            ]
+            .into_iter()
+            .chain(["more.get", "more.progress", "more.cancel", "more.wait", "more.done", "say.again"])
+            .chain(["store", "store.remove", "set.fetch", "set.mobile"])
+            .chain(troubles)
+            {
                 assert!(!tr(&book, key).is_empty(), "{key}");
             }
-            assert!(!tr(&book, offer(1)).contains('{') && tr(&book, offer(2)).contains("{units}"));
+            assert!(
+                ["more.tells", "newer.tells", "more.get", "more.space"].iter().all(|k| tr(&book, k).contains("{n}"))
+            );
+            assert!(["more.text", "store.units"].iter().all(|k| tr(&book, k).contains("{units}")));
+        }
+    }
+
+    #[test]
+    fn nothing_costs_money_unasked() {
+        let new = Settings::default();
+        let with = |change: fn(&mut Settings)| {
+            let mut s = Settings::default();
+            change(&mut s);
+            s
+        };
+        // Over Wi-Fi it is said once, and then it comes.
+        assert_eq!(plan(&new, Line::Free, false), Plan::Tell);
+        assert_eq!(plan(&with(|s| s.told = true), Line::Free, false), Plan::Fetch);
+        // Where it costs, there is one question, and not before it matters.
+        assert_eq!(plan(&with(|s| s.told = true), Line::Costs, false), Plan::Wait);
+        assert_eq!(plan(&new, Line::Costs, true), Plan::Ask);
+        for near in [false, true] {
+            assert_eq!(plan(&with(|s| s.asked = true), Line::Costs, near), Plan::Wait);
+            assert_eq!(plan(&with(|s| (s.asked, s.mobile) = (true, true)), Line::Costs, near), Plan::Fetch);
+            for line in [Line::None, Line::Free, Line::Costs] {
+                // Who wants no voices, or not by themselves, gets and hears nothing of them.
+                assert_eq!(plan(&with(|s| (s.told, s.mobile, s.voices) = (true, true, false)), line, near), Plan::Wait);
+                assert_eq!(plan(&with(|s| (s.told, s.mobile, s.fetch) = (true, true, false)), line, near), Plan::Wait);
+                assert_ne!(plan(&new, line, near), Plan::Fetch, "nothing unsaid");
+            }
+            assert_eq!(plan(&with(|s| (s.told, s.mobile) = (true, true)), Line::None, near), Plan::Wait);
         }
     }
 
@@ -567,95 +704,45 @@ mod tests {
         book
     }
 
+    fn block(unit: usize) -> voice::Block {
+        voice::Block { unit, sha256: "0123456789abcdef", at: unit as u64 * 10, packed: 10, bytes: 20 }
+    }
+
     #[test]
-    fn the_question_comes_at_the_edge_and_twice_at_most() {
-        for (from, to) in Lang::ALL.into_iter().flat_map(|f| Lang::ALL.map(|t| (f, t))).filter(|(f, t)| f != t) {
-            for units in [0, 3, 12] {
-                let mut asked = Vec::new();
-                let mut later: std::collections::BTreeMap<Lang, usize> = Default::default();
-                for at in 1..=a1().units.len() {
-                    let mut book = player(from, to, at);
-                    let now = unit(&book);
-                    book.save.later = later.clone();
-                    assert!(!due(&book, None), "all voices are here");
-                    if due(&book, Some(units)) {
-                        asked.push(now);
-                        book.save.later.insert(to, now);
-                        later = book.save.later.clone();
-                        assert!(!due(&book, Some(units)), "asked twice in a row");
-                    }
-                    book.save.settings.voices = false;
-                    book.save.later.clear();
-                    assert!(!due(&book, Some(units)), "asked somebody who wants no voices");
-                }
-                // The way between the two kinds of Portuguese goes three units at a time.
-                let step = if Direction::new(from, to).unwrap().is_contrast() { 3 } else { 1 };
-                let first = units.max(1).next_multiple_of(step);
-                let want = if units == 0 { vec![first] } else { vec![first, first + step] };
-                let want = if first > units && units > 0 { vec![first] } else { want };
-                assert_eq!(asked, want, "{from:?} to {to:?} with {units} units");
-            }
+    fn the_next_units_come_first() {
+        let from = Remote { url: "https://example.org", bytes: 240, blocks: &[] };
+        let found = Found { missing: (7..=24).map(block).collect(), older: false };
+        for (at, want) in [(1, 7), (6, 7), (7, 7), (12, 12), (24, 24)] {
+            let book = player(Lang::En, Lang::Es, at);
+            let wanted = wanted(Lang::Es, from, found.clone(), unit(&book));
+            assert_eq!((wanted.blocks.len(), wanted.blocks[0].at), (18, want * 10), "in unit {at}");
+            let turn = wanted.blocks.windows(2).filter(|w| w[1].at < w[0].at).count();
+            assert!(turn <= 1, "the rest in the order of the course");
         }
     }
 
     #[test]
-    fn who_had_all_voices_in_an_older_version_is_asked_at_once() {
-        let mut book = player(Lang::En, Lang::Pt, 20);
-        assert!(due(&book, Some(12)));
-        book.save.later.insert(Lang::Pt, 20);
-        assert!(!due(&book, Some(12)), "after that only the settings offer it");
-        // Another language has an answer of its own.
-        book.save.later = [(Lang::Es, 20)].into();
-        assert!(due(&book, Some(12)));
-    }
-
-    #[test]
-    fn a_newer_pack_is_offered_once_whatever_was_answered_before() {
-        let pack = |c: char| {
-            let sha256: &'static str = c.to_string().repeat(64).leak();
-            Some(Remote { url: "https://example.org", sha256, bytes: 1 })
+    fn nothing_is_said_before_it_is_known() {
+        let mut book = player(Lang::En, Lang::Es, 12);
+        book.save.started = true;
+        let mut voices = Voices { near: true, ..default() };
+        let on = |voices: &Voices, line: Line| {
+            voices.line.store(line as u8, Relaxed);
+            (voices.asks(&book), voices.tells(&book).is_some())
         };
-        let mut book = player(Lang::En, Lang::Es, 20);
-        book.save.later.insert(Lang::Es, 20);
-        assert!(!due(&book, Some(3)) && is_news(&book, pack('a')));
-        book.save.newer.insert(Lang::Es, short(pack('a').unwrap().sha256).into());
-        assert!(!is_news(&book, pack('a')), "asked twice");
-        assert!(is_news(&book, pack('b')), "the next one is another");
-        assert!(!is_news(&book, None));
-        book.save.settings.voices = false;
-        assert!(!is_news(&book, pack('b')), "asked somebody who wants no voices");
-        // Also who has only begun, but asked for all the voices in the settings.
-        let book = player(Lang::En, Lang::Es, 1);
-        assert!(!due(&book, Some(3)) && is_news(&book, pack('a')));
-
-        let mut book = player(Lang::En, Lang::Es, 20);
-        let voices = Voices::default();
-        voices.here[Lang::Es as usize].store(Here::Older as u8, Relaxed);
-        assert!(voices.has_older(&book));
-        voices.note(&mut book);
-        match remote(Lang::Es) {
-            // On a phone the answer counts for this pack only.
-            Some(from) => assert!(book.save.later.is_empty() && !is_news(&book, Some(from))),
-            None => assert_eq!(voices.view(Lang::Es), View::Nothing),
-        }
-    }
-
-    #[test]
-    fn nothing_is_asked_while_or_after_it_arrives() {
-        let book = player(Lang::En, Lang::Pt, 12);
-        let voices = Voices::default();
-        assert!(!voices.asks(&book), "it has not looked yet");
-        voices.here[Lang::Pt as usize].store(Here::Yes as u8, Relaxed);
-        assert!(!voices.asks(&book), "everything is here");
-    }
-
-    #[test]
-    fn nothing_is_offered_without_a_need() {
-        let book = Book::open(&Args { auto: true, ..default() });
-        let missing = remote(book.to()).is_some();
-        let voices = Voices::default();
-        assert_eq!(voices.view(book.to()), View::Nothing, "it has not looked yet");
-        voices.here[book.to() as usize].store(Here::No as u8, Relaxed);
-        assert_eq!(voices.view(book.to()), if missing { View::Offer } else { View::Nothing });
+        assert_eq!(on(&voices, Line::Costs), (false, false), "nobody has looked");
+        assert_eq!(voices.view(Lang::Es), View::Nothing);
+        voices.known().lacks[Lang::Es as usize] = Some(Found { missing: vec![block(13)], older: false });
+        // Computers have them all.
+        let missing = remote(Lang::Es).is_some();
+        assert_eq!(on(&voices, Line::Costs), (missing, false));
+        assert_eq!(on(&voices, Line::Free), (false, missing));
+        assert_eq!(on(&voices, Line::None), (false, false));
+        assert_eq!(voices.view(Lang::Es), if missing { View::Offer } else { View::Nothing });
+        voices.unwanted = Some(Lang::Es);
+        assert_eq!((on(&voices, Line::Costs), on(&voices, Line::Free)), ((false, false), (false, false)));
+        voices.unwanted = None;
+        voices.known().lacks[Lang::Es as usize] = Some(Found::default());
+        assert_eq!((on(&voices, Line::Costs), on(&voices, Line::Free)), ((false, false), (false, false)));
     }
 }

@@ -105,7 +105,8 @@ fn version_code(version: &str) -> Result<u32> {
     }
 }
 
-/// The only permission is for the voices that the player can download. Saves follow to a new phone.
+/// The permissions are for the voices that phones download, and to see whether the connection costs money. Nobody is asked
+/// for them. Saves follow to a new phone.
 fn manifest() -> Result<String> {
     let version = package::version();
     let code = version_code(&version)?;
@@ -115,6 +116,7 @@ fn manifest() -> Result<String> {
     android:versionCode="{code}" android:versionName="{version}">
   <uses-sdk android:minSdkVersion="{MIN_SDK}" android:targetSdkVersion="{TARGET_SDK}" />
   <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-feature android:name="android.hardware.vulkan.version" android:version="0x400003" android:required="true" />
   <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
   <application android:label="Falatide" android:icon="@mipmap/icon" android:theme="@style/Game"

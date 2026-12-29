@@ -14,7 +14,7 @@ use crate::{said, Lang};
 use ropus::{Channels, DecodeMode, Decoder};
 use std::{
     borrow::Cow,
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     fs::File,
     io::{self, BufReader, ErrorKind, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
@@ -32,11 +32,27 @@ const LONGEST: usize = 2_880;
 
 include!(concat!(env!("OUT_DIR"), "/voices.rs"));
 
-/// A published pack.
+/// What is published of a language's voices, and what of it the program lacks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Remote {
     pub url: &'static str,
+    /// The size of the whole file.
+    pub bytes: u64,
+    /// In the order of the course.
+    pub blocks: &'static [Block],
+}
+
+/// The clips of one unit, a small pack that is packed for itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Block {
+    /// From 1.
+    pub unit: usize,
+    /// Of what is in it.
     pub sha256: &'static str,
+    /// Where it begins in the file, and how long it is there.
+    pub at: u64,
+    pub packed: u64,
+    /// Unpacked.
     pub bytes: u64,
 }
 
@@ -68,7 +84,7 @@ struct Clip {
 type Packs = [Option<Option<Arc<Voices>>>; 4];
 static PACKS: RwLock<Packs> = RwLock::new([const { None }; 4]);
 
-/// The languages whose downloaded pack is in use.
+/// The languages of which every block is in use.
 static TAKEN: [AtomicBool; 4] = [const { AtomicBool::new(false) }; 4];
 
 /// How often the voices in use have become others.
@@ -93,7 +109,7 @@ fn beside(lang: Lang) -> Option<&'static PathBuf> {
     BESIDE.get()?[lang as usize].as_ref()
 }
 
-/// Where the whole pack can be fetched, when there is less here.
+/// Where the rest can be fetched, when the program has less than all.
 pub fn remote(lang: Lang) -> Option<Remote> {
     if beside(lang).is_some() {
         None
@@ -102,7 +118,7 @@ pub fn remote(lang: Lang) -> Option<Remote> {
     }
 }
 
-/// How many units can be heard without the rest of the pack, when there is less here.
+/// How many units can be heard without a download, when the program has less than all.
 pub fn inside(lang: Lang) -> Option<usize> {
     remote(lang).and(units_inside(lang))
 }
@@ -139,25 +155,17 @@ pub fn is_whole(lang: Lang) -> bool {
     inside(lang).is_none() || TAKEN[lang as usize].load(Relaxed)
 }
 
-/// Uses a downloaded pack from now on. A damaged one is refused, as in [`Voices::at`].
-pub fn take_over(lang: Lang, file: &Path) -> io::Result<()> {
-    let new = Voices::at(file)?;
-    PACKS.write().unwrap_or_else(PoisonError::into_inner)[lang as usize] = Some(Some(Arc::new(new)));
-    TAKEN[lang as usize].store(true, Relaxed);
-    CHANGES.fetch_add(1, Relaxed);
-    Ok(())
+/// The voices in the program, and none when it has none.
+pub fn built_in(lang: Lang) -> Voices {
+    embedded(lang).and_then(Voices::open).unwrap_or_default()
 }
 
-/// Uses the pack of an older version after the clips in the program, until the new one is here. Of all its clips only those
-/// count whose text has not changed since, by the list beside it. For a pack or a list that is damaged, and for one that
-/// has nothing to say any more, the error is `InvalidData` or `UnexpectedEof`.
-pub fn lean_on(lang: Lang, file: &Path, list: &Path) -> io::Result<()> {
-    let inside = embedded(lang).and_then(Voices::open);
-    let old = Voices::older(inside, file, &said::read(list)?, &said::now(lang))?;
-    PACKS.write().unwrap_or_else(PoisonError::into_inner)[lang as usize] = Some(Some(Arc::new(old)));
-    TAKEN[lang as usize].store(false, Relaxed);
+/// Uses these voices from now on. They are `whole` when nothing is missing any more.
+pub fn change(lang: Lang, new: Voices, whole: bool) {
+    let new = Some(new).filter(|v| !v.clips.is_empty()).map(Arc::new);
+    PACKS.write().unwrap_or_else(PoisonError::into_inner)[lang as usize] = Some(new);
+    TAKEN[lang as usize].store(whole, Relaxed);
     CHANGES.fetch_add(1, Relaxed);
-    Ok(())
 }
 
 /// Reads the index of a pack with so many bytes.
@@ -234,19 +242,21 @@ impl Voices {
         Some(out)
     }
 
-    /// The pack in a file whose clips `said` something, after a `first` one. Only what is said `now` too counts.
-    fn older(
-        first: Option<Voices>,
-        file: &Path,
-        said: &HashSet<u64>,
-        now: &HashMap<String, u64>,
-    ) -> io::Result<Voices> {
-        let mut old = Voices::at(file)?;
+    /// The pack that an older version left in a file. Of its clips only those count whose text has not changed since, by the
+    /// `list` beside it and what is said `now`. For a pack or a list that is damaged, and for one that has nothing to say any
+    /// more, the error is `InvalidData` or `UnexpectedEof`.
+    pub fn older(file: &Path, list: &Path, now: &HashMap<String, u64>) -> io::Result<Voices> {
+        let (said, mut old) = (said::read(list)?, Voices::at(file)?);
         old.clips.retain(|key, _| now.get(said::id(key)).is_some_and(|mark| said.contains(mark)));
         if old.clips.is_empty() {
             return Err(ErrorKind::InvalidData.into());
         }
-        Ok(first.unwrap_or_default().and(old))
+        Ok(old)
+    }
+
+    /// Whether others have a clip that this one has not.
+    pub fn lacks(&self, more: &Voices) -> bool {
+        more.clips.keys().any(|key| !self.clips.contains_key(key))
     }
 
     fn is_lost(&self) -> bool {
@@ -465,38 +475,46 @@ mod tests {
     }
 
     #[test]
-    fn a_download_takes_over_at_once() {
+    fn what_arrives_is_heard_at_once() {
         let dir = tempfile::tempdir().unwrap();
-        let file = |name: &str, bytes: &[u8]| {
-            let path = dir.path().join(name);
-            std::fs::write(&path, bytes).unwrap();
-            path
-        };
-        let before = pack(Lang::Br).map(|v| v.clips.len());
-        let bad = take_over(Lang::Br, &file("bad", b"FALAVOX1 but not really")).unwrap_err();
-        assert_eq!(bad.kind(), ErrorKind::UnexpectedEof);
-        assert_eq!(take_over(Lang::Br, &dir.path().join("none")).unwrap_err().kind(), ErrorKind::NotFound);
-        assert_eq!(pack(Lang::Br).map(|v| v.clips.len()), before);
-
-        let good = file("good", &tiny_pack());
-        let count = changes();
-        take_over(Lang::Br, &good).unwrap();
-        assert_ne!(changes(), count);
+        let good = dir.path().join("good");
+        std::fs::write(&good, tiny_pack()).unwrap();
+        let count = || pack(Lang::Br).map(|v| v.clips.len());
+        let (before, times) = (count(), changes());
+        let use_it = || change(Lang::Br, built_in(Lang::Br).and(Voices::at(&good).unwrap()), true);
+        use_it();
+        assert!(count() > before);
+        assert_ne!(changes(), times);
         assert!(TAKEN[Lang::Br as usize].load(Relaxed));
         let tone = sound(Lang::Br, "tone", false).unwrap();
-        // Others take over again and again while clips are read.
+        // More arrives again and again while clips are read.
         std::thread::scope(|s| {
             for _ in 0..4 {
                 s.spawn(|| (0..50).for_each(|_| assert_eq!(sound(Lang::Br, "tone", false).unwrap(), tone)));
             }
-            (0..50).for_each(|_| take_over(Lang::Br, &good).unwrap());
+            (0..50).for_each(|_| use_it());
         });
 
         // Somebody cuts the file: silence, and from then on what the program has.
         File::options().write(true).open(&good).unwrap().set_len(100).unwrap();
         assert_eq!(sound(Lang::Br, "tone", false), None);
-        assert_eq!(pack(Lang::Br).map(|v| v.clips.len()), before);
+        assert_eq!(count(), before);
         assert!(!TAKEN[Lang::Br as usize].load(Relaxed));
+    }
+
+    #[test]
+    fn blocks_make_one_voice() {
+        let one = Voices::open(tiny_pack()).unwrap();
+        let part = |wanted: &str| Voices::open(one.part(|id| id == wanted).unwrap()).unwrap();
+        let both = part("fast").and(part("tone"));
+        assert_eq!(both.part(|_| true), one.part(|_| true), "whatever the clips lie in");
+        assert_eq!((both.clips["fast"].pack, both.clips["tone~"].pack), (0, 1));
+        assert_eq!(both.clip("tone", true), one.clip("tone", true));
+        assert!(part("fast").lacks(&one) && !one.lacks(&part("fast")) && !both.lacks(&one));
+        assert_eq!(one.part(|_| false), None);
+        // The first one that has a clip counts.
+        let other = Voices::open(tiny_pack()).unwrap().and(part("tone"));
+        assert!(other.clips.values().all(|c| c.pack == 0));
     }
 
     /// The keys that can be heard from the old pack, after the list that its version wrote and what is said today.
@@ -507,7 +525,9 @@ mod tests {
         std::fs::write(&file, tiny_pack()).unwrap();
         let now = |texts: &[(&str, u64)]| texts.iter().map(|(id, mark)| (id.to_string(), *mark)).collect();
         let old = |said: &[u64], texts: &[(&str, u64)]| {
-            Voices::older(None, &file, &said.iter().copied().collect(), &now(texts))
+            let marks: Vec<u8> = said.iter().flat_map(|mark| mark.to_le_bytes()).collect();
+            std::fs::write(&list, [&b"FALASAID"[..], &marks].concat()).unwrap();
+            Voices::older(&file, &list, &now(texts))
         };
         let heard = |v: &Voices| {
             let mut all: Vec<_> = v.keys().map(String::from).collect();
@@ -524,12 +544,6 @@ mod tests {
         assert_eq!(heard(&old(&[1, 2], &[("tone", 1)]).unwrap()), ["tone", "tone~"]);
         let kind = |v: io::Result<Voices>| v.err().unwrap().kind();
         assert_eq!(kind(old(&[], &[("tone", 1)])), ErrorKind::InvalidData, "nothing is left of it");
-
-        // The program is newer than the old pack, clip by clip.
-        let one = Voices::open(crate::cut::cut(&tiny_pack(), |id| id == "fast").unwrap()).unwrap();
-        let v = Voices::older(Some(one), &file, &[1, 2].into(), &now(&[("tone", 1), ("fast", 3)])).unwrap();
-        assert_eq!(heard(&v), ["fast", "tone", "tone~"]);
-        assert_eq!((v.clips["fast"].pack, v.clips["tone"].pack), (0, 1));
 
         // With a list as it is written, of what is said today.
         said::write(&list, Lang::Es, ["hello", "u20-l01~", "not an id"].into_iter()).unwrap();

@@ -373,6 +373,11 @@ fn festival(
                 }
                 p.spawn((label(told(&book, end), &fonts.bold, 18.0, INK), TextLayout::justify(Justify::Center)));
             }
+            // On a small screen the title page says it.
+            if let Some(line) = voices.tells(&book).filter(|_| size.y > 700.0 && sample.is_none()) {
+                p.spawn((label(line, &fonts.text, 15.0, QUIET), TextLayout::justify(Justify::Center)));
+                download::told(&mut book);
+            }
             big_button(p, &fonts, tr(&book, "go-on"), 1.7 + later);
         });
     });

@@ -39,13 +39,15 @@ pub enum Asking {
     Settings,
     /// How long the way is.
     Plan,
-    /// The language has no voices yet.
+    /// Whether voices may come where the connection costs money.
     Voices,
+    /// What is stored on the device.
+    Store,
 }
 
 impl Asking {
     fn is_a_card(self) -> bool {
-        matches!(self, Asking::Settings | Asking::Plan | Asking::Voices)
+        matches!(self, Asking::Settings | Asking::Plan | Asking::Voices | Asking::Store)
     }
 }
 
@@ -68,6 +70,7 @@ enum Choice {
     Change,
     Settings,
     Turn(Switch),
+    Store,
     Plan,
     /// The badges.
     Wall,
@@ -83,10 +86,16 @@ enum Switch {
     Voices,
     Slow,
     Calm,
+    /// Missing voices come by themselves.
+    Fetch,
+    /// Also where the connection costs money.
+    Mobile,
 }
 
 impl Switch {
+    /// Those of the settings, and those of the page of what is stored.
     const ALL: [Switch; 4] = [Switch::Sounds, Switch::Voices, Switch::Slow, Switch::Calm];
+    const STORE: [Switch; 2] = [Switch::Fetch, Switch::Mobile];
 
     fn key(self, to: Lang) -> &'static str {
         match self {
@@ -95,6 +104,8 @@ impl Switch {
             Switch::Slow if !voice::is_slow(to) => "set.slow.some",
             Switch::Slow => "set.slow",
             Switch::Calm => "set.calm",
+            Switch::Fetch => "set.fetch",
+            Switch::Mobile => "set.mobile",
         }
     }
 
@@ -104,6 +115,8 @@ impl Switch {
             Switch::Voices => &mut s.voices,
             Switch::Slow => &mut s.slow,
             Switch::Calm => &mut s.calm,
+            Switch::Fetch => &mut s.fetch,
+            Switch::Mobile => &mut s.mobile,
         }
     }
 }
@@ -119,7 +132,7 @@ impl Plugin for ArrivalPlugin {
             .add_systems(
                 Update,
                 // Nobody can go on before there is something to see.
-                (voices, choose, fill, makes_room, switches, forecast, ebb)
+                (voices, choose, fill, tells, makes_room, switches, forecast, ebb)
                     .chain()
                     .after(download::Rows)
                     .run_if(in_state(Scene::Arrival))
@@ -184,6 +197,7 @@ fn arrival(
     *asking = match (args.from, args.to) {
         _ if args.page.as_deref() == Some("settings") => Asking::Settings,
         _ if args.page.as_deref() == Some("plan") => Asking::Plan,
+        _ if args.page.as_deref() == Some("store") => Asking::Store,
         // From the way to it.
         _ if *asking == Asking::Plan => Asking::Plan,
         _ if book.save.started || args.auto => Asking::Nothing,
@@ -324,24 +338,31 @@ fn past_buttons(shot: Shot, feet: Vec3, screen: Vec2, left: f32) -> Shot {
     Shot { at: shot.at - right * (short / metre.max(1.0)).max(0.0), ..shot }
 }
 
-/// Asks for the rest of the voices when it is time, and goes on when they are there or the player wants them later.
-fn voices(
-    book: Res<Book>,
-    args: Res<Args>,
-    all: Res<download::Voices>,
-    mut asking: ResMut<Asking>,
-    mut due: Local<Option<(bool, bool)>>,
-) {
-    // Which pack is here is known only after a while.
-    let older = all.has_older(&book);
-    if book.is_changed() || due.is_none_or(|d| d.0 != older) {
-        *due = Some((older, all.is_due(&book)));
-    }
-    let ask = !args.auto && due.is_some_and(|d| d.1) && all.may_ask(&book);
+/// Asks once whether voices may come where the connection costs money, and goes on with the answer.
+fn voices(book: Res<Book>, args: Res<Args>, all: Res<download::Voices>, mut asking: ResMut<Asking>) {
+    let ask = !args.auto && all.asks(&book);
     match *asking {
         Asking::Nothing if ask => *asking = Asking::Voices,
         Asking::Voices if !ask => *asking = Asking::Nothing,
         _ => {}
+    }
+}
+
+/// Says once, in the place of the story, that the other voices come by themselves.
+fn tells(
+    args: Res<Args>,
+    all: Res<download::Voices>,
+    asking: Res<Asking>,
+    mut book: ResMut<Book>,
+    mut slogans: Query<(&mut Text, &mut BackgroundColor), With<Slogan>>,
+) {
+    if args.auto || *asking != Asking::Nothing {
+        return;
+    }
+    let Some(line) = all.tells(&book) else { return };
+    for (mut text, mut ground) in &mut slogans {
+        (text.0, ground.0) = (line.clone(), PAPER);
+        download::told(&mut book);
     }
 }
 
@@ -357,6 +378,7 @@ fn choose(
     let by_key = numbers.iter().position(|k| keys.just_pressed(*k)).and_then(|n| match *asking {
         Asking::Nothing | Asking::Plan | Asking::Voices => None,
         Asking::Settings => Switch::ALL.get(n).map(|s| Choice::Turn(*s)),
+        Asking::Store => Switch::STORE.get(n).map(|s| Choice::Turn(*s)),
         Asking::Speaks => Some(Choice::Speaks(*Lang::ALL.get(n)?)),
         Asking::Learns => Some(Choice::Learns(others(book.save.settings.from).nth(n)?)),
     });
@@ -371,6 +393,8 @@ fn choose(
             commands.trigger(Visit(Scene::Arrival));
             return;
         }
+        Choice::Store => Asking::Store,
+        Choice::Close if *asking == Asking::Store => Asking::Settings,
         Choice::Close => Asking::Nothing,
         // The page stays as it is.
         Choice::Turn(_) | Choice::Goal(_) | Choice::Minutes(_) => {
@@ -378,6 +402,8 @@ fn choose(
                 Choice::Turn(s) => {
                     let on = s.of(settings);
                     *on = !*on;
+                    // That answers the question too.
+                    settings.asked |= s == Switch::Mobile;
                 }
                 Choice::Goal(level) => settings.target = level,
                 Choice::Minutes(n) => settings.minutes = n,
@@ -507,7 +533,9 @@ fn fill(
             continue;
         }
         // A large card needs all of a low screen.
-        let covers = screen.y < 700.0 && screen.x > screen.y && matches!(*asking, Asking::Settings | Asking::Plan);
+        let covers = screen.y < 700.0
+            && screen.x > screen.y
+            && matches!(*asking, Asking::Settings | Asking::Plan | Asking::Store);
         let want = if covers { Display::None } else { Display::Flex };
         titles.iter_mut().for_each(|mut t| (t.tall.display, t.wide.display) = (want, want));
         let wait = if panel.is_added() { 1.1 } else { 0.05 };
@@ -542,7 +570,14 @@ fn fill(
                         p.spawn((half, Pickable::IGNORE)).with_children(|p| {
                             Switch::ALL.into_iter().for_each(|s| row(p, &fonts, tr(&book, s.key(book.to())), s, high));
                         });
-                        download::row(p, On::Settings, if low { px(VOICES) } else { percent(100) });
+                        if download::has_store() {
+                            let width = if low { px(VOICES) } else { percent(100) };
+                            p.spawn((Choice::Store, Tap::default(), UiTransform::default(), line(width, high)))
+                                .with_children(|p| {
+                                    p.spawn(label(tr(&book, "store"), &fonts.text, 17.0, INK));
+                                    p.spawn(label("\u{203a}", &fonts.bold, 28.0, INK));
+                                });
+                        }
                         let version = label(format!("Falatide {}", crate::VERSION), &fonts.text, 15.0, QUIET);
                         if !low {
                             p.spawn(version);
@@ -560,6 +595,25 @@ fn fill(
                             close(p, &fonts, tr(&book, "close"), late(2), low);
                         }
                     });
+                }),
+                Asking::Store => below(p, |p| {
+                    p.spawn((Moves::up(wait), card(8.0, low.then_some(Val::Auto)))).with_children(|p| {
+                        let width = if low { px(VOICES) } else { percent(100) };
+                        let half = Node { flex_direction: FlexDirection::Column, width, flex_shrink: 0.0, ..default() };
+                        p.spawn((half.clone(), Pickable::IGNORE)).with_children(|p| {
+                            let above = Node { margin: UiRect::top(px(if low { 0 } else { 8 })), ..default() };
+                            p.spawn((label(tr(&book, "store"), &fonts.bold, 18.0, INK), above));
+                            Switch::STORE.into_iter().for_each(|s| row(p, &fonts, tr(&book, s.key()), s, 48.0));
+                            if low {
+                                download::row(p, On::Settings, percent(100));
+                            }
+                        });
+                        if !low {
+                            download::row(p, On::Settings, percent(100));
+                        }
+                        download::list(p, width);
+                    });
+                    under(p, |p| close(p, &fonts, tr(&book, "close"), late(1), low));
                 }),
                 // Held sideways a phone shows what is chosen and what that means side by side.
                 Asking::Plan => below(p, |p| {
@@ -847,19 +901,19 @@ fn forecast(
 }
 
 /// A setting: its name, and a switch at the end of the line.
+/// A line of the settings, with something at its end.
+fn line(width: Val, high: f32) -> Node {
+    Node {
+        width,
+        min_height: px(high),
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::SpaceBetween,
+        ..default()
+    }
+}
+
 fn row(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, switch: Switch, high: f32) {
-    p.spawn((
-        Choice::Turn(switch),
-        Tap::default(),
-        UiTransform::default(),
-        Node {
-            min_height: px(high),
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::SpaceBetween,
-            ..default()
-        },
-    ))
-    .with_children(|p| {
+    p.spawn((Choice::Turn(switch), Tap::default(), UiTransform::default(), line(auto(), high))).with_children(|p| {
         p.spawn(label(text, &fonts.text, 17.0, INK));
         p.spawn((
             switch,
@@ -1171,9 +1225,10 @@ mod tests {
                 let mut n = 0;
                 while let Some(voices) = download::show(&mut app, n) {
                     n += 1;
-                    for asking in [Asking::Settings, Asking::Plan, Asking::Voices] {
-                        // The plan says nothing about voices, and without anything to say nobody is asked.
-                        if asking == Asking::Plan && n > 1 || asking == Asking::Voices && n == 1 {
+                    for asking in [Asking::Settings, Asking::Plan, Asking::Voices, Asking::Store] {
+                        // Only the store says everything about voices, and without anything to say nobody is asked.
+                        let once = matches!(asking, Asking::Plan | Asking::Settings);
+                        if once && n > 1 || asking == Asking::Voices && !(2..=3).contains(&n) {
                             continue;
                         }
                         *app.world_mut().resource_mut::<Asking>() = asking;

@@ -59,6 +59,10 @@ required-features = ["android"]
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# For the system's answer whether the connection costs money.
+[target.'cfg(target_os = "ios")'.dependencies]
+block2 = "0.6"
+
 # The window library of the engine, for the icon of the window.
 [target.'cfg(windows)'.dependencies]
 winit = { version = "0.30.13", default-features = false }

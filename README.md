@@ -13,10 +13,11 @@ C2 are planned, one after the other, and are not there yet. No native speaker ha
 listening, reading and writing short sentences; you judge your speaking yourself, and nothing in it replaces talking
 with people.
 
-Everything works without internet. The recorded voices that are ready so far are in the packages. Phones carry those
-of the first half of the course in European Portuguese and of the first three units of the other languages; all voices of
-a language are one file, which the game downloads from this project's releases when you press the button for it, and at no other time. It asks the
-internet for nothing else and sends nothing about you.
+Everything works without internet. The packages for computers have all recorded voices that are ready so far. Phones
+carry those of the first half of the course in European Portuguese and of the first six units of the other languages. The
+game fetches the others of the language you learn from this project's releases: over Wi-Fi by itself, and where the
+connection may cost money only if you say yes. It tells you before the first time, and in the settings you can turn it
+off, see what is stored and remove it. It asks the internet for nothing else and sends nothing about you.
 
 > **In development.** The town is a real-time 3D miniature with eight places, from the harbour to the island. Every place
 > has 24 pieces, and each stage wins one of them back with its colours: the water, the crab, the bakery, the tram. Every
@@ -63,7 +64,7 @@ Models and music are made by the scripts in [`tools/models`](tools/models/README
 | --- | --- |
 | `content` | The course and the interface texts, as text files. [How to write them](docs/content.md), [what they cover](docs/can-do.md) |
 | `crates/core` | Course, memory model, rounds and [their rules](docs/rules.md), progress, saves and voice packs |
-| `crates/fetch` | The download of voices, the only part that uses the network |
+| `crates/fetch` | The downloads, the only part that uses the network |
 | `crates/game` | The 3D game, with [Bevy](https://bevy.org) |
 | `crates/xtask` | Packages, icon, voice and model bundles, repository checks |
 

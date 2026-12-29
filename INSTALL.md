@@ -3,7 +3,8 @@
 
 [Android](#android) · [iPhone and iPad](#iphone-and-ipad) · [Windows](#windows) · [macOS](#macos) · [Linux](#linux)
 
-Falatide is free. It needs no account, and it works without internet once it is installed. The links below always give
+Falatide is free. It needs no account, and it works without internet once it is installed. Phones fetch the voices of later units over Wi-Fi; the
+settings can turn that off. The links below always give
 you the newest version, whose number you find at the bottom of the game's settings.
 
 **About the warnings.** Falatide does not come from an app shop, and nobody has paid Microsoft or Apple to vouch for

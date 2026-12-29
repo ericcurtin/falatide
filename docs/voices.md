@@ -51,6 +51,12 @@ are one block, packed with `zstd --ultra -22` and a window of at most 4 MB, and 
 blocks of a language lie one behind the other in one file. A new clip changes the block of its unit and no other, so an
 update fetches that one only. Opus hardly shrinks: the packs of A1 have 48.4 MB together instead of 49.4.
 
+The game fetches the block of the next unit first, over Wi-Fi by itself and where the connection costs money only if the
+player says yes. A block is checked, put into its place and never fetched again, so a break costs at most a part of one.
+Blocks are files in the folder `voices` beside the saves, each with a list of what it says. After an update the old ones
+go on playing whatever still has the same text, until the new ones are here. The pack that versions until 0.1.80 fetched
+as a whole is cut into blocks on the device, and only what changed since is fetched.
+
 `voices blocks` needs the program `zstd`. Publish the packs before a program that names them.
 
 The pack format is described at the top of `crates/core/src/voice.rs`. The voices are credited in `NOTICE`.
