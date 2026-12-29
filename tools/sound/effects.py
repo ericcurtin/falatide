@@ -220,6 +220,33 @@ def till(rng):
     return tail_room(fade(x, .001, .3), .16)
 
 
+def tile_set(rng):
+    """A tile is set into the wall: it sinks into wet mortar, two soft taps with a wooden handle, and the glaze rings a little."""
+    length = 1.9
+    n = seconds(length)
+    t = times(n)
+
+    def tap(high, hard):
+        m = seconds(.30)
+        u = times(m)
+        thump = np.sin(2 * np.pi * np.cumsum(118 + 60 * np.exp(-u / .012)) / FS) * np.exp(-u / .050)
+        # Fired clay that lies in mortar: short, dull, and with hardly any tone.
+        clay = sum(g * np.sin(2 * np.pi * f * high * u + rng.uniform(0, 6)) * np.exp(-u / d)
+                   for f, g, d in ((430, .50, .028), (1015, .30, .017), (1790, .16, .010)))
+        wood = band(rng.standard_normal(m), 500, 2600, 1) * np.exp(-u / .006)
+        return fade(np.clip(u / .0015, 0, 1) * (.75 * thump + hard * clay + .22 * hard * wood), .001, .05)
+
+    wet = band(rng.standard_normal(n), 160, 1100, 1) * np.clip(t / .025, 0, 1) * np.exp(-t / .055)
+    # The ring is an open fifth over the key of the tune, struck so softly that it seems to come from the light.
+    ring = np.zeros(n)
+    for f, g, d in ((hz(note("A5")), .55, .42), (hz(note("D6")), .75, .55), (hz(note("A6")), .30, .30), (hz(note("D6")) * 2.76, .10, .12)):
+        for off in (-.7, .9):
+            ring += .5 * g * np.sin(2 * np.pi * (f + off) * t + rng.uniform(0, 6)) * np.exp(-t / d)
+    ring *= np.clip(t / .018, 0, 1)
+    x = .30 * wet + _place(length, [(.03, .85, tap(1.0, 1.0)), (.28, .62, tap(1.10, .85)), (.46, .25, ring)])
+    return tail_room(fade(x, .001, .3), .16)
+
+
 def fountain(rng):
     """9 s without a seam: thin jets into a bowl, and the drops between them."""
     n = 9 * FS
@@ -312,6 +339,6 @@ def _nick(rng):
 
 EFFECTS = {"bottle-splash": bottle_splash, "bottle-pop": bottle_pop, "bottle-sink": bottle_sink,
            "wave-of-colour": wave_of_colour, "button": button, "wrong": wrong, "finish": finish, "lamp-on": lamp_on,
-           "tram-bell": tram_bell, "school-bell": school_bell, "tower-bell": tower_bell, "till": till, "fountain": fountain,
+           "tram-bell": tram_bell, "school-bell": school_bell, "tower-bell": tower_bell, "till": till, "tile": tile_set, "fountain": fountain,
            "gramophone": gramophone}
 EFFECTS.update({f"word-{i + 1}": (lambda rng, i=i: word(i, rng)) for i in range(5)})

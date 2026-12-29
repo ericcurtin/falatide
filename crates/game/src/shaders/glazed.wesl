@@ -69,8 +69,8 @@ fn plaster(p: vec2<f32>, cell: f32, faint: f32, dx: vec2<f32>, dy: vec2<f32>) ->
     let ground = vec3(0.66, 0.56, 0.43) * (0.84 + 0.30 * grain);
     let inside = clamp(fract(p), vec2(0.004), vec2(0.996));
     let sheet = vec2(4.0, 2.0);
-    let from = vec2(cell % 4.0, floor(cell / 4.0));
-    let ink = drawn((from + inside) / sheet, dx / sheet, dy / sheet) * (0.70 + 0.30 * rough(p * 47.0));
+    let begin = vec2(cell % 4.0, floor(cell / 4.0));
+    let ink = drawn((begin + inside) / sheet, dx / sheet, dy / sheet) * (0.70 + 0.30 * rough(p * 47.0));
     return mix(ground, EARTH, ink * mix(0.88, 0.50, faint));
 }
 
@@ -103,9 +103,9 @@ fn wall(uv: vec2<f32>, size: vec2<f32>) -> vec4<f32> {
         var c = plaster(p, first + f32(n), min(state(n), 1.0), dx, dy);
         if (many.x < 1.5 && state(0) > 1.5) {
             // One that is won, small: from the sheet with all six, 2 across and 3 up.
-            let from = vec2(first % 2.0, 2.0 - floor(first / 2.0));
+            let begin = vec2(first % 2.0, 2.0 - floor(first / 2.0));
             let sheet = vec2(2.0, 3.0);
-            let at_ = (from + clamp(p, vec2(0.006), vec2(0.994))) / sheet;
+            let at_ = (begin + clamp(p, vec2(0.006), vec2(0.994))) / sheet;
             let w = vec2(max(0.0065, 0.6 * one)) / sheet;
             let hx = textureSampleLevel(picture, smooth_, at_ + vec2(w.x, 0.0), 0.0).a - textureSampleLevel(picture, smooth_, at_ - vec2(w.x, 0.0), 0.0).a;
             let hy = textureSampleLevel(picture, smooth_, at_ + vec2(0.0, w.y), 0.0).a - textureSampleLevel(picture, smooth_, at_ - vec2(0.0, w.y), 0.0).a;
