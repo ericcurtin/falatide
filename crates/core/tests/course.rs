@@ -344,3 +344,40 @@ fn there_is_enough_of_every_can_do_for_three_exams() {
         }
     }
 }
+
+/// What somebody gets who takes the longest answer each time, or the shortest, as a share. Answers of one length share it.
+fn by_length(asked: &[(&Text, Vec<&Text>)], lang: Lang, longest: bool) -> f64 {
+    let long = |t: &Text| t.get(lang).chars().count();
+    let share = |(right, wrong): &(&Text, Vec<&Text>)| {
+        let all: Vec<usize> = wrong.iter().map(|w| long(w)).chain([long(right)]).collect();
+        let best = if longest { all.iter().max() } else { all.iter().min() };
+        let same = all.iter().filter(|n| Some(*n) == best).count();
+        if Some(&long(right)) == best {
+            1.0 / same as f64
+        } else {
+            0.0
+        }
+    };
+    asked.iter().map(share).sum::<f64>() / asked.len() as f64
+}
+
+/// The limits of the exam rest on one in three for whoever guesses. So the length of an answer must not give it away.
+#[test]
+fn the_right_answer_is_not_known_by_its_length() {
+    let course = a1();
+    let all = || course.units.iter().flat_map(|u| &u.notices).chain(&course.exam.notices);
+    let ask = |heard: bool| -> Vec<(&Text, Vec<&Text>)> {
+        all().filter(|n| n.heard == heard).map(|n| (&n.right, n.wrong.iter().collect())).collect()
+    };
+    let lines: BTreeMap<&str, Text> = course.lines().map(|l| (l.id.as_str(), l.text())).collect();
+    let replies = course.exam.replies.iter();
+    let replies = replies.map(|r| (&lines[r.right.as_str()], r.wrong.iter().map(|w| &lines[w.as_str()]).collect()));
+    for (name, asked) in [("heard", ask(true)), ("read", ask(false)), ("replies", replies.collect())] {
+        for lang in Lang::ALL {
+            for longest in [true, false] {
+                let share = by_length(&asked, lang, longest);
+                assert!(share <= 0.42, "{name} in {}, longest {longest}: {share:.2}", lang.key());
+            }
+        }
+    }
+}
