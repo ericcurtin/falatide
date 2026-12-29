@@ -344,7 +344,10 @@ fn fetch(book: Res<Book>, time: Res<Time<Real>>, mut voices: ResMut<Voices>, mut
             voices.read(whose, from, false);
         }
         match state {
-            State::Failed(trouble) => voices.trouble = Some((whose, trouble, now)),
+            State::Failed(trouble) => {
+                warn!("the voices of {} did not come: {trouble:?}", whose.key());
+                voices.trouble = Some((whose, trouble, now));
+            }
             // Everything lies there, and yet something is missing.
             State::Done if arrived == 0 => voices.trouble = Some((whose, Trouble::Disk, now)),
             State::Done => voices.wish = voices.wish.filter(|l| *l != whose),
