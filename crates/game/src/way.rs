@@ -10,7 +10,7 @@ use crate::{
     cards,
     festival::{AsksNext, ask_for_voices},
     finale::{Enough, Resting},
-    frame::{Begin, GoOn, Goal, Only, Out, Running, Scene, lamps, life, paper_button, tr},
+    frame::{Anew, Begin, GoOn, Goal, Only, Out, Running, Scene, lamps, life, paper_button, tr},
     insets::Insets,
     labels::is_low,
     leave::leave,
@@ -890,7 +890,10 @@ fn question(
 ) {
     // Held sideways a phone has just the height for it.
     let (high, edge, picture) = if low { (52.0, 14.0, 44.0) } else { (64.0, 24.0, 72.0) };
+    // With an exam that waits, the question is whether to lose it.
+    let waits = goal == Goal::Exam && book.save.open_exam(book.direction()).is_some();
     let (game, text, yes) = match goal {
+        Goal::Exam if waits => (Game::Exam, tr(book, "exam.ask.anew").into(), "exam.anew"),
         Goal::Stage(id, _) => {
             let units = all.iter().find(|s| s.id == id).map_or(&[][..], |s| &s.units);
             let names: Vec<&str> = units.iter().map(|u| u.title.get(book.from())).collect();
@@ -919,6 +922,12 @@ fn question(
         });
         p.spawn((label(text, &fonts.text, 17.0, INK), TextLayout::justify(Justify::Center)));
         let word = |key| (label(tr(book, key), &fonts.bold, 21.0, INK), TextLayout::justify(Justify::Center));
+        // The large yellow button never takes anything away.
+        if waits {
+            p.spawn((button(SUN, 0.15, high), Choice::Back, GoOn)).with_child(word("back"));
+            p.spawn((button(OPEN, 0.22, high), Choice::Play(goal))).with_child(word(yes));
+            return;
+        }
         p.spawn((button(SUN, 0.15, high), Choice::Play(goal), GoOn)).with_child(word(yes));
         p.spawn((button(OPEN, 0.22, high), Choice::Back)).with_child(word("back"));
     });
@@ -926,7 +935,7 @@ fn question(
 
 fn choose(
     mut commands: Commands,
-    mut book: ResMut<Book>,
+    book: Res<Book>,
     choices: Query<(&Tap, &Choice, Has<GoOn>)>,
     keys: Res<ButtonInput<KeyCode>>,
     args: Res<Args>,
@@ -964,14 +973,11 @@ fn choose(
         }
         Choice::Stop(stop) => page.stop = stop,
         Choice::Play(goal) if page.asks != Some(goal) && asks_first(&book, goal) => page.asks = Some(goal),
-        // Whoever is asked although an exam waits wants a new one.
+        // It is asked what that means first.
         Choice::Anew => page.asks = Some(Goal::Exam),
         Choice::Play(goal) => {
-            if goal == Goal::Exam && page.asks == Some(goal) {
-                let direction = book.direction();
-                book.save.drop_exam(direction);
-                book.keep();
-            }
+            // Whoever was told what is lost, and wants it all the same.
+            commands.insert_resource(Anew(goal == Goal::Exam && page.asks == Some(goal)));
             commands.trigger(Begin(goal));
         }
         Choice::Back => page.asks = None,
@@ -1089,6 +1095,12 @@ fn back(
         _ if *asking == Asking::Speaks && book.save.started => *asking = Asking::Nothing,
         _ => leave(&mut exit),
     }
+}
+
+/// As if somebody had pressed the button for a new exam, which needs voices.
+#[cfg(test)]
+pub fn ask_for_a_new_exam(world: &mut World) {
+    world.resource_mut::<Page>().asks = Some(Goal::Exam);
 }
 
 #[cfg(test)]
@@ -1380,10 +1392,12 @@ mod tests {
                     }
                     let exam = if state == 2 { Exam::Rest } else { Exam::Open };
                     // Every other one, and all of them in some language.
-                    for chapter in (0..PLACES.len()).filter(|c| (c + n + state) % 2 == 0 || state == 3 && *c == n) {
+                    for chapter in
+                        (0..PLACES.len()).filter(|c| (c + n + state) % 2 == 0 || matches!(state, 3 | 6) && *c == n)
+                    {
                         let mine: Vec<usize> =
                             (0..all.len()).filter(|i| super::chapter(all[*i].id) == chapter).collect();
-                        let asks = (state == 3 && chapter == n).then_some(Goal::Exam);
+                        let asks = (matches!(state, 3 | 6) && chapter == n).then_some(Goal::Exam);
                         let page = Page { chapter, stop: mine[(chapter + state + n) % mine.len()], asks };
                         let e = app.world_mut().spawn((Free, crate::frame::whole(AlignItems::Stretch))).id();
                         let e = app.world_mut().spawn((panel(), ChildOf(e))).id();

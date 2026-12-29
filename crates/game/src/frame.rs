@@ -442,6 +442,7 @@ impl Plugin for FramePlugin {
         app.init_state::<Scene>()
             .init_state::<Exercise>()
             .init_resource::<Running>()
+            .init_resource::<Anew>()
             .add_observer(begin)
             .add_observer(give)
             .add_observer(speak)
@@ -677,9 +678,14 @@ fn needs(round: &Round) -> Vec<&'static str> {
     out
 }
 
+/// The player gives up the exam that waits for a new one. It goes only once the new one is there.
+#[derive(Resource, Default)]
+pub struct Anew(pub bool);
+
 fn begin(
     on: On<Begin>,
     mut book: ResMut<Book>,
+    mut anew: ResMut<Anew>,
     mut running: ResMut<Running>,
     mut trip: ResMut<Trip>,
     mut things: ResMut<Things>,
@@ -688,13 +694,14 @@ fn begin(
     args: Res<Args>,
     server: Res<AssetServer>,
 ) {
+    let anew = std::mem::take(&mut anew.0) && on.0 == Goal::Exam;
     if trip.busy() {
         return;
     }
     let goal = on.0;
     let direction = book.direction();
     let kept = if goal == Goal::Exam {
-        book.save.open_exam(direction).cloned()
+        book.save.open_exam(direction).filter(|_| !anew).cloned()
     } else {
         book.save.round.take().filter(|p| p.direction() == direction && Goal::of(p.round()) == goal)
     };
@@ -716,6 +723,11 @@ fn begin(
         warn!("nothing to play yet for {goal:?}");
         return;
     };
+    if anew {
+        book.save.drop_exam(direction);
+        book.save.keep_open(&play);
+        book.keep();
+    }
     things.fetch(&server, needs(play.round()));
     let guests = play.round().tasks.iter().filter_map(|t| Roles::of(Some(t), host(to)).second);
     // Whoever talks to the player, and the player in a picture of it.

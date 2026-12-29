@@ -20,7 +20,7 @@ use crate::{
     stage::{self, Built, Here, PLACES, Trip, chapter},
     talk::{self, Spoken},
     things::Things,
-    ui::Fonts,
+    ui::{Fonts, Tap},
     voice::{Effect, Say, Unheard},
     wall::WallPlugin,
     warm::{Lifted, Paper, Ready, Shaders},
@@ -350,6 +350,21 @@ impl Player {
         self.app.world_mut().resource_mut::<Running>().play = None;
     }
 
+    /// Presses the button with these words.
+    fn tap(&mut self, words: &str) {
+        let world = self.app.world_mut();
+        let texts: Vec<Entity> =
+            world.query::<(&Text, &ChildOf)>().iter(world).filter(|t| t.0.0 == words).map(|t| t.1.parent()).collect();
+        let button = texts.into_iter().find(|e| world.get::<Tap>(*e).is_some());
+        let button = button.unwrap_or_else(|| panic!("there is no button {words:?}"));
+        world.get_mut::<Tap>(button).unwrap().hit = true;
+        self.picture();
+        if let Some(mut tap) = self.app.world_mut().get_mut::<Tap>(button) {
+            tap.hit = false;
+        }
+        self.rest(2);
+    }
+
     fn escape(&mut self) {
         self.app.world_mut().resource_mut::<ButtonInput<Key>>().press(Key::Escape);
         self.what = "after leaving".into();
@@ -663,5 +678,59 @@ fn the_exam_waits_in_a_break_and_gives_its_badge_once() {
             p.rest(8);
             assert_eq!((p.scene(), p.save().badge_to_show()), (Scene::Way, None));
         }
+    }
+}
+
+/// Whoever asks for a new exam while one waits loses it only when the new one begins, and not by looking, by going back or
+/// by pressing the large button.
+#[test]
+fn an_exam_that_waits_is_lost_only_when_a_new_one_begins() {
+    use falatide_core::{Direction, Lang, content::interface};
+    for direction in [Direction::DEFAULT, Direction::new(Lang::Pt, Lang::Br).unwrap()] {
+        let mut p = Player::new(&format!("anew-{}", direction.key()), 100);
+        p.rest(40);
+        {
+            let mut book = p.app.world_mut().resource_mut::<Book>();
+            (book.save.settings.from, book.save.settings.to) = (direction.from(), direction.to());
+        }
+        p.begin(Goal::Exam);
+        assert!(!p.round(5), "{}", direction.key());
+        p.escape();
+        let left = |p: &Player| p.save().open_exam(direction).map(|e| e.progress().0);
+        assert_eq!(left(&p), Some(5));
+        let ask = |p: &mut Player| {
+            crate::way::ask_for_a_new_exam(p.app.world_mut());
+            p.rest(8);
+            let text = interface("exam.ask.anew", direction.from()).unwrap();
+            let there = p.app.world_mut().query::<&Text>().iter(p.app.world()).any(|t| t.0 == text);
+            assert!(there, "it says what is lost");
+        };
+        ask(&mut p);
+        assert_eq!(left(&p), Some(5), "nothing is lost by looking");
+        p.tap(interface("back", direction.from()).unwrap());
+        assert_eq!((p.scene(), left(&p)), (Scene::Way, Some(5)));
+        // The large button, and Enter with it, leads back as well.
+        ask(&mut p);
+        p.press(KeyCode::Enter);
+        p.rest(2);
+        assert_eq!((p.scene(), left(&p)), (Scene::Way, Some(5)));
+        // One more press goes on with it.
+        p.begin(Goal::Exam);
+        p.rest(8);
+        assert_eq!(p.get::<Running>().at, 5);
+        p.escape();
+        ask(&mut p);
+        p.tap(interface("exam.anew", direction.from()).unwrap());
+        for _ in 0..80 {
+            if p.scene() == Scene::Round && !p.get::<Trip>().busy() {
+                break;
+            }
+            p.picture();
+        }
+        p.rest(8);
+        assert_eq!((p.scene(), left(&p)), (Scene::Round, Some(0)), "the new one is there");
+        p.escape();
+        p.restart();
+        assert_eq!(left(&p), Some(0));
     }
 }
