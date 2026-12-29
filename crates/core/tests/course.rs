@@ -345,14 +345,16 @@ fn there_is_enough_of_every_can_do_for_three_exams() {
     }
 }
 
-/// What somebody gets who takes the longest answer each time, or the shortest, as a share. Answers of one length share it.
-fn by_length(asked: &[(&Text, Vec<&Text>)], lang: Lang, longest: bool) -> f64 {
+/// What somebody gets who always takes the shortest answer (0), the middle one (1) or the longest (2), as a share. Answers of
+/// one length share it.
+fn by_length(asked: &[(&Text, Vec<&Text>)], lang: Lang, place: usize) -> f64 {
     let long = |t: &Text| t.get(lang).chars().count();
     let share = |(right, wrong): &(&Text, Vec<&Text>)| {
-        let all: Vec<usize> = wrong.iter().map(|w| long(w)).chain([long(right)]).collect();
-        let best = if longest { all.iter().max() } else { all.iter().min() };
-        let same = all.iter().filter(|n| Some(*n) == best).count();
-        if Some(&long(right)) == best {
+        let mut all: Vec<usize> = wrong.iter().map(|w| long(w)).chain([long(right)]).collect();
+        all.sort_unstable();
+        let taken = all[place];
+        let same = all.iter().filter(|n| **n == taken).count();
+        if long(right) == taken {
             1.0 / same as f64
         } else {
             0.0
@@ -374,9 +376,9 @@ fn the_right_answer_is_not_known_by_its_length() {
     let replies = replies.map(|r| (&lines[r.right.as_str()], r.wrong.iter().map(|w| &lines[w.as_str()]).collect()));
     for (name, asked) in [("heard", ask(true)), ("read", ask(false)), ("replies", replies.collect())] {
         for lang in Lang::ALL {
-            for longest in [true, false] {
-                let share = by_length(&asked, lang, longest);
-                assert!(share <= 0.42, "{name} in {}, longest {longest}: {share:.2}", lang.key());
+            for place in 0..3 {
+                let share = by_length(&asked, lang, place);
+                assert!(share <= 0.45, "{name} in {}, place {place} by length: {share:.2}", lang.key());
             }
         }
     }

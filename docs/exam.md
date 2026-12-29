@@ -34,6 +34,8 @@ Every statement of the [can-do table](can-do.md) is asked in every exam, some mo
 | 85% | 97 in 100 |
 
 - Nobody passes by guessing: writing cannot be guessed. In reading alone, with three answers to choose from, 7 in 100 would get their 7.
+  The length of an answer does not help: whoever always takes the longest, the middle or the shortest one gets at most 45 of 100 right, in
+  each of the four languages. A test holds that.
 - With 8 of 12 in each skill, 10 in 100 of those who get 85% right would fail, so it is 7.
 - Whoever tries three times passes more easily: 24 in 100 at 65%, 60 in 100 at 70%.
 - These numbers are calculated and not observed. They take all tasks as equally hard and independent, which real ones are not.
