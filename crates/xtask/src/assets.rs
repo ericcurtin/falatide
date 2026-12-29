@@ -147,14 +147,17 @@ pub fn files(dir: &Path) -> Result<Vec<String>> {
 }
 
 /// Sounds that the game does without, so that nobody would notice at once when they are missing.
-const SOUNDS: [&str; 6] = ["fountain", "gramophone", "school-bell", "till", "tower-bell", "tram-bell"];
+const SOUNDS: [&str; 7] = ["fountain", "gramophone", "school-bell", "till", "tile", "tower-bell", "tram-bell"];
+/// Without them the wall of the badges would be empty.
+const BADGES: [&str; 11] = ["a1", "a2", "b1", "b2", "c1", "c2", "frames", "knot-br", "knot-pt", "lines", "small"];
 
-/// Refuses a package without one of these sounds, or in which a place has a light map but no signs of its pieces.
+/// Refuses a package without one of these sounds or badges, or in which a place has a light map but no signs of its pieces.
 fn whole(names: Vec<String>) -> Result<Vec<String>> {
     let places = names.iter().filter_map(|n| n.strip_prefix("models/")?.strip_suffix("-light.png"));
     let signs = places.map(|p| format!("signs/{p}.png"));
     let sounds = SOUNDS.map(|s| format!("sound/{s}.ogg"));
-    match signs.chain(sounds).find(|s| !names.contains(s)) {
+    let badges = BADGES.map(|b| format!("signs/badge-{b}.png"));
+    match signs.chain(sounds).chain(badges).find(|s| !names.contains(s)) {
         Some(missing) => Err(format!("the package would have no {missing}")),
         None => Ok(names),
     }
@@ -199,8 +202,12 @@ mod tests {
     fn a_package_has_the_signs_of_all_places_and_all_sounds() {
         let places = ["harbour", "cafe", "market", "house", "station", "school", "townhall", "island"];
         let maps = places.map(|p| format!("models/{p}-light.png"));
-        let needed =
-            [&places.map(|p| format!("signs/{p}.png"))[..], &SOUNDS.map(|s| format!("sound/{s}.ogg"))].concat();
+        let needed = [
+            &places.map(|p| format!("signs/{p}.png"))[..],
+            &SOUNDS.map(|s| format!("sound/{s}.ogg")),
+            &BADGES.map(|b| format!("signs/badge-{b}.png")),
+        ]
+        .concat();
         let all = [&maps[..], &needed].concat();
         assert_eq!(whole(all.clone()).unwrap(), all);
         for missing in needed {

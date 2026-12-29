@@ -5,11 +5,12 @@
 use crate::{
     args::Args,
     arrival::Asking,
-    book::{Book, now},
+    book::Book,
     frame::{Only, Scene, big_button, paper_button, tr},
+    glazed::{self, State, Turn},
     insets::Insets,
     labels,
-    ui::{self, Fonts, Free, INK, Moves, PAPER, QUIET, Tap, label},
+    ui::{self, Fonts, Free, INK, Moves, PAPER, Tap, label},
     voice::Effect,
     warm::Lifted,
 };
@@ -57,13 +58,16 @@ struct Wall {
 impl Wall {
     /// What the new one is, and since when, is told only once it is in its place, however slow the pictures are.
     fn is_told(&self) -> bool {
-        self.new.is_none_or(|(_, t)| t >= LANDS)
+        self.new.is_none_or(|(_, t)| t >= TOLD)
     }
 
-    /// Comes after so many seconds if there is a new one. Before that it only keeps its room.
-    fn told(&self, wait: f32) -> impl Bundle {
-        let seen = if self.is_told() { Visibility::Inherited } else { Visibility::Hidden };
-        (Moves::up(if self.new.is_some() { wait } else { 0.0 }), ui::unseen(), seen)
+    /// Lets something come after so many seconds if there is a new one. Before that it only keeps its room.
+    fn tell(&self, mut what: EntityCommands, wait: f32) {
+        match self.new {
+            None => {}
+            Some(_) if self.is_told() => _ = what.insert((Moves::up(wait), ui::unseen())),
+            Some(_) => _ = what.insert((Later(wait), Visibility::Hidden)),
+        }
     }
 }
 
@@ -74,9 +78,9 @@ struct Page;
 #[derive(Component)]
 struct Comes;
 
-/// The light on it when it is in its place.
+/// Comes so many seconds after the new one is in its place.
 #[derive(Component)]
-struct Shine;
+struct Later(f32);
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 enum Choice {
@@ -94,7 +98,7 @@ impl Plugin for WallPlugin {
             .add_systems(Update, greet.run_if(in_state(Scene::Arrival)).run_if(resource_exists::<Lifted>))
             .add_systems(
                 Update,
-                (choose, fill, comes).chain().run_if(in_state(Scene::Wall)).run_if(resource_exists::<Wall>),
+                (choose, fill, comes, tell).chain().run_if(in_state(Scene::Wall)).run_if(resource_exists::<Wall>),
             );
     }
 }
@@ -129,6 +133,9 @@ fn greet(mut commands: Commands, book: Res<Book>, asking: Res<Asking>, mut waite
 const LARGE: f32 = 0.7;
 const GOES: f32 = 2.5;
 const LANDS: f32 = 3.2;
+/// It is pressed twice, and then the words come.
+const AGAIN: f32 = 3.45;
+const TOLD: f32 = 3.8;
 
 fn choose(
     choices: Query<(&Tap, &Choice)>,
@@ -145,7 +152,7 @@ fn choose(
     *waited = if wall.is_added() { 0.0 } else { *waited + time.delta_secs() };
     let enter = keys.any_just_pressed([KeyCode::Enter, KeyCode::Space]);
     let out = named.just_pressed(Key::Escape) || named.just_pressed(Key::BrowserBack);
-    if let Some((_, t)) = wall.new.filter(|n| n.1 < LANDS) {
+    if let Some((_, t)) = wall.new.filter(|n| n.1 < TOLD) {
         // Whoever touches anything has seen enough, and still sees it come to its place.
         let touched = windows.iter().any(|w| ui::press(w, &mouse, &touches).is_some());
         if (touched || enter || out) && t > 0.2 && t < GOES {
@@ -192,9 +199,24 @@ struct Words {
     others: Vec<Badge>,
 }
 
-/// Letters of the head, and of all else.
-const HEAD: f32 = 18.0;
-const TEXT: f32 = 15.0;
+/// Letters of the head and of all else, and how large a tile of another language is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Style {
+    head: f32,
+    text: f32,
+    small: f32,
+}
+
+impl Style {
+    /// A large window has the usual size for reading.
+    fn of(room: Vec2) -> Self {
+        if room.min_element() >= 600.0 {
+            Style { head: 25.0, text: 19.0, small: 88.0 }
+        } else {
+            Style { head: 18.0, text: 15.0, small: 60.0 }
+        }
+    }
+}
 
 impl Words {
     fn of(book: &Book, wall: &Wall) -> Self {
@@ -226,19 +248,19 @@ impl Words {
     }
 
     /// Of the head. Many dates are smaller.
-    fn letters(&self) -> f32 {
-        if self.head.contains('\n') { TEXT } else { HEAD }
+    fn letters(&self, style: Style) -> f32 {
+        if self.head.contains('\n') { style.text } else { style.head }
     }
 
     /// How high all of it is, with so much room for each line, and the gaps between.
-    fn high(&self, wide: f32, gap: f32) -> f32 {
+    fn high(&self, wide: f32, gap: f32, style: Style) -> f32 {
         let rows = |text: &str, size: f32| -> f32 {
             let rows =
                 text.lines().map(|l| (labels::long(l, size) * 1.06 / (wide - 16.0)).ceil().max(1.0)).sum::<f32>();
             if text.is_empty() { 0.0 } else { rows * size * 1.2 + gap }
         };
-        let texts = rows(&self.head, self.letters()) + rows(&self.open, TEXT) + rows(self.what, TEXT);
-        texts + if self.others.is_empty() { 64.0 } else { SMALL + 40.0 + gap + 48.0 }
+        let texts = rows(&self.head, self.letters(style)) + rows(&self.open, style.text) + rows(self.what, style.text);
+        texts + if self.others.is_empty() { 64.0 } else { style.small + 3.0 + 2.4 * style.text + gap + 48.0 }
     }
 }
 
@@ -259,54 +281,43 @@ fn open(book: &Book, shelf: Badge) -> String {
 }
 
 /// How the wall fits a screen: whether the words stand beside the tiles, how large these are, and how wide the words may be.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Sizes {
     beside: bool,
     tile: f32,
     words: f32,
     gap: f32,
+    style: Style,
 }
 
 const EDGE: f32 = 12.0;
-/// How wide the frame is, for a tile of 1.
-const FRAME: f32 = 0.17;
-/// A tile of another language.
-const SMALL: f32 = 60.0;
-
 impl Sizes {
     fn of(screen: Vec2, free: Insets, words: &Words) -> Self {
         let room = screen - Vec2::new(free.left + free.right, free.top + free.bottom) - 2.0 * EDGE;
         let beside = screen.x > screen.y * 1.2;
         let gap = if room.y < 700.0 { 7.0 } else { 16.0 };
-        // Two tiles across and three above each other, in the frame. The name hangs a little below it.
-        let (across, above) = (2.0 + 2.0 * FRAME, 3.0 + 2.0 * FRAME);
+        let style = Style::of(room);
+        // The name hangs a little below the frame.
+        let (across, above) = (glazed::WALL.x, glazed::WALL.y);
         if beside {
-            let tile = ((room.y - 14.0) / above).min((room.x - 290.0) / across).min(200.0).floor();
-            let words = (room.x - across * tile - 30.0).min(420.0);
-            return Sizes { beside, tile, words, gap };
+            let tile = ((room.y - 14.0) / above)
+                .min((room.x - if style.text > 15.0 { 420.0 } else { 290.0 }) / across)
+                .min(200.0)
+                .floor();
+            let words = (room.x - across * tile - 30.0).min(if style.text > 15.0 { 520.0 } else { 420.0 });
+            return Sizes { beside, tile, words, gap, style };
         }
-        let wide = room.x.min(420.0);
-        let tile =
-            ((room.y - words.high(wide, gap) - 14.0 - gap) / above).min(room.x * 0.8 / across).min(190.0).floor();
-        Sizes { beside, tile, words: wide, gap }
+        let wide = room.x.min(if style.text > 15.0 { 560.0 } else { 420.0 });
+        let tile = ((room.y - words.high(wide, gap, style) - 14.0 - gap) / above)
+            .min(room.x * 0.8 / across)
+            .min(190.0)
+            .floor();
+        Sizes { beside, tile, words: wide, gap, style }
     }
 }
 
 /// The ground of the wall.
 const PLASTER: Color = Color::srgb(0.93, 0.90, 0.84);
-/// Where a tile is still to come.
-const BARE: Color = Color::srgb(0.88, 0.845, 0.78);
-
-/// The colour of the frame for each language learned. Its name always stands beside it.
-fn frame(to: Lang) -> Color {
-    match to {
-        Lang::Pt => Color::srgb_u8(0x24, 0x50, 0xb8),
-        Lang::Br => Color::srgb_u8(0x14, 0x8a, 0x5b),
-        Lang::Es => Color::srgb_u8(0xd9, 0x48, 0x2f),
-        Lang::En => Color::srgb_u8(0x6a, 0x3c, 0x86),
-    }
-}
-
 /// Such as "29 Dec 2026".
 fn date(book: &Book, day: i64) -> String {
     let Some(at) = i32::try_from(day).ok().and_then(chrono::NaiveDate::from_epoch_days) else { return String::new() };
@@ -320,11 +331,11 @@ fn fill(
     wall: Res<Wall>,
     pages: Query<Entity, With<Page>>,
     (windows, ui, insets): (Query<&Window, With<PrimaryWindow>>, Res<UiScale>, Res<Insets>),
-    mut had: Local<Option<(Vec2, Insets, Badge, bool, bool)>>,
+    mut had: Local<Option<(Vec2, Insets, Badge, bool)>>,
 ) {
     let Ok(w) = windows.single() else { return };
     let (screen, free) = (w.size() / ui.0, insets.units(w, ui.0));
-    let has = Some((screen, free, wall.shelf, wall.is_told(), wall.sheet));
+    let has = Some((screen, free, wall.shelf, wall.sheet));
     if !pages.is_empty() && *had == has {
         return;
     }
@@ -358,8 +369,8 @@ fn lay(commands: &mut Commands, fonts: &Fonts, book: &Book, wall: &Wall, screen:
     commands.spawn((Page, Only(Scene::Wall), Free, page, BackgroundColor(PLASTER))).with_children(|p| {
         p.spawn((column(0.0), Pickable::IGNORE)).with_children(|p| {
             match wall.shelf {
-                Badge::Level(to, _) => tiles(p, fonts, book, to, wall, sizes.tile),
-                Badge::Between(_) => knot(p, fonts, book, wall, sizes.tile * 2.4),
+                Badge::Level(to, _) => tiles(p, book, to, wall, sizes.tile),
+                Badge::Between(_) => knot(p, book, wall, sizes.tile * 2.0),
             }
             plate(p, fonts, wall.shelf, sizes.tile);
         });
@@ -367,34 +378,31 @@ fn lay(commands: &mut Commands, fonts: &Fonts, book: &Book, wall: &Wall, screen:
         p.spawn((own, Pickable::IGNORE)).with_children(|p| {
             let middle = || TextLayout::justify(Justify::Center);
             let room = || Node { padding: UiRect::axes(px(8), px(0)), ..default() };
+            let style = sizes.style;
             if !words.head.is_empty() {
-                p.spawn((
-                    wall.told(0.2),
-                    label(ui::whole(&words.head), &fonts.bold, words.letters(), INK),
-                    middle(),
-                    room(),
-                ));
+                let head = label(ui::whole(&words.head), &fonts.bold, words.letters(style), INK);
+                wall.tell(p.spawn((head, middle(), room())), 0.1);
             }
             if !words.open.is_empty() {
-                p.spawn((label(words.open.as_str(), &fonts.text, TEXT, INK), middle(), room()));
+                p.spawn((label(words.open.as_str(), &fonts.text, style.text, INK), middle(), room()));
             }
             if !words.others.is_empty() {
                 let row = Node { column_gap: px(12), justify_content: JustifyContent::Center, ..default() };
-                let size = ((sizes.words + 12.0) / words.others.len() as f32 - 16.0).min(SMALL).floor();
+                let size = ((sizes.words + 12.0) / words.others.len() as f32 - 16.0).min(style.small).floor();
                 p.spawn((row, Pickable::IGNORE))
-                    .with_children(|p| words.others.iter().for_each(|s| other(p, fonts, book, *s, size)));
+                    .with_children(|p| words.others.iter().for_each(|s| other(p, fonts, book, *s, size, style.text)));
             }
             if !words.what.is_empty() {
-                p.spawn((wall.told(0.7), label(words.what, &fonts.text, TEXT, INK), middle(), room()));
+                wall.tell(p.spawn((label(words.what, &fonts.text, style.text, INK), middle(), room())), 0.6);
             }
             if wall.new.is_some() {
-                let seen = if wall.is_told() { Visibility::Inherited } else { Visibility::Hidden };
-                p.spawn((column(0.0), seen, Pickable::IGNORE))
-                    .with_children(|p| big_button(p, fonts, tr(book, "go-on"), 1.1));
+                let mut button = p.spawn((column(0.0), UiTransform::default(), Pickable::IGNORE));
+                button.with_children(|p| big_button(p, fonts, tr(book, "go-on"), 0.0));
+                wall.tell(button, 1.0);
             } else {
                 p.spawn((Node { column_gap: px(10), ..default() }, Pickable::IGNORE)).with_children(|p| {
-                    pill(p, fonts, tr(book, "badge.about"), Choice::Sheet);
-                    pill(p, fonts, tr(book, "close"), Choice::Close);
+                    pill(p, fonts, tr(book, "badge.about"), Choice::Sheet, style);
+                    pill(p, fonts, tr(book, "close"), Choice::Close, style);
                 });
             }
         });
@@ -404,22 +412,23 @@ fn lay(commands: &mut Commands, fonts: &Fonts, book: &Book, wall: &Wall, screen:
 /// The name of the language, on the lower edge of the frame.
 fn plate(p: &mut ChildSpawnerCommands, fonts: &Fonts, shelf: Badge, tile: f32) {
     let name = shelf.to().name();
-    let room = tile * (2.0 + 2.0 * FRAME) - 20.0;
+    let room = tile * glazed::WALL.x - 20.0;
     let size = [21.0, 18.0, 17.0].into_iter().find(|s| labels::long(name, *s) <= room).unwrap_or(15.0);
     let node = Node {
-        margin: UiRect::top(px(-size)),
+        // Only on the frame, for the level stands at the lower edge of its tile.
+        margin: UiRect::top(px(if matches!(shelf, Badge::Level(..)) { 1.0 - tile * glazed::EDGE } else { -size })),
         padding: UiRect::axes(px(8), px(1)),
         border: UiRect::all(px(2)),
         border_radius: BorderRadius::all(px(4)),
         ..default()
     };
-    let edge = BorderColor::all(frame(shelf.to()));
+    let edge = BorderColor::all(glazed::frame(shelf.to()));
     p.spawn((node, BackgroundColor(PAPER), edge, ZIndex(2), Pickable::IGNORE))
         .with_child((label(name, &fonts.bold, size, INK), TextLayout::no_wrap()));
 }
 
 /// The wall of another language, small, with the highest level that is won there. It leads to it.
-fn other(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, own: Badge, size: f32) {
+fn other(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, own: Badge, size: f32, letters: f32) {
     let won = book.save.badges_won().into_iter().rev().map(|b| b.0).find(|b| shelf(*b) == own);
     let name = match own {
         Badge::Level(Lang::Br, _) => "Brasil",
@@ -429,30 +438,22 @@ fn other(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, own: Badge, s
     };
     let node = Node { width: px(size + 4.0), ..column(3.0) };
     p.spawn((Choice::Shelf(own), Tap::default(), UiTransform::default(), node)).with_children(|p| {
-        let round = if matches!(own, Badge::Between(_)) { size / 2.0 } else { 3.0 };
-        let slot = Node {
-            width: px(size),
-            height: px(size),
-            border: UiRect::all(px(6)),
-            border_radius: BorderRadius::all(px(round)),
-            justify_content: JustifyContent::Center,
-            ..column(0.0)
-        };
-        let edge = BorderColor::all(frame(own.to()));
-        p.spawn((slot, BackgroundColor(BARE), edge, Pickable::IGNORE)).with_children(|p| match (own, won) {
-            (Badge::Level(..), Some(Badge::Level(_, level))) => {
-                p.spawn(picture(level, size - 12.0));
-                p.spawn((label(format!("{level:?}"), &fonts.bold, TEXT, INK), ZIndex(1)));
+        match (own, won) {
+            (Badge::Level(to, _), Some(Badge::Level(_, level))) => {
+                _ = p.spawn(glazed::small(to, level, State::Won, size))
             }
-            (Badge::Level(..), _) => _ = p.spawn(label("A1", &fonts.bold, TEXT, QUIET)),
-            (_, Some(_)) => _ = p.spawn((over(size - 12.0), BackgroundColor(frame(own.to())), Pickable::IGNORE)),
-            _ => {}
-        });
-        p.spawn((label(name, &fonts.bold, TEXT, INK), TextLayout::justify(Justify::Center)));
+            (Badge::Level(to, level), _) => _ = p.spawn(glazed::small(to, level, State::Ahead, size)),
+            (Badge::Between(d), won) => {
+                let state = if won.is_some() { State::Won } else { State::Ahead };
+                // Its room to turn is part of it.
+                p.spawn(glazed::plate(d.to(), state, size * size / glazed::around(size).x));
+            }
+        }
+        p.spawn((label(name, &fonts.bold, letters, INK), TextLayout::justify(Justify::Center)));
     });
 }
 
-fn pill(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, choice: Choice) {
+fn pill(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, choice: Choice, style: Style) {
     let node = Node {
         min_height: px(48),
         padding: UiRect::axes(px(18), px(6)),
@@ -464,25 +465,34 @@ fn pill(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, choice: Choice)
     p.spawn((choice, Tap::default(), UiTransform::default(), paper_button(PAPER), node)).with_child(label(
         text,
         &fonts.bold,
-        TEXT,
+        if style.text > 15.0 { 18.0 } else { 15.0 },
         INK,
     ));
 }
 
-/// Hours that were played with this language, and those that courses count for its level, once there is something to say.
+/// What helps besides, and how the hours that were played stand to those that courses count for the level.
 fn hours(book: &Book, shelf: Badge) -> Option<String> {
+    /// Who came with the language and went straight to the exam did not learn it here.
+    const FEW: u32 = 10;
     let Badge::Level(to, level) = shelf else { return None };
     let won = book.save.badge(shelf)?;
     let done = plan::hours_done(&book.save) as u32;
     let usual = plan::hours(level, Direction::new(won.from, to)?)?;
-    let text = tr(book, "badge.hours").replace("{n}", &done.to_string()).replace("{m}", &usual.to_string());
-    (done >= 2).then_some(text)
+    if done < FEW {
+        return Some(tr(book, "badge.hours.few").into());
+    }
+    Some(tr(book, "badge.hours").replace("{n}", &done.to_string()).replace("{m}", &usual.to_string()))
 }
 
 /// What a badge stands for, what it does not, and what helps besides.
 fn sheet(commands: &mut Commands, fonts: &Fonts, book: &Book, shelf: Badge, screen: Vec2, free: Insets) {
-    let wide =
-        (screen.x - free.left - free.right - 2.0 * EDGE).min(if screen.x > screen.y * 1.2 { 640.0 } else { 366.0 });
+    let room = screen - Vec2::new(free.left + free.right, free.top + free.bottom) - 2.0 * EDGE;
+    let style = Style::of(room);
+    let wide = room.x.min(match screen.x > screen.y * 1.2 {
+        true => 700.0,
+        false if style.text > 15.0 => 560.0,
+        false => 366.0,
+    });
     let page =
         Node { width: percent(100), height: percent(100), justify_content: JustifyContent::Center, ..column(12.0) };
     let card = Node {
@@ -501,111 +511,85 @@ fn sheet(commands: &mut Commands, fonts: &Fonts, book: &Book, shelf: Badge, scre
                 .into_iter()
                 .chain(hours(book, shelf))
             {
-                p.spawn(label(text, &fonts.text, TEXT, INK));
+                p.spawn(label(text, &fonts.text, style.text, INK));
             }
         });
-        pill(p, fonts, tr(book, "close"), Choice::Close);
+        pill(p, fonts, tr(book, "close"), Choice::Close, style);
     });
 }
 
-/// Two tiles across and three above each other without a gap, for they are one picture: the shore below, then the harbour,
-/// and the heights of the town above.
-const ROWS: [[Level; 2]; 3] = [[Level::C1, Level::C2], [Level::B1, Level::B2], [Level::A1, Level::A2]];
-
-fn tiles(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, to: Lang, wall: &Wall, size: f32) {
-    let new = |level| wall.new.is_some_and(|(b, _)| b == Badge::Level(to, level));
-    let has = |level| book.save.badge(Badge::Level(to, level)).is_some() || new(level);
-    let paint = frame(to);
-    let edge = Node { border: UiRect::all(px(size * FRAME)), border_radius: BorderRadius::all(px(4)), ..column(0.0) };
-    p.spawn((edge, BorderColor::all(paint), BackgroundColor(paint), Pickable::IGNORE)).with_children(|p| {
-        for row in ROWS {
-            p.spawn((Node::default(), Pickable::IGNORE)).with_children(|p| {
-                for level in row {
-                    let slot = Node {
-                        width: px(size),
-                        height: px(size),
-                        border: UiRect::all(px(1)),
-                        justify_content: JustifyContent::Center,
-                        ..column(2.0)
-                    };
-                    let line = BorderColor::all(paint.with_alpha(0.5));
-                    p.spawn((slot, BackgroundColor(BARE), line, Pickable::IGNORE)).with_children(|p| {
-                        let there = level.has_course();
-                        if !has(level) || new(level) {
-                            let name = format!("{level:?}");
-                            p.spawn(label(name, &fonts.bold, 25.0, if there { INK } else { QUIET }));
-                        }
-                        if has(level) {
-                            let mut tile = p.spawn(picture(level, size - 2.0));
-                            if new(level) {
-                                tile.insert((Comes, ui::unseen()));
-                                if !wall.is_told() {
-                                    tile.insert(GlobalZIndex(5));
-                                }
-                                tile.with_child((Shine, BackgroundColor(Color::NONE), over(size - 2.0)));
-                            }
-                        }
-                    });
-                }
+/// The six tiles are one picture. The new one has a slot in it, over the drawing of what was still ahead.
+fn tiles(p: &mut ChildSpawnerCommands, book: &Book, to: Lang, wall: &Wall, size: f32) {
+    let new = wall.new.map(|(b, _)| b);
+    let is_new = |level| new == Some(Badge::Level(to, level));
+    let has = |level| book.save.badge(Badge::Level(to, level)).is_some() && !is_new(level);
+    let states = Level::ALL.map(|level| match level.has_course() {
+        _ if has(level) => State::Won,
+        true => State::Ahead,
+        false => State::None,
+    });
+    p.spawn(glazed::wall(to, states, size)).with_children(|p| {
+        Level::ALL.into_iter().filter(|l| has(*l)).for_each(|l| _ = p.spawn(glazed::tile(l, size)));
+        for level in Level::ALL.into_iter().filter(|l| is_new(*l)) {
+            let at = glazed::spot(level) * size;
+            let slot = Node { left: px(at.x), top: px(at.y), ..inside(Vec2::splat(size)) };
+            p.spawn((slot, Pickable::IGNORE)).with_children(|p| {
+                let mut tile = p.spawn(glazed::tile(level, size));
+                tile.insert(centred(size));
+                comes_in(tile, wall);
             });
         }
     });
 }
 
-fn over(size: f32) -> Node {
-    Node {
-        position_type: PositionType::Absolute,
-        left: px(0),
-        top: px(0),
-        width: px(size),
-        height: px(size),
-        ..default()
+fn inside(size: Vec2) -> Node {
+    Node { position_type: PositionType::Absolute, width: px(size.x), height: px(size.y), ..default() }
+}
+
+/// In the middle of its slot, for it is larger by the room that it needs to turn.
+fn centred(size: f32) -> Node {
+    let all = glazed::around(size);
+    let side = px((size - all.x) / 2.0);
+    Node { left: side, top: side, ..inside(all) }
+}
+
+/// The new one flies over everything until it is told what it is.
+fn comes_in(mut what: EntityCommands, wall: &Wall) {
+    what.insert((Comes, ui::unseen()));
+    if !wall.is_told() {
+        what.insert(GlobalZIndex(5));
     }
 }
 
-/// Its part of the picture.
-fn picture(level: Level, size: f32) -> impl Bundle {
-    let sky = [0.62, 0.70, 0.78, 0.55, 0.46, 0.38][level as usize];
-    let ground = LinearGradient::to_bottom(vec![
-        ColorStop::percent(Color::srgb(sky, 0.80, 0.90), 0.0),
-        ColorStop::percent(Color::srgb(1.0, 0.86, 0.66), 52.0),
-        ColorStop::percent(Color::srgb(0.10, 0.48, 0.56), 54.0),
-        ColorStop::percent(Color::srgb(0.05, 0.34, 0.46), 100.0),
-    ]);
-    (over(size), BackgroundGradient(vec![ground.into()]), Pickable::IGNORE)
-}
-
-/// The badge of a course that only teaches what is different: one large one.
-fn knot(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, wall: &Wall, size: f32) {
-    let new = wall.new.is_some();
-    let has = book.save.badge(wall.shelf).map(|w| w.day).or(new.then(|| now().day));
-    let paint = frame(wall.shelf.to());
-    let slot = Node {
-        width: px(size),
-        height: px(size),
-        border: UiRect::all(px(4)),
-        border_radius: BorderRadius::all(px(size / 2.0)),
-        justify_content: JustifyContent::Center,
-        ..column(4.0)
-    };
-    let line = BorderColor::all(paint);
-    p.spawn((slot, BackgroundColor(BARE), line, Pickable::IGNORE)).with_children(|p| {
-        if has.is_none() || new {
-            p.spawn(label(tr(book, "badge.ahead"), &fonts.text, 17.0, INK));
-        }
-        if has.is_some() {
-            let side = size - 8.0;
-            let round = Node { border_radius: BorderRadius::all(px(side / 2.0)), ..over(side) };
-            let mut knot = p.spawn((round.clone(), BackgroundColor(paint), Pickable::IGNORE));
-            if new {
-                knot.insert((Comes, ui::unseen()));
-                if !wall.is_told() {
-                    knot.insert(GlobalZIndex(5));
-                }
-                knot.with_child((Shine, BackgroundColor(Color::NONE), round));
-            }
+/// The badge of a course that only teaches what is different: one large plate.
+fn knot(p: &mut ChildSpawnerCommands, book: &Book, wall: &Wall, size: f32) {
+    let to = wall.shelf.to();
+    let won = book.save.badge(wall.shelf).is_some() && wall.new.is_none();
+    let slot = Node { width: px(size), height: px(size), ..default() };
+    p.spawn((slot, Pickable::IGNORE)).with_children(|p| {
+        p.spawn(glazed::plate(to, if won { State::Won } else { State::Ahead }, size)).insert(centred(size));
+        if wall.new.is_some() {
+            let mut plate = p.spawn(glazed::plate(to, State::Won, size));
+            plate.insert(centred(size));
+            comes_in(plate, wall);
         }
     });
+}
+
+/// It is in its place: what is said about it comes now.
+fn tell(
+    mut commands: Commands,
+    wall: Res<Wall>,
+    later: Query<(Entity, &Later)>,
+    high: Query<Entity, (With<Comes>, With<GlobalZIndex>)>,
+) {
+    if !wall.is_told() {
+        return;
+    }
+    for (e, wait) in &later {
+        commands.entity(e).remove::<Later>().insert((Moves::up(wait.0), ui::unseen(), Visibility::Inherited));
+    }
+    high.iter().for_each(|e| _ = commands.entity(e).remove::<GlobalZIndex>());
 }
 
 /// From the middle of the screen to its place in the wall.
@@ -614,8 +598,7 @@ fn comes(
     windows: Query<&Window, With<PrimaryWindow>>,
     mut wall: ResMut<Wall>,
     slots: Query<(&UiGlobalTransform, &ComputedNode)>,
-    mut new: Query<(&ChildOf, &mut UiTransform), With<Comes>>,
-    mut shine: Query<&mut BackgroundColor, With<Shine>>,
+    mut new: Query<(&ChildOf, &mut UiTransform, &mut Turn), With<Comes>>,
     mut effects: MessageWriter<Effect>,
 ) {
     let (Ok(w), Some((_, t))) = (windows.single(), &mut wall.bypass_change_detection().new) else { return };
@@ -625,10 +608,12 @@ fn comes(
     if before == 0.0 {
         effects.write(Effect::Bloom);
     }
-    if before < LANDS && at >= LANDS {
-        effects.write(Effect::Land);
+    // Both taps are in it, and the first one comes a moment after its beginning.
+    const EARLY: f32 = 0.03;
+    if before < LANDS - EARLY && at >= LANDS - EARLY {
+        effects.write(Effect::Tile);
     }
-    for (slot, mut place) in &mut new {
+    for (slot, mut place, mut turn) in &mut new {
         let Ok((there, node)) = slots.get(slot.parent()) else { continue };
         let k = node.inverse_scale_factor();
         let size = node.size().x * k;
@@ -637,29 +622,35 @@ fn comes(
         let (moved, scale) = on_its_way(at, screen.min_element() * 0.62 / size.max(1.0));
         place.translation = Val2::px(off.x * moved, off.y * moved);
         place.scale = Vec2::splat(scale);
+        turn.set_if_neq(turned(at));
     }
-    // It flashes as wet tiles do, and never so brightly that it blinds.
-    let light = if at < LANDS { 0.0 } else { (1.0 - (at - LANDS) / 0.7).max(0.0) * 0.6 };
-    shine.iter_mut().for_each(|mut c| _ = c.set_if_neq(BackgroundColor(PAPER.with_alpha(light))));
 }
 
 /// How far from its place it still is, 1 to 0, and how large, where `large` is its size in the middle of the screen.
 fn on_its_way(t: f32, large: f32) -> (f32, f32) {
+    /// It comes to its place a little above the wall, and is pressed into it.
+    const ABOVE: f32 = 0.06;
     let ease = |k: f32| k * k * (3.0 - 2.0 * k);
     if t < GOES {
         return (1.0, large * crate::stage::spring((t / LARGE).min(1.0)));
     }
     let k = ease(((t - GOES) / (LANDS - GOES)).min(1.0));
-    // It gives way a little when it lands.
-    let press = ((t - LANDS) / 0.25).clamp(0.0, 1.0);
-    let press = if press > 0.0 { (press * std::f32::consts::PI).sin() * 0.05 } else { 0.0 };
-    (1.0 - k, large + (1.0 - large) * k - press)
+    let sunk = [LANDS, AGAIN].map(|from| ease(((t - from) / 0.12).clamp(0.0, 1.0)) * ABOVE / 2.0);
+    (1.0 - k, large + (1.0 + ABOVE - large) * k - sunk[0] - sunk[1])
+}
+
+/// It turns to the front as it comes, moves a little while it waits, and once it is in its place the light runs over it.
+fn turned(t: f32) -> Turn {
+    let k = 1.0 - (t / LARGE).min(1.0);
+    let waits = ((t - LARGE) / (GOES - LARGE)).clamp(0.0, 1.0);
+    let sway = (waits * std::f32::consts::TAU).sin() * 0.06;
+    Turn { by: Vec2::new(0.5, -0.35) * k * k + Vec2::new(sway * 0.4, sway), light: ((t - AGAIN) / 0.9).clamp(0.0, 1.0) }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::laid;
+    use crate::{book::now, laid};
     use falatide_core::progress::{Day, Now};
 
     fn book(from: Lang, to: Lang) -> Book {
@@ -672,6 +663,8 @@ mod tests {
         assert_eq!(on_its_way(GOES - 0.01, 2.5), (1.0, 2.5));
         let (off, size) = on_its_way(LANDS + 1.0, 2.5);
         assert!(off == 0.0 && (size - 1.0).abs() < 1e-5, "{off} {size}");
+        assert_eq!(turned(TOLD + 1.0).light, 1.0);
+        assert!(turned(LANDS).by.length() < 1e-5, "it lies flat when it lands");
         let way: Vec<f32> = (0..40).map(|n| on_its_way(GOES + n as f32 * 0.02, 2.5).0).collect();
         assert!(way.windows(2).all(|w| w[1] <= w[0]), "{way:?}");
     }
@@ -724,7 +717,7 @@ mod tests {
                     }
                     let shelf = if state == 3 { shelves(&book)[1] } else { own };
                     let wall =
-                        Wall { shelf, back: Scene::Way, sheet: false, new: (state == 2).then_some((own, LANDS + 1.0)) };
+                        Wall { shelf, back: Scene::Way, sheet: false, new: (state == 2).then_some((own, TOLD + 1.0)) };
                     let fonts = Fonts { bold: default(), text: default() };
                     lay(&mut app.world_mut().commands(), &fonts, &book, &wall, screen, holes);
                     let tile = Sizes::of(screen, holes, &Words::of(&book, &wall)).tile;

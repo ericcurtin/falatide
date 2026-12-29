@@ -54,6 +54,8 @@ pub enum Effect {
     School,
     Tower,
     Till,
+    /// A badge is pressed into the wall, with two soft taps.
+    Tile,
 }
 
 /// What is being said now.
@@ -363,6 +365,10 @@ fn sound(e: Effect) -> Vec<i16> {
         Effect::School => mix(&[0.0, 0.46, 0.93, 1.42].map(|s| (s, 1.2, 740.0, 740.0, 0.17)), 0.0),
         Effect::Tower => mix(&[(0.0, 2.6, 294.0, 294.0, 0.30), (1.75, 2.8, 294.0, 294.0, 0.26)], 0.0),
         Effect::Till => mix(&[(0.0, 0.06, 410.0, 300.0, 0.3), (0.12, 0.8, 1175.0, 1175.0, 0.24)], 0.0),
+        Effect::Tile => mix(
+            &[(0.03, 0.12, 170.0, 118.0, 0.4), (0.28, 0.12, 180.0, 122.0, 0.3), (0.46, 0.9, 1175.0, 1175.0, 0.06)],
+            0.0,
+        ),
     }
 }
 
@@ -384,6 +390,7 @@ pub fn file(e: Effect) -> &'static str {
         Effect::School => "school-bell",
         Effect::Tower => "tower-bell",
         Effect::Till => "till",
+        Effect::Tile => "tile",
     }
 }
 
@@ -404,7 +411,8 @@ fn after(e: &Effect) -> Option<Effect> {
         Effect::Tram => Effect::School,
         Effect::School => Effect::Tower,
         Effect::Tower => Effect::Till,
-        Effect::Till => return None,
+        Effect::Till => Effect::Tile,
+        Effect::Tile => return None,
     })
 }
 
@@ -529,7 +537,7 @@ mod tests {
     #[test]
     fn effects_are_heard_and_do_not_clip() {
         let all: Vec<Effect> = successors(Some(Effect::Tap), after).collect();
-        assert_eq!(all.len(), 21);
+        assert_eq!(all.len(), 22);
         for e in all {
             let s = sound(e);
             let most = s.iter().map(|v| v.unsigned_abs()).max().unwrap();

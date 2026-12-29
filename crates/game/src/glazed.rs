@@ -15,7 +15,7 @@ use falatide_core::{Lang, level::Level};
 use std::path::Path;
 
 /// How wide the frame is around a wall and around a single tile, in tiles.
-const EDGE: f32 = 0.17;
+pub const EDGE: f32 = 0.17;
 const NARROW: f32 = 0.13;
 /// So much room is around a tile for when it turns, in tiles.
 const AROUND: f32 = 0.10;

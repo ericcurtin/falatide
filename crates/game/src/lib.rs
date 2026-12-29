@@ -24,7 +24,6 @@ mod finale;
 mod focus;
 mod frame;
 mod given;
-#[allow(dead_code)]
 mod glazed;
 mod hands;
 mod heat;

@@ -639,6 +639,8 @@ fn card(above: f32, wide: Option<Val>) -> impl Bundle {
 /// A line of the forecast that follows the choices above it.
 #[derive(Component, Clone, Copy)]
 enum Told {
+    /// Which of the levels can be reached here.
+    Goal,
     When,
     Need,
 }
@@ -655,10 +657,7 @@ fn plan_page(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, low: bool
     }
     p.spawn(half.clone()).with_children(|p| {
         p.spawn(label(tr(book, "plan"), &fonts.bold, 25.0, INK));
-        // Which of them can be reached here stands beside the word for goal.
-        let last = Level::ALL.into_iter().rfind(|l| l.has_course()).unwrap_or(Level::A1);
-        let only = tr(book, "plan.only").replace("{level}", &format!("{last:?}"));
-        p.spawn(label(format!("{} \u{b7} {only}", tr(book, "plan.goal")), &fonts.text, 15.0, QUIET));
+        p.spawn((Told::Goal, label("", &fonts.text, 15.0, QUIET)));
         chips(p, fonts, Level::ALL.map(|l| (format!("{l:?}"), Choice::Goal(l), l.has_course())));
         p.spawn(label(tr(book, "plan.minutes"), &fonts.text, 15.0, QUIET));
         chips(p, fonts, [10, 20, 45, 90].map(|n| (n.to_string(), Choice::Minutes(n), true)));
@@ -714,6 +713,14 @@ fn has_passed(book: &Book) -> bool {
 /// Where the player gets when, in words: the honest one when it takes too long, and none for what is reached.
 fn told(what: Told, book: &Book) -> String {
     let (s, d) = (&book.save.settings, book.direction());
+    if matches!(what, Told::Goal) {
+        let last = Level::ALL.into_iter().rfind(|l| l.has_course()).unwrap_or(Level::A1);
+        let line = match s.target {
+            goal if goal.has_course() => tr(book, "plan.only").replace("{level}", &format!("{last:?}")),
+            goal => format!("{goal:?}: {}", tr(book, "badge.none")),
+        };
+        return format!("{} \u{b7} {line}", tr(book, "plan.goal"));
+    }
     // After the exam the game has nothing more to teach, so the time is not one with the game. The hours of the level
     // make room for that.
     let passed = has_passed(book);
@@ -722,6 +729,7 @@ fn told(what: Told, book: &Book) -> String {
     }
     let done = plan::hours_done(&book.save);
     match what {
+        Told::Goal => String::new(),
         Told::When => match plan::months(s.target, d, done, f64::from(s.minutes)) {
             None => tr(book, "plan.long").into(),
             Some(0 | 1) => tr(book, if passed { "plan.soon.after" } else { "plan.soon" }).into(),
@@ -754,15 +762,20 @@ fn forecast(
             _ => false,
         };
         back.set_if_neq(BackgroundColor(match on {
-            true => SUN,
+            true if chip.there => SUN,
             false if chip.there => PAPER,
-            false => way::LOCKED,
+            _ => way::LOCKED,
         }));
         if let Ok(mut ink) = inks.get_mut(text[0]) {
             ink.set_if_neq(TextColor(if on || chip.there { INK } else { QUIET }));
         }
-        let pale = if chip.there { 0.45 } else { 0.0 };
-        edge.set_if_neq(BorderColor::all(if on { INK } else { QUIET.with_alpha(pale) }));
+        // Somebody may dream of a level that is not there yet. It has a ring, and does not shine.
+        edge.set_if_neq(BorderColor::all(match (on, chip.there) {
+            (true, true) => INK,
+            (true, false) => QUIET,
+            (false, true) => QUIET.with_alpha(0.45),
+            (false, false) => Color::NONE,
+        }));
     }
     for (what, mut text, mut node) in &mut lines {
         if book.is_changed() || text.is_added() {

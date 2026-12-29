@@ -5,6 +5,7 @@ use crate::{args::Args, given};
 use bevy::{prelude::*, tasks::IoTaskPool};
 use falatide_core::{
     Direction, Lang,
+    level::Level,
     progress::{Now, Save, Settings},
     store::Store,
 };
@@ -84,6 +85,10 @@ impl Book {
         let mut save = store.load();
         given::settle(&mut save);
         save.settle_badges(now());
+        if !save.started {
+            // The goal of somebody new is the one that can be reached here.
+            save.settings.target = Level::A1;
+        }
         if let Some(from) = args.from {
             speaks(&mut save.settings, from);
         }
