@@ -4,6 +4,7 @@
 set -euo pipefail
 tag=v$FALATIDE_VERSION
 notes=$PWD/.github/release-notes.md
+sizes=$PWD/.github/sizes.sh
 cp install.sh "$1"
 cd "$1"
 
@@ -19,6 +20,7 @@ falatide-windows-setup.exe
 install.sh'
 diff <(echo "$want") <(LC_ALL=C ls) || { echo "::error::The set of packages is not complete"; exit 1; }
 while read -r file; do test -s "$file"; done <<<"$want"
+"$sizes" . | tee -a "$GITHUB_STEP_SUMMARY"
 
 # A job that runs again never makes a second release.
 releases() { gh api --paginate "repos/$GH_REPO/releases" --jq "$1"; }
