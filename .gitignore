@@ -27,3 +27,7 @@
 *.glb
 *.blend
 __pycache__/
+
+# Memory of a crashed program. It can hold anything the program had in memory.
+/core
+/core.[0-9]*
