@@ -280,3 +280,60 @@ fn what_is_happening_now_is_said_as_each_country_says_it() {
     }
     none(found);
 }
+
+/// How many tasks of each can-do one exam asks for.
+const ASKED: [(&str, usize); 26] = [
+    ("L1", 4),
+    ("L2", 2),
+    ("L3", 3),
+    ("L4", 3),
+    ("R1", 3),
+    ("R2", 3),
+    ("R3", 3),
+    ("R4", 3),
+    ("I1", 1),
+    ("I2", 2),
+    ("I3", 2),
+    ("I4", 1),
+    ("I5", 1),
+    ("I6", 2),
+    ("I7", 1),
+    ("I8", 1),
+    ("I9", 1),
+    ("W1", 3),
+    ("W2", 3),
+    ("W3", 3),
+    ("W4", 3),
+    ("S1", 1),
+    ("S2", 1),
+    ("S3", 1),
+    ("S4", 1),
+    ("S5", 1),
+];
+
+#[test]
+fn there_is_enough_of_every_can_do_for_three_exams() {
+    let course = a1();
+    let skill = |can: &str| course.can_do.iter().find(|c| c.id == can).unwrap().skill;
+    assert_eq!(ASKED.len(), course.can_do.len());
+    for (can, asked) in ASKED {
+        let is = |all: &[String]| all.first().is_some_and(|c| c == can);
+        let units = &course.units;
+        let notices = units.iter().flat_map(|u| &u.notices).chain(&course.exam.notices).filter(|n| is(&n.can)).count();
+        let orders = units.iter().flat_map(|u| &u.orders).filter(|o| is(&o.can)).count();
+        let letters = units.iter().map(|u| &u.letter).chain(&course.exam.letters);
+        let gaps: usize = letters.filter(|l| is(&l.can)).map(|l| l.lines.len()).sum();
+        let replies = course.exam.replies.iter().filter(|r| is(&r.can)).count();
+        let lines: Vec<_> = course.lines().filter(|l| l.can.iter().any(|c| c == can)).collect();
+        let all = notices + orders + gaps + replies + lines.len();
+        assert!(all >= 3 * asked, "{can}: {all} tasks, and one exam asks for {asked}");
+        if skill(can) == Skill::Interaction {
+            assert!(replies >= 3 && lines.len() >= 3, "{can}: {replies} replies and {} lines", lines.len());
+            for line in lines {
+                let few =
+                    Lang::ALL.into_iter().find(|lang| falatide_core::round::pieces(line.text().get(*lang)).len() < 4);
+                assert!(few.is_none(), "{} is too short to be put in order in {few:?}", line.id);
+            }
+        }
+    }
+}

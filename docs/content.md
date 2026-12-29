@@ -9,6 +9,7 @@ twelve directions come from one source. `cargo test -p falatide-core` names ever
 | `a1/units/uNN.toml` | One unit: words, lines, orders, notices, a talk and a letter |
 | `a1/tips/LANG.toml` | Grammar tips about LANG, written separately for speakers of each other language |
 | `a1/can-do.toml` | What a learner can do at A1 |
+| `a1/exam.toml` | What comes only in the exam |
 | `a1/pieces.toml` | What each of the 24 stages of a place wins back: a name, and one line for the page with the result |
 | `interface.toml` | The texts of the game itself, by key |
 
@@ -90,3 +91,15 @@ A card in `a1/tips/` has a title and a text. Its first sentence is the rule and 
   it only if the exam may ask for it, and the skill says how: interaction to put in order, with four pieces or more in every
   language, writing to type as a whole, speaking to say. Give a line to writing only if it is short and you are sure that every
   good wording is listed. Not one with a number, which somebody types in figures.
+
+## Only in the exam
+
+About a third of what counts in the exam is never asked anywhere else, so that nobody passes from memory. It is in `a1/exam.toml`.
+
+- `replies`: somebody says the line `hear`, and the player chooses what one answers. All four are lines of the course, by their ids,
+  so they have their texts and recordings already. Exactly one answer fits. The wrong ones are wrong for their sense in all four
+  languages, never for a slip of spelling or grammar. Ask yourself of each: could a friendly person answer that? Then it is not wrong.
+  Another person answers than the one who asks.
+- `heard`: a question in the player's own language on one line of the course that is heard and not shown.
+- `notices` and `letters`: as in a unit. These notices are to be read, and have no recording.
+- A test counts that there is at least three times as much for each can-do as one exam takes.

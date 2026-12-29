@@ -228,6 +228,71 @@ pub struct Unit {
     pub letter: Letter,
 }
 
+/// Somebody says something, and one of three lines answers it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reply {
+    pub id: String,
+    /// The can-do it tests, by id.
+    pub can: Vec<String>,
+    /// The line that is heard, by id. The answers are lines too.
+    pub hear: String,
+    pub right: String,
+    pub wrong: Vec<String>,
+}
+
+/// A question on a line of the course, which is heard and not shown.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Heard {
+    pub can: Vec<String>,
+    pub hear: String,
+    pub ask: Text,
+    pub right: Text,
+    pub wrong: Vec<Text>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExamFile {
+    pub replies: Vec<Reply>,
+    pub heard: Vec<Heard>,
+    pub notices: Vec<Notice>,
+    pub letters: Vec<Letter>,
+}
+
+/// What comes in the exam and nowhere else.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ExamOnly {
+    pub replies: Vec<Reply>,
+    /// To read, and to hear. What is heard is a line of the course and has its id, so its recording is found by it.
+    pub notices: Vec<Notice>,
+    pub letters: Vec<Letter>,
+}
+
+impl ExamFile {
+    /// With the lines that are heard as notices. The error names a line that does not exist.
+    pub fn with(self, units: &[Unit]) -> Result<ExamOnly, String> {
+        let mut notices = self.notices;
+        for heard in self.heard {
+            let line = units.iter().flat_map(|u| &u.lines).find(|l| l.id == heard.hear);
+            let line = line.ok_or_else(|| format!("no line {}", heard.hear))?;
+            let Heard { can, ask, right, wrong, .. } = heard;
+            notices.push(Notice {
+                id: line.id.clone(),
+                can,
+                who: line.who,
+                heard: true,
+                text: line.text(),
+                ask,
+                right,
+                wrong,
+            });
+        }
+        Ok(ExamOnly { replies: self.replies, notices, letters: self.letters })
+    }
+}
+
 /// One screen about one point, for each language it is explained in.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -318,6 +383,7 @@ pub struct Course {
     /// Each tip with the language it is about.
     pub tips: Vec<(Lang, Tip)>,
     pub can_do: Vec<CanDo>,
+    pub exam: ExamOnly,
 }
 
 macro_rules! texts {

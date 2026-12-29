@@ -33,7 +33,7 @@ fn main() {
     let mut files: Vec<PathBuf> = fs::read_dir(level.join("units")).unwrap().map(|e| e.unwrap().path()).collect();
     files.retain(|p| p.extension().is_some_and(|e| e == "toml"));
     files.sort();
-    let units = files.iter().map(|p| read(p)).collect();
+    let units: Vec<course::Unit> = files.iter().map(|p| read(p)).collect();
     let mut tips = Vec::new();
     for to in Lang::ALL {
         let path = level.join("tips").join(format!("{}.toml", to.key()));
@@ -42,7 +42,9 @@ fn main() {
         }
     }
     let can_do = read::<course::CanDoFile>(&level.join("can-do.toml")).can_do;
-    let course = course::Course { units, tips, can_do };
+    let exam = read::<course::ExamFile>(&level.join("exam.toml"));
+    let exam = exam.with(&units).unwrap_or_else(|e| panic!("exam.toml: {e}"));
+    let course = course::Course { units, tips, can_do, exam };
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     fs::write(out.join("a1.bin"), postcard::to_stdvec(&course).unwrap()).unwrap();
     let places: BTreeMap<String, BTreeMap<String, course::Piece>> = read(&level.join("pieces.toml"));

@@ -135,6 +135,45 @@ impl Course {
         }
     }
 
+    /// What is wrong with the tasks that come only in the exam.
+    fn check_exam(&self, say: &mut dyn FnMut(String)) {
+        let mut ids: BTreeSet<&str> = self.units.iter().flat_map(|u| &u.notices).map(|n| n.id.as_str()).collect();
+        for notice in &self.exam.notices {
+            let skill: &[Skill] = if notice.heard { &[Skill::Listening] } else { &[Skill::Reading] };
+            self.check_can(&notice.id, &notice.can, skill, say);
+            check_text(&notice.id, &notice.text, say);
+            check_notice(notice, say);
+            if !ids.insert(&notice.id) {
+                say(format!("id {} is used twice", notice.id));
+            }
+        }
+        for reply in &self.exam.replies {
+            self.check_can(&reply.id, &reply.can, &[Skill::Interaction], say);
+            if !ids.insert(&reply.id) {
+                say(format!("id {} is used twice", reply.id));
+            }
+            let all = [&reply.hear, &reply.right].into_iter().chain(&reply.wrong);
+            let lines: Vec<&Line> = all.filter_map(|id| self.lines().find(|l| l.id == *id)).collect();
+            if reply.wrong.len() != 2 || lines.len() != 4 {
+                say(format!("{} needs a line to hear, a right and two wrong ones that exist", reply.id));
+                continue;
+            }
+            if lines[0].who == lines[1].who {
+                say(format!("{} is asked and answered by the same person", reply.id));
+            }
+            for lang in Lang::ALL {
+                let texts: BTreeSet<String> = lines.iter().map(|l| l.text().get(lang).to_string()).collect();
+                if texts.len() != 4 {
+                    say(format!("{} says the same twice in {}", reply.id, lang.key()));
+                }
+            }
+        }
+        for letter in &self.exam.letters {
+            self.check_can(&letter.title.en, &letter.can, &[Skill::Writing], say);
+            check_letter(letter, say);
+        }
+    }
+
     /// Everything wrong with the course, in words a content writer can act on.
     pub fn problems(&self) -> Vec<String> {
         let mut out = Vec::new();
@@ -200,29 +239,11 @@ impl Course {
                     }
                 }
             }
-            for notice in &unit.notices {
-                let texts = [&notice.ask, &notice.right].into_iter().chain(&notice.wrong);
-                texts.for_each(|t| check_text(&notice.id, t, &mut say));
-                if notice.wrong.len() != 2 || notice.wrong.contains(&notice.right) {
-                    say(format!("{} needs exactly two wrong answers", notice.id));
-                }
-            }
+            unit.notices.iter().for_each(|n| check_notice(n, &mut say));
             check_talk(&unit.talk, &mut say);
-            check_text("letter title", &unit.letter.title, &mut say);
-            for line in &unit.letter.lines {
-                check_text("letter line", line, &mut |t| {
-                    // Inside brackets "|" separates answers, so only spacing is checked there.
-                    if t.contains("spaced") {
-                        say(t);
-                    }
-                });
-                for lang in Lang::ALL {
-                    if blank(line, lang).is_none() {
-                        say(format!("letter line \"{}\" needs one [blank] in {}", line.en, lang.key()));
-                    }
-                }
-            }
+            check_letter(&unit.letter, &mut say);
         }
+        self.check_exam(&mut |text| out.push(format!("exam: {text}")));
         for (to, tip) in &self.tips {
             for from in Lang::ALL {
                 let faults = tip.note(from).map(|n| n.faults()).unwrap_or_default();
@@ -303,6 +324,31 @@ fn check_text(id: &str, text: &Text, say: &mut dyn FnMut(String)) {
     }
 }
 
+fn check_notice(notice: &Notice, say: &mut dyn FnMut(String)) {
+    let texts = [&notice.ask, &notice.right].into_iter().chain(&notice.wrong);
+    texts.for_each(|t| check_text(&notice.id, t, say));
+    if notice.wrong.len() != 2 || notice.wrong.contains(&notice.right) || notice.wrong[0] == notice.wrong[1] {
+        say(format!("{} needs exactly two wrong answers", notice.id));
+    }
+}
+
+fn check_letter(letter: &Letter, say: &mut dyn FnMut(String)) {
+    check_text("letter title", &letter.title, say);
+    for line in &letter.lines {
+        check_text("letter line", line, &mut |t| {
+            // Inside brackets "|" separates answers, so only spacing is checked there.
+            if t.contains("spaced") {
+                say(t);
+            }
+        });
+        for lang in Lang::ALL {
+            if blank(line, lang).is_none() {
+                say(format!("letter line \"{}\" needs one [blank] in {}", line.en, lang.key()));
+            }
+        }
+    }
+}
+
 fn check_talk(talk: &Talk, say: &mut dyn FnMut(String)) {
     check_text("talk title", &talk.title, say);
     let mut reached = BTreeSet::from([talk.steps.first().map_or("", |s| s.id.as_str())]);
@@ -353,6 +399,9 @@ mod tests {
         unit.letter.can = vec!["L1".into()];
         unit.notices[0].can.clear();
         unit.notices[1].can = vec!["L9".into()];
+        course.exam.replies[0].wrong[0] = "u99-l01".into();
+        course.exam.replies[1].can = vec!["S1".into()];
+        course.exam.replies[2].right = course.exam.replies[2].hear.clone();
         for choice in &mut course.units[1].talk.steps[1].choices {
             choice.go = "b".into();
         }
@@ -366,6 +415,9 @@ mod tests {
             "the letter cannot test L1",
             "u01-n1 needs one or two different can-dos",
             "u01-n2 tests can-do L9, which does not exist",
+            "a1-r01 needs a line to hear",
+            "a1-r02 cannot test S1",
+            "a1-r03 is asked and answered by the same person",
         ] {
             assert!(text.contains(part), "{part} not in\n{text}");
         }
