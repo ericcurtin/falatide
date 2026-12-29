@@ -115,27 +115,70 @@ pub fn check(dir: &Path) -> Result {
     }
 }
 
-/// Makes what players download: the block of each unit, packed for itself, one behind the other in one file for each
-/// language. Prints what `content/voices.toml` has to say about them.
-pub fn blocks(number: &str) -> Result {
+/// Makes the files of the release `assets-NUMBER` from the packs in `generated`, in `dist/assets-NUMBER`, and names them in
+/// `content/voices.toml`: for each language the whole pack, for building, and the same clips in blocks, for players. A
+/// language whose voices are still the same stays in the release where it is.
+pub fn publish(number: &str) -> Result {
+    let table = root().join("content/voices.toml");
+    let text = read(&table)?;
+    let mut sources = sources(&text).map_err(|e| format!("{}: {e}", table.display()))?;
+    let to = crate::dist().join(format!("assets-{number}"));
+    let _ = std::fs::remove_dir_all(&to);
     for lang in Lang::ALL {
-        let path = file(lang);
-        let voices = Voices::at(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let (mut all, mut list) = (Vec::new(), String::new());
+        let bytes = std::fs::read(file(lang)).map_err(|e| format!("{}: {e}", file(lang).display()))?;
+        let sha256 = fetch::sum_of(&bytes);
+        if sources.get(&lang).is_some_and(|s| s.sha256 == sha256 && !s.blocks.is_empty()) {
+            println!("{}: still the same, nothing to publish", lang.key());
+            continue;
+        }
+        let voices = Voices::open(bytes.clone()).ok_or_else(|| format!("{}: damaged", file(lang).display()))?;
+        let (mut all, mut blocks) = (Vec::new(), Vec::new());
         for unit in 1..=a1().units.len() {
             let block = block(&voices, unit).ok_or_else(|| format!("{}: unit {unit} says nothing", lang.key()))?;
             let packed = squeeze(&block)?;
-            list += &format!("  [\"{}\", {}, {}],\n", fetch::sum_of(&block), packed.len(), block.len());
+            blocks.push((fetch::sum_of(&block), packed.len(), block.len()));
             all.extend(packed);
         }
-        let name = format!("voices-a1-{}.pack", lang.key());
-        write(&crate::dist().join(&name), &all)?;
-        println!("[{}]\npack = \"{RELEASES}/assets-{number}/{name}\"\nblocks = [\n{list}]\n", lang.key());
+        let old = sources.get(&lang).map_or(&[][..], |s| &s.blocks);
+        let new: Vec<_> = blocks.iter().filter(|b| !old.iter().any(|o| o.0 == b.0)).collect();
+        println!(
+            "{}: {} of {} blocks are new, players fetch {} of {} bytes",
+            lang.key(),
+            new.len(),
+            blocks.len(),
+            new.iter().map(|b| b.1).sum::<usize>(),
+            all.len()
+        );
+        let name = |end: &str| format!("voices-a1-{}.{end}", lang.key());
+        write(&to.join(name("bin")), &bytes)?;
+        write(&to.join(name("pack")), &all)?;
+        let url = |end: &str| format!("{RELEASES}/assets-{number}/{}", name(end));
+        let source = Source { url: url("bin"), sha256, bytes: bytes.len() as u64, pack: url("pack"), blocks };
+        sources.insert(lang, source);
     }
-    Ok(())
+    let head: String = text.lines().take_while(|l| l.starts_with('#')).map(|l| format!("{l}\n")).collect();
+    write(&table, (head + &told(&sources)).as_bytes())
 }
 
 const RELEASES: &str = "https://github.com/ericcurtin/falatide/releases/download";
+
+fn sources(text: &str) -> std::result::Result<BTreeMap<Lang, Source>, toml::de::Error> {
+    toml::from_str(text)
+}
+
+/// The table, with a line for each block, so that a change can be read.
+fn told(sources: &BTreeMap<Lang, Source>) -> String {
+    let mut out = String::new();
+    for (lang, s) in sources {
+        out += &format!("\n[{}]\nurl = {:?}\nsha256 = {:?}\nbytes = {}\n", lang.key(), s.url, s.sha256, s.bytes);
+        out += &format!("pack = {:?}\nblocks = [\n", s.pack);
+        for (sha256, packed, bytes) in &s.blocks {
+            out += &format!("  [{sha256:?}, {packed}, {bytes}],\n");
+        }
+        out += "]\n";
+    }
+    out
+}
 
 /// As small as zstd can make it. A window of 4 MB is what a phone has to keep in memory at most.
 fn squeeze(bytes: &[u8]) -> Result<Vec<u8>> {
@@ -236,24 +279,23 @@ fn clip(ogg: &[u8]) -> Result<Clip> {
     Ok(Clip { packets: out, samples, skip: skip / 2 })
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct Source {
     url: String,
     sha256: String,
     bytes: u64,
     /// The same clips in blocks, for players.
-    #[allow(dead_code)]
+    #[serde(default)]
     pack: String,
     /// Of each unit's block the checksum, the size in the pack and the size unpacked.
-    #[allow(dead_code)]
-    blocks: Vec<(String, u32, u32)>,
+    #[serde(default)]
+    blocks: Vec<(String, usize, usize)>,
 }
 
 pub fn fetch() -> Result {
     let table = root().join("content/voices.toml");
-    let sources: BTreeMap<Lang, Source> =
-        toml::from_str(&read(&table)?).map_err(|e| format!("{}: {e}", table.display()))?;
+    let sources = sources(&read(&table)?).map_err(|e| format!("{}: {e}", table.display()))?;
     if sources.is_empty() {
         println!("content/voices.toml names no voice packs, so the program will be built without voices");
     }
@@ -278,8 +320,9 @@ mod tests {
     /// Otherwise players would download other clips than those in the program.
     #[test]
     fn the_blocks_are_those_of_the_packs() {
-        let sources: BTreeMap<Lang, Source> =
-            toml::from_str(&read(&root().join("content/voices.toml")).unwrap()).unwrap();
+        let text = read(&root().join("content/voices.toml")).unwrap();
+        let sources = sources(&text).unwrap();
+        assert!(text.ends_with(&told(&sources)), "`voices publish` would write it in another way");
         for (lang, source) in sources {
             assert_eq!(source.blocks.len(), a1().units.len(), "{lang:?}");
             assert!(source.pack.starts_with("https://"));
@@ -290,7 +333,7 @@ mod tests {
             let voices = Voices::at(&super::file(lang)).unwrap();
             for (unit, (sum, _, bytes)) in (1..).zip(source.blocks) {
                 let block = block(&voices, unit).unwrap();
-                assert_eq!((fetch::sum_of(&block), block.len()), (sum, bytes as usize), "{lang:?} unit {unit}");
+                assert_eq!((fetch::sum_of(&block), block.len()), (sum, bytes), "{lang:?} unit {unit}");
             }
         }
     }

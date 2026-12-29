@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-# The voices of A1. `url` is a whole pack, which `cargo xtask voices fetch` downloads and which is built into the program.
-# Phones carry only the first units, and the game fetches the others from `pack`: the same clips in blocks, one for each
-# unit, each packed for itself. A block has the SHA-256 of its unpacked content, its size in the pack and its size
-# unpacked. `cargo xtask voices blocks NUMBER` makes the packs and prints these lines.
+# The voices of A1. `cargo xtask voices publish NUMBER` writes this table and the files that it names.
+# `url` is a whole pack, which `cargo xtask voices fetch` downloads and which is built into the program. Phones carry only
+# the first units, and the game fetches the others from `pack`: the same clips in blocks, one for each unit, each packed
+# for itself. A block has the SHA-256 of its unpacked content, its size in the pack and its size unpacked.
 
 [en]
 url = "https://github.com/ericcurtin/falatide/releases/download/assets-37/voices-a1-en.bin"
