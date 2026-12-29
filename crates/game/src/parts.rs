@@ -527,8 +527,7 @@ mod tests {
                     lay(&mut app.world_mut().commands(), looks, &book, &all, at, sizes);
                     check(&mut app, format!("{from:?} page {at}"));
                 }
-                for (done, few) in (0..5).map(|n| (n, false)).chain([(0, true)]) {
-                    crate::voice::FEW.set(few);
+                for done in 0..5 {
                     for all in [&PARTS[..], &[Skill::Listening, Skill::Writing, Skill::Interaction]] {
                         if done < all.len() {
                             pause(
@@ -544,6 +543,17 @@ mod tests {
                         }
                     }
                 }
+                // The exam of a level, whether nearly all of it can be heard slowly or only some.
+                let to = if from == Lang::Es { Lang::Br } else { Lang::Es };
+                let book = Book::open(&Args { auto: true, from: Some(from), to: Some(to), ..default() });
+                assert!(!book.direction().is_contrast());
+                for (done, few) in (0..5).flat_map(|n| [(n, false), (n, true)]) {
+                    crate::voice::FEW.set(few);
+                    let what = (done, 12);
+                    pause(&mut app.world_mut().commands(), &fonts, &book, what, &PARTS, screen, Scene::Round);
+                    check(&mut app, format!("{from:?} {to:?} pause {done}, few {few}"));
+                }
+                crate::voice::FEW.set(false);
             }
         }
         let some: Vec<_> = bad.iter().step_by(bad.len() / 30 + 1).cloned().collect();
