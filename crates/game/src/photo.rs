@@ -5,7 +5,7 @@
 use crate::{
     args::Args,
     book::Book,
-    camera::{Gaze, Lean, Shot},
+    camera::{Eye, Gaze, Lean, Shot},
     frame::{Exercise, GoOn, Only, Out, Running, Scene, Step, Turned, big_button, hop, lamps, tr},
     insets::Insets,
     labels,
@@ -51,6 +51,7 @@ struct Lands(f32);
 /// Gets into the picture from below.
 #[derive(Component)]
 struct Peeps {
+    /// Seen from the eye, which always sways a little: so close to it she would sway out of the picture.
     home: Vec3,
     t: f32,
 }
@@ -301,10 +302,14 @@ fn seen(gaze: &Gaze, shape: f32) -> Shot {
     gaze.lean[wide].of(gaze.want[wide])
 }
 
-/// Where the crab peeps in: close to the lens, in the free corner.
-fn corner(shot: &Shot, win: Rect, shape: f32) -> Vec3 {
-    let spot = Vec2::new(win.min.x + win.width() * 0.77, win.min.y + win.height() * 0.05);
-    shot.place(spot, 1.25, shape)
+/// Where the crab peeps in, and how big: close to the lens, in the free corner, with both claws in the picture.
+fn corner(shot: &Shot, win: Rect, shape: f32) -> Transform {
+    const DEEP: f32 = 1.25;
+    let at = |x: f32| shot.place(Vec2::new(win.min.x + win.width() * x, win.min.y + win.height() * 0.05), DEEP, shape);
+    // She is about a metre wide, and gets half of the picture.
+    Transform::from_translation(at(0.75))
+        .with_rotation(Quat::from_rotation_y(shot.yaw - 0.25))
+        .with_scale(Vec3::splat((at(0.0).distance(at(1.0)) * 0.5).min(0.29)))
 }
 
 /// The paper with the picture in it, seen from `shot`, and who peeps into it.
@@ -326,10 +331,9 @@ fn develop(
     }
     if ending == Ending::Odd {
         let win = window(screen, bars, &last(running, book));
-        let home = corner(&shot, win, running.shape);
-        let at = Transform::from_translation(home - Vec3::Y * 0.5)
-            .with_rotation(Quat::from_rotation_y(shot.yaw - 0.25))
-            .with_scale(Vec3::splat(0.29));
+        let there = corner(&shot, win, running.shape);
+        let home = shot.turn().inverse() * (there.translation - shot.eye());
+        let at = there.with_translation(there.translation - Vec3::Y * 0.5);
         toys.piece(commands, "crab", at).insert((Only(Scene::Round), Paper, Peeps { home, t: 0.0 }));
     }
 }
@@ -583,12 +587,16 @@ fn lands(time: Res<Time>, mut all: Query<(&mut Lands, &mut UiTransform)>) {
 }
 
 /// Up she comes, and hops for joy.
-fn peeps(time: Res<Time>, mut all: Query<(&mut Peeps, &mut Transform)>) {
+fn peeps(
+    time: Res<Time>,
+    eye: Single<&Transform, (With<Eye>, Without<Peeps>)>,
+    mut all: Query<(&mut Peeps, &mut Transform)>,
+) {
     for (mut p, mut place) in &mut all {
         p.t += time.delta_secs();
         let up = crate::stage::spring((p.t * 1.5).min(1.0));
         let hops = if p.t > 1.0 { hop((p.t * 1.1).fract() * 2.2) * 0.022 } else { 0.0 };
-        place.translation = p.home + Vec3::Y * (hops - 0.32 * (1.0 - up));
+        place.translation = eye.transform_point(p.home) + Vec3::Y * (hops - 0.32 * (1.0 - up));
         place.rotation *= Quat::from_rotation_z((p.t * 5.0).cos() * 0.10 * time.delta_secs());
     }
 }
@@ -686,15 +694,31 @@ mod tests {
                             assert!(win.contains(eye.sees(head, shape).unwrap()), "{screen} {place} {who:?}");
                         }
                         let home = corner(&eye, win, shape);
-                        // Half of the crab beside its middle.
-                        let ends = [-0.1, 0.1].map(|x| eye.sees(home + eye.turn() * Vec3::X * x, shape).unwrap());
-                        assert!(
-                            ends.iter().all(|e| win.inflate(0.02).contains(e.with_y(win.center().y))),
-                            "{ends:?} {win:?}"
-                        );
+                        // The box around the model of the crab.
+                        for (x, z) in [(-0.467, -0.238), (-0.467, 0.342), (0.396, -0.238), (0.396, 0.342)] {
+                            let end = eye.sees(home.transform_point(Vec3::new(x, 0.449, z)), shape).unwrap();
+                            assert!(win.contains(end), "{screen} {place}: {end} {win:?}");
+                        }
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn the_crab_stays_in_her_corner_when_the_eye_sways() {
+        let mut app = App::new();
+        app.init_resource::<Time>().add_systems(Update, peeps);
+        let eye = app.world_mut().spawn((Eye, Transform::default())).id();
+        let home = Vec3::new(0.2, -0.1, -1.25);
+        let crab = app.world_mut().spawn((Peeps { home, t: 1.0 }, Transform::default())).id();
+        for sway in [-0.022, 0.0, 0.022] {
+            let turn = Quat::from_rotation_y(0.4 + sway);
+            let at = Transform::from_translation(Vec3::Y + turn * Vec3::Z * 3.0).with_rotation(turn);
+            *app.world_mut().get_mut::<Transform>(eye).unwrap() = at;
+            app.update();
+            let seen = turn.inverse() * (app.world().get::<Transform>(crab).unwrap().translation - at.translation);
+            assert!(seen.distance(home) < 0.03, "{sway}: {seen}");
         }
     }
 }
