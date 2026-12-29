@@ -45,6 +45,10 @@ cannot do it.
 
 - **Nobody spoke with a person.** Official exams ask for that: it is 30% of ACESSO and 25 of 100 points of DELE A1. Here the player
   judges their own speaking. Talk with people too, besides the game.
+- **Playing the course is not all of A1.** Schools usually count about 90 hours for this level. Our simulated players needed about 18 (a good
+  one) to 30 (a weak one) until they passed. That counts their tasks with the real length of the recordings and assumed seconds for
+  reading and thinking; no real player has been measured. The whole course holds only about 13 minutes of connected speech, and its longest
+  text to read has 26 words. The rest has to come from outside: talking with people, books, radio.
 - No native speaker has reviewed the course or the exam yet.
 - Our 75% cannot be compared with the percentages of other exams. Our tasks are shorter, and most of the material was in the course.
 
