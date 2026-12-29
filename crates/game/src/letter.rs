@@ -18,13 +18,14 @@ use crate::{
     stage::Here,
     talk,
     things::{Flies, Toys},
-    ui::{CORAL, Fonts, INK, PAPER, QUIET, SEA, Tap, label},
+    ui::{self, CORAL, Fonts, INK, PAPER, QUIET, SEA, Tap, label},
     verdict::ByColour,
     voice::{Effect, Say, heard},
 };
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
-    content::a1,
+    Lang,
+    content::{Line, a1},
     play::{Answer, Mark, Note},
     round::Task,
 };
@@ -74,9 +75,13 @@ enum Told {
 #[derive(Component)]
 struct Caret;
 
+/// The same among the words of a whole sentence.
+#[derive(Component)]
+struct Bar;
+
 /// Under what is written.
 #[derive(Component)]
-struct Line;
+struct Under;
 
 #[derive(Component)]
 struct Choice(usize);
@@ -234,14 +239,12 @@ fn asked(
             ..default()
         }
     };
+    let whole = sheet_width(wide, low, broad);
+    let across = whole - AROUND;
     commands.spawn((OfTask, place, GlobalZIndex(2), Pickable::IGNORE)).with_children(|p| {
         p.spawn((
             Node {
-                width: px(match wide {
-                    _ if low => broad - 8.0,
-                    true => 540.0,
-                    false => 364.0,
-                }),
+                width: px(whole),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Stretch,
                 ..default()
@@ -266,7 +269,7 @@ fn asked(
                     ..default()
                 };
                 p.spawn((inside, Pickable::IGNORE))
-                    .with_children(|p| content(p, &fonts, &book, &task, (short, beside, small)));
+                    .with_children(|p| content(p, &fonts, &book, &task, (short, beside, small), across));
             });
             roll(p);
         });
@@ -333,8 +336,10 @@ fn high(book: &Book, task: &Task, (short, small): (bool, bool)) -> f32 {
             lines(text, own) + gap + line + lines(notice.ask.get(from), 18.0) + answers.sum::<f32>()
         }
         Task::Sentence { line } => {
-            let right = lines(line.text().get(to), 25.0) + gap;
-            18.0 + gap + lines(line.text().get(from), 25.0) + gap + 57.0 + near.max(right)
+            let size = typed_size(false, small);
+            let typed = typed_rows(line, to, size, LINE) * size * 1.2 + 17.0;
+            let right = lines(line.text().get(to), size) + gap;
+            2.0 * 18.0 + gap + lines(line.text().get(from), 21.0) + gap + typed + gap + near.max(right)
         }
         Task::Reply { options, .. } => {
             let each = if short || small { 48.0 } else { 54.0 };
@@ -441,6 +446,7 @@ fn content(
     book: &Book,
     task: &Task,
     (short, beside, small): (bool, bool, bool),
+    across: f32,
 ) {
     let (from, to) = (book.from(), book.to());
     let (large, below) = sizes(small);
@@ -518,13 +524,25 @@ fn content(
             to_choose(p, fonts, options.iter().map(|o| o.get(from).to_string()), short || small);
         }
         Task::Sentence { line } => {
-            let (least, size) = if beside { NARROW } else { (250.0, long_line(line.text().get(to))) };
+            // The narrowest window has just room for small letters.
+            let tight = beside && across < 180.0;
+            let size = if tight { 15.0 } else { typed_size(beside, small) };
             let ask = tr(book, "line.type").replace("{lang}", keyboard::lang_name(book));
             p.spawn(label(ask, &fonts.bold, 15.0, SEA));
-            p.spawn(label(line.text().get(from), &fonts.bold, 21.0, INK));
-            let row = Node { margin: UiRect::vertical(px(8)), ..default() };
-            p.spawn((row, Pickable::IGNORE)).with_children(|p| gap(p, fonts, least, size));
-            told(p, fonts, size);
+            p.spawn(label(
+                line.text().get(from),
+                &fonts.bold,
+                if tight {
+                    15.0
+                } else if beside {
+                    17.0
+                } else {
+                    21.0
+                },
+                INK,
+            ));
+            field(p, fonts, size, typed_rows(line, to, size, across));
+            told(p, fonts, if beside { 15.0 } else { size });
         }
         Task::Reply { reply, options, .. } => {
             let silent = !(book.save.settings.voices && heard(to, &reply.hear));
@@ -574,19 +592,60 @@ fn ask_for(book: &Book) -> String {
     tr(book, "word.type").replace("{lang}", keyboard::lang_name(book))
 }
 
-/// Letters in which a whole sentence stands on one line of an upright phone.
-fn long_line(text: &str) -> f32 {
-    /// As wide as a sheet, without its edges and the place of the next letter.
-    const LINE: f32 = 288.0;
-    // Another wording may be a little longer.
-    let fits = |size: &f32| labels::long(&format!("{text}xx"), *size) <= LINE;
-    [21.0, 19.0, 18.0, 17.0].into_iter().find(fits).unwrap_or(15.0)
+/// What a sheet has on both sides of its lines.
+const AROUND: f32 = 56.0;
+
+/// How wide a sheet is with its rolls. Held sideways a phone leaves it so much.
+fn sheet_width(wide: bool, low: bool, broad: f32) -> f32 {
+    match wide {
+        _ if low => broad - 8.0,
+        true => 540.0,
+        false => 364.0,
+    }
+}
+
+/// Letters for a whole sentence that is typed.
+fn typed_size(beside: bool, small: bool) -> f32 {
+    match () {
+        () if beside => 17.0,
+        () if small => 18.0,
+        () => 21.0,
+    }
+}
+
+/// How many rows the longest wording needs that is right, with some letters more.
+fn typed_rows(line: &Line, to: Lang, size: f32, across: f32) -> f32 {
+    let text = line.text();
+    let most = text.all(to).map(|t| labels::long(t, size)).fold(0.0, f32::max);
+    // A row ends with a word, so it is never quite full.
+    ((most + 3.0 * size) * 1.12 / (across - 12.0)).ceil().max(1.0)
+}
+
+/// Where a whole sentence is typed. It goes on in the next row, so that all of it is seen.
+fn field(p: &mut ChildSpawnerCommands, fonts: &Fonts, size: f32, rows: f32) {
+    let node = Node {
+        width: percent(100),
+        min_height: px(rows * size * 1.2 + 9.0),
+        margin: UiRect::vertical(px(4)),
+        padding: UiRect::axes(px(5), px(2)),
+        border: UiRect::bottom(px(3)),
+        ..default()
+    };
+    p.spawn((Under, BorderColor::all(SEA), node, Pickable::IGNORE)).with_children(|p| {
+        p.spawn(label("", &fonts.bold, size, INK)).with_children(|p| {
+            for ink in [Ink::Sure, Ink::Rest] {
+                p.spawn((ink, TextSpan::default(), ui::font(&fonts.bold, size), TextColor(INK)));
+            }
+            // The place of the next letter.
+            p.spawn((Bar, TextSpan::new("|"), ui::font(&fonts.bold, size), TextColor(SEA)));
+        });
+    });
 }
 
 /// Where the player writes: letters, the place of the next one, and a line below. Of what is longer the end is seen.
 fn gap(p: &mut ChildSpawnerCommands, fonts: &Fonts, least: f32, size: f32) {
     p.spawn((
-        Line,
+        Under,
         BorderColor::all(SEA),
         Node {
             min_width: px(least),
@@ -821,18 +880,22 @@ fn ink(
     running: Res<Running>,
     mut texts: Query<(&Ink, &mut Text, &mut TextColor)>,
     mut carets: Query<&mut BackgroundColor, (With<Caret>, Without<Choice>)>,
-    mut lines: Query<&mut BorderColor, (With<Line>, Without<Choice>)>,
+    mut lines: Query<&mut BorderColor, (With<Under>, Without<Choice>)>,
     mut options: Query<(&Choice, &mut BackgroundColor, &mut BorderColor, &Children), Without<Caret>>,
-    mut letters: Query<&mut TextColor, Without<Ink>>,
+    mut spans: Query<(&Ink, &mut TextSpan, &mut TextColor), Without<Text>>,
+    mut bars: Query<&mut TextColor, (With<Bar>, Without<Ink>)>,
+    mut letters: Query<&mut TextColor, (Without<Ink>, Without<Bar>)>,
 ) {
     let end = sheet.text.char_indices().nth(sheet.sure).map_or(sheet.text.len(), |c| c.0);
     let (sure, rest) = sheet.text.split_at(end);
-    for (part, mut text, mut colour) in &mut texts {
+    let all = texts.iter_mut().map(|(p, t, c)| (p, t.map_unchanged(|t| &mut t.0), c));
+    let all = all.chain(spans.iter_mut().map(|(p, t, c)| (p, t.map_unchanged(|t| &mut t.0), c)));
+    for (part, mut text, mut colour) in all {
         let new = if *part == Ink::Sure { sure } else { rest };
         // Without any letter the gap would not stand on the line of the words beside it.
         let new = if *part == Ink::Rest && sheet.text.is_empty() { " " } else { new };
-        if text.0 != new {
-            text.0 = new.into();
+        if *text != new {
+            *text = new.into();
         }
         let want = match (part, sheet.told) {
             (_, Some(true)) | (Ink::Sure, None) => SEA,
@@ -847,6 +910,7 @@ fn ink(
     for mut c in &mut carets {
         c.set_if_neq(BackgroundColor(if blink { SEA } else { Color::NONE }));
     }
+    bars.iter_mut().for_each(|mut c| _ = c.set_if_neq(TextColor(if blink { SEA } else { Color::NONE })));
     let line = match sheet.told {
         Some(false) => CORAL,
         _ => SEA,
@@ -1080,5 +1144,105 @@ mod tests {
         assert_eq!(same("O BARGO", "o bar"), 5);
         assert_eq!(same("a", "o bar"), 0);
         assert_eq!(same("ol\u{e1}", "ol\u{e1} e"), 3);
+    }
+
+    /// Every sentence that an exam lets somebody type, with its longest wording typed and what is right below it.
+    #[test]
+    fn a_whole_sentence_is_seen_while_it_is_typed() {
+        use falatide_core::{path::stops, progress::Journey, rng::Rng, round::Maker};
+        let (mut bad, mut count) = (Vec::new(), 0);
+        for (screen, free) in crate::laid::SCREENS {
+            let mut app = crate::laid::app(screen, free);
+            for direction in Direction::all() {
+                let (from, to) = (direction.from(), direction.to());
+                let args = crate::args::Args { auto: true, from: Some(from), to: Some(to), ..default() };
+                let (book, blank) = (Book::open(&args), Journey::default());
+                let all = stops(a1(), direction);
+                let mut lines: Vec<&'static Line> = Vec::new();
+                for seed in 0..12 {
+                    let (now, rng) = (crate::book::now(), Rng::new(seed));
+                    let mut maker = Maker { course: a1(), stops: &all, direction, journey: &blank, now, rng };
+                    for task in maker.exam().tasks {
+                        if let Task::Sentence { line } = task
+                            && !lines.iter().any(|l| l.id == line.id)
+                        {
+                            lines.push(line);
+                        }
+                    }
+                }
+                assert!(lines.len() > 5, "{}", direction.key());
+                // The three longest are enough.
+                let long = |l: &&Line| {
+                    l.text().all(to).map(|t| t.chars().count()).max().unwrap() + l.text().get(from).chars().count()
+                };
+                lines.sort_by_key(|l| std::cmp::Reverse(long(l)));
+                let (wide, low, short) = (screen.x > screen.y * 1.2, is_low(screen), screen.y < 760.0);
+                for line in lines.into_iter().take(3) {
+                    let task = Task::Sentence { line };
+                    // With all the keys on the screen, and on a wide one also with those of a computer.
+                    for (beside, small) in [(wide && low, false), (false, false), (false, true)] {
+                        if small && wide {
+                            continue;
+                        }
+                        let broad = screen.x - free.left - free.right;
+                        let broad = (broad - if beside { keyboard::BESIDE + 24.0 } else { BUTTONS }).min(530.0);
+                        let across = sheet_width(wide, low, broad) - AROUND;
+                        let fonts = Fonts { bold: default(), text: default() };
+                        let (gap, edge) = spare(short, small);
+                        let node = Node {
+                            position_type: PositionType::Absolute,
+                            width: px(across),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(gap),
+                            ..default()
+                        };
+                        let sheet = app.world_mut().spawn(node).id();
+                        app.world_mut()
+                            .commands()
+                            .entity(sheet)
+                            .with_children(|p| content(p, &fonts, &book, &task, (short, beside, small), across));
+                        app.update();
+                        let text = line.text();
+                        let typed = text.all(to).max_by_key(|t| t.chars().count()).unwrap().to_string();
+                        let world = app.world_mut();
+                        for (ink, mut span) in world.query::<(&Ink, &mut TextSpan)>().iter_mut(world) {
+                            if *ink == Ink::Rest {
+                                span.0.clone_from(&typed);
+                            }
+                        }
+                        for (told, mut t, mut n) in world.query::<(&Told, &mut Text, &mut Node)>().iter_mut(world) {
+                            if *told == Told::Right {
+                                (t.0, n.display) = (text.get(to).into(), Display::Flex);
+                            }
+                        }
+                        world.query::<&mut Text>().iter_mut(world).for_each(|mut t| t.set_changed());
+                        (0..2).for_each(|_| app.update());
+                        let all = crate::laid::rect(&app, sheet);
+                        let high = all.height() + 2.0 * edge + 34.0;
+                        // On an upright phone the sheet gets what it says it needs, and else down to the row of the part.
+                        let room = match () {
+                            () if !wide => super::high(&book, &task, (short, small)),
+                            () => screen.y - free.top - free.bottom - if low { 10.0 } else { 70.0 } - 52.0,
+                        };
+                        let world = app.world_mut();
+                        let texts: Vec<Entity> = world.query_filtered::<Entity, With<Text>>().iter(world).collect();
+                        let most = texts.into_iter().map(|e| crate::laid::rect(&app, e).max.x).fold(0.0, f32::max);
+                        count += 1;
+                        if high > room + 1.0 || most > all.max.x + 1.0 {
+                            bad.push(format!(
+                                "{screen} {} {} beside {beside} small {small}: {high:.0} of {room:.0}, to {most:.0} of {:.0}, {typed}",
+                                free.top,
+                                direction.key(),
+                                all.max.x
+                            ));
+                        }
+                        crate::laid::clear(&mut app);
+                    }
+                }
+            }
+        }
+        println!("{count} sheets");
+        let some: Vec<_> = bad.iter().step_by(bad.len() / 40 + 1).cloned().collect();
+        assert!(bad.is_empty(), "{}\n{}", bad.len(), some.join("\n"));
     }
 }
