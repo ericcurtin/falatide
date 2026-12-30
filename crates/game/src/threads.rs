@@ -8,10 +8,18 @@ use bevy::{
     ecs::schedule::{ScheduleCleanupPolicy, Schedules, SingleThreadedExecutor},
     prelude::*,
     render::RenderApp,
+    tasks::AsyncComputeTaskPool,
     transform::{
         components::TransformTreeChanged,
         systems::{mark_dirty_trees, propagate_parent_transforms},
     },
+};
+use std::{
+    sync::{
+        Arc, LazyLock, Mutex,
+        mpsc::{SendError, Sender, channel},
+    },
+    thread,
 };
 
 /// One helper for the work of a picture instead of one for each core: a picture is ready when the last of them is.
@@ -70,12 +78,48 @@ fn mark(
     }
 }
 
+type Job = Box<dyn FnOnce() + Send>;
+
+/// Does this beside the game. The engine has a pool for it, but on a phone that has two threads which prepare the shaders
+/// as well, and at the start those would wait behind sounds and small pictures. So the rest has two threads of its own.
+pub fn aside(job: impl FnOnce() + Send + 'static) {
+    if crate::start::quickly() {
+        own(Box::new(job));
+    } else {
+        AsyncComputeTaskPool::get_or_init(Default::default).spawn(async move { job() }).detach();
+    }
+}
+
+fn own(job: Job) {
+    static JOBS: LazyLock<Sender<Job>> = LazyLock::new(|| {
+        let (send, get) = channel::<Job>();
+        let get = Arc::new(Mutex::new(get));
+        for _ in 0..2 {
+            let get = get.clone();
+            let next = move || get.lock().ok()?.recv().ok();
+            let work = move || std::iter::from_fn(&next).for_each(|job| job());
+            if let Err(e) = thread::Builder::new().name("aside".into()).spawn(work) {
+                error!("nobody works beside the game: {e}");
+            }
+        }
+        send
+    });
+    // Without a thread it is done here and now.
+    if let Err(SendError(job)) = JOBS.send(Box::new(job)) {
+        job();
+    }
+}
+
 pub struct ThreadsPlugin;
 
 impl Plugin for ThreadsPlugin {
     fn build(&self, app: &mut App) {
         #[cfg(target_os = "android")]
-        app.add_systems(Update, android::lift);
+        if crate::start::quickly() {
+            android::lift_aside();
+        } else {
+            app.add_systems(Update, android::lift);
+        }
         #[cfg(not(target_os = "android"))]
         let _ = app;
     }
@@ -90,27 +134,53 @@ fn matters(name: &str) -> bool {
 #[cfg(target_os = "android")]
 mod android {
     use bevy::prelude::*;
+    use std::{collections::HashSet, thread, time::Duration};
 
     /// What Android gives to threads that draw.
     const DISPLAY: i32 = -10;
 
-    /// Some threads begin later than others, so it looks a few times.
+    /// Some threads begin later than others, so it looks a few times. As it was before, with `--old-start`.
     pub fn lift(time: Res<Time<Real>>, mut looked: Local<u32>) {
         const TIMES: [f32; 4] = [0.5, 3.0, 10.0, 30.0];
         if TIMES.get(*looked as usize).is_none_or(|t| time.elapsed_secs() < *t) {
             return;
         }
         *looked += 1;
-        let mut lifted = 0;
+        let lifted = look(&mut HashSet::new());
+        info!("{lifted} threads work for the picture");
+    }
+
+    /// Looks beside the game, from the first moment on and often: such a look reads two files for each of sixty threads.
+    pub fn lift_aside() {
+        let work = || {
+            let mut done = HashSet::new();
+            let often = std::iter::repeat_n(Duration::from_millis(150), 20);
+            for wait in often.chain([7, 20, 60].map(Duration::from_secs)) {
+                look(&mut done);
+                thread::sleep(wait);
+            }
+            look(&mut done);
+            info!("{} threads work for the picture", done.len());
+        };
+        if let Err(e) = thread::Builder::new().name("lift".into()).spawn(work) {
+            warn!("no thread is lifted: {e}");
+        }
+    }
+
+    /// Lifts those that are not in the list, and puts them there.
+    fn look(done: &mut HashSet<libc::id_t>) -> usize {
         for task in std::fs::read_dir("/proc/self/task").into_iter().flatten().flatten() {
+            let Ok(id) = task.file_name().to_string_lossy().parse::<libc::id_t>() else { continue };
+            if done.contains(&id) {
+                continue;
+            }
             let name = std::fs::read_to_string(task.path().join("comm")).unwrap_or_default();
-            let id = task.file_name().to_string_lossy().parse::<libc::id_t>();
-            if let (true, Ok(id)) = (super::matters(&name), id) {
-                // SAFETY: only numbers go in, and a refusal changes nothing.
-                lifted += i32::from(unsafe { libc::setpriority(libc::PRIO_PROCESS, id, DISPLAY) } == 0);
+            // SAFETY: only numbers go in, and a refusal changes nothing.
+            if super::matters(&name) && unsafe { libc::setpriority(libc::PRIO_PROCESS, id, DISPLAY) } == 0 {
+                done.insert(id);
             }
         }
-        info!("{lifted} threads work for the picture");
+        done.len()
     }
 }
 
@@ -163,6 +233,24 @@ mod tests {
             n = n * 31 + 11 + step;
             n %= 1000;
         }
+    }
+
+    #[test]
+    fn work_beside_the_game_is_done_by_two_at_once() {
+        let (send, get) = channel();
+        // Each waits for the other, so one thread alone would never end.
+        let both = Arc::new(std::sync::Barrier::new(2));
+        for n in 0..10 {
+            let (send, both) = (send.clone(), both.clone());
+            own(Box::new(move || {
+                both.wait();
+                send.send((n, thread::current().name().map(String::from))).unwrap();
+            }));
+        }
+        let wait = std::time::Duration::from_secs(20);
+        let mut all: Vec<_> = (0..10).map(|_| get.recv_timeout(wait).unwrap()).collect();
+        all.sort();
+        assert!(all.iter().enumerate().all(|(i, (n, name))| i == *n && name.as_deref() == Some("aside")), "{all:?}");
     }
 
     #[test]

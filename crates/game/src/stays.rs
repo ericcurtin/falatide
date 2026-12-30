@@ -18,6 +18,7 @@ use crate::{
     parts::PartsPlugin,
     person::Cast,
     stage::{self, Built, Here, PLACES, Trip, chapter},
+    start::First,
     talk::{self, Spoken},
     things::Things,
     ui::{Fonts, Tap},
@@ -94,6 +95,7 @@ fn game_at(dir: &std::path::Path, page: Option<&str>) -> App {
         .init_resource::<Gaze>()
         .init_resource::<Things>()
         .init_resource::<Shaders>()
+        .init_resource::<First>()
         .init_resource::<download::Voices>()
         .add_message::<Effect>()
         .add_message::<Say>()

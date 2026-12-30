@@ -4,11 +4,13 @@
 //! over the new one. The drawing thread waits for the screen, which waits for the graphics card.
 
 use crate::{
+    args::Args,
     camera::Sharp,
     frame::{Exercise, Scene},
     insets::Insets,
     paint::Paint,
     sound::Playing,
+    start::{self, Look, note},
     warm::{Lifted, Ready, Shaders},
 };
 use bevy::{
@@ -16,7 +18,7 @@ use bevy::{
     ecs::{schedule::ScheduleLabel, system::SystemParam},
     prelude::*,
     render::{
-        Render, RenderApp, RenderSystems,
+        ExtractSchedule, MainWorld, Render, RenderApp, RenderStartup, RenderSystems,
         renderer::{RenderGraph, RenderGraphSystems},
     },
     text::TextLayoutInfo,
@@ -162,6 +164,7 @@ struct Mark(usize);
 
 /// Puts the marks into the schedules of both threads.
 pub fn begin(app: &mut App) {
+    let parts = app.world().get_resource::<Args>().is_some_and(|a| a.parts);
     let watch = Watch::new();
     app.insert_resource(watch.clone()).add_systems(Last, news);
     let mut order = app.world_mut().resource_mut::<MainScheduleOrder>();
@@ -184,13 +187,31 @@ pub fn begin(app: &mut App) {
     // The main thread calls this as soon as the drawing thread is ready for the next picture.
     if let Some(mut hand_over) = render.take_extract() {
         let watch = watch.clone();
+        let mut before = true;
         render.set_extract(move |main, render| {
             {
                 let mut b = watch.board();
                 b.now.main[WAIT] = b.lap(0);
                 b.now.draw = b.drawing;
             }
-            hand_over(main, render);
+            if !std::mem::take(&mut before) {
+                hand_over(main, render);
+            } else {
+                // The engine makes ready here all that it needs for drawing.
+                let marks = parts.then(|| {
+                    // What copies wants to see both worlds already when it is put in order.
+                    render.init_resource::<MainWorld>();
+                    std::mem::swap(main, &mut **render.resource_mut::<MainWorld>());
+                    let all = [start::Parts::of(render, RenderStartup), start::Parts::of(render, ExtractSchedule)];
+                    std::mem::swap(main, &mut **render.resource_mut::<MainWorld>());
+                    render.remove_resource::<MainWorld>();
+                    all
+                });
+                let from = Look::now();
+                hand_over(main, render);
+                note("the first copy for the drawing thread", &from);
+                marks.iter().flatten().for_each(start::Parts::tell);
+            }
             let mut b = watch.board();
             b.now.main[COPY] = b.lap(0);
         });

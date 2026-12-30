@@ -58,6 +58,7 @@ mod shows;
 mod small;
 mod sound;
 mod stage;
+mod start;
 #[cfg(test)]
 mod stays;
 mod table;
@@ -133,6 +134,8 @@ pub fn run() -> AppExit {
     if args.help || args.version {
         return AppExit::Success;
     }
+    start::begin(&args);
+    let from = start::Look::now();
     falatide_core::voice::look_in(&std::path::Path::new(&assets()).join("voices"));
     let mut card = WgpuSettings::default();
     if !cfg!(windows) {
@@ -197,7 +200,7 @@ pub fn run() -> AppExit {
             camera::CameraPlugin,
             paint::PaintPlugin,
             small::SmallPlugin,
-            stage::StagePlugin,
+            (stage::StagePlugin, start::StartPlugin),
             person::PersonPlugin,
             sound::SoundPlugin,
             voice::VoicePlugin,
@@ -265,5 +268,6 @@ pub fn run() -> AppExit {
     if phone {
         threads::one_after_the_other(&mut app);
     }
+    start::note("making the game", &from);
     app.run()
 }

@@ -8,6 +8,8 @@ use crate::{
     person::{Cast, Person},
     pictures::Wet,
     stage::{Built, Kind, Models, Trip, tree},
+    start::First,
+    threads::aside,
     ui::{Fonts, INK, PAPER, SEA, label},
 };
 use bevy::{
@@ -18,7 +20,6 @@ use bevy::{
         render_resource::{CachedPipelineState, PipelineCache},
     },
     shader::ShaderCacheError,
-    tasks::AsyncComputeTaskPool,
     text::FontAtlasSet,
 };
 use std::{
@@ -42,6 +43,8 @@ const LETTERS: &str = "abcdefghijklm nopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123
 /// a size at once makes such long pictures that the shaders wait for them, and the mist lifts later (28 Dec: 2.4 s
 /// instead of 2.1 after the start, on six slow cores).
 const FEW: usize = 40;
+/// Seconds of a picture after which the next one gets no letters.
+const LONG: f32 = 0.025;
 /// Pictures in which the small things stay before the eye. Shaders are prepared beside the game and need a while.
 const STAY: u32 = 90;
 
@@ -59,6 +62,8 @@ pub struct Letters;
 struct Done {
     pictures: u32,
     letters: usize,
+    /// The picture before had none, because one was long.
+    paused: bool,
 }
 
 /// How many shaders the engine has asked for, and how many of them are not ready yet. What needs one of those is
@@ -186,7 +191,7 @@ impl Plugin for WarmPlugin {
 
 /// What the rules look up is made beside the game, and not when the player begins the first round.
 fn know() {
-    AsyncComputeTaskPool::get().spawn(async { falatide_core::round::prepare() }).detach();
+    aside(falatide_core::round::prepare);
 }
 
 fn paper(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>) {
@@ -260,6 +265,7 @@ fn lift(
     server: Res<AssetServer>,
     (letters, wet): (Query<(), With<Letters>>, Option<Res<Wet>>),
     (cast, people): (Res<Cast>, Query<&Person>),
+    first: Res<First>,
     mut mist: Query<(Entity, &mut Mist, &mut BackgroundColor)>,
 ) {
     let Ok((e, mut m, mut colour)) = mist.single_mut() else { return };
@@ -276,6 +282,8 @@ fn lift(
             ("light", light != Some(true)),
             ("people", !cast.has_come(people.iter(), &server)),
         ];
+        // Letters come one after the other, and none of them makes a picture slow.
+        first.there(missing.iter().all(|m| !m.1 || m.0 == "letters"));
         let missing = missing.iter().find(|m| m.1).map(|m| m.0);
         if missing.is_some() || !shaders.ready() {
             m.missing = missing.unwrap_or("shaders");
@@ -334,6 +342,8 @@ fn portion(step: usize) -> Option<(String, f32, bool)> {
 
 fn write(
     mut commands: Commands,
+    time: Res<Time<Real>>,
+    first: Res<First>,
     mut done: ResMut<Done>,
     fonts: Res<Fonts>,
     server: Res<AssetServer>,
@@ -348,6 +358,11 @@ fn write(
     }
     let Ok(e) = letters.single() else { return };
     if !server.is_loaded(&fonts.bold) || !server.is_loaded(&fonts.text) {
+        return;
+    }
+    // Two long pictures behind each other would be seen. Where all are long, the letters come in every second one.
+    done.paused = first.careful() && !done.paused && time.delta_secs() > LONG;
+    if done.paused {
         return;
     }
     match portion(done.letters) {

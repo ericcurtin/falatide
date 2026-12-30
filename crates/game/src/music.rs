@@ -10,9 +10,10 @@ use crate::{
     paint::Colour,
     rings::Record,
     sound::Sound,
+    threads::aside,
     voice::Speech,
 };
-use bevy::{platform::cell::SyncCell, prelude::*, tasks::AsyncComputeTaskPool, window::AppLifecycle};
+use bevy::{platform::cell::SyncCell, prelude::*, window::AppLifecycle};
 use std::{
     sync::{
         Arc,
@@ -97,7 +98,7 @@ fn begin(
     if let Some(all) = files.and_then(|f| f.0.iter().map(|h| Some(sources.get(h)?.bytes.clone())).collect()) {
         commands.remove_resource::<Files>();
         let (send, get) = channel();
-        AsyncComputeTaskPool::get().spawn(async move { _ = send.send(band::start(all)) }).detach();
+        aside(move || _ = send.send(band::start(all)));
         *come = Some(SyncCell::new(get));
     }
     let Some(started) = come.as_mut().and_then(|c| c.get().try_recv().ok()) else { return };

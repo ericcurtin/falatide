@@ -37,6 +37,8 @@ Usage: falatide [options]
   --holes L,T,R,B Keep so many points free at the edges, as on a phone with a camera hole and bars.
   --pace          Print the slowest frames of every scene.
   --refresh N     Ask the screen of a phone for N pictures a second, 60 without this. 0 leaves it to the phone.
+  --old-start     Start on a phone as before: sounds first, and every picture is shown.
+  --parts         With --pace: which systems of the engine take long in the first picture.
   --large-tables  Take as much room for the meshes on a phone as on a computer.
   --card          With --pace: how long the graphics card needs for the world and for the interface.
   --version       Print the version.
@@ -72,6 +74,8 @@ pub struct Args {
     pub pace: bool,
     pub refresh: Option<f32>,
     pub large_tables: bool,
+    pub old_start: bool,
+    pub parts: bool,
     pub card: bool,
     pub help: bool,
     pub version: bool,
@@ -146,6 +150,8 @@ impl Args {
                 "--pace" => a.pace = true,
                 "--refresh" => a.refresh = all.next().and_then(|n| n.parse().ok()),
                 "--large-tables" => a.large_tables = true,
+                "--old-start" => a.old_start = true,
+                "--parts" => a.parts = true,
                 "--card" => a.card = true,
                 "--help" | "-h" => a.help = true,
                 "--version" | "-V" => a.version = true,
@@ -162,8 +168,9 @@ mod tests {
 
     #[test]
     fn reads_arguments() {
-        let a = Args::parse("--to es --shots 3,8.5 --size 393x895 --what --pace".split(' ').map(String::from));
-        assert_eq!((a.to, a.size, a.pace), (Some(Lang::Es), Some((393, 895)), true));
+        let a =
+            Args::parse("--to es --shots 3,8.5 --size 393x895 --what --pace --old-start".split(' ').map(String::from));
+        assert_eq!((a.to, a.size, a.pace, a.old_start), (Some(Lang::Es), Some((393, 895)), true, true));
         assert_eq!(a.shots, [3.0, 8.5]);
     }
 }

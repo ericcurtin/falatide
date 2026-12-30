@@ -2,13 +2,16 @@
 //! Small pictures for people who cannot read yet: one for each kind of round, and signs for buttons. They are
 //! painted once at the start, from a few soft shapes each.
 
-use crate::ui::{CORAL, INK, PAPER, SEA, SUN};
+use crate::{
+    start::First,
+    threads::aside,
+    ui::{CORAL, INK, PAPER, SEA, SUN},
+};
 use bevy::{
     asset::RenderAssetUsages,
     platform::cell::SyncCell,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
-    tasks::AsyncComputeTaskPool,
 };
 use falatide_core::path::Game;
 use std::{
@@ -370,17 +373,16 @@ impl FromWorld for Pictures {
         let images = world.resource::<Assets<Image>>();
         let all = ALL.map(|_| [images.reserve_handle(), images.reserve_handle()]).to_vec();
         let (send, come) = channel();
-        // Two halves for the two threads that have time.
+        // Two halves for two threads.
         for half in 0..2 {
             let (send, mine) = (send.clone(), all.clone());
-            let paint = async move {
+            aside(move || {
                 for (what, [bright, grey]) in ALL.into_iter().zip(mine).skip(half).step_by(2) {
                     let own = draw(what).paint();
                     let _ = send.send((grey, pale(&own)));
                     let _ = send.send((bright, own));
                 }
-            };
-            AsyncComputeTaskPool::get_or_init(Default::default).spawn(paint).detach();
+            });
         }
         world.insert_resource(Wet { left: 2 * all.len(), come: SyncCell::new(come) });
         Pictures(all)
@@ -395,9 +397,13 @@ impl Pictures {
     }
 }
 
+/// So many are hung up in one picture when somebody sees it.
+const SOME: usize = 4;
+
 /// Hangs up what is dry.
-pub fn hang(mut commands: Commands, mut wet: ResMut<Wet>, mut images: ResMut<Assets<Image>>) {
-    let come: Vec<_> = wet.come.get().try_iter().collect();
+pub fn hang(mut commands: Commands, first: Res<First>, mut wet: ResMut<Wet>, mut images: ResMut<Assets<Image>>) {
+    let most = if first.careful() { SOME } else { usize::MAX };
+    let come: Vec<_> = wet.come.get().try_iter().take(most).collect();
     wet.left -= come.len();
     for (handle, data) in come {
         let size = Extent3d { width: SIZE as u32, height: SIZE as u32, depth_or_array_layers: 1 };
@@ -527,17 +533,15 @@ pub fn grey(
         asked.push(place);
         let Some(mut grey) = signs.0[place][0].as_ref().and_then(|h| images.get(h)).cloned() else { continue };
         let send = send.clone();
-        AsyncComputeTaskPool::get()
-            .spawn(async move {
-                if grey.texture_descriptor.format == TextureFormat::Rgba8UnormSrgb
-                    && let Some(data) = grey.data.as_mut()
-                {
-                    *data = pale(data);
-                    grey.asset_usage = RenderAssetUsages::RENDER_WORLD;
-                    let _ = send.send((place, grey));
-                }
-            })
-            .detach();
+        aside(move || {
+            if grey.texture_descriptor.format == TextureFormat::Rgba8UnormSrgb
+                && let Some(data) = grey.data.as_mut()
+            {
+                *data = pale(data);
+                grey.asset_usage = RenderAssetUsages::RENDER_WORLD;
+                let _ = send.send((place, grey));
+            }
+        });
     }
     for (place, grey) in get.get().try_iter() {
         if let Some(both) = signs.0.get_mut(place) {
