@@ -393,16 +393,6 @@ impl Filler {
     }
 }
 
-/// Behind the game, but not behind everything else on a phone. A new thread has the rank of the one that made it.
-#[cfg(target_os = "android")]
-fn step_back() {
-    // SAFETY: only numbers go in, and a refusal changes nothing.
-    unsafe { libc::setpriority(libc::PRIO_PROCESS, libc::gettid() as libc::id_t, 4) };
-}
-
-#[cfg(not(target_os = "android"))]
-fn step_back() {}
-
 fn gather(files: Vec<Bytes>) -> Option<(Arc<Band>, Filler)> {
     let mut parts = Vec::new();
     for bytes in &files {
@@ -433,7 +423,7 @@ fn gather(files: Vec<Bytes>) -> Option<(Arc<Band>, Filler)> {
 pub fn start(files: Vec<Bytes>) -> Option<(Arc<Band>, Thread)> {
     let (band, filler) = gather(files)?;
     let work = move || {
-        step_back();
+        crate::threads::step_back();
         filler.run();
     };
     let thread = thread::Builder::new().name("music".into()).spawn(work).ok()?;

@@ -78,6 +78,16 @@ fn mark(
     }
 }
 
+/// Behind the game, but not behind everything else on a phone. A new thread has the rank of the one that made it.
+#[cfg(target_os = "android")]
+pub fn step_back() {
+    // SAFETY: only numbers go in, and a refusal changes nothing.
+    unsafe { libc::setpriority(libc::PRIO_PROCESS, libc::gettid() as libc::id_t, 4) };
+}
+
+#[cfg(not(target_os = "android"))]
+pub fn step_back() {}
+
 type Job = Box<dyn FnOnce() + Send>;
 
 /// Does this beside the game. The engine has a pool for it, but on a phone that has two threads which prepare the shaders
@@ -97,7 +107,10 @@ fn own(job: Job) {
         for _ in 0..2 {
             let get = get.clone();
             let next = move || get.lock().ok()?.recv().ok();
-            let work = move || std::iter::from_fn(&next).for_each(|job| job());
+            let work = move || {
+                step_back();
+                std::iter::from_fn(&next).for_each(|job| job());
+            };
             if let Err(e) = thread::Builder::new().name("aside".into()).spawn(work) {
                 error!("nobody works beside the game: {e}");
             }
@@ -153,6 +166,7 @@ mod android {
     /// Looks beside the game, from the first moment on and often: such a look reads two files for each of sixty threads.
     pub fn lift_aside() {
         let work = || {
+            super::step_back();
             let mut done = HashSet::new();
             let often = std::iter::repeat_n(Duration::from_millis(150), 20);
             for wait in often.chain([7, 20, 60].map(Duration::from_secs)) {
