@@ -83,7 +83,8 @@ Description: {SUMMARY}
     );
     write(&tree.join("DEBIAN/control"), control.as_bytes())?;
     let deb = dist().join(format!("falatide-linux-{ARCH}.deb"));
-    crate::run(Command::new("dpkg-deb").args(["--root-owner-group", "-Zxz", "--build"]).arg(&tree).arg(&deb))?;
+    let strongest = ["--root-owner-group", "-Zxz", "-z9", "-Sextreme", "--build"];
+    crate::run(Command::new("dpkg-deb").args(strongest).arg(&tree).arg(&deb))?;
     Ok(deb)
 }
 
@@ -107,10 +108,13 @@ fn app_image(program: &Path) -> Result<PathBuf> {
         "-root-owned",
         "-no-progress",
         "-quiet",
+        // The largest blocks there are: the game reads its files whole.
+        "-b",
+        "1M",
         "-comp",
         "zstd",
         "-Xcompression-level",
-        "19",
+        "22",
     ]))?;
     let mut bytes = fs::read(&runtime).map_err(|e| e.to_string())?;
     bytes.extend(fs::read(&squash).map_err(|e| e.to_string())?);
