@@ -47,6 +47,8 @@ pub struct How {
     covers: f32,
     /// Seconds in which it waits for them. Somebody who never stands still does not keep it away.
     waits: f32,
+    /// It has become narrower to stand beside a sheet.
+    narrow: bool,
 }
 
 /// So long nobody moves on the screen before the line comes, for else it lies over somebody who is still on the way.
@@ -282,9 +284,10 @@ fn place(
     time: Res<Time>,
     running: Res<Running>,
     parts: Parts,
-    mut all: Query<(&mut How, &mut Node, &mut Visibility, &ComputedNode)>,
+    mut all: Query<(&mut How, &mut Node, &mut Visibility, &ComputedNode, &Children)>,
+    mut texts: Query<&mut TextFont>,
 ) {
-    for (mut how, mut node, mut seen, size) in &mut all {
+    for (mut how, mut node, mut seen, size, words) in &mut all {
         let size = size.size() * size.inverse_scale_factor();
         let Some((others, screen)) = parts.all().filter(|_| size.x > 1.0) else { continue };
         let others: Vec<Part> = others.into_iter().filter(|p| p.what != "how").map(with_hat).collect();
@@ -324,6 +327,14 @@ fn place(
         }
         how.covers = 0.0;
         let at = look();
+        let room = beside(&others, Rect::from_corners(at, at + size), parts.inside(screen, EDGE));
+        if let Some(room) = room.filter(|_| is_low(screen) && !how.narrow) {
+            // With the next picture it has its new size, and then it looks for its place.
+            (how.narrow, how.at) = (true, None);
+            narrow(&mut node, words.iter().next().and_then(|e| texts.get_mut(e).ok()), room);
+            seen.set_if_neq(Visibility::Hidden);
+            continue;
+        }
         // The eye may still glide, and there is more room soon.
         if talks && how.at.is_none() && how.waits < GLIDES && wears(Rect::from_corners(at, at + size)) {
             continue;
@@ -343,6 +354,23 @@ fn place(
             (node.left, node.top) = (px(at.x), px(at.y));
         }
         seen.set_if_neq(Visibility::Inherited);
+    }
+}
+
+/// How much room there is to the left of the sheet that lies under a line, if that is enough for one.
+fn beside(others: &[Part], own: Rect, free: Rect) -> Option<f32> {
+    let sheet = others.iter().find(|p| p.what == "sheet" && !p.at.inflate(7.0).intersect(own).is_empty())?;
+    Some(sheet.at.min.x - 8.0 - free.min.x).filter(|room| *room >= LEAST)
+}
+
+/// So wide a line is at least.
+const LEAST: f32 = 150.0;
+
+/// More rows of smaller letters.
+fn narrow(node: &mut Node, text: Option<Mut<TextFont>>, wide: f32) {
+    (node.max_width, node.padding) = (px(wide), UiRect::axes(px(12), px(7)));
+    if let Some(mut text) = text {
+        text.font_size = FontSize::Px(15.0);
     }
 }
 
@@ -406,6 +434,39 @@ mod tests {
         let mut world = World::new();
         IntoSystem::into_system(place).initialize(&mut world);
         IntoSystem::into_system(first).initialize(&mut world);
+    }
+
+    /// On a phone held sideways the hint has only what the sheet leaves, and the head is below it.
+    #[test]
+    fn a_line_has_room_beside_a_sheet() {
+        let part = |what, at| Part { what, of: None, at };
+        let free = Rect::new(12.0, 12.0, 599.0, 378.0);
+        // As it is on a screen of 611 x 390.
+        let others = [
+            part("face", Rect::new(155.0, 150.0, 213.0, 208.0)),
+            part("sheet", Rect::new(246.0, 10.0, 597.0, 375.0)),
+            part("buttons", Rect::new(24.0, 285.0, 190.0, 380.0)),
+        ];
+        let others: Vec<Part> = others.into_iter().map(with_hat).collect();
+        let at = best(&others, Vec2::new(300.0, 63.0), free, COAT);
+        let room = beside(&others, Rect::from_corners(at, at + Vec2::new(300.0, 63.0)), free).unwrap();
+        assert!((200.0..230.0).contains(&room), "{room}");
+        for key in ["how.letter.read", "how.letter.hear", "how.missing", "how.silent", "how.checkpoint", "how.tide"] {
+            for lang in falatide_core::Lang::ALL {
+                let mut app = crate::laid::app(Vec2::new(611.0, 390.0), Insets::default());
+                let mut node = Node { position_type: PositionType::Absolute, ..default() };
+                narrow(&mut node, None, room);
+                let text = interface(key, lang).unwrap();
+                let font = app.world().resource::<Fonts>().bold.clone();
+                let e = app.world_mut().spawn(node).with_child(label(ui::whole(text), &font, 15.0, PAPER)).id();
+                (0..2).for_each(|_| app.update());
+                let size = app.world().get::<ComputedNode>(e).unwrap();
+                let size = size.size() * size.inverse_scale_factor();
+                let at = best(&others, size, free, COAT);
+                assert!(size.x > 60.0 && size.x <= room + 0.5, "{key} {lang:?}: {size}");
+                assert_eq!(cost(&others, Rect::from_corners(at, at + size)), 0.0, "{key} {lang:?}: {size} at {at}");
+            }
+        }
     }
 
     #[test]
