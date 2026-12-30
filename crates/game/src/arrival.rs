@@ -603,7 +603,9 @@ fn fill(
                         p.spawn((half.clone(), Pickable::IGNORE)).with_children(|p| {
                             let above = Node { margin: UiRect::top(px(if low { 0 } else { 8 })), ..default() };
                             p.spawn((label(tr(&book, "store"), &fonts.bold, 18.0, INK), above));
-                            Switch::STORE.into_iter().for_each(|s| row(p, &fonts, tr(&book, s.key()), s, 48.0));
+                            Switch::STORE
+                                .into_iter()
+                                .for_each(|s| row(p, &fonts, tr(&book, s.key(book.to())), s, 48.0));
                             if low {
                                 download::row(p, On::Settings, percent(100));
                             }
@@ -900,7 +902,6 @@ fn forecast(
     }
 }
 
-/// A setting: its name, and a switch at the end of the line.
 /// A line of the settings, with something at its end.
 fn line(width: Val, high: f32) -> Node {
     Node {
@@ -912,6 +913,7 @@ fn line(width: Val, high: f32) -> Node {
     }
 }
 
+/// A setting: its name, and a switch at the end of the line.
 fn row(p: &mut ChildSpawnerCommands, fonts: &Fonts, text: &str, switch: Switch, high: f32) {
     p.spawn((Choice::Turn(switch), Tap::default(), UiTransform::default(), line(auto(), high))).with_children(|p| {
         p.spawn(label(text, &fonts.text, 17.0, INK));

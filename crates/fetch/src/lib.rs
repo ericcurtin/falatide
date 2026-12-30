@@ -374,7 +374,10 @@ fn finish(block: &Block, packed: &[u8], buffer: &mut [u8], shared: &Shared) -> R
     if block.to.is_file() {
         return Ok(());
     }
-    let end = unpack(block, packed, &part, buffer).and_then(|()| fs::rename(&part, &block.to).map_err(trouble));
+    let end = unpack(block, packed, &part, buffer)
+        // Whoever has just called it off may be removing what is there.
+        .and_then(|()| shared.go_on())
+        .and_then(|()| fs::rename(&part, &block.to).map_err(trouble));
     if end.is_err() {
         let _ = fs::remove_file(&part);
     }

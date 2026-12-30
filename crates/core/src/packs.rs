@@ -3,7 +3,7 @@
 //! whatever is there is right and never fetched again, also after an update. Beside it is a list of what it says, so that
 //! the next version of the game can go on playing it until its own voices are here.
 //!
-//! Until 0.1.80 a language was one pack with all units, with such a name and such a list too.
+//! Until 0.1.82 a language was one pack with all units, with such a name and such a list too.
 
 use crate::{
     content::a1,
@@ -264,7 +264,7 @@ mod tests {
         const C: &str = "u24-l01";
         let (a1, b1, c1) = (tiny(&[A], 1), tiny(&[B], 1), tiny(&[C], 1));
 
-        // 0.1.80 left one pack with all of it, and in the new version one unit has another clip.
+        // 0.1.82 left one pack with all of it, and in the new version one unit has another clip.
         let old = arrives(&tiny(&[A, B, C], 1), 100);
         assert_eq!(starts(&remote(&[(22, a1.clone())])), want(&[22], false, ""), "nobody knows what it says");
         assert!(!old.exists());

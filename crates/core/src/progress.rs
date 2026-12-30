@@ -601,7 +601,7 @@ pub struct Save {
     pub round: Option<Play>,
     /// See [`crate::open`].
     pub exams: Exams,
-    /// What versions until 0.1.80 noted about the download of voices. They have to find it.
+    /// What versions until 0.1.82 noted about the download of voices. They have to find it.
     pub later: BTreeMap<Lang, usize>,
     /// See [`crate::badges`].
     pub badges: Badges,

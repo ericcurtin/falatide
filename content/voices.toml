@@ -8,7 +8,7 @@
 url = "https://github.com/ericcurtin/falatide/releases/download/assets-37/voices-a1-en.bin"
 sha256 = "748cb26cec0893d677c0cacca7e92e58eb90ecc2531ca4a9d1ebfa1488ee32f5"
 bytes = 15120499
-pack = "https://github.com/ericcurtin/falatide/releases/download/assets-39/voices-a1-en.pack"
+pack = "https://github.com/ericcurtin/falatide/releases/download/assets-42/voices-a1-en.pack"
 blocks = [
   ["5ceec49eb68b617128daebcb2adad279870817a6fe016838a10e10209e9f4da5", 325746, 332277],
   ["b8082f253850fde07af68a868d0c01065071c6f1bbca4cd166551ee5b0008c6e", 576452, 585644],
@@ -40,7 +40,7 @@ blocks = [
 url = "https://github.com/ericcurtin/falatide/releases/download/assets-37/voices-a1-pt.bin"
 sha256 = "84e188e0b1c9ed2de6f046012957fb113ad0cd6ee585a04e8a9a54f2d6a6e7cf"
 bytes = 17494847
-pack = "https://github.com/ericcurtin/falatide/releases/download/assets-39/voices-a1-pt.pack"
+pack = "https://github.com/ericcurtin/falatide/releases/download/assets-42/voices-a1-pt.pack"
 blocks = [
   ["5a00625cad736b96db8505ed6a36f76bca3cf52687cc277b8fcd58627e8fb230", 384347, 395775],
   ["1fc8f878982eb3bb2a06d4e1d12da28a137f96dd7c9737fd9c772067eb22ab60", 571974, 585622],
@@ -72,7 +72,7 @@ blocks = [
 url = "https://github.com/ericcurtin/falatide/releases/download/assets-37/voices-a1-br.bin"
 sha256 = "15b04f099dad4c4d4fe92a6738cf6d191534a7dc50c6706ba5cd7c09f7a8893c"
 bytes = 9265987
-pack = "https://github.com/ericcurtin/falatide/releases/download/assets-39/voices-a1-br.pack"
+pack = "https://github.com/ericcurtin/falatide/releases/download/assets-42/voices-a1-br.pack"
 blocks = [
   ["2cbbf8bfc480eb14ea5bb7806ac006bd14c289f057296664667dfcf441b4d44e", 268301, 274787],
   ["1c3f790d409e113d98f1430c1d93f1fe9a20309515fde1f71abb19ef33aaf9d3", 359342, 368531],
@@ -104,7 +104,7 @@ blocks = [
 url = "https://github.com/ericcurtin/falatide/releases/download/assets-37/voices-a1-es.bin"
 sha256 = "d8657e1cfd5b687de1bb3b86540458d0ff1547e367ef6749c26398e7fcba2073"
 bytes = 7736426
-pack = "https://github.com/ericcurtin/falatide/releases/download/assets-39/voices-a1-es.pack"
+pack = "https://github.com/ericcurtin/falatide/releases/download/assets-42/voices-a1-es.pack"
 blocks = [
   ["8089f5641df98f3229fd1e7b16e406959d5f75a2b7edc795d27e1d208bc3a83b", 197268, 202218],
   ["64c794f89c8d2303e7da4b560c44143a3f334462ddb00a9abe44af654038b345", 253731, 259932],

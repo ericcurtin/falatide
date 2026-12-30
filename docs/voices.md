@@ -1,8 +1,8 @@
 # Voices
 
-Every word, line, order, notice and talk step is spoken at normal speed, and in Portuguese of Portugal and English again slowly. The clips are
-made before a release and never by the program. They are not in git: `content/voices.toml` names one
-pack for each language, and a build without packs simply has no voices.
+Every word, line, order, notice and talk step is spoken at normal speed, and in Portuguese of Portugal and English again
+slowly. The clips are made before a release and never by the program. They are not in git: `content/voices.toml` names the
+packs of each language, and a build without packs simply has no voices.
 
 | Command | Does |
 | --- | --- |
@@ -49,16 +49,22 @@ together.
 Phones carry the first units, and the rest is fetched while the player is in the game. For that, the clips of each unit
 are one block, packed with `zstd --ultra -22` and a window of at most 4 MB, and named by the SHA-256 of what is in it. The
 blocks of a language lie one behind the other in one file. A new clip changes the block of its unit and no other, so an
-update fetches that one only. Opus hardly shrinks: the packs of A1 have 48.4 MB together instead of 49.4.
+update fetches that one only. Opus hardly shrinks, and xz makes it no smaller than zstd. All blocks of A1 together:
+
+| | bytes |
+| --- | --- |
+| Not packed | 49,730,625 |
+| `zstd --ultra -22`, a frame for each block | 48,606,407 |
+| `xz -9e` without a checksum, a stream for each block | 49,096,112 |
 
 The game fetches the block of the next unit first, over Wi-Fi by itself and where the connection costs money only if the
 player says yes. A block is checked, put into its place and never fetched again, so a break costs at most a part of one.
 Blocks are files in the folder `voices` beside the saves, each with a list of what it says. After an update the old ones
-go on playing whatever still has the same text, until the new ones are here. The pack that versions until 0.1.80 fetched
+go on playing whatever still has the same text, until the new ones are here. The pack that versions until 0.1.82 fetched
 as a whole is cut into blocks on the device, and only what changed since is fetched.
 
-`voices publish` needs the program `zstd`. Every release that it makes holds complete packs; a language whose voices are
-still the same stays where it is and is not made again. Upload the files before a program that names them: the release
+`voices publish` needs the program `zstd`. A language whose voices are still the same stays in the release where it is
+and is not made again. Upload the files before a program that names them: the release
 job stops when one is not there.
 
 The pack format is described at the top of `crates/core/src/voice.rs`. The voices are credited in `NOTICE`.
