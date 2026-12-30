@@ -1,14 +1,12 @@
 **[How to install it](https://github.com/ericcurtin/falatide/blob/main/INSTALL.md)**, step by step for Android, iPhone, Windows, macOS and Linux.
 
-**New in this version: small repairs.**
+**New in this version: whole stones.**
 
-- On a phone held sideways the line that says what to do stands beside the sheet of a letter, no longer on its heading.
-- On a phone held sideways the sheet of a letter ends above the faces, also with a long sentence and with what is told after an answer. Where there is little room its letters are smaller and the people stand further away. On the smallest screens a second person can still be partly covered.
-- There every answer to a notice is on the screen; on a small phone the last one was cut off. The line to write on no longer leaves the sheet, and the row of dots ends before the keys.
-- After a letter the next task does not say its question in a bubble when it shows it already.
-- When voices have arrived unit by unit, the game looks through its texts once for all of them, no longer once for each.
+- On a phone held sideways the lowest row of word stones at the harbour lies a little higher. On screens without a bar at the bottom the front of these stones was cut off by the edge.
 
-Not tested: this version has not been on a phone or in the emulator before its release. The repairs for a phone held sideways and the one after a letter were watched on a Mac, in windows as low as a phone held sideways. No voices are new.
+Not tested: this version has not been on a phone or in the emulator before its release. The repair was watched on a Mac, in windows as low as a phone held sideways. No voices are new.
+
+New since 0.1.84, all for phones held sideways except the last two: the line that says what to do stands beside the sheet of a letter; the sheet ends above the faces, though on the smallest screens a second person can still be partly covered; every answer to a notice is on the screen. After a letter the next task does not say its question in a bubble when it shows it already. When voices have arrived unit by unit, the game looks through its texts once for all of them.
 
 New since 0.1.83: phones fetch the voices that the app does not carry by themselves over Wi-Fi, unit by unit, the next ones first. Where the connection may cost money the game asks once, with the size. What has arrived is kept, also when the connection breaks or the game is closed. Settings, "Downloaded voices": turn it off, get all voices of the language you learn, see how much is stored, remove it. If you go back to a version before 0.1.84, your progress stays, but it fetches its voices again, as one file.
 

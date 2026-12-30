@@ -273,6 +273,8 @@ impl Room {
         };
         let top = shot.sees(at, shape).map_or(0.5, |s| (1.0 - s.y) / 2.0) * screen.y;
         let bottom = match letters {
+            // A stone is thick, and its front is seen below its face.
+            _ if labels::is_low(screen) && here.has_water() => (14.0 - free.bottom).max(5.0),
             _ if labels::is_low(screen) => 5.0,
             // The buttons are in the corners of a wide screen, and the raft has the middle for itself.
             _ if shape > 1.2 && here.has_water() => 52.0,
@@ -1447,6 +1449,28 @@ mod tests {
                         (0..rects.len()).find(|i| out(&rects[*i]) || over(*i)).map(|i| (k, rects[i]))
                     });
                     assert_eq!(fault, None, "{screen} {}: {} {lang:?}", here.place, line.id);
+                }
+            }
+        }
+    }
+
+    /// The front of a piece, below its face, is on the screen too, how close the rows may ever be.
+    #[test]
+    fn no_rim_is_cut_on_a_phone_held_sideways() {
+        let phone = Insets::new([59.0, 0.0, 59.0, 21.0]);
+        for (wide, free) in [(611.0, Insets::default()), (867.0, Insets::default()), (844.0, phone)] {
+            let screen = Vec2::new(wide, 390.0);
+            for here in [Here::at("harbour"), Here::at("market")] {
+                let shot = if here.has_water() { FLAT } else { table_shot(&here, screen, free) };
+                for (size, close) in LETTERS.into_iter().flat_map(|l| [1.0, 0.8, 0.66].map(|c| (l, c))) {
+                    let room = Room::new(&here, &shot, screen, free, (size, close));
+                    let spot = room.homes(&[80.0])[0];
+                    let up = if here.has_water() { crate::stage::RAFT } else { here.slot(0).y + CLOTH - 0.004 };
+                    let edge = Vec2::new(spot.center().x, spot.max.y);
+                    let face = room.ground(&shot, edge, up + TOP[usize::from(!here.has_water())]).0;
+                    let foot = shot.sees(Vec3::new(face.x, up, face.z), wide / 390.0).unwrap();
+                    let y = (1.0 - foot.y) / 2.0 * 390.0;
+                    assert!(y <= 390.0, "{screen} {} {size} {close}: {y:.1}", here.place);
                 }
             }
         }
