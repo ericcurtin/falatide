@@ -575,7 +575,7 @@ fn fill(
                             p.spawn((Choice::Store, Tap::default(), UiTransform::default(), line(width, high)))
                                 .with_children(|p| {
                                     p.spawn(label(tr(&book, "store"), &fonts.text, 17.0, INK));
-                                    p.spawn(label("\u{203a}", &fonts.bold, 28.0, INK));
+                                    p.spawn(label("\u{203a}", &fonts.bold, 25.0, INK));
                                 });
                         }
                         let version = label(format!("Falatide {}", crate::VERSION), &fonts.text, 15.0, QUIET);
