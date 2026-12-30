@@ -7,6 +7,7 @@ use crate::{
     book::{self, Book},
     frame::{GoOn, tr},
     line::{self, Line},
+    threads::apart,
     ui::{Fonts, INK, PAPER, QUIET, SEA, SUN, Tap, label},
     voice::Effect,
 };
@@ -113,22 +114,20 @@ impl Voices {
         static ONE: Mutex<()> = Mutex::new(());
         let (known, looking) = (self.known.clone(), self.looking.clone());
         looking.fetch_add(1, Relaxed);
-        IoTaskPool::get()
-            .spawn(async move {
-                let one = ONE.lock();
-                if first {
-                    packs::rescue(&folder(), lang, &from);
-                }
-                let found = packs::settle(&folder(), lang, &from);
-                let stored = Lang::ALL.map(|l| packs::stored(&folder(), l));
-                let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
-                known.lacks[lang as usize] = Some(found);
-                known.stored = stored;
-                drop(known);
-                drop(one);
-                looking.fetch_sub(1, Relaxed);
-            })
-            .detach();
+        apart(move || {
+            let one = ONE.lock();
+            if first {
+                packs::rescue(&folder(), lang, &from);
+            }
+            let found = packs::settle(&folder(), lang, &from);
+            let stored = Lang::ALL.map(|l| packs::stored(&folder(), l));
+            let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
+            known.lacks[lang as usize] = Some(found);
+            known.stored = stored;
+            drop(known);
+            drop(one);
+            looking.fetch_sub(1, Relaxed);
+        });
     }
 
     fn plan(&self, book: &Book) -> Plan {
@@ -260,7 +259,7 @@ impl Plugin for DownloadPlugin {
 
 /// Deletes what this version of the game does not use.
 fn tidy() {
-    IoTaskPool::get().spawn(async move { packs::clear(&folder(), remote) }).detach();
+    apart(|| packs::clear(&folder(), remote));
 }
 
 /// Uses what is there, and looks at the connection while something is missing.
@@ -273,7 +272,7 @@ fn look(book: Res<Book>, time: Res<Time<Real>>, mut voices: ResMut<Voices>, mut 
             // Reading it takes longer than a frame, so it is done before the first word.
             None => {
                 voices.known().lacks[lang as usize] = Some(Found::default());
-                IoTaskPool::get().spawn(async move { _ = voice::pack(lang) }).detach();
+                apart(move || _ = voice::pack(lang));
             }
         }
         return;

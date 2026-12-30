@@ -8,7 +8,7 @@ use bevy::{
     ecs::schedule::{ScheduleCleanupPolicy, Schedules, SingleThreadedExecutor},
     prelude::*,
     render::RenderApp,
-    tasks::AsyncComputeTaskPool,
+    tasks::{AsyncComputeTaskPool, IoTaskPool},
     transform::{
         components::TransformTreeChanged,
         systems::{mark_dirty_trees, propagate_parent_transforms},
@@ -98,6 +98,29 @@ pub fn aside(job: impl FnOnce() + Send + 'static) {
     } else {
         AsyncComputeTaskPool::get_or_init(Default::default).spawn(async move { job() }).detach();
     }
+}
+
+/// The same for work with large files. On a phone the engine has one thread that reads files, and at the start it reads
+/// all that the first picture needs.
+pub fn apart(job: impl FnOnce() + Send + 'static) {
+    if !crate::start::quickly() {
+        return IoTaskPool::get_or_init(Default::default).spawn(async move { job() }).detach();
+    }
+    let job = Arc::new(Mutex::new(Some(Box::new(job) as Job)));
+    let mine = job.clone();
+    let work = move || {
+        step_back();
+        once(&mine);
+    };
+    if let Err(e) = thread::Builder::new().name("apart".into()).spawn(work) {
+        warn!("the game waits for its files: {e}");
+        once(&job);
+    }
+}
+
+fn once(job: &Mutex<Option<Job>>) {
+    let job = job.lock().ok().and_then(|mut j| j.take());
+    job.into_iter().for_each(|job| job());
 }
 
 fn own(job: Job) {
