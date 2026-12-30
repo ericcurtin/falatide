@@ -175,7 +175,7 @@ mod android {
     /// What Android gives to threads that draw.
     const DISPLAY: i32 = -10;
 
-    /// Some threads begin later than others, so it looks a few times. As it was before, with `--old-start`.
+    /// Some threads begin later than others, so it looks a few times. Not with `--new-start`.
     pub fn lift(time: Res<Time<Real>>, mut looked: Local<u32>) {
         const TIMES: [f32; 4] = [0.5, 3.0, 10.0, 30.0];
         if TIMES.get(*looked as usize).is_none_or(|t| time.elapsed_secs() < *t) {

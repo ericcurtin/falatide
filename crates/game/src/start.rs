@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The first seconds on a phone. The first pictures of a program are its slowest: the graphics card sees every shape and
-//! every shader for the first time. So they are drawn but not shown, and the screen gets its first picture when
-//! those that follow come one after the other. The player waits no longer for it than before: there is a last moment for it.
+//! A trial for the first seconds on a phone, with `--new-start`. The first pictures of a program are its slowest: the
+//! graphics card sees every shape and every shader for the first time. So they are drawn but not shown, and the screen gets
+//! its first picture when those that follow come one after the other. On a Redmi 13 this made the start longer: the first
+//! picture came at 3.0 s and not at 1.2 to 1.4, or stood for more than a second. So it is not what players get.
 
 use crate::args::Args;
 use bevy::{
@@ -43,7 +44,7 @@ static NOTES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 pub fn begin(args: &Args) {
     LazyLock::force(&BEGAN);
     let phone = cfg!(target_os = "android") || args.phone;
-    QUICKLY.store(phone && !args.old_start && args.film.is_none(), Relaxed);
+    QUICKLY.store(phone && args.new_start && args.film.is_none(), Relaxed);
     TELLS.store(args.pace, Relaxed);
     #[cfg(target_os = "android")]
     if quickly() {
@@ -58,7 +59,7 @@ pub fn begin(args: &Args) {
     }
 }
 
-/// Whether the start is the one of this file, and not the one before it: `--old-start`.
+/// Whether the start is the one of this file: `--new-start`.
 pub fn quickly() -> bool {
     QUICKLY.load(Relaxed)
 }
