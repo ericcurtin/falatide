@@ -106,8 +106,9 @@ impl Plugin for LetterPlugin {
                 Update,
                 ((by_itself, choose).chain(), hold, unroll, unheard, ink).run_if(in_state(Exercise::Letter)),
             )
+            // What the next task shows by itself is known by now, so nothing of that is taken back here.
             .add_systems(OnExit(Exercise::Letter), |mut sheet: ResMut<Sheet>, mut running: ResMut<Running>| {
-                (*sheet, running.own_help, running.own_ask) = (Sheet::default(), false, false);
+                (*sheet, running.own_help) = (Sheet::default(), false);
             });
     }
 }
@@ -1040,6 +1041,23 @@ fn by_itself(
 mod tests {
     use super::*;
     use falatide_core::{Direction, content::Who};
+
+    /// The next task is laid out before the sheet is left. What it shows by itself is not said in a bubble too.
+    #[test]
+    fn a_sheet_that_goes_leaves_the_next_task_alone() {
+        let mut app = App::new();
+        app.add_plugins(bevy::state::app::StatesPlugin).init_state::<Exercise>().init_resource::<Running>();
+        app.add_plugins(LetterPlugin);
+        let mut to = |exercise, own_ask| {
+            app.world_mut().resource_mut::<NextState<Exercise>>().set(exercise);
+            app.world_mut().resource_mut::<Running>().own_ask = own_ask;
+            app.world_mut().run_schedule(StateTransition);
+            app.world().resource::<Running>().own_ask
+        };
+        assert!(to(Exercise::Letter, true));
+        assert!(to(Exercise::Echo, true));
+        assert!(!to(Exercise::Causeway, false));
+    }
 
     /// On every upright phone, with whoever stands there, before and after an answer.
     #[test]
