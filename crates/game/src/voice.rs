@@ -5,11 +5,11 @@ use crate::{
     book::Book,
     sound::{Passing, Sound},
     stage::Here,
+    threads::aside,
 };
 use bevy::{
     audio::{Decodable, Source},
     prelude::*,
-    tasks::AsyncComputeTaskPool,
     window::AppLifecycle,
 };
 use falatide_core::{Lang, progress::Save, voice};
@@ -151,7 +151,7 @@ fn long(
     }
     if let Some(source) = asked.file.as_ref().and_then(|h| sources.get(h)).cloned() {
         let (send, get) = channel();
-        AsyncComputeTaskPool::get().spawn(async move { _ = send.send(unpacked(&source)) }).detach();
+        aside(move || _ = send.send(unpacked(&source)));
         (asked.file, asked.come) = (None, Some(Mutex::new(get)));
     }
     let come = asked.come.as_ref().and_then(|c| c.lock().ok()?.try_recv().ok());
@@ -223,7 +223,7 @@ fn unpack(mut commands: Commands, mut packed: ResMut<Packed>, mut sources: ResMu
     packed.all.retain(|handle| {
         let Some(source) = sources.get(handle).cloned() else { return true };
         let (send, handle) = (send.clone(), handle.clone());
-        AsyncComputeTaskPool::get().spawn(async move { _ = send.send((handle, unpacked(&source))) }).detach();
+        aside(move || _ = send.send((handle, unpacked(&source))));
         false
     });
     if packed.left == 0 {
@@ -246,12 +246,10 @@ fn ask(mut news: MessageReader<Say>, line: Res<Line>, book: Res<Book>) {
         return;
     }
     let send = line.send.clone();
-    AsyncComputeTaskPool::get()
-        .spawn(async move {
-            let samples = voice::sound(s.lang, &s.id, s.slow).ok_or(Unheard(s.id));
-            let _ = send.send(samples.map(|s| Clip { loud: loudness(&s), source: wav(&s, RATE, 1) }));
-        })
-        .detach();
+    aside(move || {
+        let samples = voice::sound(s.lang, &s.id, s.slow).ok_or(Unheard(s.id));
+        let _ = send.send(samples.map(|s| Clip { loud: loudness(&s), source: wav(&s, RATE, 1) }));
+    });
 }
 
 fn play(
@@ -453,7 +451,7 @@ fn prepare(mut commands: Commands, sources: Res<Assets<AudioSource>>, server: Re
         // To work one out takes some milliseconds, and the first pictures have enough to do.
         let (send, handle) = (send.clone(), sources.reserve_handle());
         let own = handle.clone();
-        AsyncComputeTaskPool::get().spawn(async move { _ = send.send((own, wav(&sound(e), RATE, 1))) }).detach();
+        aside(move || _ = send.send((own, wav(&sound(e), RATE, 1))));
         (e, handle)
     });
     let all = all.collect();
@@ -497,7 +495,7 @@ mod tests {
         let (send, get) = channel();
         app.add_plugins(MinimalPlugins)
             .insert_resource(Line { send: send.clone(), get: Mutex::new(get) })
-            .insert_resource(Sound { mixer: Some(mixer), out: None })
+            .insert_resource(Sound::of(mixer))
             .init_resource::<Speech>()
             .add_message::<AppLifecycle>()
             .add_message::<Unheard>()

@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The way to the loudspeaker. The engine has one too, but it plays on in the background and cannot be stopped.
 
+use crate::start::{Look, note, quickly};
 use bevy::{
     audio::{AudioLoader, Source},
     prelude::*,
     window::AppLifecycle,
 };
-use rodio::{Player, mixer::Mixer};
+use rodio::{Player, mixer::Mixer, queue::SourcesQueueOutput};
+use std::{
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    thread,
+};
 
 /// Something that is played, and ends when this is dropped.
 #[derive(Component)]
@@ -25,19 +30,75 @@ pub struct Passing;
 
 /// Without a loudspeaker the game goes on in silence.
 #[derive(Resource)]
-pub struct Sound {
-    pub mixer: Option<Mixer>,
-    pub out: Option<Out>,
+pub struct Sound(Arc<Mutex<Way>>);
+
+/// How far the way to the loudspeaker is.
+#[derive(Default)]
+struct Way {
+    mixer: Option<Mixer>,
+    out: Option<Out>,
+    /// What was played while the way is still being opened. There is no such list afterwards.
+    waiting: Option<Vec<SourcesQueueOutput>>,
+    /// The game was put away before it was open.
+    rests: bool,
+}
+
+impl Way {
+    /// It is open, or there is none.
+    fn open(&mut self, found: Option<(Mixer, Option<Out>)>) {
+        let waiting = self.waiting.take().unwrap_or_default();
+        let Some((mixer, out)) = found else { return };
+        waiting.into_iter().for_each(|w| mixer.add(w));
+        if let Some(out) = out.as_ref().filter(|_| self.rests) {
+            out.rest(true);
+        }
+        (self.mixer, self.out) = (Some(mixer), out);
+    }
+
+    /// Nothing will ever be heard.
+    fn silent(&self) -> bool {
+        self.mixer.is_none() && self.waiting.is_none()
+    }
 }
 
 impl Sound {
+    fn way(&self) -> MutexGuard<'_, Way> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// One that nobody has opened yet.
+    fn closed() -> Self {
+        Sound(Arc::new(Mutex::new(Way { waiting: Some(vec![]), ..default() })))
+    }
+
+    /// Opens it, which took a Redmi 13 up to 430 ms.
+    fn open(&self) {
+        let from = Look::now();
+        let found = open().inspect_err(|e| warn!("no loudspeaker: {e}")).ok();
+        self.way().open(found.map(|(mixer, out)| (mixer, Some(out))));
+        note("opening the sound", &from);
+    }
+
+    #[cfg(test)]
+    pub fn of(mixer: Mixer) -> Self {
+        let sound = Self::closed();
+        sound.way().open(Some((mixer, None)));
+        sound
+    }
+
     pub fn play(&self, source: impl Source + Send + 'static, loud: f32) -> Option<Playing> {
-        let mixer = self.mixer.as_ref()?;
+        let mut way = self.way();
+        if way.silent() {
+            return None;
+        }
         let (player, out) = Player::new();
         player.set_volume(loud);
         player.append(source);
         // Only now: the mixer looks at the rate when it gets the sound, and would play the first moments too fast.
-        mixer.add(out);
+        match way.waiting.as_mut() {
+            Some(all) => all.push(out),
+            None => way.mixer.as_ref()?.add(out),
+        }
         Some(Playing(player))
     }
 }
@@ -46,8 +107,13 @@ pub struct SoundPlugin;
 
 impl Plugin for SoundPlugin {
     fn build(&self, app: &mut App) {
-        let (mixer, out) = open().inspect_err(|e| warn!("no loudspeaker: {e}")).ok().unzip();
-        app.insert_resource(Sound { mixer, out })
+        let sound = Sound::closed();
+        let own = Sound(sound.0.clone());
+        // Nothing is seen before the first thread comes back, and the first sounds can wait.
+        if !quickly() || thread::Builder::new().name("sound".into()).spawn(move || own.open()).is_err() {
+            sound.open();
+        }
+        app.insert_resource(sound)
             .init_asset::<AudioSource>()
             .init_asset_loader::<AudioLoader>()
             .add_systems(PreUpdate, rest)
@@ -55,18 +121,24 @@ impl Plugin for SoundPlugin {
     }
 }
 
-fn tidy(mut commands: Commands, all: Query<(Entity, &Playing), With<Passing>>) {
-    all.iter().filter(|(_, p)| p.0.empty()).for_each(|(e, _)| commands.entity(e).despawn());
+fn tidy(mut commands: Commands, sound: Res<Sound>, all: Query<(Entity, &Playing), With<Passing>>) {
+    if all.is_empty() {
+        return;
+    }
+    let silent = sound.way().silent();
+    all.iter().filter(|(_, p)| silent || p.0.empty()).for_each(|(e, _)| commands.entity(e).despawn());
 }
 
 /// Everything holds its place in the background and goes on from there.
 fn rest(sound: Res<Sound>, mut news: MessageReader<AppLifecycle>) {
-    let Some(out) = &sound.out else { return };
-    match news.read().last() {
-        Some(AppLifecycle::Suspended) => out.rest(true),
-        Some(AppLifecycle::Running) => out.rest(false),
-        _ => {}
-    }
+    let on = match news.read().last() {
+        Some(AppLifecycle::Suspended) => true,
+        Some(AppLifecycle::Running) => false,
+        _ => return,
+    };
+    let mut way = sound.way();
+    way.rests = on;
+    way.out.iter().for_each(|out| out.rest(on));
 }
 
 #[cfg(not(target_os = "android"))]
@@ -234,7 +306,11 @@ mod android {
 
 #[cfg(test)]
 mod tests {
-    use super::gate::{Gate, Sign};
+    use super::{
+        gate::{Gate, Sign},
+        *,
+    };
+    use rodio::buffer::SamplesBuffer;
     use std::sync::{Arc, atomic::Ordering::*};
 
     #[test]
@@ -258,5 +334,34 @@ mod tests {
         assert!(back.windows(2).all(|w| w[1][0] - w[0][0] < 13.0));
         let went_on = back[150][0];
         assert!((1240.0..1255.0).contains(&went_on), "{went_on}");
+    }
+
+    #[test]
+    fn what_is_played_too_early_is_heard_when_the_way_is_open() {
+        let (rate, one) = (48_000.try_into().unwrap(), 1.try_into().unwrap());
+        let word: Vec<f32> = (1..=2000).map(|n| n as f32 / 4000.0).collect();
+        let play = |sound: &Sound| sound.play(SamplesBuffer::new(one, rate, word.clone()), 1.0);
+        let sound = Sound::closed();
+        let early = play(&sound);
+        assert!(early.is_some());
+        let (mixer, heard) = rodio::mixer::mixer(one, rate);
+        sound.way().open(Some((mixer, None)));
+        let all: Vec<f32> = heard.take(20_000).skip_while(|v| *v == 0.0).take(2000).collect();
+        assert_eq!(all, word, "from its beginning");
+    }
+
+    #[test]
+    fn without_a_loudspeaker_nothing_waits_for_its_end() {
+        let sound = Sound::closed();
+        let word = || SamplesBuffer::new(1.try_into().unwrap(), 48_000.try_into().unwrap(), vec![0.5; 100]);
+        let early = sound.play(word(), 1.0).unwrap();
+        let mut app = App::new();
+        app.insert_resource(Sound(sound.0.clone())).add_systems(Update, tidy);
+        let e = app.world_mut().spawn((early, Passing)).id();
+        app.update();
+        assert!(app.world().get_entity(e).is_ok(), "it may still be heard");
+        sound.way().open(None);
+        app.update();
+        assert!(app.world().get_entity(e).is_err() && sound.play(word(), 1.0).is_none());
     }
 }
