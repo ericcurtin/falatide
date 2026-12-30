@@ -14,7 +14,6 @@ use std::{
 };
 
 pub const ID: &str = "io.github.ericcurtin.falatide";
-pub const SUMMARY: &str = "A seaside game that teaches languages";
 const MAC_MIN: &str = "13.0";
 const IOS_MIN: &str = "16.0";
 pub const HOME: &str = "https://github.com/ericcurtin/falatide";

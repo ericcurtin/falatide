@@ -172,7 +172,7 @@ fn wide_shot(screen: Vec2, free: Insets, lean: Lean) -> Shot {
 
 /// How a bottle lies: across, so that each looks like one and leaves room for its label.
 fn lies(lane: usize, own: f32, clock: f32) -> Quat {
-    let across = 1.02 + if lane % 2 == 0 { 0.0 } else { PI };
+    let across = 1.02 + if lane.is_multiple_of(2) { 0.0 } else { PI };
     Quat::from_rotation_y(across + (clock * 0.35 + own).sin() * 0.38)
         * Quat::from_rotation_z(0.22 + (clock * 1.2 + own).cos() * 0.10)
 }

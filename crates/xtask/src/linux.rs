@@ -5,7 +5,7 @@ use crate::{
     assets, copy, dist, fetch, fresh,
     icon::Shape,
     images,
-    package::{self, HOME, ID, SUMMARY},
+    package::{self, HOME, ID},
     root, target_dir, write, Result,
 };
 use std::{
@@ -16,6 +16,7 @@ use std::{
     process::Command,
 };
 
+const SUMMARY: &str = "A seaside game that teaches languages";
 /// The small program at the head of an AppImage that mounts the rest.
 const RUNTIME: &str = "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-";
 const RUNTIME_SHA256: [(&str, &str); 2] = [

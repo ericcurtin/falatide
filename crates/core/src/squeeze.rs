@@ -192,7 +192,7 @@ mod tests {
                 again(&(0..n).map(|_| noise()).collect::<Vec<_>>(), channels);
                 // As far from each other as they can be, in every order.
                 for turn in 1..6 {
-                    let far = |i: usize| if i / turn % 2 == 0 { i16::MIN } else { i16::MAX };
+                    let far = |i: usize| if (i / turn).is_multiple_of(2) { i16::MIN } else { i16::MAX };
                     again(&(0..n).map(far).collect::<Vec<_>>(), channels);
                 }
                 // Quiet with a single crack.

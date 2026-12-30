@@ -452,9 +452,9 @@ mod tests {
         assert_eq!(pack(Lang::Br).map(|v| v.clips.len()), before);
 
         let good = file("good", &tiny_pack());
-        let before = changes();
+        let count = changes();
         take_over(Lang::Br, &good).unwrap();
-        assert_ne!(changes(), before);
+        assert_ne!(changes(), count);
         assert!(TAKEN[Lang::Br as usize].load(Relaxed));
         let tone = sound(Lang::Br, "tone", false).unwrap();
         // Others take over again and again while clips are read.

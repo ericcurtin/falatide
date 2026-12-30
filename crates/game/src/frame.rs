@@ -2881,13 +2881,15 @@ mod tests {
                 app.insert_resource(Audible { clip: Some("one".into()), again: true, slowly, ..default() });
                 (0..3).for_each(|_| app.update());
                 let world = app.world_mut();
-                let all: Vec<(Wish, Entity)> = world.query::<(&Wish, Entity)>().iter(world).map(|(w, e)| (*w, e)).collect();
+                let all: Vec<(Wish, Entity)> =
+                    world.query::<(&Wish, Entity)>().iter(world).map(|(w, e)| (*w, e)).collect();
                 let of = |wish: Wish| all.iter().find(|w| w.0 == wish).unwrap().1;
                 places.push([Wish::Help, Wish::Again, Wish::Slowly].map(|w| crate::laid::rect(&app, of(w))));
                 let seen = app.world().get::<Visibility>(of(Wish::Slowly)) != Some(&Visibility::Hidden);
                 assert_eq!(seen, slowly);
-                let mut said = |app: &mut App| {
-                    let all: Vec<bool> = app.world_mut().resource_mut::<Messages<Say>>().drain().map(|s| s.slow).collect();
+                let said = |app: &mut App| {
+                    let all: Vec<bool> =
+                        app.world_mut().resource_mut::<Messages<Say>>().drain().map(|s| s.slow).collect();
                     all
                 };
                 let at = crate::laid::rect(&app, of(Wish::Slowly)).center();
@@ -2915,7 +2917,7 @@ mod tests {
         app.init_resource::<Audible>().init_resource::<Looked>().insert_resource(book).init_resource::<Running>();
         let count = |all: Res<Audible>, mut n: ResMut<Looked>| n.0 += usize::from(all.is_changed());
         app.add_systems(Update, (audible, count).chain());
-        let mut rest = |app: &mut App| {
+        let rest = |app: &mut App| {
             (0..20).for_each(|_| app.update());
             std::mem::take(&mut app.world_mut().resource_mut::<Looked>().0)
         };
