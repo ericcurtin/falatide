@@ -1,16 +1,16 @@
 **[How to install it](https://github.com/ericcurtin/falatide/blob/main/INSTALL.md)**, step by step for Android, iPhone, Windows, macOS and Linux.
 
-**New in this version: on phones the voices come by themselves, unit by unit.**
+**New in this version: small repairs.**
 
-- Over Wi-Fi the game fetches the voices that the app does not carry, the next units first. It tells you before the first time. Where the connection may cost money it asks once, with the size, and remembers the answer.
-- A lost connection, a closed game or a full phone costs at most a part of one unit. What has arrived is kept, works at once and is never fetched again.
-- After an update only the units with a changed voice are fetched. Voices that you have from an older version go on playing, and what is the same is taken over without a download.
-- Settings, "Downloaded voices": turn it off, get all voices of the language you learn, see how much is stored, remove it.
-- The apps carry the first six units of English, Spanish and Brazilian Portuguese instead of three, and still twelve of European Portuguese.
+- On a phone held sideways the line that says what to do stands beside the sheet of a letter, no longer on its heading.
+- On a phone held sideways the sheet of a letter ends above the faces, also with a long sentence and with what is told after an answer. Where there is little room its letters are smaller and the people stand further away. On the smallest screens a second person can still be partly covered.
+- There every answer to a notice is on the screen; on a small phone the last one was cut off. The line to write on no longer leaves the sheet, and the row of dots ends before the keys.
+- After a letter the next task does not say its question in a bubble when it shows it already.
+- When voices have arrived unit by unit, the game looks through its texts once for all of them, no longer once for each.
 
-Not tested: this version has not been on a phone or in the emulator before its release. The downloads were tried on a Mac with a local server: cut off, damaged, a full disk, the game killed in the middle, voices of an older version. How a phone tells Wi-Fi from mobile data has not been tried on one. No voices are new. Computers carry all voices, as before.
+Not tested: this version has not been on a phone or in the emulator before its release. The repairs for a phone held sideways and the one after a letter were watched on a Mac, in windows as low as a phone held sideways. No voices are new.
 
-If you go back to an older version, your progress stays, but it fetches its voices again, as one file.
+New since 0.1.83: phones fetch the voices that the app does not carry by themselves over Wi-Fi, unit by unit, the next ones first. Where the connection may cost money the game asks once, with the size. What has arrived is kept, also when the connection breaks or the game is closed. Settings, "Downloaded voices": turn it off, get all voices of the language you learn, see how much is stored, remove it. If you go back to a version before 0.1.84, your progress stays, but it fetches its voices again, as one file.
 
 New since 0.1.81: on phones the slow first pictures are drawn but not shown; a sentence that you put together wrongly in the exam is seen as wrong; the tiles you win are set into the quay of the harbour; an exam or a test that you walk away from waits for you; the snail stands only where a slow recording exists.
 
