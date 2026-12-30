@@ -546,7 +546,7 @@ mod tests {
         assert_eq!(kind(old(&[], &[("tone", 1)])), ErrorKind::InvalidData, "nothing is left of it");
 
         // With a list as it is written, of what is said today.
-        said::write(&list, Lang::Es, ["hello", "u20-l01~", "not an id"].into_iter()).unwrap();
+        said::write(&list, &said::now(Lang::Es), ["hello", "u20-l01~", "not an id"].into_iter()).unwrap();
         let (marks, all) = (said::read(&list).unwrap(), said::now(Lang::Es));
         assert_eq!(marks, [all["hello"], all["u20-l01"]].into());
         // Whatever happens to it, no mark appears that fits a text by chance.

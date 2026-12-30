@@ -39,9 +39,8 @@ pub fn id(key: &str) -> &str {
     key.trim_end_matches('~')
 }
 
-/// Writes what clips with these keys say in this version. Either all of it is there or nothing.
-pub fn write<'a>(list: &Path, lang: Lang, keys: impl Iterator<Item = &'a str>) -> io::Result<()> {
-    let now = now(lang);
+/// Writes what clips with these keys say in this version, whose marks are given. Either all of it is there or nothing.
+pub fn write<'a>(list: &Path, now: &HashMap<String, u64>, keys: impl Iterator<Item = &'a str>) -> io::Result<()> {
     let marks: HashSet<u64> = keys.filter_map(|key| now.get(id(key)).copied()).collect();
     let bytes: Vec<u8> = MAGIC.iter().copied().chain(marks.into_iter().flat_map(u64::to_le_bytes)).collect();
     let part = list.with_extension("said.part");

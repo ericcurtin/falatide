@@ -125,6 +125,8 @@ pub fn settle(folder: &Path, lang: Lang, from: &Remote) -> Found {
 
 fn gather(folder: &Path, lang: Lang, from: &Remote, mut voices: Voices) -> (Voices, Found) {
     let mut found = Found::default();
+    // Once for all blocks: it goes through the whole course.
+    let now = said::now(lang);
     let useless = |e: &io::Error| matches!(e.kind(), ErrorKind::InvalidData | ErrorKind::UnexpectedEof);
     for block in from.blocks {
         let path = place(folder, lang, block.sha256);
@@ -132,7 +134,7 @@ fn gather(folder: &Path, lang: Lang, from: &Remote, mut voices: Voices) -> (Voic
             Ok(new) => {
                 // For the versions to come.
                 if !list(&path).is_file() {
-                    let _ = said::write(&list(&path), lang, new.keys());
+                    let _ = said::write(&list(&path), &now, new.keys());
                 }
                 voices = voices.and(new);
             }
@@ -145,7 +147,6 @@ fn gather(folder: &Path, lang: Lang, from: &Remote, mut voices: Voices) -> (Voic
             }
         }
     }
-    let now = said::now(lang);
     for old in older(folder, lang, from) {
         match Voices::older(&old, &list(&old), &now) {
             Ok(more) if !found.missing.is_empty() && voices.lacks(&more) => {
@@ -269,7 +270,7 @@ mod tests {
         assert_eq!(starts(&remote(&[(22, a1.clone())])), want(&[22], false, ""), "nobody knows what it says");
         assert!(!old.exists());
         let old = arrives(&tiny(&[A, B, C], 1), 100);
-        said::write(&list(&old), LANG, [A, B, C].into_iter()).unwrap();
+        said::write(&list(&old), &said::now(LANG), [A, B, C].into_iter()).unwrap();
         let b2 = tiny(&[B], 2);
         let second = remote(&[(22, a1.clone()), (23, b2.clone()), (24, c1.clone())]);
         for _ in 0..2 {
@@ -283,7 +284,7 @@ mod tests {
         // The next version has another text for one unit, and another clip for the same text of the next one.
         let (a3, b3) = (tiny(&[A], 3), tiny(&[B], 3));
         let third = remote(&[(22, a3.clone()), (23, b3.clone()), (24, c1.clone())]);
-        said::write(&list(&at(&a1)), LANG, [C].into_iter()).unwrap();
+        said::write(&list(&at(&a1)), &said::now(LANG), [C].into_iter()).unwrap();
         assert_eq!(starts(&third), want(&[22, 23], true, "bc"), "nothing else is said than what is on the screen");
         assert_eq!(all(folder), names(&[at(&b2), at(&c1)]));
         // One of them arrives, broken first.
@@ -324,7 +325,7 @@ mod tests {
         let (folder, clips) = (dir.path(), ["u22-l01", "u23-l01"]);
         let old = place(folder, LANG, "0123456789abcdef");
         fs::write(&old, tiny(&clips, 1)).unwrap();
-        said::write(&list(&old), LANG, clips.into_iter()).unwrap();
+        said::write(&list(&old), &said::now(LANG), clips.into_iter()).unwrap();
         let from = remote(&[(22, tiny(&clips[..1], 1)), (23, tiny(&clips[1..], 1))]);
         // Nothing can be written where a folder lies.
         fs::create_dir(place(folder, LANG, from.blocks[0].sha256).with_extension("bin.part")).unwrap();
@@ -348,7 +349,7 @@ mod tests {
             let from = remote(&blocks);
             let old = place(dir.path(), lang, "0123456789abcdef");
             fs::copy(&whole, &old).unwrap();
-            said::write(&list(&old), lang, voices.keys()).unwrap();
+            said::write(&list(&old), &said::now(lang), voices.keys()).unwrap();
             rescue(dir.path(), lang, &from);
             for (n, bytes) in &blocks {
                 assert_eq!(&fs::read(place(dir.path(), lang, &sum(bytes))).unwrap(), bytes, "{lang:?} {n}");
