@@ -25,7 +25,7 @@ use crate::{
 use bevy::{prelude::*, ui::UiScale, window::PrimaryWindow};
 use falatide_core::{
     Lang,
-    content::{Line, a1},
+    content::{self, Hint, Line, a1},
     play::{Answer, Mark, Note},
     round::Task,
 };
@@ -49,6 +49,18 @@ struct Sheet {
     /// Who plays by itself has pressed a wrong key once.
     slipped: bool,
     wait: f32,
+    tells: Tells,
+}
+
+/// What stays on a sheet beside what is told after an answer.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Tells {
+    #[default]
+    All,
+    /// The meaning gives way, which has been read.
+    NoMeaning,
+    /// So does the title, and of a sentence with a gap only the missing word is told, for the rest stands above it.
+    Least,
 }
 
 /// The part of the sheet that has unrolled.
@@ -69,6 +81,7 @@ enum Told {
     Right,
     Note,
     Meaning,
+    Title,
 }
 
 /// Where the next letter comes.
@@ -132,11 +145,10 @@ fn writes(task: &Task) -> bool {
     }
 }
 
-/// Where the heads begin below a sheet that lies beside the keys, and what the buttons take beside a sheet to read.
+/// Where the heads begin below a sheet that lies beside the keys, if it leaves them there, and what the buttons take
+/// beside a sheet to read.
 const UNDER: f32 = 222.0;
 const BUTTONS: f32 = 252.0;
-/// How wide the line to write on is beside the keys, and how large its letters are.
-const NARROW: (f32, f32) = (205.0, 18.0);
 
 fn asked(
     on: On<Asked>,
@@ -184,18 +196,19 @@ fn asked(
         let needs = [false, true].map(|small| high(&book, &task, (short, small)));
         above(&here, running.roles, shot, (screen, over), (begins, bottom), needs, over + 150.0 - up)
     });
-    let deep = upright.map_or(4.6, |u| u.deep);
-    let small = upright.is_some_and(|u| u.small);
-    let spot = if beside {
-        // Below the sheet, for the keys are beside it.
-        let left = (free.left + screen.x - free.right - keyboard::BESIDE) / 2.0;
-        let apart = here.spot(second).translation.x - here.spot(!second).translation.x;
-        let aside = if running.roles.second.is_some() { 48.0 * apart.signum() } else { 0.0 };
-        Vec2::new((left + aside) / screen.x * 2.0 - 1.0, 1.0 - 2.0 * UNDER / screen.y)
-    } else if let Some(u) = upright {
-        u.spot
-    } else {
-        Vec2::new(-0.42, 0.36)
+    let broad = (screen.x - free.left - free.right - if beside { keyboard::BESIDE + 24.0 } else { BUTTONS }).min(530.0);
+    let whole = sheet_width(wide, low, broad);
+    let below = beside.then(|| below(&here, running.roles, shot, (screen, free), whole, &book, &task));
+    let sizes = match below {
+        Some(b) => b.sizes,
+        None if low && !writes => to_read(&book, &task, whole, screen.y - under - over - TOP),
+        None => Sizes::of(short, upright.is_some_and(|u| u.small)),
+    };
+    sheet.tells = below.map_or(Tells::All, |b| b.tells);
+    let (spot, deep) = match (below, upright) {
+        (Some(b), _) => (b.spot, b.deep),
+        (_, Some(u)) => (u.spot, u.deep),
+        _ => (Vec2::new(-0.42, 0.36), 4.6),
     };
     gaze.want = [shot.put(head, spot, deep, running.shape); 2];
     sheet.head = Some((shot, head, spot, deep));
@@ -214,7 +227,6 @@ fn asked(
         Flies { wait: 0.05, long: 0.55, high: 0.10, ..Flies::new(from, to) },
     ));
 
-    let broad = (screen.x - free.left - free.right - if beside { keyboard::BESIDE + 24.0 } else { BUTTONS }).min(530.0);
     let place = if wide {
         Node {
             position_type: PositionType::Absolute,
@@ -223,7 +235,7 @@ fn asked(
                 () if low => px(free.right + 14.0),
                 () => percent(5),
             },
-            top: px(over + if low { 10.0 } else { 70.0 }),
+            top: px(over + if low { TOP } else { 70.0 }),
             width: px(if low { broad } else { 560.0 }),
             justify_content: JustifyContent::Center,
             ..default()
@@ -240,8 +252,6 @@ fn asked(
             ..default()
         }
     };
-    let whole = sheet_width(wide, low, broad);
-    let across = whole - AROUND;
     commands.spawn((OfTask, place, GlobalZIndex(2), Pickable::IGNORE)).with_children(|p| {
         p.spawn((
             Node {
@@ -265,12 +275,12 @@ fn asked(
                 let inside = Node {
                     width: percent(100),
                     flex_direction: FlexDirection::Column,
-                    row_gap: px(spare(short, small).0),
-                    padding: UiRect::axes(px(20), px(spare(short, small).1)),
+                    row_gap: px(sizes.gap),
+                    padding: UiRect::axes(px(sizes.side), px(sizes.edge)),
                     ..default()
                 };
                 p.spawn((inside, Pickable::IGNORE))
-                    .with_children(|p| content(p, &fonts, &book, &task, (short, beside, small), across));
+                    .with_children(|p| write_on(p, &fonts, &book, &task, &sizes, sizes.across(whole)));
             });
             roll(p);
         });
@@ -280,19 +290,147 @@ fn asked(
     }
 }
 
-/// Between the parts of a sheet, and above and below all of them.
-fn spare(short: bool, small: bool) -> (f32, f32) {
-    match () {
-        () if small => (4.0, 8.0),
-        () if short => (7.0, 10.0),
-        () => (10.0, 16.0),
+/// How large the letters on a sheet are and how far its parts are apart.
+#[derive(Clone, Copy, Debug)]
+struct Sizes {
+    /// Between the parts, above and below all of them, and on both sides.
+    gap: f32,
+    edge: f32,
+    side: f32,
+    title: f32,
+    /// A word that is asked for, a hint to it, the line to write it on, and what is written there.
+    word: f32,
+    hint: f32,
+    line: f32,
+    typed: f32,
+    /// A sentence with a gap, what is written into that, and its meaning.
+    large: f32,
+    hole: f32,
+    below: f32,
+    /// How high a line to write on is, and what is free above and below it.
+    high: f32,
+    air: f32,
+    /// Between two rows of a sentence with a gap.
+    between: f32,
+    /// A sentence that is asked for, what is written, and what would have been right.
+    ask: f32,
+    whole: f32,
+    right: f32,
+    note: f32,
+    /// A longer text to read, the question to it and the answers to choose from.
+    read: f32,
+    /// How high such an answer is at least, and what is free above and below its letters.
+    choice: f32,
+    pad: f32,
+}
+
+impl Sizes {
+    /// On a sheet that has room.
+    const PLAIN: Self = Self {
+        gap: 10.0,
+        edge: 16.0,
+        side: 20.0,
+        title: 15.0,
+        word: 25.0,
+        hint: 17.0,
+        line: 250.0,
+        typed: 25.0,
+        large: 21.0,
+        hole: 25.0,
+        below: 17.0,
+        high: 36.0,
+        air: 8.0,
+        between: BETWEEN,
+        ask: 21.0,
+        whole: 21.0,
+        right: 21.0,
+        note: 15.0,
+        read: 18.0,
+        choice: 54.0,
+        pad: 9.0,
+    };
+    /// Beside the keys: the first with which a sheet ends above the faces is taken.
+    const BESIDE: [Self; 3] = {
+        let first = Self {
+            gap: 7.0,
+            edge: 10.0,
+            line: 205.0,
+            typed: 18.0,
+            hole: 18.0,
+            ask: 17.0,
+            whole: 17.0,
+            right: 15.0,
+            ..Self::PLAIN
+        };
+        let second = Self {
+            gap: 5.0,
+            edge: 8.0,
+            side: 16.0,
+            word: 19.0,
+            hint: 15.0,
+            line: 150.0,
+            typed: 17.0,
+            large: 17.0,
+            hole: 17.0,
+            below: 15.0,
+            high: 30.0,
+            air: 5.0,
+            between: 5.0,
+            ..first
+        };
+        let third = Self {
+            gap: 2.0,
+            edge: 4.0,
+            side: 10.0,
+            word: 17.0,
+            line: 110.0,
+            typed: 15.0,
+            large: 15.0,
+            hole: 15.0,
+            high: 25.0,
+            air: 3.0,
+            between: 0.0,
+            ask: 15.0,
+            whole: 15.0,
+            ..second
+        };
+        [first, second, third]
+    };
+    /// With answers to choose from, on a phone held sideways: the first with which all of it is on the screen is taken.
+    const CHOOSE: [Self; 3] = {
+        let first = Self { gap: 7.0, edge: 10.0, choice: 48.0, ..Self::PLAIN };
+        let second = Self { gap: 5.0, edge: 8.0, large: 19.0, choice: 44.0, pad: 6.0, ..first };
+        let third = Self { gap: 4.0, edge: 6.0, side: 16.0, large: 17.0, read: 17.0, choice: 40.0, pad: 5.0, ..second };
+        [first, second, third]
+    };
+
+    /// On a short phone, and with letters that are one size smaller.
+    fn of(short: bool, small: bool) -> Self {
+        let mut s = Self::PLAIN;
+        if short || small {
+            (s.gap, s.edge) = if small { (4.0, 8.0) } else { (7.0, 10.0) };
+            s.choice = 48.0;
+        }
+        if small {
+            (s.large, s.hole, s.below, s.whole, s.right) = (18.0, 18.0, 15.0, 18.0, 18.0);
+        }
+        s
+    }
+
+    /// How large a text to read is: a short one is larger.
+    fn notice(&self, text: &str) -> f32 {
+        if text.chars().count() > 90 { self.read } else { self.large }
+    }
+
+    /// How wide the lines are on a sheet that is so wide with its rolls.
+    fn across(&self, whole: f32) -> f32 {
+        whole - ROLLED - 2.0 * self.side
     }
 }
 
-/// How large a sentence, its meaning and a text to read are.
-fn sizes(small: bool) -> (f32, f32) {
-    if small { (18.0, 15.0) } else { (21.0, 17.0) }
-}
+/// The rolls reach so far over the sheet, on both sides together, and take so much of its height.
+const ROLLED: f32 = 16.0;
+const ROLLS: f32 = 34.0;
 
 /// How high a sheet gets on an upright phone, with its rolls and with all that is told after an answer: rather too much
 /// than too little.
@@ -300,10 +438,9 @@ fn high(book: &Book, task: &Task, (short, small): (bool, bool)) -> f32 {
     /// How wide a line may be, and how wide a letter is for its size.
     const LINE: f32 = 308.0;
     const LETTER: f32 = 0.55;
-    const ROLLS: f32 = 34.0;
     let rows = |text: &str, size: f32| (text.chars().count() as f32 * size * LETTER / LINE).ceil().max(1.0);
     let lines = |text: &str, size: f32| rows(text, size) * size * 1.2;
-    let ((gap, edge), (size, below)) = (spare(short, small), sizes(small));
+    let Sizes { gap, edge, large: size, below, whole: typed, .. } = Sizes::of(short, small);
     let (from, to) = (book.from(), book.to());
     // What is told after a near miss.
     let near = lines(&"x".repeat(62), 15.0) + gap;
@@ -318,8 +455,8 @@ fn high(book: &Book, task: &Task, (short, small): (bool, bool)) -> f32 {
             let whole = format!("{before}{answer}{after}");
             // The gap is never shorter than eight letters.
             let open = format!("{before}{}{after}", "x".repeat(answer.chars().count().max(8)));
-            let meaning = falatide_core::content::blank(text, from)
-                .map_or(0.0, |(a, b, c)| lines(&format!("{a}{}{c}", b[0]), below) + gap);
+            let meaning =
+                content::blank(text, from).map_or(0.0, |(a, b, c)| lines(&format!("{a}{}{c}", b[0]), below) + gap);
             let told = if short { near.max(meaning) } else { near + meaning };
             let first = rows(&open, size) * (size * 1.2 + BETWEEN) + 18.0;
             18.0 + gap + 12.0 + first + gap + told.max(lines(&whole, size) + gap)
@@ -337,9 +474,8 @@ fn high(book: &Book, task: &Task, (short, small): (bool, bool)) -> f32 {
             lines(text, own) + gap + line + lines(notice.ask.get(from), 18.0) + answers.sum::<f32>()
         }
         Task::Sentence { line } => {
-            let size = typed_size(false, small);
-            let typed = typed_rows(line, to, size, LINE) * size * 1.2 + 17.0;
-            let right = lines(line.text().get(to), size) + gap;
+            let right = lines(line.text().get(to), typed) + gap;
+            let typed = typed_rows(line, to, typed, LINE) * typed * 1.2 + 17.0;
             2.0 * 18.0 + gap + lines(line.text().get(from), 21.0) + gap + typed + gap + near.max(right)
         }
         Task::Reply { options, .. } => {
@@ -359,8 +495,10 @@ fn high(book: &Book, task: &Task, (short, small): (bool, bool)) -> f32 {
 /// From this shape on an upright phone is so short that a note has the place of the meaning.
 const SHORT: f32 = 390.0 / 760.0;
 
-/// Between two lines of a sentence with a gap.
+/// Between two rows of a sentence with a gap, between its words, and how wide the gap is at least.
 const BETWEEN: f32 = 8.0;
+const WORDS: f32 = 6.0;
+const HOLE: f32 = 96.0;
 
 /// Where the heads and the sheet are on an upright phone.
 #[derive(Clone, Copy, Debug)]
@@ -415,6 +553,162 @@ fn above(
     last.unwrap_or(Upright { top: from, spot: Vec2::ZERO, deep: DEEP[0], small: true })
 }
 
+/// How high a sheet beside the keys gets, with its rolls and with the most that is told after an answer, for each way to tell
+/// it. Rather too much than too little.
+fn needs(book: &Book, task: &Task, s: &Sizes, across: f32) -> [(f32, Tells); 3] {
+    let (from, to) = (book.from(), book.to());
+    // Some letters are wider than others.
+    let wide = |text: &str, size: f32| labels::long(text, size).max(text.chars().count() as f32 * size * 0.52);
+    let lines = |text: &str, size: f32| {
+        rows_of(text.split_whitespace().map(|w| wide(w, size)), size * 0.24, across) * size * 1.2
+    };
+    let note = |key: &str| lines(&format!("{} {}", tr(book, key), tr(book, "try.second")), s.note) + s.gap;
+    let near = note("note.typo").max(note("accents"));
+    let right = |text: &str, size: f32| lines(text, size) + lines(tr(book, "accents"), s.note) + 2.0 * s.gap;
+    let line = s.high + 2.0 * s.air;
+    let (own, title, whole, least, meaning) = match task {
+        Task::Write { word } => {
+            let text = word.text();
+            let hint = word.hint.map_or(0.0, |h| lines(tr(book, &hint_key(h)), s.hint) + s.gap);
+            let title = lines(&ask_for(book), s.title) + s.gap;
+            let told = right(text.get(to), s.typed);
+            (lines(text.get(from), s.word) + s.gap + hint + line, title, told, told, 0.0)
+        }
+        Task::Fill { text, before, answers, after } => {
+            let answer = answers.first().map_or("", String::as_str);
+            let (words, near_it) = before.rsplit_once(' ').unwrap_or(("", before));
+            let (close, rest) = after.split_once(' ').unwrap_or((after, ""));
+            let hole = HOLE.max(wide(answer, s.hole) + 14.0) + wide(near_it, s.large) + wide(close, s.large);
+            let parts = words.split_whitespace().map(|w| wide(w, s.large)).chain([hole]);
+            let rows = rows_of(parts.chain(rest.split_whitespace().map(|w| wide(w, s.large))), WORDS, across);
+            let own = (rows - 1.0) * (s.large * 1.2 + s.between) + line;
+            let meaning = lines(&meaning_of(text, from), s.below) + s.gap;
+            let title = lines(title_of(text, to), s.title) + s.gap;
+            let whole = format!("{before}{answer}{after}");
+            (own, title, right(&whole, s.large), right(answer, s.large), meaning)
+        }
+        Task::Sentence { line } => {
+            let title = lines(&ask_line(book), s.title) + s.gap;
+            let typed = typed_rows(line, to, s.whole, across) * s.whole * 1.2 + 17.0;
+            let told = right(line.text().get(to), s.right);
+            (lines(line.text().get(from), s.ask) + s.gap + typed, title, told, told, 0.0)
+        }
+        _ => (0.0, 0.0, 0.0, 0.0, 0.0),
+    };
+    let (own, whole, least) = (own + 2.0 * s.edge + ROLLS, near.max(whole), near.max(least));
+    [
+        (own + title + whole + meaning, Tells::All),
+        (own + title + whole.max(meaning), Tells::NoMeaning),
+        (own + least.max(title + meaning), Tells::Least),
+    ]
+}
+
+/// How high a sheet with answers to choose from gets, with its rolls and with what was heard. Rather too much than too
+/// little.
+fn chooses(book: &Book, task: &Task, s: &Sizes, across: f32) -> f32 {
+    let (from, to) = (book.from(), book.to());
+    let lines = |text: &str, size: f32, across: f32| {
+        let wide = |w: &str| labels::long(w, size).max(w.chars().count() as f32 * size * 0.52);
+        rows_of(text.split_whitespace().map(wide), size * 0.24, across) * size * 1.2
+    };
+    let answer = |text: &str| s.gap + (lines(text, s.read, across - 36.0) + 2.0 * s.pad + 4.0).max(s.choice);
+    let own = match task {
+        Task::Notice { notice, options, .. } => {
+            let text = notice.text.get(to);
+            let line = if notice.heard { 0.0 } else { 9.5 + s.gap };
+            let text = lines(text, if notice.heard { s.read } else { s.notice(text) }, across) + s.gap + line;
+            let answers: f32 = options.iter().map(|o| answer(o.get(from))).sum();
+            text + lines(notice.ask.get(from), s.read, across) + answers
+        }
+        Task::Reply { reply, options, .. } => {
+            let text = a1().line(&reply.hear).map_or(String::new(), |l| l.text().get(to).into());
+            let answers: f32 = options.iter().map(|o| answer(o.text().get(to))).sum();
+            lines(&text, s.read, across) + s.gap + lines(tr(book, "reply.ask"), s.read, across) + answers
+        }
+        _ => 0.0,
+    };
+    own + 2.0 * s.edge + ROLLS
+}
+
+/// The largest letters with which a sheet with answers to choose from has room, so that every answer is on the screen.
+fn to_read(book: &Book, task: &Task, whole: f32, room: f32) -> Sizes {
+    let fits = |s: &Sizes| chooses(book, task, s, s.across(whole)) <= room - 4.0;
+    Sizes::CHOOSE.into_iter().find(fits).unwrap_or(Sizes::CHOOSE[2])
+}
+
+/// How many rows parts of these widths need.
+fn rows_of(parts: impl Iterator<Item = f32>, gap: f32, across: f32) -> f32 {
+    let (mut rows, mut x) = (1.0, 0.0);
+    for w in parts {
+        if x > 0.0 && x + gap + w > across {
+            (rows, x) = (rows + 1.0, 0.0);
+        }
+        x += w + if x > 0.0 { gap } else { 0.0 };
+    }
+    rows
+}
+
+/// Where the heads are below a sheet beside the keys, and how that is written.
+#[derive(Clone, Copy, Debug)]
+struct Below {
+    spot: Vec2,
+    deep: f32,
+    sizes: Sizes,
+    tells: Tells,
+}
+
+/// A sheet beside the keys begins here.
+const TOP: f32 = 10.0;
+
+/// Puts the heads between the sheet and the row of dots: where they always are if that is possible, or else further down,
+/// further away, and with smaller letters above them.
+fn below(
+    here: &Here,
+    roles: Roles,
+    shot: Shot,
+    (screen, free): (Vec2, Insets),
+    whole: f32,
+    book: &Book,
+    task: &Task,
+) -> Below {
+    /// The arrow beside the dots reaches so high.
+    const ROW: f32 = 44.0;
+    const DEEP: [f32; 5] = [4.6, 5.2, 5.8, 6.6, 8.0];
+    let shape = screen.x / screen.y;
+    let (second, who) = roles.taker();
+    let crown = |(second, who)| here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
+    let left = (free.left + screen.x - free.right - keyboard::BESIDE) / 2.0;
+    let apart = here.spot(second).translation.x - here.spot(!second).translation.x;
+    let aside = if roles.second.is_some() { 48.0 * apart.signum() } else { 0.0 };
+    let spot = |y: f32| Vec2::new((left + aside) / screen.x * 2.0 - 1.0, 1.0 - 2.0 * y / screen.y);
+    let floor = screen.y - free.bottom - ROW;
+    // The larger the letters are, the nearer the heads stay.
+    let tries = Sizes::BESIDE.into_iter().zip([1, 3, DEEP.len()]).flat_map(|(s, n)| {
+        let mut needs = needs(book, task, &s, s.across(whole)).to_vec();
+        // Less is told only in the smallest letters.
+        needs.truncate(if n == DEEP.len() { 3 } else { 2 });
+        needs.into_iter().flat_map(move |need| DEEP[..n].iter().map(move |d| (s, need, *d)))
+    });
+    // On the smallest there may be room only for the face of the one who speaks.
+    let tries = [true, false].into_iter().flat_map(|both| tries.clone().map(move |t| (t, both)));
+    let mut last = None;
+    for ((sizes, (need, tells), deep), both) in tries {
+        let ends = free.top + TOP + need;
+        let seen = shot.put(crown((second, who)), spot(UNDER), deep, shape);
+        let at = |p: Vec3| seen.sees(p, shape).map_or(UNDER, |s| (1.0 - s.y) / 2.0 * screen.y);
+        let faces = if both { roles.all() } else { vec![(second, who)] };
+        let highest = faces.into_iter().map(|p| at(crown(p))).fold(f32::MAX, f32::min);
+        let chin = at(crown((second, who)) - Vec3::Y * FACE);
+        let (down, most) = ((ends + 4.0 - highest).max(0.0), floor - chin);
+        let found = Below { spot: spot(UNDER + down.min(most.max(0.0))), deep, sizes, tells };
+        if down <= most.max(0.0) {
+            return found;
+        }
+        last = Some(found);
+    }
+    last.expect("there is always a try")
+}
+
 /// From the crown of a head to its chin, in metres.
 const FACE: f32 = 0.55;
 
@@ -441,124 +735,93 @@ fn roll(p: &mut ChildSpawnerCommands) {
     ));
 }
 
-fn content(
-    p: &mut ChildSpawnerCommands,
-    fonts: &Fonts,
-    book: &Book,
-    task: &Task,
-    (short, beside, small): (bool, bool, bool),
-    across: f32,
-) {
+fn write_on(p: &mut ChildSpawnerCommands, fonts: &Fonts, book: &Book, task: &Task, s: &Sizes, across: f32) {
     let (from, to) = (book.from(), book.to());
-    let (large, below) = sizes(small);
     match task {
         Task::Write { word } => {
-            // Beside the keys the longest answer has room only in small letters.
-            let (least, size) = if beside { NARROW } else { (250.0, 25.0) };
-            p.spawn(label(ask_for(book), &fonts.bold, 15.0, SEA));
-            p.spawn(label(word.text().get(from), &fonts.bold, 25.0, INK));
+            p.spawn((Told::Title, label(ask_for(book), &fonts.bold, s.title, SEA)));
+            p.spawn(label(word.text().get(from), &fonts.bold, s.word, INK));
             if let Some(hint) = word.hint {
-                let key = format!("hint.{hint:?}").to_lowercase();
-                p.spawn(label(tr(book, &key), &fonts.text, 17.0, QUIET));
+                p.spawn(label(tr(book, &hint_key(hint)), &fonts.text, s.hint, QUIET));
             }
-            let row = Node { margin: UiRect::vertical(px(8)), ..default() };
-            p.spawn((row, Pickable::IGNORE)).with_children(|p| gap(p, fonts, least, size));
-            told(p, fonts, size);
+            let row = Node { margin: UiRect::vertical(px(s.air)), ..default() };
+            p.spawn((row, Pickable::IGNORE)).with_children(|p| gap(p, fonts, s.line.min(across), s.typed, s.high));
+            told(p, fonts, s.typed, s.note);
         }
         Task::Fill { text, before, after, .. } => {
-            let all = a1().units.iter().map(|u| &u.letter).chain(&a1().exam.letters);
-            let own = all.into_iter().find(|l| l.lines.iter().any(|l| std::ptr::eq(l, *text)));
-            let title = own.map_or("", |l| l.title.get(to));
-            p.spawn(label(title, &fonts.bold, 15.0, SEA));
+            p.spawn((Told::Title, label(title_of(text, to), &fonts.bold, s.title, SEA)));
             let row = Node {
                 flex_wrap: FlexWrap::Wrap,
-                column_gap: px(6),
-                row_gap: px(BETWEEN),
+                column_gap: px(WORDS),
+                row_gap: px(s.between),
                 align_items: AlignItems::Baseline,
-                margin: UiRect::vertical(px(6)),
+                margin: UiRect::vertical(px((s.air - 2.0).max(1.0))),
                 ..default()
             };
             p.spawn((row, Pickable::IGNORE)).with_children(|p| {
                 let (words, near) = before.rsplit_once(' ').map_or(("", before.as_str()), |(a, b)| (a, b));
                 let (close, rest) = after.split_once(' ').unwrap_or((after, ""));
                 for w in words.split_whitespace() {
-                    p.spawn(label(w, &fonts.bold, large, INK));
+                    p.spawn(label(w, &fonts.bold, s.large, INK));
                 }
                 // Signs stay at the gap that they belong to.
                 p.spawn((Node { align_items: AlignItems::Baseline, ..default() }, Pickable::IGNORE)).with_children(
                     |p| {
                         if !near.is_empty() {
-                            p.spawn(label(near, &fonts.bold, large, INK));
+                            p.spawn(label(near, &fonts.bold, s.large, INK));
                         }
-                        gap(p, fonts, 96.0, if beside || small { NARROW.1 } else { 25.0 });
+                        gap(p, fonts, HOLE, s.hole, s.high);
                         if !close.is_empty() {
-                            p.spawn(label(close, &fonts.bold, large, INK));
+                            p.spawn(label(close, &fonts.bold, s.large, INK));
                         }
                     },
                 );
                 for w in rest.split_whitespace() {
-                    p.spawn(label(w, &fonts.bold, large, INK));
+                    p.spawn(label(w, &fonts.bold, s.large, INK));
                 }
             });
-            let meaning = falatide_core::content::blank(text, from).map(|(a, b, c)| format!("{a}{}{c}", b[0]));
-            p.spawn((Told::Meaning, label(meaning.unwrap_or_default(), &fonts.text, below, QUIET)));
+            p.spawn((Told::Meaning, label(meaning_of(text, from), &fonts.text, s.below, QUIET)));
             // A whole sentence, as large as the one above.
-            told(p, fonts, large);
+            told(p, fonts, s.large, s.note);
         }
         Task::Notice { notice, options, .. } => {
             if notice.heard {
                 // What cannot be heard is read.
                 let silent = !(book.save.settings.voices && heard(to, &notice.id));
                 let node = if silent { Node::default() } else { hidden() };
-                p.spawn((Told::Heard, node, label(notice.text.get(to), &fonts.bold, 18.0, INK)));
+                p.spawn((Told::Heard, node, label(notice.text.get(to), &fonts.bold, s.read, INK)));
             } else {
                 let text = notice.text.get(to);
-                let size = if text.chars().count() > 90 || small { 18.0 } else { 21.0 };
-                p.spawn(label(text, &fonts.bold, size, INK));
+                p.spawn(label(text, &fonts.bold, s.notice(text), INK));
                 p.spawn((
                     BackgroundColor(INK.with_alpha(0.14)),
                     Node { height: px(1.5), margin: UiRect::vertical(px(4)), ..default() },
                     Pickable::IGNORE,
                 ));
             }
-            p.spawn(label(notice.ask.get(from), &fonts.bold, 18.0, SEA));
-            to_choose(p, fonts, options.iter().map(|o| o.get(from).to_string()), short || small);
+            p.spawn(label(notice.ask.get(from), &fonts.bold, s.read, SEA));
+            to_choose(p, fonts, options.iter().map(|o| o.get(from).to_string()), s);
         }
         Task::Sentence { line } => {
-            // The narrowest window has just room for small letters.
-            let tight = beside && across < 180.0;
-            let size = if tight { 15.0 } else { typed_size(beside, small) };
-            let ask = tr(book, "line.type").replace("{lang}", keyboard::lang_name(book));
-            p.spawn(label(ask, &fonts.bold, 15.0, SEA));
-            p.spawn(label(
-                line.text().get(from),
-                &fonts.bold,
-                if tight {
-                    15.0
-                } else if beside {
-                    17.0
-                } else {
-                    21.0
-                },
-                INK,
-            ));
-            field(p, fonts, size, typed_rows(line, to, size, across));
-            told(p, fonts, if beside { 15.0 } else { size });
+            p.spawn((Told::Title, label(ask_line(book), &fonts.bold, s.title, SEA)));
+            p.spawn(label(line.text().get(from), &fonts.bold, s.ask, INK));
+            field(p, fonts, s.whole, typed_rows(line, to, s.whole, across));
+            told(p, fonts, s.right, s.note);
         }
         Task::Reply { reply, options, .. } => {
             let silent = !(book.save.settings.voices && heard(to, &reply.hear));
             let node = if silent { Node::default() } else { hidden() };
             let text = a1().line(&reply.hear).map_or(String::new(), |l| l.text().get(to).into());
-            p.spawn((Told::Heard, node, label(text, &fonts.bold, 18.0, INK)));
-            p.spawn(label(tr(book, "reply.ask"), &fonts.bold, 18.0, SEA));
-            to_choose(p, fonts, options.iter().map(|o| o.text().get(to).to_string()), short || small);
+            p.spawn((Told::Heard, node, label(text, &fonts.bold, s.read, INK)));
+            p.spawn(label(tr(book, "reply.ask"), &fonts.bold, s.read, SEA));
+            to_choose(p, fonts, options.iter().map(|o| o.text().get(to).to_string()), s);
         }
         _ => {}
     }
 }
 
 /// The answers to choose from, one below the other.
-fn to_choose(p: &mut ChildSpawnerCommands, fonts: &Fonts, options: impl Iterator<Item = String>, low: bool) {
+fn to_choose(p: &mut ChildSpawnerCommands, fonts: &Fonts, options: impl Iterator<Item = String>, s: &Sizes) {
     for (i, o) in options.enumerate() {
         p.spawn((
             (Choice(i), Item, ByColour),
@@ -567,15 +830,15 @@ fn to_choose(p: &mut ChildSpawnerCommands, fonts: &Fonts, options: impl Iterator
             BackgroundColor(INK.with_alpha(0.07)),
             BorderColor::all(INK.with_alpha(0.16)),
             Node {
-                min_height: px(if low { 48 } else { 54 }),
+                min_height: px(s.choice),
                 align_items: AlignItems::Center,
-                padding: UiRect::axes(px(16), px(9)),
+                padding: UiRect::axes(px(16), px(s.pad)),
                 border: UiRect::all(px(2)),
                 border_radius: BorderRadius::all(px(16)),
                 ..default()
             },
         ))
-        .with_child(label(o, &fonts.bold, 18.0, INK));
+        .with_child(label(o, &fonts.bold, s.read, INK));
     }
 }
 
@@ -584,17 +847,33 @@ fn hidden() -> Node {
 }
 
 /// Room for what is told afterwards.
-fn told(p: &mut ChildSpawnerCommands, fonts: &Fonts, size: f32) {
-    p.spawn((Told::Note, hidden(), label("", &fonts.bold, 15.0, SEA)));
+fn told(p: &mut ChildSpawnerCommands, fonts: &Fonts, size: f32, note: f32) {
+    p.spawn((Told::Note, hidden(), label("", &fonts.bold, note, SEA)));
     p.spawn((Told::Right, hidden(), label("", &fonts.bold, size, SEA)));
+}
+
+/// The name of the letter that a sentence belongs to.
+fn title_of(text: &content::Text, to: Lang) -> &'static str {
+    let mut all = a1().units.iter().map(|u| &u.letter).chain(&a1().exam.letters);
+    all.find(|l| l.lines.iter().any(|l| std::ptr::eq(l, text))).map_or("", |l| l.title.get(to))
+}
+
+/// A sentence with a gap in the language of the player, without one.
+fn meaning_of(text: &content::Text, from: Lang) -> String {
+    content::blank(text, from).map_or(String::new(), |(a, b, c)| format!("{a}{}{c}", b[0]))
+}
+
+fn hint_key(hint: Hint) -> String {
+    format!("hint.{hint:?}").to_lowercase()
+}
+
+fn ask_line(book: &Book) -> String {
+    tr(book, "line.type").replace("{lang}", keyboard::lang_name(book))
 }
 
 fn ask_for(book: &Book) -> String {
     tr(book, "word.type").replace("{lang}", keyboard::lang_name(book))
 }
-
-/// What a sheet has on both sides of its lines.
-const AROUND: f32 = 56.0;
 
 /// How wide a sheet is with its rolls. Held sideways a phone leaves it so much.
 fn sheet_width(wide: bool, low: bool, broad: f32) -> f32 {
@@ -602,15 +881,6 @@ fn sheet_width(wide: bool, low: bool, broad: f32) -> f32 {
         _ if low => broad - 8.0,
         true => 540.0,
         false => 364.0,
-    }
-}
-
-/// Letters for a whole sentence that is typed.
-fn typed_size(beside: bool, small: bool) -> f32 {
-    match () {
-        () if beside => 17.0,
-        () if small => 18.0,
-        () => 21.0,
     }
 }
 
@@ -644,14 +914,14 @@ fn field(p: &mut ChildSpawnerCommands, fonts: &Fonts, size: f32, rows: f32) {
 }
 
 /// Where the player writes: letters, the place of the next one, and a line below. Of what is longer the end is seen.
-fn gap(p: &mut ChildSpawnerCommands, fonts: &Fonts, least: f32, size: f32) {
+fn gap(p: &mut ChildSpawnerCommands, fonts: &Fonts, least: f32, size: f32, high: f32) {
     p.spawn((
         Under,
         BorderColor::all(SEA),
         Node {
             min_width: px(least),
             max_width: percent(100),
-            min_height: px(36),
+            min_height: px(high),
             justify_content: JustifyContent::End,
             overflow: Overflow::clip_x(),
             align_items: AlignItems::Baseline,
@@ -669,7 +939,7 @@ fn gap(p: &mut ChildSpawnerCommands, fonts: &Fonts, least: f32, size: f32) {
             BackgroundColor(SEA),
             Node {
                 width: px(2.5),
-                height: px(24),
+                height: px((high - 12.0).max(16.0)),
                 margin: UiRect::left(px(1.5)),
                 align_self: AlignSelf::Center,
                 ..default()
@@ -810,6 +1080,10 @@ fn came(
     let note = [note.as_deref(), near].into_iter().flatten().collect::<Vec<_>>().join(" ");
     // An answer in the player's own way stays as it was, with what the voice says below.
     let answer = out.answer.as_ref().map_or("", |a| a.text.as_str());
+    let answer = match running.task() {
+        Some(task) if sheet.tells == Tells::Least => missing(task, answer),
+        _ => answer,
+    };
     let shows_answer = matches!(out.mark, Mark::Wrong | Mark::Noted) && matches!(on.answer, Answer::Type(_));
     for (part, mut node, mut text) in &mut parts {
         let (show, new) = match part {
@@ -817,10 +1091,12 @@ fn came(
             Told::Right => (shows_answer, Some(answer)),
             Told::Note => (!note.is_empty(), Some(note.as_str())),
             // Above the keys of a phone there is no room for both, and the meaning has been read.
+            Told::Meaning if sheet.tells != Tells::All => (!shows_answer && note.is_empty(), None),
             Told::Meaning => {
                 let room = if running.shape > SHORT { note.is_empty() } else { true };
                 (running.shape > 1.2 || !shows_answer && room, None)
             }
+            Told::Title => (sheet.tells != Tells::Least || !shows_answer && note.is_empty(), None),
         };
         node.display = if show { Display::Flex } else { Display::None };
         new.into_iter().for_each(|n| text.0 = n.into());
@@ -842,6 +1118,12 @@ fn came(
         sheet.told = Some(right);
     }
     people.iter_mut().for_each(|mut p| p.look = None);
+}
+
+/// Of a sentence with a gap only what is missing there.
+fn missing<'a>(task: &Task, whole: &'a str) -> &'a str {
+    let Task::Fill { before, after, .. } = task else { return whole };
+    whole.strip_prefix(before.as_str()).and_then(|w| w.strip_suffix(after.as_str())).unwrap_or(whole)
 }
 
 /// What cannot be played after all is read.
@@ -1079,7 +1361,7 @@ mod tests {
             // Only the first three units are at the harbour.
             let tasks = a1().units.iter().enumerate().flat_map(|(n, unit)| {
                 let fills = unit.letter.lines.iter().filter_map(|text| {
-                    let (before, answers, after) = falatide_core::content::blank(text, direction.to())?;
+                    let (before, answers, after) = content::blank(text, direction.to())?;
                     Some(Task::Fill { text, before, answers, after })
                 });
                 let notices = unit.notices.iter().map(|notice| {
@@ -1203,9 +1485,16 @@ mod tests {
                         }
                         let broad = screen.x - free.left - free.right;
                         let broad = (broad - if beside { keyboard::BESIDE + 24.0 } else { BUTTONS }).min(530.0);
-                        let across = sheet_width(wide, low, broad) - AROUND;
+                        let whole = sheet_width(wide, low, broad);
+                        let sizes = if beside {
+                            let (here, roles) =
+                                (Here::at("harbour"), Roles { first: Who::Lia, second: None, voice: None });
+                            below(&here, roles, here.shot("talk")[1], (screen, free), whole, &book, &task).sizes
+                        } else {
+                            Sizes::of(short, small)
+                        };
+                        let (across, gap, edge) = (sizes.across(whole), sizes.gap, sizes.edge);
                         let fonts = Fonts { bold: default(), text: default() };
-                        let (gap, edge) = spare(short, small);
                         let node = Node {
                             position_type: PositionType::Absolute,
                             width: px(across),
@@ -1217,7 +1506,7 @@ mod tests {
                         app.world_mut()
                             .commands()
                             .entity(sheet)
-                            .with_children(|p| content(p, &fonts, &book, &task, (short, beside, small), across));
+                            .with_children(|p| write_on(p, &fonts, &book, &task, &sizes, across));
                         app.update();
                         let text = line.text();
                         let typed = text.all(to).max_by_key(|t| t.chars().count()).unwrap().to_string();
@@ -1263,6 +1552,217 @@ mod tests {
         assert!(bad.is_empty(), "{}\n{}", bad.len(), some.join("\n"));
     }
 
+    /// Beside the keys a sheet has only the room above the faces: with the longest that is typed there, and with what is told
+    /// after it. Every gap, every third word and every sentence of the exam, on every phone held sideways.
+    #[test]
+    fn a_sheet_beside_the_keys_ends_above_the_faces() {
+        let (mut bad, mut count, mut says) = (Vec::new(), 0, Vec::new());
+        let small = (Vec2::new(640.0, 360.0), Insets::default());
+        for (screen, free) in crate::laid::SCREENS.into_iter().chain([small]).filter(|s| is_low(s.0)) {
+            let mut app = crate::laid::app(screen, free);
+            let whole =
+                sheet_width(true, true, (screen.x - free.left - free.right - keyboard::BESIDE - 24.0).min(530.0));
+            let (mut lowest, mut used, mut least, mut alone) = ([0.0_f32; 4], [0; 3], 0, 0);
+            for direction in Direction::all() {
+                let (from, to) = (direction.from(), direction.to());
+                let args = crate::args::Args { auto: true, from: Some(from), to: Some(to), ..default() };
+                let book = Book::open(&args);
+                let units = a1().units.iter().map(|u| (Some(u), &u.letter));
+                let letters = units.chain(a1().exam.letters.iter().map(|l| (None, l)));
+                let fills = letters.flat_map(|(_, l)| &l.lines).filter_map(|text| {
+                    let (before, answers, after) = content::blank(text, to)?;
+                    Some(Task::Fill { text, before, answers, after })
+                });
+                let words = a1().units.iter().flat_map(|u| &u.words).step_by(3).map(|word| Task::Write { word });
+                let typed = a1().lines().filter(|l| l.can.iter().any(|c| c.starts_with('W')));
+                for (i, task) in fills.chain(words).chain(typed.map(|line| Task::Sentence { line })).enumerate() {
+                    let (typed, right) = match &task {
+                        Task::Write { word } => (word.text().get(to).to_string(), word.text().get(to).to_string()),
+                        Task::Sentence { line } => {
+                            let text = line.text();
+                            let typed = text.all(to).max_by_key(|t| t.chars().count()).unwrap().to_string();
+                            (typed, text.get(to).to_string())
+                        }
+                        Task::Fill { before, answers, after, .. } => {
+                            (answers[0].clone(), format!("{before}{}{after}", answers[0]))
+                        }
+                        _ => unreachable!(),
+                    };
+                    let place = ["harbour", "market"][i % 2];
+                    let here = Here::at(place);
+                    let people = [
+                        (Who::Lia, None),
+                        (Who::Lia, Some(Who::Marta)),
+                        (Who::Bruno, Some(Who::Lia)),
+                        (Who::Marta, Some(Who::Teo)),
+                    ];
+                    let (first, second) =
+                        if matches!(task, Task::Sentence { .. }) { people[0] } else { people[i / 2 % 4] };
+                    let roles = Roles { first, second, voice: second.or(Some(first)) };
+                    let shot = here.shot("talk")[1];
+                    let own = below(&here, roles, shot, (screen, free), whole, &book, &task);
+                    let (sizes, across) = (own.sizes, own.sizes.across(whole));
+                    let most = needs(&book, &task, &sizes, across).into_iter().find(|n| n.1 == own.tells).unwrap().0;
+                    let most = free.top + TOP + most;
+                    used[Sizes::BESIDE.iter().position(|s| s.gap == sizes.gap).unwrap()] += 1;
+                    least += usize::from(own.tells == Tells::Least);
+                    // The face of the one who speaks is seen, and nobody else's is covered where that is possible.
+                    let crown = |(second, who)| here.stand(second, who).translation + Vec3::Y * (tall(who) + 0.03);
+                    let seen = shot.put(crown(roles.taker()), own.spot, own.deep, screen.x / screen.y);
+                    let at = |p: Vec3| (1.0 - seen.sees(p, screen.x / screen.y).unwrap().y) / 2.0 * screen.y;
+                    let (from_, chin) = (at(crown(roles.taker())), at(crown(roles.taker()) - Vec3::Y * FACE));
+                    alone += usize::from(roles.all().into_iter().any(|p| at(crown(p)) < most));
+                    let name =
+                        || format!("{screen} {} {place} {first:?} {second:?} {typed} / {right}", direction.key());
+                    if from_ < most || chin > screen.y - free.bottom - 40.0 {
+                        bad.push((from_, format!("{}: face {from_:.0} to {chin:.0}, sheet {:.0}", name(), most)));
+                    }
+
+                    let fonts = Fonts { bold: default(), text: default() };
+                    let node = Node {
+                        position_type: PositionType::Absolute,
+                        width: px(across),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(sizes.gap),
+                        ..default()
+                    };
+                    let sheet = app.world_mut().spawn(node).id();
+                    let mut commands = app.world_mut().commands();
+                    commands.entity(sheet).with_children(|p| write_on(p, &fonts, &book, &task, &sizes, across));
+                    app.update();
+                    // Open, after a near miss, and with what is right, also with a note.
+                    let near = format!("{} {}", tr(&book, "note.typo"), tr(&book, "try.second"));
+                    let accents = tr(&book, "accents").to_string();
+                    let kinds =
+                        [(None, None), (Some(&near), None), (None, Some(&right)), (Some(&accents), Some(&right))];
+                    for (n, (note, answer)) in kinds.into_iter().enumerate() {
+                        let world = app.world_mut();
+                        for (ink, mut text) in world.query::<(&Ink, &mut Text)>().iter_mut(world) {
+                            if *ink == Ink::Rest {
+                                // It stays in one row.
+                                text.0 = typed.replace(' ', "\u{a0}");
+                            }
+                        }
+                        for (ink, mut span) in world.query::<(&Ink, &mut TextSpan)>().iter_mut(world) {
+                            if *ink == Ink::Rest {
+                                span.0.clone_from(&typed);
+                            }
+                        }
+                        for (part, mut t, mut node) in world.query::<(&Told, &mut Text, &mut Node)>().iter_mut(world) {
+                            let new = match part {
+                                Told::Note => note.cloned(),
+                                Told::Right if own.tells == Tells::Least => answer.map(|a| missing(&task, a).into()),
+                                Told::Right => answer.cloned(),
+                                _ => None,
+                            };
+                            let stays = match part {
+                                Told::Meaning => n == 0 || own.tells == Tells::All,
+                                Told::Title => n == 0 || own.tells != Tells::Least,
+                                _ => false,
+                            };
+                            let show = new.is_some() || stays;
+                            node.display = if show { Display::Flex } else { Display::None };
+                            new.into_iter().for_each(|new| t.0 = new);
+                        }
+                        world.query::<&mut Text>().iter_mut(world).for_each(|mut t| t.set_changed());
+                        (0..2).for_each(|_| app.update());
+                        let all = crate::laid::rect(&app, sheet);
+                        let ends = free.top + TOP + all.height() + 2.0 * sizes.edge + ROLLS;
+                        let world = app.world_mut();
+                        let parts: Vec<Entity> =
+                            world.query_filtered::<Entity, Or<(With<Under>, With<Told>)>>().iter(world).collect();
+                        let right = parts.into_iter().map(|e| crate::laid::rect(&app, e).max.x).fold(0.0, f32::max);
+                        count += 1;
+                        lowest[n] = lowest[n].max(ends);
+                        if ends > most + 1.0 || right > all.max.x + 1.0 {
+                            let to = format!("{ends:.0} of {:.0}, {right:.0} of {:.0}", most, all.max.x);
+                            bad.push((ends, format!("{} {n}: {to}", name())));
+                        }
+                    }
+                    crate::laid::clear(&mut app);
+                }
+            }
+            says.push(format!(
+                "{screen} {whole:.0}: ends {lowest:.0?}, sizes {used:?}, least told {least}, another covered {alone}"
+            ));
+        }
+        // Letters of another size would be made while somebody plays.
+        let others = [(false, false), (true, false), (true, true)].map(|(a, b)| Sizes::of(a, b));
+        for s in Sizes::BESIDE.into_iter().chain(Sizes::CHOOSE).chain(others) {
+            let bold = [s.title, s.word, s.typed, s.large, s.hole, s.ask, s.whole, s.right, s.note, s.read];
+            assert!(bold.iter().all(|b| crate::letters::is_ready(*b, Some(true))), "{bold:?}");
+            assert!([s.hint, s.below].iter().all(|b| crate::letters::is_ready(*b, Some(false))), "{s:?}");
+        }
+        println!("{count} sheets\n{}", says.join("\n"));
+        bad.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let some: Vec<_> = bad.iter().step_by(bad.len() / 40 + 1).map(|b| b.1.clone()).collect();
+        assert!(bad.is_empty(), "{}\n{}", bad.len(), some.join("\n"));
+    }
+
+    /// Every notice and every reply, with what was heard, on every phone held sideways: the last answer is on the screen too.
+    #[test]
+    fn every_answer_is_on_a_low_screen() {
+        let (mut bad, mut says) = (Vec::new(), Vec::new());
+        let small = (Vec2::new(640.0, 360.0), Insets::default());
+        for (screen, free) in crate::laid::SCREENS.into_iter().chain([small]).filter(|s| is_low(s.0)) {
+            let mut app = crate::laid::app(screen, free);
+            let whole = sheet_width(true, true, (screen.x - free.left - free.right - BUTTONS).min(530.0));
+            let room = screen.y - free.top - free.bottom - TOP;
+            let (mut most, mut used) = (0.0_f32, [0; 3]);
+            for direction in Direction::all() {
+                let (from, to) = (direction.from(), direction.to());
+                let args = crate::args::Args { auto: true, from: Some(from), to: Some(to), ..default() };
+                let book = Book::open(&args);
+                let notices = a1().units.iter().flat_map(|u| &u.notices).map(|notice| {
+                    let options = [&notice.right].into_iter().chain(&notice.wrong).collect();
+                    Task::Notice { notice, options, right: 0 }
+                });
+                let own = |id: &String| a1().line(id).unwrap();
+                let replies = a1().exam.replies.iter().map(|reply| {
+                    let options = [&reply.right].into_iter().chain(&reply.wrong).map(own).collect();
+                    Task::Reply { reply, options, right: 0 }
+                });
+                for task in notices.chain(replies).chain(crate::laid::exam(direction).1) {
+                    if !matches!(task, Task::Notice { .. } | Task::Reply { .. }) {
+                        continue;
+                    }
+                    let sizes = to_read(&book, &task, whole, room);
+                    used[Sizes::CHOOSE.iter().position(|s| (s.gap, s.edge) == (sizes.gap, sizes.edge)).unwrap()] += 1;
+                    let across = sizes.across(whole);
+                    let fonts = Fonts { bold: default(), text: default() };
+                    let node = Node {
+                        position_type: PositionType::Absolute,
+                        width: px(across),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: px(sizes.gap),
+                        ..default()
+                    };
+                    let sheet = app.world_mut().spawn(node).id();
+                    let mut commands = app.world_mut().commands();
+                    commands.entity(sheet).with_children(|p| write_on(p, &fonts, &book, &task, &sizes, across));
+                    app.update();
+                    let world = app.world_mut();
+                    for (told, mut node) in world.query::<(&Told, &mut Node)>().iter_mut(world) {
+                        if *told == Told::Heard {
+                            node.display = Display::Flex;
+                        }
+                    }
+                    world.query::<&mut Text>().iter_mut(world).for_each(|mut t| t.set_changed());
+                    (0..2).for_each(|_| app.update());
+                    let high = crate::laid::rect(&app, sheet).height() + 2.0 * sizes.edge + ROLLS;
+                    most = most.max(high);
+                    if high > room {
+                        bad.push(format!("{screen} {}: {high:.0} of {room:.0}, {:?}", direction.key(), task.keys()));
+                    }
+                    crate::laid::clear(&mut app);
+                }
+            }
+            says.push(format!("{screen} {whole:.0}: {most:.0} of {room:.0}, sizes {used:?}"));
+        }
+        println!("{}", says.join("\n"));
+        assert!(bad.is_empty(), "{}\n{}", bad.len(), bad[..bad.len().min(25)].join("\n"));
+    }
+
     /// Every question with answers to choose from, in every exam: a finger on the screen, where the answer is drawn, gives
     /// this answer.
     #[test]
@@ -1281,8 +1781,8 @@ mod tests {
                     let node = Node { width: px(across), flex_direction: FlexDirection::Column, ..default() };
                     let sheet = app.world_mut().spawn(node).id();
                     let mut commands = app.world_mut().commands();
-                    let small = (screen.y < 760.0, false, false);
-                    commands.entity(sheet).with_children(|p| content(p, &fonts, &book, &task, small, across));
+                    let sizes = Sizes::of(screen.y < 760.0, false);
+                    commands.entity(sheet).with_children(|p| write_on(p, &fonts, &book, &task, &sizes, across));
                     app.insert_resource(crate::laid::asks(&task, Exercise::Letter));
                     (0..2).for_each(|_| app.update());
                     let world = app.world_mut();

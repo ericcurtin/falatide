@@ -19,7 +19,7 @@ use crate::{
     finale::{self, Resting},
     how::{ShowHow, is_new},
     insets::Insets,
-    labels,
+    keyboard, labels,
     onward::Onward,
     paint::Colour,
     parts,
@@ -925,7 +925,7 @@ struct Dot(usize);
 /// Free at both ends of the row of dots.
 const SIDE: f32 = 12.0;
 
-/// How wide their row is on a phone held sideways, and how many of them stand in one there.
+/// How wide their row is at most on a phone held sideways, and how many of them stand in one there.
 const LOW_ROW: f32 = 175.5;
 const IN_A_ROW: usize = 14;
 /// The arrow that leads out, and the gap after it.
@@ -995,7 +995,7 @@ fn sinks(
 fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &Running) {
     let count = running.play.as_ref().map_or(0, |p| p.progress().1);
     // Held sideways they are laid anew at once.
-    let (gap, widest, size) = room_for(count, false);
+    let (gap, widest, size, _) = room_for(count, None);
     let whole = Node {
         width: percent(100),
         height: percent(100),
@@ -1131,16 +1131,28 @@ fn board(commands: &mut Commands, fonts: &Fonts, pictures: &Pictures, running: &
         });
 }
 
-/// The gap between so many dots, how wide their row may be, and how large each of them is. The exam has thirty.
-/// On a phone held sideways they stand in two rows if there are many, so that words have the room beside them.
-fn room_for(count: usize, low: bool) -> (f32, f32, f32) {
-    if low {
-        let row = if count > IN_A_ROW { count.div_ceil(2) } else { count };
-        let gap = if row > IN_A_ROW { 2.0 } else { 3.0 };
-        let all = LOW_ROW - 2.0 * SIDE - gap * row.saturating_sub(1) as f32;
-        let size = (all / row.max(1) as f32).min(10.0);
-        // No wider than these need, so that both rows have as many, and a little more, or the last one might not fit.
-        return (gap, row as f32 * (size + gap) - gap + 2.0 * SIDE + 0.5, size);
+/// How wide the row of dots may be on a phone held sideways: it ends before the keys of a letter.
+fn low_row(screen: Vec2, free: Insets) -> f32 {
+    let from = free.left + labels::LEFT + ARROW + AFTER;
+    LOW_ROW.min(screen.x - free.right - keyboard::BESIDE - from - 6.0)
+}
+
+/// The gap between so many dots, how wide their row may be, how large each of them is, and in how many rows they stand.
+/// The exam has thirty. On a phone held sideways, where a row is so wide as is said, they stand in two if there are many,
+/// so that words have the room beside them.
+fn room_for(count: usize, low: Option<f32>) -> (f32, f32, f32, usize) {
+    if let Some(wide) = low {
+        let of = |rows: usize| {
+            let row = count.div_ceil(rows).max(1);
+            let gap = if row > IN_A_ROW { 2.0 } else { 3.0 };
+            let size =
+                ((wide - 2.0 * SIDE - gap * (row - 1) as f32) / row as f32).min(if rows > 2 { 8.0 } else { 10.0 });
+            // No wider than these need, so that all rows have as many, and a little more, or the last one might not fit.
+            (gap, row as f32 * (size + gap) - gap + 2.0 * SIDE + 0.5, size, rows)
+        };
+        // A ring keeps its hole.
+        let fits = |r: &(f32, f32, f32, usize)| if r.3 == 1 { count <= IN_A_ROW && r.2 >= 7.0 } else { r.2 >= 5.5 };
+        return [of(1), of(2)].into_iter().find(fits).unwrap_or(of(3));
     }
     let (gap, widest) = match count {
         0..=14 => (6.0, 290.0),
@@ -1149,7 +1161,7 @@ fn room_for(count: usize, low: bool) -> (f32, f32, f32) {
         _ => (2.0, 330.0),
     };
     let all = widest - 2.0 * SIDE - gap * count.saturating_sub(1) as f32;
-    (gap, widest, (all / count.max(1) as f32).min(12.0))
+    (gap, widest, (all / count.max(1) as f32).min(12.0), 1)
 }
 
 fn dot(i: usize, size: f32) -> impl Bundle {
@@ -1229,7 +1241,7 @@ fn part_name(
 fn dots(
     mut commands: Commands,
     running: Res<Running>,
-    (windows, ui): (Query<&Window, With<PrimaryWindow>>, Res<UiScale>),
+    (windows, ui, insets): (Query<&Window, With<PrimaryWindow>>, Res<UiScale>, Res<Insets>),
     mut rows: Query<(Entity, &mut Node), With<Row>>,
     mut all: Query<(&Dot, &mut Node, &mut BackgroundColor, &mut BorderColor), Without<Row>>,
 ) {
@@ -1245,12 +1257,12 @@ fn dots(
         node.display = display;
     }
     // What was missed comes again, so there are more and more.
-    let low = windows.single().is_ok_and(|w| labels::is_low(w.size() / ui.0));
-    let (gap, widest, size) = room_for(count, low);
+    let low = windows.single().ok().filter(|w| labels::is_low(w.size() / ui.0));
+    let low = low.map(|w| low_row(w.size() / ui.0, insets.units(w, ui.0)));
+    let (gap, widest, size, in_rows) = room_for(count, low);
     if (node.column_gap, node.max_width) != (px(gap), px(widest)) {
         (node.column_gap, node.max_width) = (px(gap), px(widest));
-        (node.row_gap, node.flex_wrap) =
-            (px(3), if low && count > IN_A_ROW { FlexWrap::Wrap } else { FlexWrap::NoWrap });
+        (node.row_gap, node.flex_wrap) = (px(3), if in_rows > 1 { FlexWrap::Wrap } else { FlexWrap::NoWrap });
     }
     for (d, mut node, mut c, mut edge) in &mut all {
         // The first tries come first in both. What came back has only been done or not.
@@ -2523,16 +2535,20 @@ mod tests {
     #[test]
     fn dots_are_round_and_all_of_them_have_room() {
         for count in 1..=40 {
-            for low in [false, true] {
-                let (gap, widest, size) = room_for(count, low);
-                let in_a_row = if low && count > IN_A_ROW { count.div_ceil(2) } else { count };
-                let row = in_a_row as f32 * (size + gap) - gap + 2.0 * SIDE;
-                assert!(row <= widest + 0.01, "{count}: {row} of {widest}");
+            // The narrowest leaves this to them beside the keys.
+            let narrow = low_row(Vec2::new(611.0, 390.0), Insets::default());
+            assert!((140.0..150.0).contains(&narrow), "{narrow}");
+            for low in [None, Some(LOW_ROW), Some(narrow)] {
+                let (gap, widest, size, rows) = room_for(count, low);
+                let row = count.div_ceil(rows) as f32 * (size + gap) - gap + 2.0 * SIDE;
+                assert!(row <= widest + 0.01 && widest <= low.unwrap_or(330.0) + 0.51, "{count}: {row} of {widest}");
                 // A ring keeps its hole.
                 assert!(size >= 5.5, "{count}: {size}");
+                // Of three rows none leaves the picture.
+                assert!(rows as f32 * (size + 3.0) - 3.0 + 14.0 <= 44.0, "{count}: {rows} rows of {size}");
             }
         }
-        assert_eq!([14, 23, 34].map(|n| room_for(n, false).2.round()), [12.0, 10.0, 7.0]);
+        assert_eq!([14, 23, 34].map(|n| room_for(n, None).2.round()), [12.0, 10.0, 7.0]);
     }
 
     #[test]
