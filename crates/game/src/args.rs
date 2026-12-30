@@ -38,6 +38,8 @@ Usage: falatide [options]
   --pace          Print the slowest frames of every scene.
   --refresh N     Ask the screen of a phone for N pictures a second, 60 without this. 0 leaves it to the phone.
   --new-start     A trial on phones: the first pictures are drawn, but shown only when they come quickly.
+  --try A,B       Trials for the first seconds on phones, each alone or together: ahead, sound, own, lift, behind,
+                  letters, or hold. --new-start is hold,ahead,sound,own,lift.
   --parts         With --pace: which systems of the engine take long in the first picture.
   --large-tables  Take as much room for the meshes on a phone as on a computer.
   --card          With --pace: how long the graphics card needs for the world and for the interface.
@@ -75,6 +77,7 @@ pub struct Args {
     pub refresh: Option<f32>,
     pub large_tables: bool,
     pub new_start: bool,
+    pub tries: Vec<String>,
     pub parts: bool,
     pub card: bool,
     pub help: bool,
@@ -151,6 +154,7 @@ impl Args {
                 "--refresh" => a.refresh = all.next().and_then(|n| n.parse().ok()),
                 "--large-tables" => a.large_tables = true,
                 "--new-start" => a.new_start = true,
+                "--try" => a.tries = all.next().map_or(vec![], |l| l.split(',').map(String::from).collect()),
                 "--parts" => a.parts = true,
                 "--card" => a.card = true,
                 "--help" | "-h" => a.help = true,

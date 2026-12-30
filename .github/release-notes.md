@@ -1,10 +1,12 @@
 **[How to install it](https://github.com/ericcurtin/falatide/blob/main/INSTALL.md)**, step by step for Android, iPhone, Windows, macOS and Linux.
 
-**New in this version: the game is there sooner again on Android.**
+**New in this version: trials for the first seconds on Android, all switched off.**
 
-- Versions 0.1.83 to 0.1.86 drew the slow first pictures without showing them. On a Redmi 13 this made the start worse: in most starts the first picture came after 3.0 seconds and not after 1.2 to 1.4, in others it came early and then stood still for up to 1.8 seconds. The start is the one from before again.
+- For everybody who just plays, nothing is different from 0.1.87. On a Redmi 13 up to two of the first pictures still take longer than a thirtieth of a second. The option `--try` switches on single attempts against that, alone or together, and with `--pace` the log says more about where such a picture's time went. So one installed version can be measured with and without each of them.
 
-Not tested: this version has not been on a phone or in the emulator before its release. The same start was measured on the Redmi with 0.1.86, where an option switches to it. No voices are new.
+Not tested: this version has not been on a phone or in the emulator before its release, and whether any of the trials helps is not known yet. No voices are new.
+
+New since 0.1.86: the game is there sooner again on Android. Versions 0.1.83 to 0.1.86 drew the slow first pictures without showing them. On a Redmi 13 this made the start worse: in most starts the first picture came after 3.0 seconds and not after 1.2 to 1.4, in others it came early and then stood still for up to 1.8 seconds. The start is the one from before again.
 
 New since 0.1.85: on a phone held sideways the lowest row of word stones at the harbour is whole.
 

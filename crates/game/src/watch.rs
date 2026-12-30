@@ -19,12 +19,15 @@ use bevy::{
     prelude::*,
     render::{
         ExtractSchedule, MainWorld, Render, RenderApp, RenderStartup, RenderSystems,
+        mesh::{RenderMesh, allocator::allocate_and_free_meshes},
+        render_asset::prepare_assets,
         renderer::{RenderGraph, RenderGraphSystems},
+        texture::GpuImage,
     },
     text::TextLayoutInfo,
 };
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Instant,
 };
@@ -36,8 +39,13 @@ const MAIN: [&str; 8] = ["input", "scene", "game", "layout", "end", "WAIT", "cop
 /// the commands, tidying up.
 const DRAW: [&str; 7] = ["files", "shapes", "SCREEN", "sort", "commands", "SHOW", "tidy"];
 
+/// What "files" is made of: taking over what the main thread copied, pictures, and shapes. The rest is materials.
+const FILES: [&str; 3] = ["taking over", "pictures", "shapes"];
+
 /// Milliseconds after which a picture is late.
 pub const LATE: f32 = 33.4;
+/// Milliseconds after which a part of the drawing thread tells what it used.
+const LONG: f32 = 8.0;
 
 const WAIT: usize = 5;
 const COPY: usize = 6;
@@ -49,6 +57,10 @@ pub struct Picture {
     main: [f32; MAIN.len()],
     /// The work of the drawing thread that this picture waited for.
     draw: [f32; DRAW.len()],
+    files: [f32; FILES.len()],
+    /// What the main thread used in all, and the drawing thread in each of its parts.
+    used: Option<[f32; 4]>,
+    drew: [Option<[f32; 4]>; DRAW.len()],
     news: Vec<String>,
     /// How many of each of [`STIRS`] were touched.
     stirs: [f32; STIRS.len()],
@@ -67,14 +79,26 @@ impl Picture {
         self.main.iter().sum()
     }
 
+    /// Whether a thread worked in a long part, or waited for others or for the storage.
+    fn uses(&self) -> String {
+        let one = |what: &str, u: [f32; 4]| {
+            format!("; {what}: {:.1} of work, {:.1} in the system, {} reads, {} waits", u[0], u[1], u[2], u[3])
+        };
+        let main = self.used.map(|u| one("main thread", u));
+        let long = DRAW.iter().zip(self.draw).zip(self.drew).filter(|((_, ms), _)| *ms > LONG);
+        main.into_iter().chain(long.filter_map(|((what, _), u)| u.map(|u| one(what, u)))).collect()
+    }
+
     pub fn tell(&self) -> String {
         let (draw, news) = (self.draw.iter().sum::<f32>(), self.news.join(", "));
         let news = if news.is_empty() { "nothing" } else { &news };
         format!(
-            "main thread {:.1}: {}; drawing thread {draw:.1}: {}; new: {news}",
+            "main thread {:.1}: {}; drawing thread {draw:.1}: {}; of files: {}{}; new: {news}",
             self.whole(),
             list(&MAIN, &self.main),
-            list(&DRAW, &self.draw)
+            list(&DRAW, &self.draw),
+            list(&FILES, &self.files),
+            self.uses()
         ) + &if self.stirs.iter().any(|s| *s > 0.0) {
             format!("; touched: {}", list(&STIRS, &self.stirs))
         } else {
@@ -85,9 +109,12 @@ impl Picture {
 
 struct Board {
     /// When the main thread and the drawing thread looked at the watch last.
-    looked: [Instant; 2],
+    looked: [Look; 2],
     now: Picture,
-    drawing: [f32; DRAW.len()],
+    /// What the drawing thread is at, for the next picture of the main thread.
+    drawing: Picture,
+    /// When a part of "files" began.
+    file: Instant,
     /// Pictures that took too long and have not been told yet, and when they began.
     late: Vec<(f32, Picture)>,
     born: Instant,
@@ -102,9 +129,10 @@ pub struct Watch(Arc<Mutex<Board>>);
 impl Watch {
     fn new() -> Self {
         Watch(Arc::new(Mutex::new(Board {
-            looked: [Instant::now(); 2],
+            looked: [Look::now(); 2],
             now: default(),
             drawing: default(),
+            file: Instant::now(),
             late: default(),
             born: Instant::now(),
             sum: default(),
@@ -129,21 +157,26 @@ impl Watch {
         Picture {
             main: sum.main.map(|t| t / count),
             draw: sum.draw.map(|t| t / count),
-            news: vec![],
+            files: sum.files.map(|t| t / count),
             stirs: sum.stirs.map(|t| t / count),
+            ..default()
         }
     }
 }
 
 impl Board {
-    fn lap(&mut self, thread: usize) -> f32 {
-        let last = std::mem::replace(&mut self.looked[thread], Instant::now());
-        last.elapsed().as_secs_f32() * 1000.0
+    /// Milliseconds since the last look of the main thread.
+    fn lap(&mut self) -> f32 {
+        let (ms, used) = self.looked[0].lap();
+        if let Some(new) = used {
+            self.now.used.get_or_insert_default().iter_mut().zip(new).for_each(|(sum, n)| *sum += n);
+        }
+        ms
     }
 
     /// A new picture begins on the main thread.
     fn turn(&mut self) {
-        self.now.main[BETWEEN] = self.lap(0);
+        self.now.main[BETWEEN] = self.lap();
         let done = std::mem::take(&mut self.now);
         self.count += 1.0;
         if self.count < 1.0 {
@@ -151,6 +184,7 @@ impl Board {
         }
         self.sum.main.iter_mut().zip(done.main).for_each(|(s, t)| *s += t);
         self.sum.draw.iter_mut().zip(done.draw).for_each(|(s, t)| *s += t);
+        self.sum.files.iter_mut().zip(done.files).for_each(|(s, t)| *s += t);
         self.sum.stirs.iter_mut().zip(done.stirs).for_each(|(s, t)| *s += t);
         if done.whole() > LATE {
             self.late.push((self.born.elapsed().as_secs_f32() - done.whole() / 1000.0, done));
@@ -178,7 +212,7 @@ pub fn begin(app: &mut App) {
         app.add_systems(Mark(n), move |watch: Res<Watch>| {
             let mut b = watch.board();
             match n.checked_sub(1) {
-                Some(part) => b.now.main[part] = b.lap(0),
+                Some(part) => b.now.main[part] = b.lap(),
                 None => b.turn(),
             }
         });
@@ -191,8 +225,8 @@ pub fn begin(app: &mut App) {
         render.set_extract(move |main, render| {
             {
                 let mut b = watch.board();
-                b.now.main[WAIT] = b.lap(0);
-                b.now.draw = b.drawing;
+                b.now.main[WAIT] = b.lap();
+                (b.now.draw, b.now.drew, b.now.files) = (b.drawing.draw, b.drawing.drew, b.drawing.files);
             }
             if !std::mem::take(&mut before) {
                 hand_over(main, render);
@@ -213,16 +247,26 @@ pub fn begin(app: &mut App) {
                 marks.iter().flatten().for_each(start::Parts::tell);
             }
             let mut b = watch.board();
-            b.now.main[COPY] = b.lap(0);
+            b.now.main[COPY] = b.lap();
         });
     }
     let look = |part: Option<usize>| {
         let watch = watch.clone();
         move || {
             let mut b = watch.board();
-            let ms = b.lap(1);
+            let (ms, used) = b.looked[1].lap();
             if let Some(part) = part {
-                b.drawing[part] = ms;
+                (b.drawing.draw[part], b.drawing.drew[part]) = (ms, used);
+            }
+        }
+    };
+    let file = |part: Option<usize>| {
+        let watch = watch.clone();
+        move || {
+            let mut b = watch.board();
+            let from = std::mem::replace(&mut b.file, Instant::now());
+            if let Some(part) = part {
+                b.drawing.files[part] = from.elapsed().as_secs_f32() * 1000.0;
             }
         }
     };
@@ -232,7 +276,14 @@ pub fn begin(app: &mut App) {
     render.add_systems(
         Render,
         (
-            look(None).before(Set::ExtractCommands),
+            (look(None), file(None)).chain().before(Set::ExtractCommands),
+            file(Some(0)).after(Set::ExtractCommands).before(Set::PrepareAssets),
+            file(None).before_ignore_deferred(prepare_assets::<GpuImage>).in_set(Set::PrepareAssets),
+            file(Some(1))
+                .after_ignore_deferred(prepare_assets::<GpuImage>)
+                .before_ignore_deferred(allocate_and_free_meshes),
+            file(None).before_ignore_deferred(allocate_and_free_meshes).in_set(Set::PrepareAssets),
+            file(Some(2)).after_ignore_deferred(prepare_assets::<RenderMesh>).in_set(Set::PrepareAssets),
             look(Some(0)).after(Set::PrepareAssets).before(Set::PrepareMeshes),
             look(Some(1)).after(Set::Specialize).before(Set::PrepareViews),
             look(Some(2)).after(Set::PrepareViews).before(Set::Queue),
@@ -254,6 +305,7 @@ struct News<'w, 's> {
     ready: Option<Res<'w, Ready>>,
     lifted: Option<Res<'w, Lifted>>,
     images: MessageReader<'w, 's, AssetEvent<Image>>,
+    sheets: Res<'w, Assets<Image>>,
     meshes: MessageReader<'w, 's, AssetEvent<Mesh>>,
     paints: MessageReader<'w, 's, AssetEvent<Paint>>,
     sounds: Query<'w, 's, (), Added<Playing>>,
@@ -274,8 +326,8 @@ struct Stirs<'w, 's> {
     seen: Query<'w, 's, (), Changed<Visibility>>,
 }
 
-/// How many came and how many changed.
-fn events<A: Asset>(all: &mut MessageReader<AssetEvent<A>>) -> [usize; 2] {
+/// Which came and which changed.
+fn events<A: Asset>(all: &mut MessageReader<AssetEvent<A>>) -> [HashSet<AssetId<A>>; 2] {
     let mut ids = [HashSet::new(), HashSet::new()];
     for e in all.read() {
         // A texture of letters changes with every letter, but goes to the card once.
@@ -285,7 +337,7 @@ fn events<A: Asset>(all: &mut MessageReader<AssetEvent<A>>) -> [usize; 2] {
             _ => false,
         };
     }
-    ids.map(|i| i.len())
+    ids
 }
 
 fn news(watch: Res<Watch>, mut new: News, mut before: Local<Option<(Scene, Exercise, f32, (usize, usize))>>) {
@@ -311,10 +363,17 @@ fn news(watch: Res<Watch>, mut new: News, mut before: Local<Option<(Scene, Exerc
     if new.insets.is_changed() {
         out.push("free of holes and bars".into());
     }
+    let images = events(&mut new.images);
+    let mut sizes: BTreeMap<String, usize> = default();
+    for image in images[0].iter().chain(images[1].difference(&images[0])).filter_map(|id| new.sheets.get(*id)) {
+        *sizes
+            .entry(format!("{}x{} {:?}", image.width(), image.height(), image.texture_descriptor.format))
+            .or_default() += 1;
+    }
     let changes = [
-        ("pictures", events(&mut new.images)),
-        ("shapes", events(&mut new.meshes)),
-        ("materials", events(&mut new.paints)),
+        ("pictures", images.map(|i| i.len())),
+        ("shapes", events(&mut new.meshes).map(|i| i.len())),
+        ("materials", events(&mut new.paints).map(|i| i.len())),
     ];
     let materials = changes[2].1[1];
     for (what, [came, changed]) in changes {
@@ -324,6 +383,12 @@ fn news(watch: Res<Watch>, mut new: News, mut before: Local<Option<(Scene, Exerc
         if changed > 0 {
             out.push(format!("{changed} {what} changed"));
         }
+    }
+    if !sizes.is_empty() {
+        out.push(format!(
+            "sizes {}",
+            sizes.iter().map(|(size, n)| format!("{n} of {size}")).collect::<Vec<_>>().join(" and ")
+        ));
     }
     let counts = [
         ("sounds begin", new.sounds.iter().count()),
@@ -359,7 +424,8 @@ mod tests {
         for (n, game) in [3.0, 41.0, 4.0].into_iter().enumerate() {
             let mut b = watch.board();
             b.now.main[2] = game;
-            b.now.draw[2] = 9.0;
+            (b.now.draw[2], b.now.files[1]) = (9.0, 6.0);
+            b.now.drew[2] = Some([1.5, 0.5, 2.0, 7.0]);
             b.now.news = vec![format!("picture {n}")];
             b.turn();
         }
@@ -368,8 +434,13 @@ mod tests {
         let text = late[0].1.tell();
         assert!(watch.late().is_empty(), "each is told once");
         assert!(text.contains("game 41.0") && text.contains("SCREEN 9.0") && text.contains("new: picture 1"), "{text}");
+        assert!(text.contains("SCREEN: 1.5 of work, 0.5 in the system, 2 reads, 7 waits"), "{text}");
         let mean = watch.average();
-        assert_eq!((mean.main[2], mean.draw[2]), (16.0, 9.0), "the time before the first picture does not count");
+        assert_eq!(
+            (mean.main[2], mean.draw[2], mean.files[1]),
+            (16.0, 9.0, 6.0),
+            "the time before the first picture does not count"
+        );
         assert_eq!(watch.average().main[2], 0.0, "it begins anew");
     }
 

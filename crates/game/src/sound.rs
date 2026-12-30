@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The way to the loudspeaker. The engine has one too, but it plays on in the background and cannot be stopped.
 
-use crate::start::{Look, note, quickly};
+use crate::start::{Look, Try, note};
 use bevy::{
     audio::{AudioLoader, Source},
     prelude::*,
@@ -110,7 +110,7 @@ impl Plugin for SoundPlugin {
         let sound = Sound::closed();
         let own = Sound(sound.0.clone());
         // Nothing is seen before the first thread comes back, and the first sounds can wait.
-        if !quickly() || thread::Builder::new().name("sound".into()).spawn(move || own.open()).is_err() {
+        if !Try::Sound.on() || thread::Builder::new().name("sound".into()).spawn(move || own.open()).is_err() {
             sound.open();
         }
         app.insert_resource(sound)

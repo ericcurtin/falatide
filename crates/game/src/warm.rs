@@ -8,7 +8,7 @@ use crate::{
     person::{Cast, Person},
     pictures::Wet,
     stage::{Built, Kind, Models, Trip, tree},
-    start::First,
+    start::{First, Try},
     threads::aside,
     ui::{Fonts, INK, PAPER, SEA, label},
 };
@@ -43,6 +43,7 @@ const LETTERS: &str = "abcdefghijklm nopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123
 /// a size at once makes such long pictures that the shaders wait for them, and the mist lifts later (28 Dec: 2.4 s
 /// instead of 2.1 after the start, on six slow cores).
 const FEW: usize = 40;
+const USUAL: f32 = 18.0;
 /// Seconds of a picture after which the next one gets no letters.
 const LONG: f32 = 0.025;
 /// Pictures in which the small things stay before the eye. Shaders are prepared beside the game and need a while.
@@ -332,12 +333,18 @@ fn show(
     commands.spawn((Small, BackgroundGradient(vec![water.into()]), dot, GlobalZIndex(i32::MIN + 1), Pickable::IGNORE));
 }
 
-/// Which letters come at a step, in which size, and whether they are bold.
-fn portion(step: usize) -> Option<(String, f32, bool)> {
-    let each = LETTERS.chars().count().div_ceil(FEW);
-    let bold = step / each < BOLD.len();
-    let size = *BOLD.iter().chain(&PLAIN).nth(step / each)?;
-    Some((LETTERS.chars().skip(step % each * FEW).take(FEW).collect(), size, bold))
+/// Which letters come at a step, in which size, and whether they are bold. `light` counts not the letters but the room
+/// they take: as much for each picture as [`FEW`] of the usual size.
+fn portion(mut step: usize, light: bool) -> Option<(String, f32, bool)> {
+    for (n, size) in BOLD.iter().chain(&PLAIN).enumerate() {
+        let few = if light { ((USUAL / size).powi(2).min(1.0) * FEW as f32) as usize } else { FEW };
+        let each = LETTERS.chars().count().div_ceil(few);
+        if step < each {
+            return Some((LETTERS.chars().skip(step * few).take(few).collect(), *size, n < BOLD.len()));
+        }
+        step -= each;
+    }
+    None
 }
 
 fn write(
@@ -365,7 +372,7 @@ fn write(
     if done.paused {
         return;
     }
-    match portion(done.letters) {
+    match portion(done.letters, Try::Letters.on()) {
         Some((text, size, bold)) => {
             commands.entity(e).insert(label(text, if bold { &fonts.bold } else { &fonts.text }, size, INK));
             done.letters += 1;
@@ -467,12 +474,16 @@ mod tests {
 
     #[test]
     fn every_letter_is_drawn_in_every_size() {
-        let all: Vec<_> = (0..).map_while(portion).collect();
-        for size in BOLD.iter().chain(&PLAIN) {
-            let text: String = all.iter().filter(|(_, s, _)| s == size).map(|(t, ..)| t.as_str()).collect();
-            assert!(LETTERS.chars().all(|c| text.contains(c)), "{size}");
+        for (light, most) in [(false, 30), (true, 50)] {
+            let all: Vec<_> = (0..).map_while(|step| portion(step, light)).collect();
+            for (sizes, bold) in [(&BOLD[..], true), (&PLAIN[..], false)] {
+                for size in sizes {
+                    let mine = all.iter().filter(|(_, s, b)| s == size && *b == bold);
+                    assert_eq!(mine.map(|(t, ..)| t.as_str()).collect::<String>(), LETTERS, "{size}");
+                }
+            }
+            assert!(all.len() <= most, "{} pictures", all.len());
         }
-        assert!(all.len() <= 30, "{} pictures", all.len());
     }
 
     #[test]

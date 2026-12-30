@@ -3,6 +3,7 @@
 //! of an app above theirs, and the game draws in others. So the threads that a picture waits for are lifted too, and
 //! there are as few of them as possible.
 
+use crate::start::Try;
 use bevy::{
     app::TaskPoolThreadAssignmentPolicy,
     ecs::schedule::{ScheduleCleanupPolicy, Schedules, SingleThreadedExecutor},
@@ -93,7 +94,7 @@ type Job = Box<dyn FnOnce() + Send>;
 /// Does this beside the game. The engine has a pool for it, but on a phone that has two threads which prepare the shaders
 /// as well, and at the start those would wait behind sounds and small pictures. So the rest has two threads of its own.
 pub fn aside(job: impl FnOnce() + Send + 'static) {
-    if crate::start::quickly() {
+    if Try::Own.on() {
         own(Box::new(job));
     } else {
         AsyncComputeTaskPool::get_or_init(Default::default).spawn(async move { job() }).detach();
@@ -103,7 +104,7 @@ pub fn aside(job: impl FnOnce() + Send + 'static) {
 /// The same for work with large files. On a phone the engine has one thread that reads files, and at the start it reads
 /// all that the first picture needs.
 pub fn apart(job: impl FnOnce() + Send + 'static) {
-    if !crate::start::quickly() {
+    if !Try::Own.on() {
         return IoTaskPool::get_or_init(Default::default).spawn(async move { job() }).detach();
     }
     let job = Arc::new(Mutex::new(Some(Box::new(job) as Job)));
@@ -151,10 +152,17 @@ pub struct ThreadsPlugin;
 impl Plugin for ThreadsPlugin {
     fn build(&self, app: &mut App) {
         #[cfg(target_os = "android")]
-        if crate::start::quickly() {
-            android::lift_aside();
-        } else {
-            app.add_systems(Update, android::lift);
+        {
+            use crate::warm::Ready;
+            if Try::Lift.on() {
+                android::lift_aside();
+            } else {
+                app.add_systems(Update, android::lift);
+            }
+            if Try::Behind.on() {
+                android::back();
+                app.add_systems(Update, android::over.run_if(resource_added::<Ready>));
+            }
         }
         #[cfg(not(target_os = "android"))]
         let _ = app;
@@ -167,15 +175,27 @@ fn matters(name: &str) -> bool {
     ["android_main", "Render thread", "Compute Task Po", "mali-cmar-backe"].iter().any(|n| name.trim() == *n)
 }
 
+/// Whether the thread with this name prepares shaders, for the engine or in the driver of the card.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn prepares(name: &str) -> bool {
+    ["Async Compute T", "mali-cmar-backe"].iter().any(|n| name.trim() == *n)
+}
+
 #[cfg(target_os = "android")]
 mod android {
+    use crate::start::Try;
     use bevy::prelude::*;
-    use std::{collections::HashSet, thread, time::Duration};
+    use std::{
+        collections::HashSet,
+        sync::atomic::{AtomicBool, Ordering::Relaxed},
+        thread,
+        time::Duration,
+    };
 
     /// What Android gives to threads that draw.
     const DISPLAY: i32 = -10;
 
-    /// Some threads begin later than others, so it looks a few times. Not with `--new-start`.
+    /// Some threads begin later than others, so it looks a few times. Not with `--try lift`.
     pub fn lift(time: Res<Time<Real>>, mut looked: Local<u32>) {
         const TIMES: [f32; 4] = [0.5, 3.0, 10.0, 30.0];
         if TIMES.get(*looked as usize).is_none_or(|t| time.elapsed_secs() < *t) {
@@ -204,14 +224,65 @@ mod android {
         }
     }
 
+    /// Whether the mist has lifted.
+    static OVER: AtomicBool = AtomicBool::new(false);
+
+    pub fn over() {
+        OVER.store(true, Relaxed);
+    }
+
+    /// Puts the threads that prepare shaders behind the drawing, as soon as each of them is there. When the mist lifts they
+    /// get their usual place again. A look reads a file for each of sixty threads, so it is done beside the game.
+    pub fn back() {
+        let work = || {
+            super::step_back();
+            let mut done = HashSet::new();
+            loop {
+                let over = OVER.load(Relaxed);
+                for (id, name) in threads() {
+                    if !super::prepares(&name) || !over && done.contains(&id) {
+                        continue;
+                    }
+                    let rank = match name.trim() {
+                        _ if !over => 4,
+                        "mali-cmar-backe" => DISPLAY,
+                        _ => 0,
+                    };
+                    // SAFETY: only numbers go in, and a refusal changes nothing.
+                    if unsafe { libc::setpriority(libc::PRIO_PROCESS, id, rank) } == 0 {
+                        done.insert(id);
+                    }
+                }
+                if over {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+            info!("{} threads prepared shaders behind the drawing", done.len());
+        };
+        if let Err(e) = thread::Builder::new().name("back".into()).spawn(work) {
+            warn!("the shaders stay beside the drawing: {e}");
+        }
+    }
+
+    /// All threads of the game, with their names.
+    fn threads() -> impl Iterator<Item = (libc::id_t, String)> {
+        std::fs::read_dir("/proc/self/task").into_iter().flatten().flatten().filter_map(|task| {
+            let id = task.file_name().to_string_lossy().parse::<libc::id_t>().ok()?;
+            Some((id, std::fs::read_to_string(task.path().join("comm")).unwrap_or_default()))
+        })
+    }
+
     /// Lifts those that are not in the list, and puts them there.
     fn look(done: &mut HashSet<libc::id_t>) -> usize {
-        for task in std::fs::read_dir("/proc/self/task").into_iter().flatten().flatten() {
-            let Ok(id) = task.file_name().to_string_lossy().parse::<libc::id_t>() else { continue };
+        for (id, name) in threads() {
             if done.contains(&id) {
                 continue;
             }
-            let name = std::fs::read_to_string(task.path().join("comm")).unwrap_or_default();
+            // Those that stand behind for now are lifted by whoever put them there.
+            if Try::Behind.on() && super::prepares(&name) {
+                continue;
+            }
             // SAFETY: only numbers go in, and a refusal changes nothing.
             if super::matters(&name) && unsafe { libc::setpriority(libc::PRIO_PROCESS, id, DISPLAY) } == 0 {
                 done.insert(id);
@@ -293,6 +364,7 @@ mod tests {
     #[test]
     fn the_threads_of_a_picture_are_known() {
         assert!(matters("Render thread\n") && matters("android_main") && matters("Compute Task Po"));
+        assert!(prepares("Async Compute T\n") && prepares("mali-cmar-backe") && !prepares("Render thread"));
         assert!(!matters("Async Compute T") && !matters("AudioTrack") && !matters("download"));
     }
 }

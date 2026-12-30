@@ -18,7 +18,7 @@ use bevy::{
 use std::{
     sync::{
         Arc, LazyLock, Mutex, PoisonError,
-        atomic::{AtomicBool, Ordering::Relaxed},
+        atomic::{AtomicBool, AtomicU32, Ordering::Relaxed},
     },
     thread,
     time::{Duration, Instant},
@@ -34,7 +34,7 @@ const LATEST: f32 = 2.6;
 /// shaders, which are made at the same time.
 const LEAST: Duration = Duration::from_millis(8);
 
-static QUICKLY: AtomicBool = AtomicBool::new(false);
+static TRIES: AtomicU32 = AtomicU32::new(0);
 static TELLS: AtomicBool = AtomicBool::new(false);
 static BEGAN: LazyLock<Instant> =
     LazyLock::new(|| age().and_then(|a| Instant::now().checked_sub(a)).unwrap_or_else(Instant::now));
@@ -44,10 +44,10 @@ static NOTES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 pub fn begin(args: &Args) {
     LazyLock::force(&BEGAN);
     let phone = cfg!(target_os = "android") || args.phone;
-    QUICKLY.store(phone && args.new_start && args.film.is_none(), Relaxed);
+    TRIES.store(if phone && args.film.is_none() { Try::asked(args) } else { 0 }, Relaxed);
     TELLS.store(args.pace, Relaxed);
     #[cfg(target_os = "android")]
-    if quickly() {
+    if Try::Ahead.on() {
         let read = || {
             let from = Look::now();
             let size = android::read_ahead();
@@ -59,9 +59,47 @@ pub fn begin(args: &Args) {
     }
 }
 
-/// Whether the start is the one of this file: `--new-start`.
-pub fn quickly() -> bool {
-    QUICKLY.load(Relaxed)
+/// What may make the first pictures quicker. Each can be switched on alone with `--try`, so that one installed game can
+/// be measured with and without it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Try {
+    /// The first pictures are drawn but not shown.
+    Hold,
+    /// The system reads the whole program from the storage at once.
+    Ahead,
+    /// The sound is opened beside the game.
+    Sound,
+    /// Sounds and small pictures do not share their threads with the shaders.
+    Own,
+    /// The threads that draw are lifted from the first moment on.
+    Lift,
+    /// The threads that prepare shaders stand behind those that draw until the mist lifts.
+    Behind,
+    /// Fewer letters in one picture, the larger they are.
+    Letters,
+}
+
+impl Try {
+    const ALL: [(&str, Try); 7] = [
+        ("hold", Try::Hold),
+        ("ahead", Try::Ahead),
+        ("sound", Try::Sound),
+        ("own", Try::Own),
+        ("lift", Try::Lift),
+        ("behind", Try::Behind),
+        ("letters", Try::Letters),
+    ];
+
+    fn asked(args: &Args) -> u32 {
+        const NEW: [Try; 5] = [Try::Hold, Try::Ahead, Try::Sound, Try::Own, Try::Lift];
+        let named = |name: &str| Try::ALL.iter().find(|a| a.0 == name).map(|a| a.1);
+        let new = NEW.into_iter().filter(|_| args.new_start);
+        new.chain(args.tries.iter().filter_map(|t| named(t))).fold(0, |all, t| all | 1 << t as u32)
+    }
+
+    pub fn on(self) -> bool {
+        TRIES.load(Relaxed) & 1 << self as u32 != 0
+    }
 }
 
 /// Seconds since the system began the program.
@@ -98,6 +136,7 @@ fn born(stat: &str) -> Option<u64> {
 }
 
 /// What a thread has used up to a moment.
+#[derive(Clone, Copy)]
 pub struct Look {
     at: Instant,
     used: Option<[f32; 4]>,
@@ -106,6 +145,13 @@ pub struct Look {
 impl Look {
     pub fn now() -> Self {
         Look { at: Instant::now(), used: used() }
+    }
+
+    /// Milliseconds since then, and what the thread used in them, where the system tells it.
+    pub fn lap(&mut self) -> (f32, Option<[f32; 4]>) {
+        let last = std::mem::replace(self, Look::now());
+        let ms = (self.at - last.at).as_secs_f32() * 1000.0;
+        (ms, last.used.zip(self.used).map(|(a, b)| std::array::from_fn(|i| b[i] - a[i])))
     }
 
     fn milliseconds(&self) -> f32 {
@@ -245,7 +291,7 @@ impl First {
 
     /// Whether somebody sees the pictures already, and more work than usual belongs into several of them.
     pub fn careful(&self) -> bool {
-        quickly() && self.0[1].load(Relaxed)
+        Try::Hold.on() && self.0[1].load(Relaxed)
     }
 }
 
@@ -290,7 +336,7 @@ impl Plugin for StartPlugin {
     fn build(&self, app: &mut App) {
         let first = First::default();
         app.insert_resource(first.clone()).add_systems(Last, tell);
-        if !quickly() {
+        if !Try::Hold.on() {
             return;
         }
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
@@ -402,6 +448,18 @@ mod tests {
         let mut c = Count::default();
         assert_eq!(c.step(200.0, false, 2.59), None);
         assert_eq!(c.step(200.0, false, 2.79), Some("nobody waits longer"));
+    }
+
+    #[test]
+    fn every_trial_can_be_asked_for_alone() {
+        let of = |new_start, tries: &str| {
+            Try::asked(&Args { new_start, tries: tries.split(',').map(String::from).collect(), ..default() })
+        };
+        assert_eq!((of(false, ""), of(false, "what")), (0, 0));
+        assert_eq!(of(true, ""), of(false, "hold,ahead,sound,own,lift"));
+        for (i, (name, what)) in Try::ALL.into_iter().enumerate() {
+            assert_eq!((what as usize, of(false, name)), (i, 1 << i));
+        }
     }
 
     #[test]
