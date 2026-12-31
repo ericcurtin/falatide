@@ -70,6 +70,7 @@ Models and music are made by the scripts in [`tools/models`](tools/models/README
 
 No native speaker has reviewed the course yet. If something reads wrong, please
 [open an issue](https://github.com/ericcurtin/falatide/issues) with the sentence and what you would say.
+[CONTRIBUTING.md](CONTRIBUTING.md) shows how to review a unit without programming.
 
 ## Licence
 
